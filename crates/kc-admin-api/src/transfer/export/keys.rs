@@ -18,9 +18,9 @@ use crate::representation::{
     IdpMappingRepresentation, ProtocolMapperRepresentation, ProviderConfigRepresentation,
 };
 use crate::transfer::document::{
-    ClientAuthenticationDocument, ClientDocument, ClientScopeDocument, FederatedIdentityDocument,
-    GrantDocument, GroupDocument, GroupTargetsDocument, HashedPassword, HashedSecret,
-    IdentityProviderDocument, IdpMapperDocument, MapperDocument, MembershipDocument,
+    AuthorizationDocument, ClientAuthenticationDocument, ClientDocument, ClientScopeDocument,
+    FederatedIdentityDocument, GrantDocument, GroupDocument, GroupTargetsDocument, HashedPassword,
+    HashedSecret, IdentityProviderDocument, IdpMapperDocument, MapperDocument, MembershipDocument,
     OrganizationDocument, OrganizationDomainDocument, PasswordDocument, PermissionDocument,
     PolicyDocument, ProviderAuthenticationDocument, RoleDocument, RoleRef, RoleRefs, RuleDocument,
     SecretDocument, UserDocument,
@@ -45,7 +45,10 @@ pub(super) struct Keys {
 }
 
 /// The keys `names` holds for `ids`; ids of entities deleted since are left out.
-fn keyed<I: Ord, K: Ord + Clone>(names: &BTreeMap<I, K>, ids: &BTreeSet<I>) -> BTreeSet<K> {
+pub(super) fn keyed<I: Ord, K: Ord + Clone>(
+    names: &BTreeMap<I, K>,
+    ids: &BTreeSet<I>,
+) -> BTreeSet<K> {
     ids.iter().filter_map(|id| names.get(id).cloned()).collect()
 }
 
@@ -411,6 +414,7 @@ impl Keys {
         roles: Vec<RoleDocument>,
         account: Option<&BTreeSet<RoleId>>,
         secrets: Secrets,
+        authorization: Option<AuthorizationDocument>,
     ) -> Result<ClientDocument, DanglingReference> {
         let representation = ClientRepresentation::from(client);
         let at = [member::CLIENTS, client.client_id.as_str()].join(separator::PATH);
@@ -438,6 +442,7 @@ impl Keys {
             service_account_roles: account
                 .map(|roles| self.role_refs(roles))
                 .unwrap_or_default(),
+            authorization,
         })
     }
 

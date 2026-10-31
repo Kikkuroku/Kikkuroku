@@ -6,7 +6,7 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{JwkSet, JwsHeader, SigningKey, generate_key, hash_secret, sign};
-use kc_model::resource_server::{ResourceRegistration, ResourceServer};
+use kc_model::resource_server::{Enforcement, ResourceRegistration, ResourceServer};
 use kc_model::vocabulary::scope;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, JwksSource, KeyAlgorithm,
@@ -774,4 +774,74 @@ async fn resource_registration_needs_a_resource_server_allowing_it() {
     )
     .await;
     assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn registered_resources_are_granted_through_requesting_party_tokens() {
+    let settings = OidcSettings {
+        grant_types: [GrantType::ClientCredentials, GrantType::UmaTicket].into(),
+        authorization: Some(ResourceServer {
+            enforcement: Enforcement::Permissive,
+            ..ResourceServer::default()
+        }),
+        ..OidcSettings::default()
+    };
+    let app = server_for(
+        "backend",
+        secret_authentication(),
+        settings,
+        OidcServices::default(),
+    )
+    .await;
+    let issued = send(
+        &app,
+        form(
+            "/token",
+            &authenticated(&[(param::GRANT_TYPE, GrantType::ClientCredentials.as_str())]),
+        ),
+    )
+    .await;
+    let token = issued.body["access_token"].as_str().unwrap().to_owned();
+    let registered = send(
+        &app,
+        bearing(
+            Method::POST,
+            RESOURCE_SET,
+            &token,
+            Some(serde_json::json!({"name": "reports"})),
+        ),
+    )
+    .await;
+    assert_eq!(
+        registered.status,
+        StatusCode::CREATED,
+        "{}",
+        registered.body
+    );
+
+    let rpt = send(
+        &app,
+        form(
+            "/token",
+            &authenticated(&[
+                (param::GRANT_TYPE, GrantType::UmaTicket.as_str()),
+                (param::PERMISSION, "reports"),
+            ]),
+        ),
+    )
+    .await;
+    assert_eq!(rpt.status, StatusCode::OK, "{}", rpt.body);
+    let introspected = send(
+        &app,
+        form(
+            "/token/introspect",
+            &authenticated(&[(param::TOKEN, rpt.body["access_token"].as_str().unwrap())]),
+        ),
+    )
+    .await;
+    assert_eq!(introspected.body["active"], true, "{}", introspected.body);
+    assert_eq!(
+        introspected.body["authorization"]["permissions"],
+        serde_json::json!([{"rsid": registered.body["_id"], "rsname": "reports"}])
+    );
 }

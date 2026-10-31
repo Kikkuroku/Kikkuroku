@@ -5,8 +5,9 @@
 use kc_model::{
     AdminPermissionId, Alias, ClientId, ClientIdentifier, ClientScopeId, CredentialId, GroupId,
     GroupName, IdentityProviderId, IdentityProviderMapperId, MapperName, OrganizationId,
-    PermissionName, PolicyId, PolicyName, RealmId, RoleContainer, RoleId, RoleName, ScopeName,
-    UserId, Username,
+    PermissionName, PolicyId, PolicyName, RealmId, ResourceId, ResourceName, ResourcePermissionId,
+    ResourceScopeId, ResourceScopeName, RoleContainer, RoleId, RoleName, ScopeName, UserId,
+    Username,
 };
 
 use crate::vocabulary::derivation;
@@ -63,6 +64,27 @@ pub(super) fn policy(realm: RealmId, name: &PolicyName) -> PolicyId {
 
 pub(super) fn permission(realm: RealmId, name: &PermissionName) -> AdminPermissionId {
     AdminPermissionId::derived(realm, &named(derivation::PERMISSION, name.as_str()))
+}
+
+/// A scope of the resource server `server`.
+pub(super) fn resource_scope(server: ClientId, name: &ResourceScopeName) -> ResourceScopeId {
+    ResourceScopeId::derived(server, &named(derivation::RESOURCE_SCOPE, name.as_str()))
+}
+
+pub(super) fn resource(server: ClientId, name: &ResourceName) -> ResourceId {
+    ResourceId::derived(server, &named(derivation::RESOURCE, name.as_str()))
+}
+
+/// A policy of the resource server `server`.
+pub(super) fn server_policy(server: ClientId, name: &PolicyName) -> PolicyId {
+    PolicyId::derived(server, &named(derivation::SERVER_POLICY, name.as_str()))
+}
+
+pub(super) fn resource_permission(server: ClientId, name: &PermissionName) -> ResourcePermissionId {
+    ResourcePermissionId::derived(
+        server,
+        &named(derivation::RESOURCE_PERMISSION, name.as_str()),
+    )
 }
 
 pub(super) fn identity_provider(realm: RealmId, alias: &Alias) -> IdentityProviderId {

@@ -39,7 +39,8 @@ schema for its `RealmRepresentation` files.
 
 `GET /admin/v1/realms/{realm}/document` answers the realm's document: the realm's settings and
 texts, client scopes, realm roles, clients with their roles, mappers, scope mappings, client
-scopes by name and service account roles, the group tree, identity providers with their mappers,
+scopes by name, service account roles and their authorization as resource server
+(m20-authorization.md), the group tree, identity providers with their mappers,
 organizations with their domains, linked identity providers and groups, policies and
 permissions. `?users=true` adds the local users (no service accounts, no users of user storage)
 with their direct roles, groups, required actions, linked accounts (`federatedIdentities`),

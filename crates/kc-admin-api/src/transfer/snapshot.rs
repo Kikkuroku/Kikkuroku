@@ -2,6 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::{BoxFuture, try_join_all};
 use futures::{TryFutureExt, TryStreamExt, stream};
+mod servers;
+
 use kc_model::authz::{AdminPermission, Policy, PolicyOwner, Targets};
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
@@ -12,6 +14,8 @@ use kc_model::{
 };
 use kc_storage::{ClientQuery, GroupParent, Page, StorageResult, TenantTransaction};
 
+pub use self::servers::ServerSnapshot;
+use self::servers::servers;
 use super::document::{GrantDocument, RealmDocument, RuleDocument};
 
 /// A group by the names from the root down to it.
@@ -46,6 +50,8 @@ pub struct Snapshot {
     /// The mappers of the realm's identity providers by provider alias and name.
     pub idp_mappers: BTreeMap<Alias, BTreeMap<MapperName, IdentityProviderMapper>>,
     pub localization: BTreeMap<Locale, LocalizedTexts>,
+    /// What the resource servers among the clients a document names hold.
+    pub servers: BTreeMap<ClientId, ServerSnapshot>,
 }
 
 /// A client's service account with the roles granted to it directly.
@@ -102,11 +108,13 @@ impl Snapshot {
             .try_filter_map(|user| async move { Ok(user) })
             .try_collect()
             .await?;
-        let named = document
+        let named: Vec<ClientId> = document
             .clients
             .iter()
-            .filter_map(|named| clients.get(&named.client_id).map(|client| client.id));
-        let service_accounts = stream::iter(named.map(Ok))
+            .filter_map(|named| clients.get(&named.client_id).map(|client| client.id))
+            .collect();
+        let servers = servers(tx, ctx, named.iter().copied()).await?;
+        let service_accounts = stream::iter(named.into_iter().map(Ok))
             .and_then(|client| async move {
                 let Some(user) = tx.users().get_service_account(ctx, client).await? else {
                     return Ok(None);
@@ -123,14 +131,7 @@ impl Snapshot {
             .try_filter_map(|account| async move { Ok(account) })
             .try_collect()
             .await?;
-        let enabled_actions = tx
-            .required_actions()
-            .list(ctx)
-            .await?
-            .into_iter()
-            .filter(|action| action.enabled)
-            .map(|action| action.alias)
-            .collect();
+        let enabled_actions = enabled_actions(tx, ctx).await?;
         let (organizations, policies, permissions) = authorization(tx, ctx).await?;
         let named = named_organizations(document)
             .filter_map(|alias| organizations.get(alias))
@@ -157,8 +158,24 @@ impl Snapshot {
             identity_providers,
             idp_mappers,
             localization: localization(tx, ctx).await?,
+            servers,
         })
     }
+}
+
+/// The aliases of the realm's enabled required actions.
+async fn enabled_actions(
+    tx: &dyn TenantTransaction,
+    ctx: RealmContext,
+) -> StorageResult<BTreeSet<Alias>> {
+    Ok(tx
+        .required_actions()
+        .list(ctx)
+        .await?
+        .into_iter()
+        .filter(|action| action.enabled)
+        .map(|action| action.alias)
+        .collect())
 }
 
 type Brokering = (
@@ -269,12 +286,23 @@ fn named_users(document: &RealmDocument) -> impl Iterator<Item = &Username> {
             _ => None,
         })
         .flatten();
+    let served = document
+        .clients
+        .iter()
+        .filter_map(|client| client.authorization.as_ref())
+        .flat_map(|authorization| &authorization.policies)
+        .filter_map(|policy| match &policy.rule {
+            RuleDocument::Users(users) => Some(users),
+            _ => None,
+        })
+        .flatten();
     let named: BTreeSet<&Username> = document
         .users
         .iter()
         .map(|user| &user.username)
         .chain(ruled)
         .chain(granted)
+        .chain(served)
         .collect();
     named.into_iter()
 }

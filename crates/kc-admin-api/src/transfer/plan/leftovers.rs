@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use kc_model::authz::{Policy, PolicyRule};
+use kc_model::authz::{Policy, PolicyOwner, PolicyRule};
 use kc_model::{
     AdminPermissionId, Alias, ClientId, ClientIdentifier, ClientScopeId, GroupId,
     IdentityProviderId, PermissionName, PolicyId, PolicyName, RoleContainer, RoleId, RoleName,
@@ -124,7 +124,7 @@ impl Leftovers {
             .map(|id| Step::DeletePermission(*id));
         let policies = outermost_first(&self.policies)
             .into_iter()
-            .map(Step::DeletePolicy);
+            .map(|id| Step::DeletePolicy(PolicyOwner::Realm, id));
         let identity_providers = self
             .identity_providers
             .values()

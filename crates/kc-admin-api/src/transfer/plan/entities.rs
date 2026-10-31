@@ -5,6 +5,7 @@ use kc_broker::Presets;
 use kc_core::user_profile::{NewUser, ProfileTarget};
 use kc_core::{password_violations, service_account};
 use kc_crypto::{HashVerifiers, verifiable_secret_hash};
+use kc_model::resource_server::ServerContext;
 use kc_model::validation::{FieldPath, Refusals, Refused, Validated, all, both, validated, within};
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
@@ -14,6 +15,7 @@ use kc_model::{
     Secret, SecretHash, StoredSecret, Timestamp, User, UserConsent, UserId,
 };
 
+use super::authorization::PlannedAuthorization;
 use super::ids;
 use super::names::Names;
 use super::select::GroupInput;
@@ -23,8 +25,8 @@ use crate::representation::{
     GroupRepresentation, RoleRepresentation, UserRepresentation,
 };
 use crate::transfer::document::{
-    ClientDocument, ClientScopeDocument, HashedPassword, PasswordDocument, PlainPassword,
-    RoleDocument, UserDocument,
+    AuthorizationDocument, ClientDocument, ClientScopeDocument, HashedPassword, PasswordDocument,
+    PlainPassword, RoleDocument, UserDocument,
 };
 use crate::transfer::snapshot::{GroupPath, RoleKey, Snapshot};
 use crate::violation::Refusal;
@@ -59,17 +61,21 @@ pub(super) struct PlannedClient {
     pub(super) client: Written<Client>,
     pub(super) roles: Vec<Written<Role>>,
     pub(super) service_account: Option<PlannedServiceAccount>,
+    pub(super) authorization: PlannedAuthorization,
 }
 
 impl PlannedClient {
-    /// The client's outcome; changing only its service account's roles updates it too.
+    /// The client's outcome; changing only its service account's roles or its resource
+    /// server updates it too.
     pub(super) fn outcome(&self) -> Outcome {
         let account_changes = self
             .service_account
             .as_ref()
             .is_some_and(PlannedServiceAccount::changes);
         match self.client.outcome() {
-            Outcome::Unchanged if account_changes => Outcome::Updated,
+            Outcome::Unchanged if account_changes || self.authorization.changes() => {
+                Outcome::Updated
+            }
             outcome => outcome,
         }
     }
@@ -270,11 +276,18 @@ impl Context<'_> {
             let key = (Some(document.client_id.clone()), role.name.clone());
             self.role(role_field, role, &key, RoleContainer::Client(id))
         }));
-        let (((_, applied), (service_account, mappers)), (scope_mappings, roles)) = both(
-            both(both(scopes, applied), both(service_account, mappers)),
-            both(scope_mappings, roles),
-        )?;
-        let unlinked = applied.with_protocol_mappers(mappers);
+        let authorization = self.client_authorization(field, document, id);
+        let (((_, applied), (service_account, mappers)), ((scope_mappings, roles), authorization)) =
+            both(
+                both(both(scopes, applied), both(service_account, mappers)),
+                both(both(scope_mappings, roles), authorization),
+            )?;
+        let unlinked = applied.with_protocol_mappers(mappers).with_authorization(
+            document
+                .authorization
+                .as_ref()
+                .map(AuthorizationDocument::settings),
+        );
         Ok(PlannedClient {
             client: Written {
                 complete: unlinked.clone().with_scope_mappings(scope_mappings),
@@ -283,7 +296,29 @@ impl Context<'_> {
             },
             roles,
             service_account,
+            authorization,
         })
+    }
+
+    /// The authorization of the client `id` as `document` describes it, replacing what its
+    /// resource server held; only OpenID Connect clients have one.
+    fn client_authorization(
+        &self,
+        field: &FieldPath,
+        document: &ClientDocument,
+        id: ClientId,
+    ) -> Validated<PlannedAuthorization> {
+        let at = field.at(member::AUTHORIZATION);
+        if document.saml.is_some() && document.authorization.is_some() {
+            return Err(vec![Refused::new(at, Refusal::NotOpenIdConnect)]);
+        }
+        let held = self.snapshot.servers.get(&id).cloned().unwrap_or_default();
+        self.authorization(
+            &at,
+            ServerContext::new(self.realm(), id),
+            &document.authorization.clone().unwrap_or_default(),
+            &held,
+        )
     }
 
     /// A new client with the realm's default client scopes, as the admin API creates one.

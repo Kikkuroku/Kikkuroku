@@ -2,6 +2,7 @@
 //! from a document and a snapshot of the realm alone. Ids of new entities are derived from their
 //! natural keys, so the same document planned against the same realm always yields the same plan.
 
+mod authorization;
 mod authz;
 mod entities;
 mod ids;
@@ -18,14 +19,16 @@ mod written;
 use kc_broker::Presets;
 use kc_core::user_profile::ValidatorRegistry;
 use kc_crypto::HashVerifiers;
-use kc_model::authz::{AdminPermission, Policy};
+use kc_model::authz::{AdminPermission, Policy, PolicyOwner};
+use kc_model::resource_server::{Resource, ResourcePermission, ResourceScope, ServerContext};
 use kc_model::validation::{FieldPath, Validated, both, within};
 use kc_model::{
     AdminPermissionId, Alias, Client, ClientId, ClientIdentifier, ClientScope, ClientScopeId,
     Credential, FederatedIdentity, Group, GroupId, IdentityProvider, IdentityProviderId,
     IdentityProviderMapper, IdentityProviderMapperId, Locale, LocalizedTexts, Organization,
-    OrganizationMember, PermissionName, PolicyId, PolicyName, Realm, RealmName, Role, RoleId,
-    RoleName, ScopeName, Secret, Timestamp, User, UserConsent, UserId, Username,
+    OrganizationMember, PermissionName, PolicyId, PolicyName, Realm, RealmName, ResourceId,
+    ResourcePermissionId, ResourceScopeId, Role, RoleId, RoleName, ScopeName, Secret, Timestamp,
+    User, UserConsent, UserId, Username,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -141,8 +144,17 @@ pub enum Step {
     UpdatePolicy(Policy),
     CreatePermission(AdminPermission),
     UpdatePermission(AdminPermission),
+    CreateResourceScope(ResourceScope),
+    UpdateResourceScope(ResourceScope),
+    CreateResource(Resource),
+    UpdateResource(Resource),
+    CreateResourcePermission(ResourcePermission),
+    UpdateResourcePermission(ResourcePermission),
+    DeleteResourcePermission(ServerContext, ResourcePermissionId),
+    DeleteResource(ServerContext, ResourceId),
+    DeleteResourceScope(ServerContext, ResourceScopeId),
     DeletePermission(AdminPermissionId),
-    DeletePolicy(PolicyId),
+    DeletePolicy(PolicyOwner, PolicyId),
     /// Also deletes its mappers and the accounts linked with it.
     DeleteIdentityProvider(IdentityProviderId),
     /// Also deletes its subgroups.

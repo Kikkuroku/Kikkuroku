@@ -35,6 +35,7 @@ use crate::ids::{AuthenticationFlowId, ClientId, ClientScopeId, RealmId, RoleId,
 use crate::names::{AcrValue, ClientIdentifier};
 use crate::protocol_mapper::{MapperContainer, ProtocolMappers, ScopeContainer};
 use crate::realm::Realm;
+use crate::resource_server::ResourceServer;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Client {
@@ -114,6 +115,22 @@ impl Client {
         Self {
             protocol: ClientProtocol::OpenIdConnect(Box::new(settings)),
             ..self
+        }
+    }
+
+    /// The client with `authorization` as its settings as resource server; a SAML client stays
+    /// as it is.
+    #[must_use]
+    pub fn with_authorization(self, authorization: Option<ResourceServer>) -> Self {
+        match self.protocol {
+            ClientProtocol::OpenIdConnect(oidc) => Self {
+                protocol: ClientProtocol::OpenIdConnect(Box::new(OidcSettings {
+                    authorization,
+                    ..*oidc
+                })),
+                ..self
+            },
+            ClientProtocol::Saml(_) => self,
         }
     }
 
