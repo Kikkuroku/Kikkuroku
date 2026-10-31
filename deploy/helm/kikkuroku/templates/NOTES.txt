@@ -1,0 +1,18 @@
+kikkuroku {{ .Chart.AppVersion }} is rolling out as {{ include "kikkuroku.fullname" . }} in {{ .Release.Namespace }}.
+{{- if .Values.migrations.job }}
+
+New pods wait for the migrate job of this release:
+  kubectl --namespace {{ .Release.Namespace }} get jobs -l app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=migrate
+{{- end }}
+
+Issuer base: {{ .Values.config.http.public_url }}
+  Discovery: {{ .Values.config.http.public_url }}/t/<tenant>/realms/<realm>/.well-known/openid-configuration
+
+Health and metrics stay inside the cluster:
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ include "kikkuroku.fullname" . }}-management {{ .Values.managementService.port }}
+  curl http://localhost:{{ .Values.managementService.port }}/health/ready
+{{- if and (not .Values.secret.existingSecret) .Values.encryption.enabled }}
+
+The secret {{ include "kikkuroku.secretName" . }} holds the key encryption key and is kept on uninstall;
+back the key up: without it the stored secrets cannot be read.
+{{- end }}

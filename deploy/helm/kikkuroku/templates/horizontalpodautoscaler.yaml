@@ -1,24 +1,24 @@
+{{- if .Values.autoscaling.enabled }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: kikkuroku
+  name: {{ include "kikkuroku.fullname" . }}
   labels:
-    app.kubernetes.io/name: kikkuroku
+    {{- include "kikkuroku.labels" . | nindent 4 }}
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: kikkuroku
-  minReplicas: 3
-  # Each replica opens up to storage.pool.max_connections connections, and one to listen.
-  maxReplicas: 8
+    name: {{ include "kikkuroku.fullname" . }}
+  minReplicas: {{ .Values.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.autoscaling.maxReplicas }}
   metrics:
     - type: Resource
       resource:
         name: cpu
         target:
           type: Utilization
-          averageUtilization: 70
+          averageUtilization: {{ .Values.autoscaling.targetCPUUtilizationPercentage }}
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 300
@@ -26,3 +26,4 @@ spec:
         - type: Pods
           value: 1
           periodSeconds: 60
+{{- end }}

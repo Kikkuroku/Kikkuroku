@@ -840,8 +840,8 @@ Needs: M10; ideally M7–M13 in place.
       "verify"`; a test refuses breaking statements outside `*_contract.sql` migrations)*
 - [x] Container image: minimal, non-root, read-only file system, multi-arch, SBOM *(distroless,
       user 65532, `linux/amd64` and `linux/arm64` cross-compiled, SBOM attestation listing the
-      crates through `cargo auditable`; kustomize manifests and hardened systemd units in
-      `deploy/`, rolled forward and back under traffic on k3s without a failed request)*
+      crates through `cargo auditable`; the Helm chart and hardened systemd units in `deploy/`,
+      rolled forward and back under traffic on k3s without a failed request)*
 - [ ] Failure tests: instance kills during logins, database failover → retryable errors only
       *(database: dropped connections, a server turned read-only and a frozen server end as
       `Unavailable` (503, `Retry-After`) and recover without a restart, tested against
@@ -871,8 +871,9 @@ Needs: everything planned for 1.0.
       what was stored in the open; a cloud KMS key to come)*
 - [x] Secret references in configuration (`file:`, `env:`) for bootstrap and database secrets
       (and the webhook secret)
-- [ ] Helm chart: deployment, main and management services, HPA, PDB, ServiceMonitor, migration
-      job; tested on kind in CI
+- [x] Helm chart: deployment, main and management services, HPA, PDB, ServiceMonitor, migration
+      job; tested on kind in CI *(done in M21 with Ingress, `HTTPRoute`, `NetworkPolicy` and a
+      values schema; tested on k3s by hand, CI waits for the CI decision)*
 - [ ] Docs site (mdBook): getting started, generated configuration reference, rendered OpenAPI,
       concepts, operations, Keycloak concept map from `docs/migration`
 - [ ] Stability policy: semver for `/v1` APIs, configuration and the export format

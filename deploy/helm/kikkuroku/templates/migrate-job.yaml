@@ -1,0 +1,15 @@
+{{- if .Values.migrations.job }}
+{{- $template := include "kikkuroku.migrateTemplate" . }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "kikkuroku.fullname" . }}-migrate-{{ $template | sha256sum | trunc 10 }}
+  labels:
+    {{- include "kikkuroku.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+spec:
+  backoffLimit: {{ .Values.migrations.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
+  template:
+    {{- $template | nindent 4 }}
+{{- end }}

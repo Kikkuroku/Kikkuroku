@@ -1,0 +1,148 @@
+{{- $shutdown := default dict .Values.config.shutdown }}
+{{- $pool := default dict (default dict .Values.config.storage).pool }}
+{{- $startupTimeout := int (default 300 $pool.startup_timeout_secs) }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kikkuroku.fullname" . }}
+  labels:
+    {{- include "kikkuroku.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "kikkuroku.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kikkuroku.labels" . | nindent 8 }}
+        {{- include "kikkuroku.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include "kikkuroku.config" . | sha256sum }}
+        {{- if not .Values.secret.existingSecret }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "kikkuroku.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      # Draining (shutdown.delay_secs) and finishing requests (shutdown.timeout_secs), and some.
+      terminationGracePeriodSeconds: {{ add (int (default 1 $shutdown.delay_secs)) (int (default 10 $shutdown.timeout_secs)) 10 }}
+      securityContext:
+        {{- include "kikkuroku.podSecurityContext" . | nindent 8 }}
+      topologySpreadConstraints:
+        {{- if .Values.topologySpreadConstraints }}
+        {{- toYaml .Values.topologySpreadConstraints | nindent 8 }}
+        {{- else }}
+        {{- range list "topology.kubernetes.io/zone" "kubernetes.io/hostname" }}
+        - maxSkew: 1
+          topologyKey: {{ . }}
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "kikkuroku.selectorLabels" $ | nindent 14 }}
+          matchLabelKeys:
+            - pod-template-hash
+        {{- end }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: server
+          image: {{ include "kikkuroku.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - serve
+          env:
+            - name: KC_CONFIG
+              value: {{ include "kikkuroku.configPath" . }}/kikkuroku.json
+            - name: KC_BOOTSTRAP__ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "kikkuroku.secretName" . }}
+                  key: admin-password
+                  optional: true
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9000
+          # Covers waiting for the database and the migrations (storage.pool.startup_timeout_secs)
+          # and importing.
+          startupProbe:
+            httpGet:
+              path: /health/started
+              port: management
+            periodSeconds: 5
+            failureThreshold: {{ div (add $startupTimeout 60) 5 }}
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: management
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: management
+            periodSeconds: 5
+            timeoutSeconds: 6
+            failureThreshold: 2
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- include "kikkuroku.securityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: {{ include "kikkuroku.configPath" . }}
+              readOnly: true
+            - name: secrets
+              mountPath: {{ include "kikkuroku.secretsPath" . }}
+              readOnly: true
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "kikkuroku.fullname" . }}
+        {{- include "kikkuroku.secretVolume" . | nindent 8 }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}

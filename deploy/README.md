@@ -5,8 +5,11 @@ a load balancer. Design and the differences to Keycloak: `docs/migration/m21-ha.
 
 ## Image
 
+From the repository root:
+
 ```sh
-docker buildx build --platform linux/amd64,linux/arm64 --sbom=true --provenance=mode=max \
+docker buildx build --file deploy/docker/Dockerfile \
+  --platform linux/amd64,linux/arm64 --sbom=true --provenance=mode=max \
   --build-arg VERSION=0.1.0 --build-arg REVISION="$(git rev-parse HEAD)" \
   --tag registry.example.com/kikkuroku:0.1.0 --push .
 ```
@@ -15,7 +18,8 @@ Attestations (`--sbom`, `--provenance`) need a BuildKit builder that supports th
 `docker buildx create --use --driver docker-container`. `--build-arg FEATURES="postgres otel"`
 adds server features (`otel`, `keycloak-compat`).
 
-- `kc-server` on distroless (`gcr.io/distroless/cc-debian13:nonroot`), user 65532.
+- `kc-server` as a static binary on `gcr.io/distroless/static-debian13:nonroot`: no libc, no
+  shell, user 65532.
 - Ports 8080 (public) and 9000 (management: `/health/live`, `/health/started`,
   `/health/ready`, `/metrics`).
 - Command: `serve` by default; `migrate`, `import`, `export`, `rekey`, `schema` as arguments.
@@ -34,25 +38,16 @@ Each instance opens up to `storage.pool.max_connections` (10) connections plus o
 cache invalidations: keep replicas × 11 below the database's `max_connections`. Behind PgBouncer
 use session pooling; `LISTEN` does not work in transaction mode.
 
-## Kubernetes
+## Kubernetes (Helm)
 
-`kubernetes/server` is the server (Deployment, Services, PodDisruptionBudget, autoscaler from 3
-to 8 replicas, ConfigMap from `kikkuroku.toml`), `kubernetes/migrate` the migration Job, and
-`kubernetes/example` one release of both. Copy `example` into your configuration repository, then:
+`helm/kikkuroku` installs the server (Deployment, services for the public and the management
+port, PodDisruptionBudget, autoscaler from 3 to 8 replicas, the configuration as a ConfigMap) and
+a migrate Job per release; Ingress, Gateway API `HTTPRoute`, `ServiceMonitor` and
+`NetworkPolicy` are optional. `values.yaml` documents every value; `values.schema.json` rejects
+unknown keys and wrong types.
 
-1. Set the namespace, the image and the job's name (one per release) in its
-   `kustomization.yaml`, and the settings in a `kikkuroku.toml` of your own:
-
-   ```yaml
-   configMapGenerator:
-     - name: kikkuroku
-       behavior: replace
-       files:
-         - kikkuroku.toml
-   ```
-
-   `public_url` and `http.proxies.trusted` (the ingress controller's pods) at least.
-2. Create the secret once:
+1. Create the secret (or let the chart create it from `secret.*` values, which then sit in the
+   release's history):
 
    ```sh
    kubectl -n identity create secret generic kikkuroku \
@@ -63,16 +58,39 @@ to 8 replicas, ConfigMap from `kikkuroku.toml`), `kubernetes/migrate` the migrat
 
    Keep a copy of the key encryption key: without it the stored secrets are lost.
    `admin-password` is needed on the first start only.
-3. Apply the release: `kubectl apply -k .`. The Job migrates the database while the new pods
-   wait for it (`storage.migrations = "verify"`); the Deployment then replaces the pods one at a
-   time, and the previous release serves until the new pods are ready.
+2. Write your values, the server's settings under `config` (any setting of the server's
+   configuration file):
 
-An ingress or gateway routes to the `kikkuroku` service on port 8080; `kikkuroku-management`
-(9000) is for probes and Prometheus only.
+   ```yaml
+   image:
+     repository: registry.example.com/kikkuroku
+     tag: 0.1.0
+   secret:
+     existingSecret: kikkuroku
+   encryption:
+     keyId: "2026-10"
+   config:
+     http:
+       public_url: https://id.example.com
+       proxies:
+         trusted: ["10.0.0.0/8"]
+   ingress:
+     enabled: true
+     className: nginx
+     hosts:
+       - host: id.example.com
+   ```
+3. `helm upgrade --install kikkuroku deploy/helm/kikkuroku -n identity -f values.yaml`, the same
+   for every release. The release's migrate Job (named after its contents, so Argo CD and Flux
+   apply it as they render it) migrates the database while the new pods wait for it; the
+   Deployment then replaces the pods one at a time, and the previous release serves until the
+   new pods are ready. `helm test kikkuroku -n identity` asks a pod for readiness.
 
 ## VMs (systemd)
 
-1. Install `kc-server` to `/usr/local/bin`, `systemd/kikkuroku.toml` to `/etc/kikkuroku/`
+1. Install `kc-server` to `/usr/local/bin` (the image's binary is static and runs on any Linux of
+   its architecture: `docker create --name kc registry.example.com/kikkuroku:0.1.0 && docker cp
+   kc:/usr/local/bin/kc-server . && docker rm kc`), `systemd/kikkuroku.toml` to `/etc/kikkuroku/`
    (with your `public_url` and load balancers), and the units to `/etc/systemd/system/`.
 2. Put the secrets into `/etc/kikkuroku/credentials/` (owned by root, mode 0600):
    `database-url` and `key-encryption-key` (`openssl rand -base64 32`).
