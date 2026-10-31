@@ -50,8 +50,8 @@ pub struct LdapMappers {
 }
 
 impl LdapMappers {
-    /// The built-in kinds: user attribute, full name, hardcoded attribute, role and group, and
-    /// membership.
+    /// The built-in kinds: user attribute, full name, hardcoded attribute, role and group,
+    /// membership and Active Directory account controls.
     pub fn built_in() -> Self {
         let built_in: Arc<dyn MapperKind> = Arc::new(BuiltIn);
         Self {
@@ -62,6 +62,7 @@ impl LdapMappers {
                 component::mapper::HARDCODED_ROLE,
                 component::mapper::HARDCODED_GROUP,
                 component::mapper::MEMBERSHIP,
+                component::mapper::ACCOUNT_CONTROL,
             ]
             .into_iter()
             .map(|provider| (provider.to_owned(), Arc::clone(&built_in)))

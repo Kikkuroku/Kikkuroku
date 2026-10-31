@@ -8,8 +8,8 @@ use kc_federation_ldap::{Entry, EntryMapper, LdapMappers, LdapUserFederation, Ma
 use kc_model::vocabulary::{attribute, component};
 use kc_model::{
     Component, ComponentId, CustomComponent, LdapAttribute, LdapConnection, LdapDn, LdapFederation,
-    LdapMapper, LdapMembership, LdapScope, LdapUrl, LdapUsers, MembershipTarget, NamePattern,
-    NameRule, RealmContext, RealmId, RoleId, Selection, TenantContext, TenantId,
+    LdapMapper, LdapMembership, LdapScope, LdapUrl, LdapUsers, LdapVendor, MembershipTarget,
+    NamePattern, NameRule, RealmContext, RealmId, RoleId, Selection, TenantContext, TenantId,
 };
 
 use crate::common::{PEOPLE, PERSON_CLASS, Server, add_group, email, person, server};
@@ -48,7 +48,7 @@ fn component(id: ComponentId, settings: LdapFederation) -> Component {
 
 /// The default mappers of `provider`, and the mappers of `extra`.
 fn mappers(provider: &Component, extra: Vec<Component>) -> Vec<Component> {
-    LdapMapper::defaults()
+    LdapMapper::defaults(LdapVendor::Other)
         .into_iter()
         .map(|(name, mapper)| {
             Component::new(ComponentId::generate(), realm(), name, mapper).child_of(provider.id)

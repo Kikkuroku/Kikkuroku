@@ -153,13 +153,17 @@ import and refresh. Built-in ones have typed settings (`ComponentConfig::LdapMap
 | `hardcoded-ldap-role-mapper` (`role` as `name` or `clientId.name`) | `HardcodedRole { role }` by `RoleId`, `hardcoded-role` |
 | `hardcoded-ldap-group-mapper` (`group` as a path) | `HardcodedGroup { group }` by `GroupId`, `hardcoded-group` |
 | `group-ldap-mapper`, `role-ldap-mapper` (LDAP groups imported as groups or roles of the same name) | `Membership(LdapMembership)`, `membership`: the names of the user's groups translated into existing roles, groups or attribute values (see below); groups and roles are not created from the directory |
+| `msad-user-account-control-mapper` (`always.read.enabled.value.from.ldap`) | `AccountControl`, `ad-account-control`: a user whose `userAccountControl` has `ACCOUNTDISABLE` is disabled, enabled again once it is cleared; the directory wins over local changes at each login, as with Keycloak's default `always.read.enabled.value.from.ldap`. Unreadable flags leave the user as they are. Password expiry (`pwdLastSet`, bind errors 532/773/533) only matters to writable providers and comes with them; `ldap.password.policy.hints.enabled` is not ported |
 | `read.only`, `always.read.value.from.ldap`, `is.mandatory.in.ldap`, `attribute.default.value`, `is.binary.attribute`, `write.only` | not ported: they concern writes (writable mode) or no-import providers; binary attributes are not mapped |
 | `hardcoded-ldap-attribute-mapper`, `certificate-ldap-mapper`, `kerberos-principal-attribute-mapper` | not ported yet: writable mode and X.509/Kerberos lookups |
 
-- **Defaults:** `LdapMapper::defaults()` lists the mappers a new provider starts with: the
-  e-mail from `mail`, the first name from `givenName` and the last name from `sn`. Keycloak's
-  defaults read the first name from `cn` unless `cn` names the entries, and add creation and
-  modification dates.
+- **Defaults:** `LdapMapper::defaults(vendor)` lists the mappers a new provider starts with: the
+  e-mail from `mail`, the first name from `givenName` and the last name from `sn`, and account
+  controls for Active Directory. Keycloak's defaults read the first name from `cn` unless `cn`
+  names the entries, and add creation and modification dates.
+- **Disabled users:** a user a mapper disables (`FederatedUser::enabled`) is refused at login
+  with the disabled-account message once their password is right; a wrong password is an
+  invalid one, as Active Directory refuses binds of disabled accounts.
 - **E-mail lookups** search the LDAP attribute the mapper of `email` reads; without one, users
   are found by username only.
 - **Grants:** the roles and groups mappers give a user are owned by the provider

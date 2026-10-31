@@ -5,7 +5,7 @@ use kc_model::{Component, GroupId, LdapMapper, RoleId};
 use super::membership::MembershipMapper;
 use super::{EntryMapper, MapperKind};
 use crate::entry::Entry;
-use crate::vocabulary::user::FULL_NAME_SEPARATOR;
+use crate::vocabulary::user::{self, FULL_NAME_SEPARATOR};
 
 /// The built-in kinds of mapper, configured by `LdapMapper`.
 #[derive(Debug, Clone, Copy, Default)]
@@ -39,6 +39,7 @@ impl MapperKind for BuiltIn {
             LdapMapper::HardcodedRole { role } => Box::new(HardcodedRoleMapper(role)),
             LdapMapper::HardcodedGroup { group } => Box::new(HardcodedGroupMapper(group)),
             LdapMapper::Membership(membership) => Box::new(MembershipMapper::from(*membership)),
+            LdapMapper::AccountControl => Box::new(AccountControlMapper),
         })
     }
 }
@@ -102,6 +103,26 @@ struct HardcodedAttributeMapper {
 impl EntryMapper for HardcodedAttributeMapper {
     fn map(&self, _: &Entry, user: FederatedUser) -> FederatedUser {
         user.with_attribute(self.attribute.clone(), vec![self.value.clone()])
+    }
+}
+
+/// Active Directory's account controls: a disabled account disables its user; an entry
+/// without readable flags leaves the user as they are.
+struct AccountControlMapper;
+
+impl EntryMapper for AccountControlMapper {
+    fn attributes(&self) -> Vec<String> {
+        vec![user::ACCOUNT_CONTROL.to_owned()]
+    }
+
+    fn map(&self, entry: &Entry, found: FederatedUser) -> FederatedUser {
+        match entry
+            .first(user::ACCOUNT_CONTROL)
+            .and_then(|flags| flags.trim().parse::<i64>().ok())
+        {
+            Some(flags) => found.with_enabled(flags & user::ACCOUNT_DISABLED == 0),
+            None => found,
+        }
     }
 }
 
@@ -230,5 +251,21 @@ mod tests {
         assert_eq!(found.attributes["locale"], ["pl"]);
         assert!(found.roles.contains(&role.into()));
         assert!(found.groups.contains(&group.into()));
+    }
+
+    #[test]
+    fn disabled_active_directory_accounts_disable_their_users() {
+        let enabled = |flags: &[&str]| {
+            mapped(
+                LdapMapper::AccountControl,
+                &entry(&[("userAccountControl", flags)]),
+            )
+            .enabled
+        };
+        assert_eq!(enabled(&["512"]), Some(true));
+        assert_eq!(enabled(&["514"]), Some(false));
+        assert_eq!(enabled(&["66050"]), Some(false));
+        assert_eq!(enabled(&["garbage"]), None);
+        assert_eq!(enabled(&[]), None);
     }
 }
