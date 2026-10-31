@@ -69,8 +69,8 @@ impl PolicyRepresentation {
         )
     }
 
-    /// The entities the rule names, at their members.
-    pub fn references(&self) -> Vec<(FieldPath, Reference)> {
+    /// The entities the rule names, at their members; an aggregate names policies of `owner`.
+    pub fn references(&self, owner: PolicyOwner) -> Vec<(FieldPath, Reference)> {
         let at = |kind: &str| FieldPath::member(RULE).at(kind);
         let named =
             |kind: &str, references: Vec<(String, Reference)>| -> Vec<(FieldPath, Reference)> {
@@ -113,7 +113,7 @@ impl PolicyRepresentation {
                 .map(|id| {
                     (
                         at(AGGREGATE).at(POLICIES).at(id.to_string()),
-                        Reference::Policy(PolicyOwner::Realm, *id),
+                        Reference::Policy(owner, *id),
                     )
                 })
                 .collect(),

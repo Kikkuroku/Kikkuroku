@@ -22,6 +22,7 @@ mod localization;
 mod organization;
 mod protocol_mapper;
 mod realm;
+mod resource_server;
 mod role;
 mod saml;
 mod saml_mapper;
@@ -100,6 +101,12 @@ pub use self::protocol_mapper::{
     ProtocolMapperRepresentation, TokenTargetRepresentation, UserPropertyRepresentation,
 };
 pub use self::realm::{RealmRepresentation, TlsRequired};
+pub use self::resource_server::{
+    AccessRepresentation, DecisionRepresentation, EvaluationRepresentation, EvaluationRequest,
+    PermissionDecisionRepresentation, ReasonRepresentation, RequestedRepresentation,
+    ResourceDecisionRepresentation, ResourcePermissionRepresentation, ResourceRepresentation,
+    ResourceScopeRepresentation, ResourceServerRepresentation,
+};
 pub use self::role::RoleRepresentation;
 pub use self::saml::{
     AssertionEncryptionRepresentation, IdpInitiatedRepresentation, NameIdPolicyRepresentation,

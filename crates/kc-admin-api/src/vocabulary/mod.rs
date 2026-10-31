@@ -76,6 +76,7 @@ pub mod capture {
     pub const INVITATION: &str = "{invitation}";
     pub const ACCESS: &str = "{access}";
     pub const POLICY: &str = "{policy}";
+    pub const RESOURCE: &str = "{resource}";
     pub const PERMISSION: &str = "{permission}";
     /// A tenant managed by operators; `{tenant}` addresses the request's own tenant.
     pub const MANAGED_TENANT: &str = "{managedTenant}";
@@ -113,6 +114,7 @@ pub mod tag {
     pub const ORGANIZATIONS: &str = "organizations";
     pub const TENANTS: &str = "tenants";
     pub const PERMISSIONS: &str = "fine-grained permissions";
+    pub const AUTHORIZATION: &str = "authorization services";
     pub const LOCALIZATION: &str = "localization";
     pub const IDENTITY_PROVIDERS: &str = "identity providers";
     pub const USER_FEDERATION: &str = "user federation";
@@ -132,6 +134,10 @@ pub mod authz {
     pub const ORGANIZATIONS: &str = "organizations";
     pub const CLIENT_SCOPES: &str = "client_scopes";
     pub const CLAIM: &str = "claim";
+    pub const PROTECTS: &str = "protects";
+    pub const RESOURCES: &str = "resources";
+    pub const SCOPES: &str = "scopes";
+    pub const PERMISSIONS: &str = "permissions";
     pub const TIME: &str = "time";
     pub const AGGREGATE: &str = "aggregate";
     pub const YEARS: &str = "years";

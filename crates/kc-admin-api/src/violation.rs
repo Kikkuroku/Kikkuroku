@@ -65,6 +65,8 @@ kc_model::violations! {
         PolicyCycle = POLICY_CYCLE,
         /// A policy an aggregate or a permission still names.
         PolicyInUse = POLICY_IN_USE,
+        /// A SAML client made a resource server.
+        NotOpenIdConnect = NOT_OPENID_CONNECT,
         /// An admin role, or a role containing one, the actor does not hold.
         AdminRoleNotHeld = ADMIN_ROLE_NOT_HELD,
         /// A user holding admin roles the actor does not hold.

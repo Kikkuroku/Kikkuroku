@@ -130,13 +130,17 @@ async fn find_permission<P>(
         .ok_or_else(AdminError::not_found)
 }
 
-/// Fails unless the realm's policies, with `candidate` in place, compile: an aggregate must not
-/// contain itself.
-async fn compiles<P>(request: &AdminRequest<P>, candidate: &Policy) -> Result<(), AdminError> {
+/// Fails unless the policies of `owner`, with `candidate` in place, compile: an aggregate must
+/// not contain itself.
+pub(super) async fn compiles<P>(
+    request: &AdminRequest<P>,
+    owner: PolicyOwner,
+    candidate: &Policy,
+) -> Result<(), AdminError> {
     let policies: Vec<Policy> = request
         .tx
         .policies()
-        .list(request.context(), PolicyOwner::Realm)
+        .list(request.context(), owner)
         .await?
         .into_iter()
         .filter(|policy| policy.id != candidate.id)
@@ -175,7 +179,7 @@ async fn create_policy(
     request: AdminRequest<ManageRealm>,
     Body(body): Body<PolicyRepresentation>,
 ) -> Result<(StatusCode, Json<PolicyRepresentation>), AdminError> {
-    request.known(body.references()).await?;
+    request.known(body.references(PolicyOwner::Realm)).await?;
     let base = Policy::new(
         PolicyId::generate(),
         request.context(),
@@ -183,7 +187,7 @@ async fn create_policy(
         body.rule.clone(),
     );
     let policy = body.apply(&base)?;
-    compiles(&request, &policy).await?;
+    compiles(&request, PolicyOwner::Realm, &policy).await?;
     let created = request.tx.policies().create(policy).await?;
     let representation = PolicyRepresentation::from(&created);
     let change = Change::create(AdminResource::AuthorizationPolicy, &policy_path(created.id))
@@ -209,9 +213,9 @@ async fn update_policy(
 ) -> Result<Versioned<PolicyRepresentation>, AdminError> {
     let existing = find_policy(&request, path.policy).await?;
     precondition.check(&PolicyRepresentation::from(&existing))?;
-    request.known(body.references()).await?;
+    request.known(body.references(PolicyOwner::Realm)).await?;
     let policy = body.apply(&existing)?;
-    compiles(&request, &policy).await?;
+    compiles(&request, PolicyOwner::Realm, &policy).await?;
     let updated = request.tx.policies().update(policy).await?;
     let representation = PolicyRepresentation::from(&updated);
     let change = Change::update(AdminResource::AuthorizationPolicy, &policy_path(updated.id))

@@ -222,6 +222,14 @@ pub enum AdminResource {
     AuthorizationPolicy,
     /// A fine-grained admin permission.
     AdminPermission,
+    /// A client's settings as resource server.
+    AuthorizationResourceServer,
+    /// A resource of a resource server.
+    AuthorizationResource,
+    /// A scope of a resource server.
+    AuthorizationScope,
+    /// A permission of a resource server.
+    AuthorizationPermission,
     AuthenticationFlow,
     RequiredAction,
     Component,

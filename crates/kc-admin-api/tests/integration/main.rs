@@ -35,6 +35,7 @@ mod quotas;
 mod realm;
 mod realm_settings;
 mod realms;
+mod resource_servers;
 mod roles;
 mod saml_metadata;
 mod server_info;
