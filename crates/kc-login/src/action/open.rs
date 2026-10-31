@@ -89,6 +89,7 @@ impl LoginService {
                 tx: browser.tx,
                 realm: browser.realm,
                 validators: self.validators(),
+                federations: self.federations(),
                 user: &user,
                 now,
                 resumable: bound,

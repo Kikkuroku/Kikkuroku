@@ -134,10 +134,16 @@ impl ActionKind for UpdateEmailLink {
         if current != self.old.as_ref() {
             return Ok(stale());
         }
+        let locked = ctx
+            .federations
+            .locked(ctx.tx, ctx.realm, ctx.user)
+            .await
+            .map_err(kc_authn::AuthError::from)?
+            .attributes;
         let Ok(user) = changed_email(
             ctx.tx,
             ctx.realm,
-            ctx.validators,
+            (ctx.validators, &locked),
             ctx.user,
             self.eml.as_str(),
         )

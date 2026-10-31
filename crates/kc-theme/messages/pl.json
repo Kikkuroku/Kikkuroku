@@ -41,6 +41,7 @@
   "invalidTotpMessage": "Nieprawidłowy kod.",
   "missingUsernameMessage": "Podaj nazwę użytkownika.",
   "missingPasswordMessage": "Podaj hasło.",
+  "readOnlyPasswordMessage": "Nie możesz zmienić hasła, ponieważ Twoje konto jest tylko do odczytu.",
   "notMatchPasswordMessage": "Hasła nie są takie same.",
   "invalidPasswordGenericMessage": "Hasło nie spełnia wymagań polityki haseł.",
   "expiredActionMessage": "Logowanie trwało zbyt długo. Zacznij od nowa.",

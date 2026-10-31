@@ -642,7 +642,8 @@ Needs: M8, M11, M12; M7's validation engine.
       `LdapFederation`, `FederationLink` of imported users)*
 - [ ] Import mode (decision 14): users mirrored with a federated origin, refreshed on login,
       password check by bind; read-only, writable and unsynced edit modes *(import on login,
-      refresh, password by bind, unsynced local passwords done; read-only enforcement open)*
+      refresh, password by bind, read-only locks and unsynced copies done; writes to the
+      directory open with writable mode)*
 - [ ] Mappers: attribute, full name, hardcoded attribute/role/group, group (nested, `member` or
       `memberOf`), role, AD account controls *(attribute, full name, hardcoded attribute, role
       and group, membership translation from `memberOf` and AD account controls (disabled

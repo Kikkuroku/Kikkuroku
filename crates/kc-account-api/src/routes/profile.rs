@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -50,8 +52,11 @@ async fn delete(request: AccountRequest<DeleteAccount>) -> Result<StatusCode, Ac
 
 async fn read(
     request: AccountRequest<ViewProfile>,
+    State(state): State<AccountState>,
 ) -> Result<Json<AccountRepresentation>, AccountError> {
-    let account = AccountRepresentation::of(&profile(&request.realm), &request.user);
+    let locked = locked(&request, &state).await?;
+    let account =
+        AccountRepresentation::of(&profile(&request.realm).with_locked(&locked), &request.user);
     request.close().await?;
     Ok(Json(account))
 }
@@ -64,7 +69,10 @@ async fn replace(
     State(state): State<AccountState>,
     Body(body): Body<ProfileRepresentation>,
 ) -> Result<Json<AccountRepresentation>, AccountError> {
-    let profile = profile(&request.realm).with_validators(state.validators());
+    let locked = locked(&request, &state).await?;
+    let profile = profile(&request.realm)
+        .with_validators(state.validators())
+        .with_locked(&locked);
     let submitted = body.changes(&profile, &request.user);
     let update = profile
         .validate(ProfileTarget::Existing(&request.user), &submitted)
@@ -92,6 +100,19 @@ async fn replace(
     let account = AccountRepresentation::of(&profile, &user);
     request.commit([event]).await?;
     Ok(Json(account))
+}
+
+/// The attributes of the user their federation provider owns.
+async fn locked<P>(
+    request: &AccountRequest<P>,
+    state: &AccountState,
+) -> Result<BTreeSet<String>, AccountError> {
+    state
+        .federations()
+        .locked(request.tx.as_ref(), &request.realm, &request.user)
+        .await
+        .map(|locked| locked.attributes)
+        .map_err(|_| AccountError::internal())
 }
 
 /// The realm's user profile as users see it in the account context.

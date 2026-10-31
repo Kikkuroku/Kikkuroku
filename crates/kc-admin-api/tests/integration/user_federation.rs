@@ -416,3 +416,81 @@ async fn syncs_import_the_providers_users_on_demand() {
         .await;
     assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
 }
+
+#[tokio::test]
+async fn read_only_providers_keep_their_users_profile_and_password() {
+    let directory = FakeFederation::default().with_user(
+        FederatedUser::new("1", "jane".parse().unwrap())
+            .with_attribute("firstName", vec!["Jane".to_owned()]),
+        "secret",
+    );
+    let harness = Harness::configured(|state| {
+        state.with_federations(Federations::default().with(component::LDAP, Arc::new(directory)))
+    })
+    .await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(&path(""), &admin, provider("corp", "other"))
+        .await;
+    let provider_id = created.body["id"].as_str().unwrap().to_owned();
+    let tenant = harness.find_tenant(TENANT).await;
+    let realm = harness.realm(TENANT, REALM).await;
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    let jane = tx
+        .users()
+        .create(
+            User::new(
+                UserId::generate(),
+                realm.context(),
+                "jane".parse().unwrap(),
+                chrono::Utc::now(),
+            )
+            .with_name("Jane", "Doe")
+            .with_origin(UserOrigin::Federated(FederationLink {
+                provider: provider_id.parse().unwrap(),
+                external_id: "1".to_owned(),
+            })),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let user = admin_path(&format!("/users/{}", jane.id));
+
+    let metadata = harness.get(&format!("{user}/profile"), &admin).await;
+    let access = |name: &str| {
+        metadata.body["attributes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|attribute| attribute["name"] == name)
+            .map(|attribute| attribute["access"].clone())
+    };
+    assert_eq!(
+        access("firstName"),
+        Some(json!("read_only")),
+        "{}",
+        metadata.body
+    );
+    assert_eq!(access("username"), Some(json!("read_only")));
+    assert_eq!(access("lastName"), Some(json!("optional")));
+
+    let read = harness.get(&user, &admin).await;
+    let mut renamed = read.body.clone();
+    renamed["firstName"] = json!("Janet");
+    let refused = harness.put(&user, &admin, renamed).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert_eq!(refused.fields(), ["firstName"]);
+    let mut surname = read.body.clone();
+    surname["lastName"] = json!("Roe");
+    let changed = harness.put(&user, &admin, surname).await;
+    assert_eq!(changed.status, StatusCode::OK, "{}", changed.body);
+
+    let password = harness
+        .put(
+            &format!("{user}/password"),
+            &admin,
+            json!({"password": "Another-Secret-42"}),
+        )
+        .await;
+    assert_eq!(password.status, StatusCode::CONFLICT, "{}", password.body);
+}

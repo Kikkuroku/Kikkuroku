@@ -11,7 +11,7 @@ pub mod testkit;
 mod vocabulary;
 
 pub use error::{FederationError, FederationErrorKind, FederationResult};
-pub use federations::Federations;
+pub use federations::{Federations, Locked};
 pub use provider::{
     FederatedUser, FederationProvider, GroupRef, Lookup, ProviderSettings, RoleRef, UserFederation,
 };

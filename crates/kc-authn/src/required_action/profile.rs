@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use async_trait::async_trait;
 use kc_core::{AttributeChanges, FieldError, ProfileContext, ProfileTarget, UserProfile};
 use kc_model::{EventKind, StringMap, User};
@@ -27,7 +29,8 @@ impl RequiredActionProvider for UpdateProfile {
     }
 
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
-        Ok(current_page(&user_profile(ctx), ctx.user))
+        let locked = ctx.locked().await?.attributes;
+        Ok(current_page(&user_profile(ctx, &locked), ctx.user))
     }
 
     async fn process(&self, ctx: &ActionContext<'_>, form: &Form) -> AuthResult<ActionOutcome> {
@@ -38,11 +41,13 @@ impl RequiredActionProvider for UpdateProfile {
 #[async_trait]
 impl RequiredActionProvider for VerifyProfile {
     async fn triggered(&self, ctx: &ActionContext<'_>) -> AuthResult<bool> {
-        Ok(!is_satisfied(&user_profile(ctx), ctx.user))
+        let locked = ctx.locked().await?.attributes;
+        Ok(!is_satisfied(&user_profile(ctx, &locked), ctx.user))
     }
 
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
-        let profile = user_profile(ctx);
+        let locked = ctx.locked().await?.attributes;
+        let profile = user_profile(ctx, &locked);
         let target = ProfileTarget::Existing(ctx.user);
         let current = profile.current_values(target);
         Ok(match profile.validate(target, &current) {
@@ -73,7 +78,8 @@ impl RequiredActionProvider for VerifyProfile {
 
 /// Validates the submitted profile and stores it.
 async fn update(ctx: &ActionContext<'_>, form: &Form) -> AuthResult<ActionOutcome> {
-    let profile = user_profile(ctx);
+    let locked = ctx.locked().await?.attributes;
+    let profile = user_profile(ctx, &locked);
     let target = ProfileTarget::Existing(ctx.user);
     let submitted = profile_form::submitted(&profile, target, form);
     let update = match profile.validate(target, &submitted) {
@@ -100,10 +106,12 @@ async fn update(ctx: &ActionContext<'_>, form: &Form) -> AuthResult<ActionOutcom
     ))
 }
 
-fn user_profile<'a>(ctx: &ActionContext<'a>) -> UserProfile<'a> {
+/// The profile in the update profile context, `locked` read-only.
+fn user_profile<'a>(ctx: &'a ActionContext<'_>, locked: &'a BTreeSet<String>) -> UserProfile<'a> {
     UserProfile::for_realm(ctx.flow.realm, ProfileContext::UpdateProfile)
         .with_requested_scopes(ctx.flow.scopes)
         .with_validators(ctx.flow.validators)
+        .with_locked(locked)
 }
 
 /// The attributes `errors` are about, each once, in the order of the errors.

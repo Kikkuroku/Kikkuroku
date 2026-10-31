@@ -1,4 +1,5 @@
 use kc_core::user_profile::ValidatorRegistry;
+use kc_federation::Federations;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
@@ -39,6 +40,7 @@ pub struct AccountState {
     devices: Arc<dyn DeviceDetector>,
     backchannel: Arc<dyn BackchannelNotifier>,
     validators: ValidatorRegistry,
+    federations: Federations,
 }
 
 impl AccountState {
@@ -61,7 +63,21 @@ impl AccountState {
             devices: Arc::new(ProductTokens),
             backchannel: Arc::new(NoBackchannel),
             validators: ValidatorRegistry::new(),
+            federations: Federations::default(),
         }
+    }
+
+    /// Leaves the attributes the users' federation providers own to them.
+    #[must_use]
+    pub fn with_federations(self, federations: Federations) -> Self {
+        Self {
+            federations,
+            ..self
+        }
+    }
+
+    pub(crate) fn federations(&self) -> &Federations {
+        &self.federations
     }
 
     /// Validates profiles with `validators`, custom ones included.

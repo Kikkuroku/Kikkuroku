@@ -184,17 +184,18 @@ impl UserRepresentation {
     }
 
     /// `target` with this representation applied: the profile is validated in the admin
-    /// context, required actions against the aliases of the realm's enabled ones. Uniqueness
-    /// is left to storage.
+    /// context, with the `locked` attributes read-only, required actions against the aliases of
+    /// the realm's enabled ones. Uniqueness is left to storage.
     pub fn apply(
         self,
         target: ProfileTarget<'_>,
         realm: &Realm,
         actions: &BTreeSet<Alias>,
-        validators: &ValidatorRegistry,
+        (validators, locked): (&ValidatorRegistry, &BTreeSet<String>),
     ) -> Validated<User> {
         let profile = UserProfile::for_realm(realm, ProfileContext::Admin)
             .with_validators(validators)
+            .with_locked(locked)
             .validate(target, &self.changes())
             .map_err(|errors| errors.iter().map(profile_error).collect::<Refusals>());
         let own_errors: Refusals = (self.email_verified && self.email.is_none())
@@ -308,7 +309,7 @@ mod tests {
                 new_user(&realm),
                 &realm,
                 &BTreeSet::new(),
-                &ValidatorRegistry::new()
+                (&ValidatorRegistry::new(), &BTreeSet::new())
             )),
             ["username", "email", "requiredActions"]
         );
@@ -318,7 +319,7 @@ mod tests {
                 new_user(&realm),
                 &realm,
                 &BTreeSet::new(),
-                &ValidatorRegistry::new(),
+                (&ValidatorRegistry::new(), &BTreeSet::new()),
             )
             .unwrap_err();
         assert_eq!(errors[0].at().to_string(), "username");
@@ -334,7 +335,7 @@ mod tests {
                 new_user(&realm),
                 &realm,
                 &BTreeSet::new(),
-                &ValidatorRegistry::new()
+                (&ValidatorRegistry::new(), &BTreeSet::new())
             )),
             ["emailVerified"]
         );
@@ -345,7 +346,7 @@ mod tests {
             new_user(&realm),
             &realm,
             &BTreeSet::new(),
-            &ValidatorRegistry::new(),
+            (&ValidatorRegistry::new(), &BTreeSet::new()),
         )
         .unwrap();
         assert_eq!(
@@ -365,7 +366,7 @@ mod tests {
                 new_user(&realm),
                 &realm,
                 &BTreeSet::new(),
-                &ValidatorRegistry::new(),
+                (&ValidatorRegistry::new(), &BTreeSet::new()),
             )
             .unwrap();
         assert_eq!(user.username, "jane@example.com");
@@ -375,7 +376,7 @@ mod tests {
                 new_user(&realm),
                 &realm,
                 &BTreeSet::new(),
-                &ValidatorRegistry::new()
+                (&ValidatorRegistry::new(), &BTreeSet::new())
             )),
             ["username"]
         );
@@ -391,7 +392,7 @@ mod tests {
                 new_user(&strict),
                 &strict,
                 &BTreeSet::new(),
-                &ValidatorRegistry::new()
+                (&ValidatorRegistry::new(), &BTreeSet::new())
             )),
             ["attributes.department"]
         );
@@ -407,7 +408,7 @@ mod tests {
                 new_user(&lenient),
                 &lenient,
                 &BTreeSet::new(),
-                &ValidatorRegistry::new(),
+                (&ValidatorRegistry::new(), &BTreeSet::new()),
             )
             .unwrap();
         assert_eq!(user.attribute("department"), Some("it"));
@@ -432,7 +433,7 @@ mod tests {
                     ProfileTarget::Existing(&user),
                     &realm,
                     &BTreeSet::new(),
-                    &ValidatorRegistry::new(),
+                    (&ValidatorRegistry::new(), &BTreeSet::new()),
                 )
                 .unwrap(),
             user
@@ -468,10 +469,12 @@ pub enum AttributeAccessRepresentation {
 }
 
 impl ProfileMetadataRepresentation {
-    /// What an administrator may do with `user`'s profile in `realm`.
-    pub fn of(realm: &Realm, user: &User) -> Self {
+    /// What an administrator may do with `user`'s profile in `realm`, the `locked` attributes
+    /// read-only.
+    pub fn of(realm: &Realm, user: &User, locked: &BTreeSet<String>) -> Self {
         Self {
             attributes: UserProfile::for_realm(realm, ProfileContext::Admin)
+                .with_locked(locked)
                 .attributes(ProfileTarget::Existing(user))
                 .into_iter()
                 .filter_map(|attribute| {

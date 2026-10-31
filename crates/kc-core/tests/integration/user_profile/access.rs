@@ -1,14 +1,16 @@
-use kc_core::user_profile::{Access, ProfileContext, ProfileTarget, UserProfile};
+use std::collections::BTreeSet;
+
+use kc_core::user_profile::{Access, FieldErrorKind, ProfileContext, ProfileTarget, UserProfile};
 use kc_model::realm::{
     AttributeDefinition, AttributeRequirement, Localization, LoginSettings, ProfileRole,
-    UserProfileConfig,
+    UnmanagedAttributes, UserProfileConfig,
 };
 use kc_model::vocabulary::attribute::{EMAIL, FIRST_NAME, LAST_NAME, LOCALE, USERNAME};
 use kc_model::{ClientId, UserOrigin};
 
 use super::{
-    ALL_CONTEXTS, attribute, config_with, editable_username, email_as_username, jane, login,
-    new_user, permissions, scopes,
+    ALL_CONTEXTS, attribute, changes, config_with, editable_username, email_as_username, error,
+    errors_of, jane, login, new_user, permissions, scopes,
 };
 
 fn access_map(
@@ -475,4 +477,57 @@ fn access_helpers() {
     assert!(!Access::Hidden.is_visible());
     assert!(Access::ReadOnly.is_visible() && !Access::ReadOnly.is_editable());
     assert!(Access::Optional.is_editable() && Access::Required.is_editable());
+}
+
+#[test]
+fn locked_attributes_are_read_only_everywhere() {
+    let config = UserProfileConfig {
+        unmanaged_attributes: UnmanagedAttributes::Enabled,
+        ..UserProfileConfig::default()
+    };
+    let login = login();
+    let user = jane().with_attribute("department", ["it".to_owned()]);
+    let locked: BTreeSet<String> = [EMAIL, FIRST_NAME, "department"].map(str::to_owned).into();
+    let existing = ProfileTarget::Existing(&user);
+    for context in [
+        ProfileContext::Admin,
+        ProfileContext::Account,
+        ProfileContext::UpdateProfile,
+    ] {
+        let profile = UserProfile::new(&config, &login, context).with_locked(&locked);
+        let access: Vec<(String, Access)> = profile
+            .attributes(existing)
+            .into_iter()
+            .chain(profile.unmanaged(existing))
+            .map(|attribute| (attribute.name().to_owned(), attribute.access))
+            .collect();
+        let of = |name: &str| {
+            access
+                .iter()
+                .find(|(attribute, _)| attribute == name)
+                .map(|(_, access)| *access)
+        };
+        for name in &locked {
+            assert_eq!(of(name), Some(Access::ReadOnly), "{name} in {context:?}");
+        }
+        assert!(
+            of(LAST_NAME).is_some_and(Access::is_editable),
+            "{context:?}"
+        );
+        let submitted = changes(&[
+            (FIRST_NAME, &["Janet"]),
+            ("department", &["ops"]),
+            (LAST_NAME, &["Roe"]),
+        ]);
+        let mut refused = errors_of(profile.validate(existing, &submitted));
+        refused.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            refused,
+            [
+                error("department", FieldErrorKind::ReadOnly),
+                error(FIRST_NAME, FieldErrorKind::ReadOnly),
+            ],
+            "{context:?}"
+        );
+    }
 }

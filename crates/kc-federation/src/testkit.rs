@@ -149,6 +149,15 @@ impl UserFederation for FakeFederation {
         self.reachable(provider).map(|_| ())
     }
 
+    /// The attributes its users have.
+    fn managed(&self, _provider: FederationProvider<'_>) -> FederationResult<BTreeSet<String>> {
+        Ok(self
+            .users
+            .iter()
+            .flat_map(|(user, _)| user.attributes.keys().cloned())
+            .collect())
+    }
+
     /// Every user, whatever `changed_since` says.
     async fn users(
         &self,

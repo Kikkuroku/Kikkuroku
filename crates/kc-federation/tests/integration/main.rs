@@ -4,7 +4,7 @@ use std::sync::Arc;
 use chrono::Utc;
 use kc_federation::testkit::{FakeFederation, settings};
 use kc_federation::{
-    FederatedUser, FederationErrorKind, Federations, GroupRef, Lookup, RoleRef, SyncMode,
+    FederatedUser, FederationErrorKind, Federations, GroupRef, Locked, Lookup, RoleRef, SyncMode,
     SyncOutcome,
 };
 use kc_model::vocabulary::{attribute, component, management};
@@ -856,4 +856,118 @@ async fn disabled_and_unknown_providers_are_not_synced() {
             Some(FederationErrorKind::Misconfigured)
         );
     }
+}
+
+#[tokio::test]
+async fn read_only_providers_lock_what_they_set() {
+    let fixture = Fixture::new().await;
+    fixture.provider("directory", |settings| settings).await;
+    let directory = FakeFederation::default().with_user(
+        person("1", "jane").with_attribute("phone", vec!["1".to_owned()]),
+        PASSWORD,
+    );
+    let reading = federations(directory.clone());
+    let tx = fixture.tx().await;
+    let jane = username("jane");
+    let imported = reading
+        .import(
+            tx.as_ref(),
+            &fixture.realm,
+            &[Lookup::Username(&jane)],
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let locked = reading
+        .locked(tx.as_ref(), &fixture.realm, &imported)
+        .await
+        .unwrap();
+    assert_eq!(
+        locked.attributes,
+        [
+            attribute::USERNAME,
+            attribute::EMAIL,
+            attribute::FIRST_NAME,
+            attribute::LAST_NAME,
+            "phone"
+        ]
+        .map(str::to_owned)
+        .into()
+    );
+    assert!(locked.password);
+    let local = tx
+        .users()
+        .create(User::new(
+            UserId::generate(),
+            fixture.realm.context(),
+            username("local"),
+            Utc::now(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        reading
+            .locked(tx.as_ref(), &fixture.realm, &local)
+            .await
+            .unwrap(),
+        Locked::default()
+    );
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn unsynced_users_keep_their_own_profile() {
+    let directory = FakeFederation::default().with_user(person("1", "jane"), PASSWORD);
+    let reading = federations(directory.clone());
+    let jane = username("jane");
+    let unsynced = Fixture::new().await;
+    unsynced
+        .provider("directory", |settings| LdapFederation {
+            edit_mode: FederationEditMode::Unsynced,
+            ..settings
+        })
+        .await;
+    let tx = unsynced.tx().await;
+    let imported = reading
+        .import(
+            tx.as_ref(),
+            &unsynced.realm,
+            &[Lookup::Username(&jane)],
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        reading
+            .locked(tx.as_ref(), &unsynced.realm, &imported)
+            .await
+            .unwrap(),
+        Locked::default()
+    );
+    let edited = tx
+        .users()
+        .update(User {
+            last_name: Some("Roe".to_owned()),
+            ..imported
+        })
+        .await
+        .unwrap();
+    let disabled =
+        federations(directory.with_user(person("1", "jane").with_enabled(false), PASSWORD));
+    let refreshed = disabled
+        .refresh(tx.as_ref(), &unsynced.realm, edited)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        refreshed.last_name.as_deref(),
+        Some("Roe"),
+        "an unsynced user keeps their own profile"
+    );
+    assert!(
+        !refreshed.enabled,
+        "and follows the provider's enabled state"
+    );
 }

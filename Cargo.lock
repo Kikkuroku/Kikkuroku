@@ -1885,6 +1885,7 @@ dependencies = [
  "kc-authn",
  "kc-core",
  "kc-crypto",
+ "kc-federation",
  "kc-model",
  "kc-oidc",
  "kc-openapi",

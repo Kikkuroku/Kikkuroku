@@ -13,6 +13,7 @@ futures.workspace = true
 kc-authn.workspace = true
 kc-core.workspace = true
 kc-crypto.workspace = true
+kc-federation.workspace = true
 kc-model = { workspace = true, features = ["openapi"] }
 kc-oidc.workspace = true
 kc-openapi.workspace = true

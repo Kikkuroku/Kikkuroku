@@ -41,6 +41,7 @@
   "invalidTotpMessage": "Invalid authenticator code.",
   "missingUsernameMessage": "Please enter your username.",
   "missingPasswordMessage": "Please enter your password.",
+  "readOnlyPasswordMessage": "You can't update your password because your account is read-only.",
   "notMatchPasswordMessage": "The passwords do not match.",
   "invalidPasswordGenericMessage": "The password does not meet the password policy.",
   "expiredActionMessage": "The login took too long. Please start again.",
