@@ -69,7 +69,15 @@ app.kubernetes.io/component: server
 {{- $_ := set $storage "encryption" (dict "key" (dict "id" (toString .Values.encryption.keyId) "file" (printf "%s/key-encryption-key" $secrets))) }}
 {{- end }}
 {{- $owned := dict "http" (dict "bind" "0.0.0.0:8080") "management" (dict "bind" "0.0.0.0:9000") "storage" $storage "bootstrap" (dict "admin_username" .Values.bootstrap.adminUsername) }}
-{{- mergeOverwrite (deepCopy .Values.config) $owned | toPrettyJson }}
+{{- $sized := dict "storage" (dict "pool" (dict "max_connections" (include "kikkuroku.poolSize" . | int))) }}
+{{- mergeOverwrite $sized (deepCopy .Values.config) $owned | toPrettyJson }}
+{{- end }}
+
+{{/* Connections per pod, so every pod that may run at once stays within `database.maxConnections`. */}}
+{{- define "kikkuroku.poolSize" -}}
+{{- $replicas := ternary .Values.autoscaling.maxReplicas .Values.replicaCount .Values.autoscaling.enabled }}
+{{- $pods := add $replicas 1 (ternary 1 0 .Values.migrations.job) }}
+{{- max 1 (sub (div (int .Values.database.maxConnections) $pods) 1) }}
 {{- end }}
 
 {{/* The pod security context and the container one, shared by the server, the job and tests. */}}

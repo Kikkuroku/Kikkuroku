@@ -30,6 +30,12 @@ config:
   log:
     format: json
 
+database:
+  # Connections the release may open in all; unless `config.storage.pool.max_connections` is set,
+  # each pod's pool gets an equal share, counting the pods of a rolling update and the migration
+  # job.
+  maxConnections: 100
+
 # The secret holding `database-url`, `key-encryption-key` (with encryption) and, for the first
 # start only, `admin-password`.
 secret:
@@ -68,8 +74,7 @@ replicaCount: 3
 autoscaling:
   enabled: true
   minReplicas: 3
-  # Each replica opens up to `config.storage.pool.max_connections` (40) connections and one to
-  # listen: keep maxReplicas x 11 below the database's limit.
+  # Each pod's pool is sized from `database.maxConnections` and this.
   maxReplicas: 8
   targetCPUUtilizationPercentage: 70
 

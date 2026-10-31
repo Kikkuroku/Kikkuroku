@@ -11,6 +11,7 @@ pub(super) const SHUTDOWN_TIMEOUT_SECS: u64 = 10;
 pub(super) const SYSTEM_TENANT: &str = "system";
 pub(super) const CACHE_MAX_ENTRIES: u64 = 100_000;
 pub(super) const CACHE_TTL_SECS: u64 = 300;
+pub(super) const CACHE_USER_TTL_SECS: u64 = 30;
 pub(super) const POOL_MAX_CONNECTIONS: NonZeroU32 =
     NonZeroU32::new(40).expect("forty connections are not zero");
 pub(super) const POOL_ACQUIRE_TIMEOUT_SECS: NonZeroU64 =

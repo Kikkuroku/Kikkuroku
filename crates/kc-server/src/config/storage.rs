@@ -158,10 +158,13 @@ const UNPRINTABLE_KEY_ID: &str =
 const LONG_KEY_ID: &str = "a key id has at most";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct CacheConfig {
     pub max_entries: u64,
     /// Upper bound for staleness when an invalidation from another instance is lost.
     pub ttl_secs: u64,
+    /// The same bound for users, their memberships and revocations.
+    pub user_ttl_secs: u64,
     /// Unset: the storage's own (see [`StorageConfig::invalidation`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invalidation: Option<CacheInvalidation>,
@@ -172,6 +175,7 @@ impl Default for CacheConfig {
         Self {
             max_entries: defaults::CACHE_MAX_ENTRIES,
             ttl_secs: defaults::CACHE_TTL_SECS,
+            user_ttl_secs: defaults::CACHE_USER_TTL_SECS,
             invalidation: None,
         }
     }
@@ -204,6 +208,7 @@ impl From<CacheConfig> for kc_cache::CacheConfig {
         Self {
             max_entries: config.max_entries,
             time_to_live: Some(Duration::from_secs(config.ttl_secs)),
+            user_time_to_live: Some(Duration::from_secs(config.user_ttl_secs)),
         }
     }
 }

@@ -8,6 +8,7 @@ mod shared;
 mod store;
 mod system;
 mod transaction;
+mod unpublished;
 
 pub use bus::{BusError, BusErrorKind, Invalidation, InvalidationBus};
 pub use local::LocalBus;

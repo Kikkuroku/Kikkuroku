@@ -65,11 +65,20 @@ It is sent right after the commit instead, on a pool connection, because:
 - PostgreSQL serializes the commits of notifying transactions on a global lock; after commit
   that lock covers a tiny autocommit statement, not the configuration write itself.
 
-The price: when the process dies or the database becomes unreachable between `COMMIT` and
-`NOTIFY`, the invalidation is lost (the failure is logged) and other instances serve their
-cached entries until `time_to_live` (default 5 minutes) expires them — which is why the TTL
-stays on with `postgres` invalidation. Delivery is asynchronous in both designs: another
-instance may answer from its cache for the few milliseconds until the notification arrives.
+What can go wrong between `COMMIT` and `NOTIFY`, and what covers it:
+
+- **The database refuses the notification** (unreachable for a moment): the instance keeps
+  the scopes it could not publish and sends them with its next publication, at the latest a
+  second later (`redeliver`); more than 1024 pending scopes collapse into `All`.
+- **The process dies**: its pending scopes die with it. Every instance announces `All` when it
+  starts, so a restarted instance flushes the others; an instance that never comes back leaves
+  the others to `time_to_live`.
+- **`time_to_live`** bounds what remains: 5 minutes for configuration (`cache.ttl_secs`),
+  30 seconds for users, their memberships and revocations (`cache.user_ttl_secs`), where a
+  stale entry would let a disabled user or a revoked token through.
+
+Delivery is asynchronous in both designs: another instance may answer from its cache for the
+few milliseconds until the notification arrives.
 
 A listener connection that goes silent without breaking (a network partition, a frozen server,
 no TCP reset) is noticed through heartbeats: every subscription sends one on the channel every

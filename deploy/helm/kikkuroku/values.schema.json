@@ -52,6 +52,13 @@
         }
       }
     },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxConnections": { "type": "integer", "minimum": 4 }
+      }
+    },
     "secret": {
       "type": "object",
       "additionalProperties": false,

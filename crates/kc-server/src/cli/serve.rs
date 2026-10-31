@@ -76,7 +76,7 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
         jobs::spawn_metrics_upkeep(metrics.clone(), Metrics::UPKEEP_INTERVAL, shutdown.clone());
     let invalidations = storage
         .invalidations
-        .as_deref()
+        .clone()
         .map(|cache| jobs::spawn_invalidations(cache, shutdown.clone()));
     let stopping = config.shutdown;
     let state = AppState::new(storage.store, config)

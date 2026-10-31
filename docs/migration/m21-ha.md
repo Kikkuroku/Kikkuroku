@@ -19,9 +19,11 @@ instance alone.
 - Requests carry no affinity: logins, authorization codes, refresh tokens, DPoP and assertion
   replay checks (single-use entries), brute-force counters and sessions are all in the
   storage, so any instance continues what another started.
-- Configuration is cached per instance and follows the bus; `cache.ttl_secs` (default 300)
-  bounds how long an instance can serve outdated configuration when an invalidation is lost
-  (see "Publishing after commit" in [m2-cache.md](m2-cache.md)).
+- Configuration and users are cached per instance and follow the bus; invalidations the bus
+  refused are sent again, a starting instance flushes the others, and `cache.ttl_secs`
+  (default 300) and `cache.user_ttl_secs` (default 30) bound how long an instance can serve
+  outdated configuration or users when an invalidation is lost (see "Publishing after commit"
+  in [m2-cache.md](m2-cache.md)).
 - `cache.invalidation = "local"` with PostgreSQL is for exactly one instance.
 
 ## Periodic jobs
@@ -265,9 +267,13 @@ operator's guide.
   secrets as systemd credentials (`LoadCredential`, `file:%d/...`) and run as a dynamic user in a
   sandbox (`systemd-analyze security`: 1.1, "OK"): read-only system, no capabilities, private
   devices, users and `/tmp`, `@system-service` system calls, no writable executable memory.
-- **Connections:** each instance opens up to `storage.pool.max_connections` connections and one
-  more to listen for invalidations, so replicas × (`max_connections` + 1) stays below the
-  database's `max_connections`. `LISTEN` and the session settings need session pooling: behind
+- **Connections:** each instance opens up to `storage.pool.max_connections` connections (40 by
+  default) and one more to listen for invalidations, so replicas × (`max_connections` + 1)
+  has to stay below the database's `max_connections`. The Helm chart sizes the pool itself
+  from `database.maxConnections` (default 100): an equal share for every pod that may run at
+  once — `maxReplicas` (or `replicaCount`), the extra pod of a rolling update and the migration
+  job — 9 connections per pod with the chart's defaults; `config.storage.pool.max_connections`
+  overrides it. `LISTEN` and the session settings need session pooling: behind
   PgBouncer, use session mode or connect directly.
 - Signed images and a CycloneDX SBOM per release are M22.
 

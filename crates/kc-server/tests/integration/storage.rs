@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use kc_cache::CachedStore;
@@ -32,9 +33,12 @@ async fn postgres_invalidation_needs_the_postgres_storage() {
 
 #[tokio::test]
 async fn following_invalidations_stops_on_shutdown() {
-    let cache = CachedStore::new(MemoryStore::new(), CacheConfig::default().into());
+    let cache = Arc::new(CachedStore::new(
+        MemoryStore::new(),
+        CacheConfig::default().into(),
+    ));
     let shutdown = CancellationToken::new();
-    let follower = jobs::spawn_invalidations(&cache, shutdown.clone());
+    let follower = jobs::spawn_invalidations(cache, shutdown.clone());
     shutdown.cancel();
     tokio::time::timeout(STOP_WITHIN, follower)
         .await

@@ -69,6 +69,10 @@ pub(crate) struct CacheKey {
 }
 
 impl CacheKey {
+    pub(crate) const fn scope(&self) -> EpochScope {
+        self.scope
+    }
+
     /// The key of `lookup` in `scope` for a transaction that began at `begin`, or `None` when
     /// the cache must be bypassed: an epoch of the scope moved since, so cached entries could
     /// be older than the transaction's snapshot.
