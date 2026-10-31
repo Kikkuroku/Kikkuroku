@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use kc_core::{
     PasswordChange, PasswordChangeError, PolicyViolation, change_password, password_violations,
+    password_work,
 };
 use kc_crypto::PasswordHashing;
 use kc_federation::{FederationErrorKind, PasswordHandling};
@@ -13,7 +14,7 @@ use kc_storage::TenantTransaction;
 use kc_model::{CredentialKind, EventKind};
 
 use super::{ActionContext, ActionEvent, ActionOutcome, CredentialAction, RequiredActionProvider};
-use crate::error::{AuthError, AuthErrorKind, AuthResult};
+use crate::error::{AuthError, AuthResult};
 use crate::form::Form;
 use crate::outcome::{Message, Page};
 use crate::vocabulary::{event_detail, field};
@@ -187,10 +188,9 @@ fn changed(user: &User) -> User {
     }
 }
 
-/// Argon2 off the async workers.
+/// Argon2 off the async workers ([`password_work`]).
 pub(crate) async fn hash(password: String) -> AuthResult<SecretHash> {
-    tokio::task::spawn_blocking(move || PasswordHashing::default().hash(&password))
-        .await
-        .map_err(|err| AuthError::new(AuthErrorKind::Internal, err))?
+    password_work(move || PasswordHashing::default().hash(&password))
+        .await?
         .map_err(AuthError::from)
 }

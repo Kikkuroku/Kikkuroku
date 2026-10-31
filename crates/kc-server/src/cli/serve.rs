@@ -59,6 +59,7 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
         address = %config.http.bind,
         management = %config.management.bind,
         %instance,
+        password_hashes = kc_core::password_work_load().limit,
         "listening"
     );
 

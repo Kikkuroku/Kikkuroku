@@ -1,7 +1,7 @@
 use std::fmt;
 
 use async_trait::async_trait;
-use kc_core::{Factor, Verdict, after_success, password_expired, record_failure};
+use kc_core::{Factor, Verdict, after_success, password_expired, password_work, record_failure};
 use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_federation::{FederationError, FederationErrorKind, Lookup, PasswordCheck};
 use kc_model::realm::BruteForceProtection;
@@ -375,12 +375,12 @@ fn decoy() -> AuthResult<SecretHash> {
     SecretHash::from_phc(TIMING_DECOY).map_err(|err| AuthError::new(AuthErrorKind::Internal, err))
 }
 
-/// Checks `password` against `hash` off the async workers.
+/// Checks `password` against `hash` off the async workers ([`password_work`]).
 async fn verify(verifiers: &HashVerifiers, hash: SecretHash, password: String) -> AuthResult<bool> {
     let verifiers = verifiers.clone();
-    tokio::task::spawn_blocking(move || verifiers.verify(&hash, &password))
+    password_work(move || verifiers.verify(&hash, &password))
         .await
-        .map_err(|err| AuthError::new(AuthErrorKind::Internal, err))
+        .map_err(AuthError::from)
 }
 
 /// Why a credential did not sign the user in: the message to show, and the lockout the

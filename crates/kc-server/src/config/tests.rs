@@ -1,5 +1,5 @@
 use std::net::SocketAddr;
-use std::num::{NonZeroU32, NonZeroU64};
+use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 
 use figment::Jail;
 use kc_model::Secret;
@@ -170,11 +170,18 @@ fn management_and_telemetry_are_configurable() {
         assert_eq!(ServerConfig::default().management.bind.port(), 9000);
         assert_eq!(config.telemetry.sample_ratio, SampleRatio::ALL);
 
+        assert_eq!(config.password_hashing.concurrency, None);
+
         jail.set_env("KC_TELEMETRY__SAMPLE_RATIO", "0.25");
         jail.set_env("KC_SHUTDOWN__DELAY_SECS", "5");
+        jail.set_env("KC_PASSWORD_HASHING__CONCURRENCY", "4");
         let sampled: ServerConfig = ServerConfig::figment(Some(Path::new("kc.toml"))).extract()?;
         assert_eq!(sampled.telemetry.sample_ratio.get(), 0.25);
         assert_eq!(sampled.shutdown.delay_secs, 5);
+        assert_eq!(
+            sampled.password_hashing.concurrency.map(NonZeroUsize::get),
+            Some(4)
+        );
         jail.set_env("KC_TELEMETRY__SAMPLE_RATIO", "1.5");
         assert!(
             ServerConfig::figment(Some(Path::new("kc.toml")))

@@ -3,6 +3,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use kc_cache::{CacheStats, CachedStore};
+use kc_core::PasswordWorkLoad;
 use kc_storage::{PoolStats, Store};
 #[cfg(feature = "postgres")]
 use kc_storage_postgres::PgStore;
@@ -107,6 +108,7 @@ impl Metrics {
             .iter()
             .for_each(|cache| record_cache(cache.stats()));
         self.pool.iter().for_each(|pool| record_pool(pool.stats()));
+        record_password_hashes(kc_core::password_work_load());
         self.handle.render()
     }
 
@@ -136,6 +138,18 @@ fn record_pool(stats: PoolStats) {
     metrics::gauge!(metric::STORAGE_POOL_CONNECTIONS, label::STATE => value::pool::IN_USE)
         .set(stats.open.saturating_sub(stats.idle));
     metrics::gauge!(metric::STORAGE_POOL_MAX).set(stats.max);
+}
+
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "hash counts stay far below 2^53"
+)]
+fn record_password_hashes(load: PasswordWorkLoad) {
+    metrics::gauge!(metric::PASSWORD_HASHES, label::STATE => value::hashes::RUNNING)
+        .set(load.running as f64);
+    metrics::gauge!(metric::PASSWORD_HASHES, label::STATE => value::hashes::WAITING)
+        .set(load.waiting as f64);
+    metrics::gauge!(metric::PASSWORD_HASHES_MAX).set(load.limit.get() as f64);
 }
 
 impl fmt::Debug for Metrics {

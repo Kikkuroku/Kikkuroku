@@ -29,6 +29,10 @@ const DIRECTORY_DOWN: &str = "no answer from the directory";
 const CACHE_ENTRIES: &str = "kc_cache_entries";
 const CACHE_EVICTIONS: &str = "kc_cache_evictions_total";
 const EXPIRED: &str = r#"cause="expired""#;
+const PASSWORD_HASHES: &str = "kc_password_hashes";
+const PASSWORD_HASHES_MAX: &str = "kc_password_hashes_max";
+const RUNNING: &str = r#"state="running""#;
+const WAITING: &str = r#"state="waiting""#;
 
 struct Server {
     public: Router,
@@ -247,6 +251,9 @@ async fn metrics_endpoint_renders_the_prometheus_text_format() {
     assert!(sample(&metrics.body, "kc_cache_misses_total", &[]).is_some());
     assert!(sample(&metrics.body, CACHE_ENTRIES, &[]).is_some());
     assert!(sample(&metrics.body, CACHE_EVICTIONS, &[EXPIRED]).is_some());
+    assert!(sample(&metrics.body, PASSWORD_HASHES, &[RUNNING]).is_some());
+    assert!(sample(&metrics.body, PASSWORD_HASHES, &[WAITING]).is_some());
+    assert!(sample(&metrics.body, PASSWORD_HASHES_MAX, &[]).is_some());
 }
 
 #[tokio::test]

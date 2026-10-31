@@ -88,6 +88,9 @@ async fn run(
     extensions: &[Box<dyn Extension>],
 ) -> Result<(), BoxError> {
     let tracing = init_tracing(&config.log, &config.telemetry, writer)?;
+    if let Some(concurrency) = config.password_hashing.concurrency {
+        kc_core::limit_password_work(concurrency);
+    }
     let done = match extension::configure(&config, extensions) {
         Ok(extensions) => Box::pin(run_command(config, command, extensions)).await,
         Err(err) => Err(err.into()),

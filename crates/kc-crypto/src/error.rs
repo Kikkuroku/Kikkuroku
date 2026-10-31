@@ -37,7 +37,7 @@ impl CryptoError {
         Self::new(CryptoErrorKind::Malformed, message)
     }
 
-    pub(crate) fn internal(message: impl Into<String>) -> Self {
+    pub fn internal(message: impl Into<String>) -> Self {
         Self::new(CryptoErrorKind::Internal, message)
     }
 

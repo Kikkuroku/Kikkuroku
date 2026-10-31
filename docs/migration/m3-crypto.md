@@ -121,6 +121,22 @@ Decisions:
   tokens and user info encrypted for clients (m6-oidc.md). The JWKS lists the realm's
   encryption keys with `use: enc`.
 
+## Password hashing load
+
+An Argon2id hash or verification holds its memory cost (19 MiB with the default parameters)
+for its duration and runs on tokio's blocking thread pool, which grows to 512 threads; a burst of
+logins could take gigabytes and starve the pool's other work (file reads, key generation).
+Every hash and verification therefore goes through `kc_core::password_work`, which runs at
+most `password_hashing.concurrency` of them at once in the process (unset: the CPUs the process
+may use, cgroup quotas included); the others wait for their turn. A permit is held until the
+hash ends, also when the request that wanted it went away, and a hash that panics fails its
+request with an internal error instead of taking the process down. `kc_password_hashes`
+(`running`, `waiting`) and `kc_password_hashes_max` show the load. Keycloak's
+`Argon2PasswordHashProvider` limits the same way: a semaphore of `cpuCores` permits
+(`spi-password-hashing--argon2--cpu-cores`, default the available processors) around each hash,
+on the request's worker thread, with no metric of the queue. Rejecting logins beyond a rate is
+for the rate limits (M21), not for this queue.
+
 ## Password rehashing
 
 After a successful password login, a hash made with other Argon2 parameters than the current

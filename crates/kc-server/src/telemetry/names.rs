@@ -25,6 +25,8 @@ pub(crate) mod metric {
     pub(crate) const STORAGE_POOL_CONNECTIONS: &str = "kc_storage_pool_connections";
     pub(crate) const STORAGE_POOL_MAX: &str = "kc_storage_pool_max_connections";
     pub(crate) const PASSWORD_VERIFICATIONS: &str = "kc_password_verifications_total";
+    pub(crate) const PASSWORD_HASHES: &str = "kc_password_hashes";
+    pub(crate) const PASSWORD_HASHES_MAX: &str = "kc_password_hashes_max";
 
     /// Shared by all duration histograms, which get [`super::DURATION_BUCKETS`].
     pub(crate) const DURATION_SUFFIX: &str = "_seconds";
@@ -86,6 +88,12 @@ pub(crate) mod value {
     pub(crate) mod pool {
         pub(crate) const IDLE: &str = "idle";
         pub(crate) const IN_USE: &str = "in_use";
+    }
+
+    /// States of password hashes.
+    pub(crate) mod hashes {
+        pub(crate) const RUNNING: &str = "running";
+        pub(crate) const WAITING: &str = "waiting";
     }
 
     /// Why the cache removed entries on its own.
@@ -167,7 +175,7 @@ pub(crate) const COUNTERS: [(&str, &str); 13] = [
     ),
 ];
 
-pub(crate) const GAUGES: [(&str, &str); 4] = [
+pub(crate) const GAUGES: [(&str, &str); 6] = [
     (
         metric::EVENT_OUTBOX_LAG,
         "Seconds the oldest queued event has waited for its sink, as of the last round",
@@ -183,6 +191,14 @@ pub(crate) const GAUGES: [(&str, &str); 4] = [
     (
         metric::STORAGE_POOL_MAX,
         "Storage connections the pool opens at most",
+    ),
+    (
+        metric::PASSWORD_HASHES,
+        "Password hashes by state: running, or waiting for one of the limited slots",
+    ),
+    (
+        metric::PASSWORD_HASHES_MAX,
+        "Password hashes the process computes at most at once",
     ),
 ];
 
