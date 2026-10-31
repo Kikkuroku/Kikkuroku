@@ -2,7 +2,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use chrono::TimeDelta;
 use kc_core::Reference;
-use kc_federation::{FederationErrorKind, SyncMode};
+use kc_federation::{FederationErrorKind, SyncMode, remove_imported, unlink_imported};
 use kc_model::vocabulary::component;
 use kc_model::{
     AdminResource, AdminRoleMapping, Component, ComponentId, LdapFederation, LdapMapper,
@@ -13,12 +13,12 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::realm_route;
-use crate::api::{Api, Doc, get, post};
+use crate::api::{Api, Doc, delete, get, post};
 use crate::error::AdminError;
 use crate::escalation::administers;
 use crate::extract::{Body, Ids};
 use crate::representation::{
-    LdapMapperRepresentation, MapperReference, UserFederationRepresentation,
+    Count, LdapMapperRepresentation, MapperReference, UserFederationRepresentation,
 };
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
 use crate::version::{Precondition, Versioned};
@@ -142,6 +142,34 @@ pub(super) fn routes() -> Api {
                     .ok::<SyncReport>(),
             ),
         )
+        .route(
+            &provider(&[segment::USERS]),
+            delete(
+                remove_users,
+                Doc::new("Delete the users imported from an LDAP provider").ok::<Count>(),
+            ),
+        )
+        .route(
+            &provider(&[segment::UNLINKS]),
+            post(
+                unlink_users,
+                Doc::new("Make the users imported from an LDAP provider local users").ok::<Count>(),
+            ),
+        )
+        .merge(mapper_routes())
+}
+
+fn mapper_routes() -> Api {
+    let provider = |rest: &[&str]| {
+        realm_route(
+            &[
+                &[segment::USER_FEDERATION, capture::FEDERATION_PROVIDER],
+                rest,
+            ]
+            .concat(),
+        )
+    };
+    Api::new(tag::USER_FEDERATION)
         .route(
             &provider(&[segment::MAPPERS]),
             get(
@@ -418,6 +446,35 @@ async fn sync(
         removed: outcome.removed,
         failed: outcome.failed,
     }))
+}
+
+/// The users of a provider that may grant admin roles are a realm admin's to change.
+async fn remove_users(
+    request: AdminRequest<ManageRealm>,
+    Ids(path): Ids<ProviderPath>,
+) -> Result<Json<Count>, AdminError> {
+    let provider = find(&request, path.federation_provider).await?;
+    may_change(&request, &[ldap(&provider)])?;
+    let (state, realm) = (request.state.clone(), request.realm.clone());
+    request.close().await?;
+    let count = remove_imported(state.store(), &realm, provider.id)
+        .await
+        .map_err(|_| AdminError::internal())?;
+    Ok(Json(Count { count }))
+}
+
+async fn unlink_users(
+    request: AdminRequest<ManageRealm>,
+    Ids(path): Ids<ProviderPath>,
+) -> Result<Json<Count>, AdminError> {
+    let provider = find(&request, path.federation_provider).await?;
+    may_change(&request, &[ldap(&provider)])?;
+    let (state, realm) = (request.state.clone(), request.realm.clone());
+    request.close().await?;
+    let count = unlink_imported(state.store(), &realm, provider.id)
+        .await
+        .map_err(|_| AdminError::internal())?;
+    Ok(Json(Count { count }))
 }
 
 /// Sorted by name.

@@ -5,7 +5,7 @@ use chrono::Utc;
 use kc_federation::testkit::{FakeFederation, settings};
 use kc_federation::{
     FederatedUser, FederationErrorKind, Federations, GroupRef, Locked, Lookup, RoleRef, SyncMode,
-    SyncOutcome,
+    SyncOutcome, remove_imported, unlink_imported,
 };
 use kc_model::vocabulary::{attribute, component, management};
 use kc_model::{
@@ -969,5 +969,106 @@ async fn unsynced_users_keep_their_own_profile() {
     assert!(
         !refreshed.enabled,
         "and follows the provider's enabled state"
+    );
+}
+
+#[tokio::test]
+async fn imported_users_are_removed_or_made_local() {
+    let fixture = Fixture::new().await;
+    let directory = fixture.provider("directory", |settings| settings).await;
+    let other = fixture
+        .provider("other", |settings| LdapFederation {
+            priority: 1,
+            ..settings
+        })
+        .await;
+    let tx = fixture.tx().await;
+    let realm = fixture.realm.context();
+    let reader = tx
+        .roles()
+        .create(Role::realm_role(
+            RoleId::generate(),
+            realm,
+            "reader".parse().unwrap(),
+        ))
+        .await
+        .unwrap()
+        .id;
+    tx.commit().await.unwrap();
+    let both = FakeFederation::default()
+        .with_user(person("1", "jane").with_role(reader), PASSWORD)
+        .with_user(person("2", "john"), PASSWORD);
+    for provider in [directory.id, other.id] {
+        federations(both.clone())
+            .sync(
+                &fixture.store,
+                &fixture.realm,
+                provider,
+                SyncMode::Full,
+                Utc::now(),
+            )
+            .await
+            .unwrap();
+    }
+
+    let unlinked = unlink_imported(&fixture.store, &fixture.realm, directory.id)
+        .await
+        .unwrap();
+    assert_eq!(unlinked, 2);
+    let tx = fixture.tx().await;
+    let jane = tx
+        .users()
+        .get_by_username(realm, &username("jane"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(jane.origin, UserOrigin::Local);
+    assert_eq!(
+        tx.users().role_mappings(realm, jane.id).await.unwrap(),
+        BTreeSet::from([reader])
+    );
+    tx.rollback().await.unwrap();
+
+    assert_eq!(
+        remove_imported(&fixture.store, &fixture.realm, directory.id)
+            .await
+            .unwrap(),
+        0,
+        "unlinked users are no longer the provider's"
+    );
+    let tx = fixture.tx().await;
+    assert_eq!(
+        tx.users()
+            .count(realm, &UserQuery::default())
+            .await
+            .unwrap(),
+        2,
+        "the other provider imported nobody new: its users clash with the local ones"
+    );
+    tx.rollback().await.unwrap();
+
+    federations(FakeFederation::default().with_user(person("3", "ann"), PASSWORD))
+        .sync(
+            &fixture.store,
+            &fixture.realm,
+            other.id,
+            SyncMode::Full,
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        remove_imported(&fixture.store, &fixture.realm, other.id)
+            .await
+            .unwrap(),
+        1
+    );
+    let tx = fixture.tx().await;
+    assert_eq!(
+        tx.users()
+            .count(realm, &UserQuery::default())
+            .await
+            .unwrap(),
+        2
     );
 }

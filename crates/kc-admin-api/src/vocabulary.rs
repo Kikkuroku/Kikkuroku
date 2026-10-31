@@ -72,6 +72,8 @@ pub mod segment {
     pub const CHECKS: &str = "checks";
     /// Below a federation provider: imports and refreshes of its users.
     pub const SYNCS: &str = "syncs";
+    /// Below a federation provider: making its users local ones.
+    pub const UNLINKS: &str = "unlinks";
 }
 
 /// JSON members of user federation providers and their mappers named in field errors.
