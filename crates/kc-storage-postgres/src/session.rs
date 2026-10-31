@@ -2,28 +2,35 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Instant;
 
-use kc_model::EntityKind;
+use kc_model::{EntityKind, TenantId};
 use kc_storage::{Access, StorageError, StorageObserver, StorageResult, Work};
 use sqlx::{Connection, PgConnection, Postgres, Transaction};
 use tokio::sync::Mutex;
+use tracing::field::Empty;
+use tracing::{Instrument, Span};
 
 use crate::error::{OpResult, from_sql};
+use crate::vocabulary::span::{self, field, value};
 
 /// One database transaction shared by all repositories of a storage transaction.
 #[derive(Debug)]
 pub(crate) struct Session {
     tx: Mutex<Transaction<'static, Postgres>>,
     observer: Arc<dyn StorageObserver>,
+    /// The tenant the transaction is bound to; none for system transactions.
+    tenant: Option<TenantId>,
 }
 
 impl Session {
     pub(crate) fn new(
         tx: Transaction<'static, Postgres>,
         observer: Arc<dyn StorageObserver>,
+        tenant: Option<TenantId>,
     ) -> Self {
         Self {
             tx: Mutex::new(tx),
             observer,
+            tenant,
         }
     }
 
@@ -35,6 +42,7 @@ impl Session {
         let mut tx = self.tx.lock().await;
         timed(
             self.observer.as_ref(),
+            self.tenant,
             Work::Operation(entity, Access::Read),
             async {
                 op(&mut tx)
@@ -56,6 +64,7 @@ impl Session {
         let mut tx = self.tx.lock().await;
         timed(
             self.observer.as_ref(),
+            self.tenant,
             Work::Operation(entity, access),
             async {
                 let mut savepoint = tx.begin().await.map_err(StorageError::backend)?;
@@ -77,7 +86,7 @@ impl Session {
     }
 
     pub(crate) async fn commit(self) -> StorageResult<()> {
-        timed(self.observer.as_ref(), Work::Commit, async {
+        timed(self.observer.as_ref(), self.tenant, Work::Commit, async {
             self.tx
                 .into_inner()
                 .commit()
@@ -96,14 +105,43 @@ impl Session {
     }
 }
 
-/// Runs `work`, then tells `observer` how long it took and how it ended.
+/// Runs `work` of `tenant` in a span of its own, then tells `observer` how long it took and
+/// how it ended.
 pub(crate) async fn timed<T>(
     observer: &dyn StorageObserver,
+    tenant: Option<TenantId>,
     work: Work,
     run: impl Future<Output = StorageResult<T>>,
 ) -> StorageResult<T> {
+    let span = span_of(work, tenant);
     let started = Instant::now();
-    let result = run.await;
+    let result = run.instrument(span.clone()).await;
+    if result.is_err() {
+        span.record(field::OTEL_STATUS, value::ERROR);
+    }
     observer.observe(work, started.elapsed(), result.as_ref().err());
     result
+}
+
+/// The span of `work`, named by its operation and entity, as `read user`.
+fn span_of(work: Work, tenant: Option<TenantId>) -> Span {
+    let (operation, collection) = match work {
+        Work::Begin => (value::BEGIN, None),
+        Work::Operation(entity, access) => (access.as_str(), Some(entity.as_str())),
+        Work::Commit => (value::COMMIT, None),
+    };
+    let name = collection.map_or_else(
+        || operation.to_owned(),
+        |collection| [operation, span::NAME_SEPARATOR, collection].concat(),
+    );
+    tracing::info_span!(
+        span::STORAGE,
+        { field::SYSTEM } = value::POSTGRESQL,
+        { field::OPERATION } = operation,
+        { field::COLLECTION } = collection,
+        { field::TENANT } = tenant.map(tracing::field::display),
+        { field::OTEL_NAME } = name,
+        { field::OTEL_KIND } = value::CLIENT,
+        { field::OTEL_STATUS } = Empty,
+    )
 }

@@ -434,9 +434,9 @@ are in place.
 - [x] Metrics: browser login and admin event counters, lockouts; tenant/realm labels opt-in
 - [x] OpenTelemetry tracing: request spans (method, route, status, latency, tenant, realm), OTLP
       export behind the `otel` feature (`telemetry.otlp_endpoint`)
-- [ ] OpenTelemetry tracing: W3C trace context in and out (JWKS fetch, back-channel logout),
-      storage spans with tenant/realm attributes, sampling config *(trace context and sampling
-      done; storage spans open)*
+- [x] OpenTelemetry tracing: W3C trace context in and out (JWKS fetch, back-channel logout),
+      storage spans with tenant/realm attributes, sampling config *(storage spans of the
+      PostgreSQL backend carry the tenant; the realm is on the request span they belong to)*
 - [x] Logs: trace and request ids in JSON logs; redaction of tokens, passwords and codes
       enforced by types and tested
 - [x] Event sinks: log listener and HTTP webhook sink (signed payloads, retries, after commit)
