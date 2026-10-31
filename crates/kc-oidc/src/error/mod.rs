@@ -66,6 +66,9 @@ pub enum OAuthErrorKind {
     ProviderTokenExpired,
     /// The resource server grants nothing asked for (UMA 2.0 Grant section 3.3.6).
     RequestDenied,
+    /// The resource a resource server addresses does not exist (UMA 2.0 Federated
+    /// Authorization section 3.2.1).
+    NotFound,
 }
 
 impl OAuthErrorKind {
@@ -113,6 +116,7 @@ impl OAuthErrorKind {
             Self::NotLinked => "not_linked",
             Self::ProviderTokenExpired => "token_expired",
             Self::RequestDenied => "request_denied",
+            Self::NotFound => "not_found",
         }
     }
 }

@@ -2,6 +2,7 @@ mod authorization;
 mod discovery;
 mod introspection;
 mod provider_tokens;
+pub(crate) mod resource_set;
 mod session_end;
 mod token;
 mod userinfo;

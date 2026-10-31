@@ -15,6 +15,7 @@ pub mod logout;
 pub mod organization;
 mod params;
 pub mod registration;
+pub mod resource_set;
 mod restriction;
 mod scope;
 pub mod single_use;

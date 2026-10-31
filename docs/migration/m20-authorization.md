@@ -73,6 +73,21 @@ server which of its resources and scopes who asks may use.
 | `ticket`, `claim_token`, `submit_request`, `rpt` (adding to an earlier token), `response_permissions_limit` | Not ported |
 | Event `PERMISSION_TOKEN` | `permission_token` |
 
+## Resource registration
+
+Resource servers manage their resources at `/realms/{realm}/authz/protection/resource_set`
+(UMA 2.0 Federated Authorization section 3.2).
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| A protection API token: an access token of the resource server with the `uma_protection` role | A bearer access token of the resource server's own service account (client credentials); the server has to allow registration (`registration: allowed`), otherwise 403 `insufficient_scope` |
+| `POST` creates, `GET/PUT/DELETE /{id}` | Same; `POST` answers 201 with the resource, `PUT` 200 with it, `DELETE` 204; an unknown id answers 404 `not_found` |
+| Representation: `_id`, `name`, `displayName`, `type`, `uris`, `resource_scopes`, `icon_uri`, `owner`, `ownerManagedAccess`, `attributes` | `_id`, `name`, `display_name`, `type`, `uris`, `resource_scopes` (by name), `icon_uri`, `attributes`; no owner. Unknown members are refused |
+| Scopes a resource names that do not exist are created | Same |
+| A name in use: 409 | 400 `invalid_request` |
+| `GET` lists ids; `name`, `uri`, `owner`, `type`, `scope`, `matchingUri`, `exactName`, `deep`, `first`, `max` | `name` (exact), `uri` (one of the resource's), `type`, `scope`, `deep` (whole resources), `first`, `max`; by name |
+| Permission tickets, policies of user-owned resources (`/permission`, `/uma-policy`) | Not ported |
+
 ## Storage
 
 The contract is in `kc-storage` (`ResourceScopeRepository`, `ResourceRepository`,

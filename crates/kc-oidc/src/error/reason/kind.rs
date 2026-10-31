@@ -49,7 +49,11 @@ impl Reason {
             | Self::NotificationEndpointMissing
             | Self::InvalidNotificationToken
             | Self::InvalidChannelResponse
-            | Self::MalformedPermission(_) => OAuthErrorKind::InvalidRequest,
+            | Self::MalformedPermission(_)
+            | Self::ResourceExists(_)
+            | Self::MalformedResourceSet
+            | Self::MalformedResourceQuery => OAuthErrorKind::InvalidRequest,
+            Self::UnknownResourceSet => OAuthErrorKind::NotFound,
             Self::InvalidBindingMessage => OAuthErrorKind::InvalidBindingMessage,
             Self::UnknownUser => OAuthErrorKind::UnknownUserId,
             Self::InvalidRequestUri => OAuthErrorKind::InvalidRequestUri,
@@ -144,9 +148,9 @@ impl Reason {
             | Self::MissingBearerToken
             | Self::InvalidInitialAccessToken
             | Self::InvalidRegistrationToken => OAuthErrorKind::InvalidToken,
-            Self::OpenIdScopeRequired | Self::RegistrationRefused(_) => {
-                OAuthErrorKind::InsufficientScope
-            }
+            Self::OpenIdScopeRequired
+            | Self::RegistrationRefused(_)
+            | Self::ResourceRegistrationRefused => OAuthErrorKind::InsufficientScope,
             Self::NoSigningKey | Self::NoClientEncryptionKey | Self::Internal => {
                 OAuthErrorKind::ServerError
             }
