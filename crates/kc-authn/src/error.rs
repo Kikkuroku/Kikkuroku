@@ -2,6 +2,7 @@ use std::error::Error;
 use std::fmt;
 
 use kc_crypto::CryptoError;
+use kc_federation::FederationError;
 use kc_storage::StorageError;
 
 use crate::config::ConfigError;
@@ -23,6 +24,8 @@ pub enum AuthErrorKind {
     UnknownProvider,
     /// A flow step's configuration cannot be read by its provider.
     InvalidConfig,
+    /// A user federation provider failed in a way a login does not pass over.
+    Federation,
     Internal,
 }
 
@@ -48,6 +51,12 @@ impl fmt::Display for AuthError {
 impl Error for AuthError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         Some(self.source.as_ref())
+    }
+}
+
+impl From<FederationError> for AuthError {
+    fn from(err: FederationError) -> Self {
+        Self::new(AuthErrorKind::Federation, err)
     }
 }
 

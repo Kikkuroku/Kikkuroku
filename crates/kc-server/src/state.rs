@@ -8,7 +8,10 @@ use kc_broker::{
 };
 use kc_core::{EventListener, EventPublisher, EventSink, LoggingListener};
 use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders, TrustAnchors};
+use kc_federation::Federations;
+use kc_federation_ldap::LdapUserFederation;
 use kc_login::LoginService;
+use kc_model::vocabulary::component;
 use kc_model::{ProviderId, Realm, Tenant, TenantAddress};
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
 use kc_oidc::grant::ciba::{
@@ -44,6 +47,11 @@ pub const LOG_LISTENER: &str = "log";
 
 fn built_in_id(id: &str) -> ProviderId {
     ProviderId::parse(id).expect("built-in listener and sink ids are valid")
+}
+
+/// The built-in kinds of user federation provider.
+fn federations() -> Federations {
+    Federations::default().with(component::LDAP, Arc::new(LdapUserFederation::default()))
 }
 
 /// Realms whose parsed keys are kept in memory.
@@ -100,7 +108,8 @@ impl Default for OidcServices {
                     HumanChecks::default(),
                 ))),
                 with_link_action(RequiredActions::built_in()),
-            ),
+            )
+            .with_federations(federations()),
             theme: Arc::new(Theme::built_in().expect("the built-in theme is valid")),
             backchannel: Arc::new(NoBackchannel),
             channel: Arc::new(NoAuthenticationChannel),
@@ -170,7 +179,8 @@ impl OidcServices {
             FlowEngine::new(extensions.registry(with_first_login_steps(builtin::built_in()))),
             extensions.required_actions(with_link_action(RequiredActions::built_in())),
         )
-        .with_client_keys(Arc::clone(&jwks));
+        .with_client_keys(Arc::clone(&jwks))
+        .with_federations(federations());
         Ok(Self {
             tokens: broker
                 .as_ref()

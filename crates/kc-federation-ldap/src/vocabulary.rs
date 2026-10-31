@@ -1,5 +1,11 @@
 //! LDAP protocol values (RFC 4511) and search filter syntax (RFC 4515).
 
+/// Digits of lowercase hexadecimal.
+pub(crate) const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
+pub(crate) const HEX_RADIX: u32 = 16;
+/// Hex digits a byte is written with.
+pub(crate) const BYTE_DIGITS: usize = 2;
+
 /// How error messages list the failures behind them.
 pub(crate) mod report {
     /// Between what failed and why.
@@ -24,6 +30,8 @@ pub(crate) mod filter {
     pub(crate) const EQUALS: char = '=';
     /// After an attribute: the presence filter.
     pub(crate) const PRESENT: &str = "=*";
+    /// Starts a byte written as two hex digits.
+    pub(crate) const BYTE_ESCAPE: char = '\\';
     /// Characters of assertion values written as `\` and two hex digits (RFC 4515 section 3).
     pub(crate) const ESCAPED: [(char, &str); 5] = [
         ('\\', "\\5c"),
@@ -32,4 +40,26 @@ pub(crate) mod filter {
         (')', "\\29"),
         ('\0', "\\00"),
     ];
+}
+
+/// Attributes and values of user entries.
+pub(crate) mod user {
+    pub(crate) const OBJECT_CLASS: &str = "objectClass";
+    /// Read into the profile until attribute mappers configure it.
+    pub(crate) const EMAIL: &str = "mail";
+    pub(crate) const FIRST_NAME: &str = "givenName";
+    pub(crate) const LAST_NAME: &str = "sn";
+    /// Active Directory's binary id of an entry.
+    pub(crate) const OBJECT_GUID: &str = "objectGUID";
+    /// The byte length of a GUID.
+    pub(crate) const GUID_BYTES: usize = 16;
+    /// The order the bytes of an Active Directory GUID are written in, by group.
+    pub(crate) const GUID_GROUPS: [&[usize]; 5] = [
+        &[3, 2, 1, 0],
+        &[5, 4],
+        &[7, 6],
+        &[8, 9],
+        &[10, 11, 12, 13, 14, 15],
+    ];
+    pub(crate) const GUID_SEPARATOR: &str = "-";
 }

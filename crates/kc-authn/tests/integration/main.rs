@@ -5,6 +5,7 @@ mod browser_flow;
 mod common;
 mod conditions;
 mod delete_actions;
+mod federation;
 mod identity_first;
 mod identity_provider;
 mod levels;

@@ -45,6 +45,7 @@ server-rendered pages in M7.
 | `kc-email` | Sender port, SMTP adapter, e-mail templates, outbox (action tokens live in `kc-login`) | M11 ✅ |
 | `kc-account-api` | Account self-service API (own JSON), OpenAPI | M12 ✅ |
 | `kc-broker` | IdP connectors, first broker login, IdP mappers | M14 |
+| `kc-federation` | User federation port, provider registry, importing federated users | M16 |
 | `kc-federation-ldap` | LDAP/AD federation | M16 |
 | `kc-xmlsec`, `kc-saml` | Strict XML security; SAML 2.0 IdP and broker | M19 |
 
@@ -636,11 +637,12 @@ Needs: M8, M11, M12; M7's validation engine.
 - [x] Client on `ldap3` (tokio, rustls): pool, StartTLS/LDAPS, bind `Secret`, timeouts, paged
       search *(`kc_model::LdapConnection`, the `Directory` port and `LdapDirectory`; several URLs
       tried in order; typed RFC 4515 filters; tests on an OpenLDAP container)*
-- [ ] `UserFederation` trait + registry; typed provider config in its `Component` (M1 deferred)
-      *(typed `ComponentConfig` with `LdapFederation`, `FederationLink` of imported users done;
-      trait and registry open)*
+- [x] `UserFederation` trait + registry; typed provider config in its `Component` (M1 deferred)
+      *(`kc-federation`: `UserFederation`, `Federations`; typed `ComponentConfig` with
+      `LdapFederation`, `FederationLink` of imported users)*
 - [ ] Import mode (decision 14): users mirrored with a federated origin, refreshed on login,
-      password check by bind; read-only, writable and unsynced edit modes
+      password check by bind; read-only, writable and unsynced edit modes *(import on login,
+      refresh, password by bind, unsynced local passwords done; read-only enforcement open)*
 - [ ] Mappers: attribute, full name, hardcoded attribute/role/group, group (nested, `member` or
       `memberOf`), role, AD account controls
 - [ ] Sync jobs: full and changed users per provider, cancellable, single runner (M21's job

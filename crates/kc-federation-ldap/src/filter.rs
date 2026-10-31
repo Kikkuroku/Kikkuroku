@@ -1,5 +1,6 @@
 use std::fmt;
 
+use crate::guid::hex;
 use crate::vocabulary::filter;
 
 /// A search filter (RFC 4515). Assertion values are escaped when it is written (RFC 4515
@@ -10,6 +11,11 @@ pub enum Filter {
     Equals {
         attribute: String,
         value: String,
+    },
+    /// `attribute` has the binary `value`, such as an `objectGUID`; every byte is escaped.
+    EqualsBytes {
+        attribute: String,
+        value: Vec<u8>,
     },
     /// `attribute` has any value.
     Present {
@@ -47,6 +53,20 @@ impl fmt::Display for Filter {
                 filter::OPEN,
                 filter::EQUALS,
                 escaped(value),
+                filter::CLOSE
+            ),
+            Self::EqualsBytes { attribute, value } => write!(
+                f,
+                "{}{attribute}{}{}{}",
+                filter::OPEN,
+                filter::EQUALS,
+                value
+                    .iter()
+                    .flat_map(|&byte| {
+                        let [high, low] = hex(byte);
+                        [filter::BYTE_ESCAPE, high, low]
+                    })
+                    .collect::<String>(),
                 filter::CLOSE
             ),
             Self::Present { attribute } => write!(
@@ -108,6 +128,14 @@ mod tests {
             ])
             .to_string(),
             r"(|(cn=a\00b)(sn=x))"
+        );
+        assert_eq!(
+            Filter::EqualsBytes {
+                attribute: "objectGUID".to_owned(),
+                value: vec![0x0a, 0xff],
+            }
+            .to_string(),
+            r"(objectGUID=\0a\ff)"
         );
     }
 }

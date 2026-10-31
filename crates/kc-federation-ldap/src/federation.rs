@@ -1,0 +1,318 @@
+use std::fmt;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use kc_federation::{
+    FederatedUser, FederationError, FederationErrorKind, FederationResult, Lookup, UserFederation,
+};
+use kc_model::{
+    Component, ComponentId, Email, LdapConnection, LdapFederation, LdapScope, LdapVendor, Secret,
+    Username,
+};
+use moka::sync::Cache;
+
+use crate::adapter::LdapDirectory;
+use crate::directory::{Directory, Scope, Search};
+use crate::entry::Entry;
+use crate::error::{LdapError, LdapErrorKind};
+use crate::filter::Filter;
+use crate::guid::{guid_bytes, guid_text};
+use crate::vocabulary::user;
+
+/// The providers' directories kept at most.
+const DIRECTORIES: u64 = 1024;
+
+/// LDAP directories as user federation providers. Each provider gets its own `LdapDirectory`,
+/// made again once its connection settings change. Until attribute mappers configure them,
+/// the profile reads `mail`, `givenName` and `sn`.
+pub struct LdapUserFederation {
+    directories: Cache<ComponentId, Arc<Cached>>,
+}
+
+struct Cached {
+    connection: LdapConnection,
+    directory: Arc<LdapDirectory>,
+}
+
+impl Default for LdapUserFederation {
+    fn default() -> Self {
+        Self {
+            directories: Cache::new(DIRECTORIES),
+        }
+    }
+}
+
+impl fmt::Debug for LdapUserFederation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LdapUserFederation")
+            .field("directories", &self.directories.entry_count())
+            .finish()
+    }
+}
+
+impl LdapUserFederation {
+    /// The settings and directory of `provider`.
+    fn provider<'a>(
+        &self,
+        provider: &'a Component,
+    ) -> FederationResult<(&'a LdapFederation, Arc<LdapDirectory>)> {
+        let federation = provider.config.ldap_federation().ok_or_else(|| {
+            FederationError::new(
+                FederationErrorKind::Misconfigured,
+                format!("{} is no LDAP provider", provider.name),
+            )
+        })?;
+        if let Some(cached) = self
+            .directories
+            .get(&provider.id)
+            .filter(|cached| cached.connection == federation.connection)
+        {
+            return Ok((federation, Arc::clone(&cached.directory)));
+        }
+        let directory = Arc::new(LdapDirectory::new(&federation.connection).map_err(failed)?);
+        self.directories.insert(
+            provider.id,
+            Arc::new(Cached {
+                connection: federation.connection.clone(),
+                directory: Arc::clone(&directory),
+            }),
+        );
+        Ok((federation, directory))
+    }
+}
+
+#[async_trait]
+impl UserFederation for LdapUserFederation {
+    async fn find(
+        &self,
+        provider: &Component,
+        lookup: Lookup<'_>,
+    ) -> FederationResult<Option<FederatedUser>> {
+        let (federation, directory) = self.provider(provider)?;
+        let condition = match lookup {
+            Lookup::Username(username) => Filter::equals(
+                federation.users.username_attribute.as_str(),
+                username.as_str(),
+            ),
+            Lookup::Email(email) => Filter::equals(user::EMAIL, email.as_str()),
+        };
+        Ok(only_entry(directory.as_ref(), federation, condition)
+            .await?
+            .and_then(|entry| federated_user(federation, &entry)))
+    }
+
+    async fn get(
+        &self,
+        provider: &Component,
+        external_id: &str,
+    ) -> FederationResult<Option<FederatedUser>> {
+        let (federation, directory) = self.provider(provider)?;
+        Ok(only_entry(
+            directory.as_ref(),
+            federation,
+            identified(federation, external_id),
+        )
+        .await?
+        .and_then(|entry| federated_user(federation, &entry)))
+    }
+
+    async fn authenticate(
+        &self,
+        provider: &Component,
+        external_id: &str,
+        password: &str,
+    ) -> FederationResult<bool> {
+        let (federation, directory) = self.provider(provider)?;
+        match only_entry(
+            directory.as_ref(),
+            federation,
+            identified(federation, external_id),
+        )
+        .await?
+        {
+            Some(entry) => directory
+                .authenticate(&entry.dn, &Secret::new(password))
+                .await
+                .map_err(failed),
+            None => Ok(false),
+        }
+    }
+
+    async fn check(&self, provider: &Component) -> FederationResult<()> {
+        let (_, directory) = self.provider(provider)?;
+        directory.check().await.map_err(failed)
+    }
+}
+
+/// The one user entry matching `condition`; refused when several do.
+async fn only_entry(
+    directory: &dyn Directory,
+    federation: &LdapFederation,
+    condition: Filter,
+) -> FederationResult<Option<Entry>> {
+    let users = &federation.users;
+    let filter = Filter::And(
+        users
+            .object_classes
+            .iter()
+            .map(|class| Filter::equals(user::OBJECT_CLASS, class.as_str()))
+            .chain(
+                users
+                    .filter
+                    .iter()
+                    .map(|filter| Filter::Raw(filter.clone())),
+            )
+            .chain([condition])
+            .collect(),
+    );
+    let attributes = [
+        users.username_attribute.as_str(),
+        users.uuid_attribute.as_str(),
+        user::EMAIL,
+        user::FIRST_NAME,
+        user::LAST_NAME,
+    ];
+    let scope = match users.scope {
+        LdapScope::OneLevel => Scope::OneLevel,
+        LdapScope::Subtree => Scope::Subtree,
+    };
+    let found = directory
+        .search(&Search {
+            base: &users.dn,
+            scope,
+            filter: &filter,
+            attributes: &attributes,
+        })
+        .await
+        .map_err(failed)?;
+    match <[Entry; 1]>::try_from(found) {
+        Ok([entry]) => Ok(Some(entry)),
+        Err(found) if found.is_empty() => Ok(None),
+        Err(_) => Err(FederationError::new(
+            FederationErrorKind::Refused,
+            "several user entries match",
+        )),
+    }
+}
+
+/// The condition the entry of the user `external_id` matches: Active Directory's binary
+/// `objectGUID` by its bytes, any other id as text.
+fn identified(federation: &LdapFederation, external_id: &str) -> Filter {
+    let attribute = federation.users.uuid_attribute.as_str();
+    match guid_bytes(external_id) {
+        Some(value) if is_object_guid(federation) => Filter::EqualsBytes {
+            attribute: attribute.to_owned(),
+            value,
+        },
+        _ => Filter::equals(attribute, external_id),
+    }
+}
+
+fn is_object_guid(federation: &LdapFederation) -> bool {
+    federation.vendor == LdapVendor::ActiveDirectory
+        && federation
+            .users
+            .uuid_attribute
+            .as_str()
+            .eq_ignore_ascii_case(user::OBJECT_GUID)
+}
+
+/// The user of `entry`; none without a valid username or an id.
+fn federated_user(federation: &LdapFederation, entry: &Entry) -> Option<FederatedUser> {
+    let users = &federation.users;
+    let id = users.uuid_attribute.as_str();
+    let external_id = if is_object_guid(federation) {
+        entry
+            .binary(id)
+            .first()
+            .map(Vec::as_slice)
+            .or_else(|| entry.first(id).map(str::as_bytes))
+            .and_then(guid_text)
+    } else {
+        entry.first(id).map(str::to_owned)
+    };
+    let text = |attribute: &str| entry.first(attribute).map(str::to_owned);
+    Some(FederatedUser {
+        external_id: external_id?,
+        username: Username::parse(entry.first(users.username_attribute.as_str())?).ok()?,
+        email: entry
+            .first(user::EMAIL)
+            .and_then(|email| Email::parse(email).ok()),
+        first_name: text(user::FIRST_NAME),
+        last_name: text(user::LAST_NAME),
+    })
+}
+
+fn failed(err: LdapError) -> FederationError {
+    let kind = match err.kind() {
+        LdapErrorKind::Unavailable => FederationErrorKind::Unavailable,
+        LdapErrorKind::Credentials | LdapErrorKind::Configuration => {
+            FederationErrorKind::Misconfigured
+        }
+        _ => FederationErrorKind::Refused,
+    };
+    FederationError::new(kind, err)
+}
+
+#[cfg(test)]
+mod tests {
+    use kc_model::{LdapAttribute, LdapBind, LdapDn, LdapUrl, LdapUsers};
+
+    use super::*;
+
+    fn active_directory() -> LdapFederation {
+        let attribute = |name: &str| LdapAttribute::parse(name).unwrap();
+        LdapFederation {
+            vendor: LdapVendor::ActiveDirectory,
+            ..LdapFederation::new(
+                LdapConnection::new(
+                    vec![LdapUrl::parse("ldap://ad.example").unwrap()],
+                    LdapBind::Anonymous,
+                ),
+                LdapUsers {
+                    dn: LdapDn::parse("cn=users,dc=example,dc=org").unwrap(),
+                    scope: LdapScope::Subtree,
+                    object_classes: vec![attribute("person")],
+                    filter: None,
+                    username_attribute: attribute("sAMAccountName"),
+                    rdn_attribute: attribute("cn"),
+                    uuid_attribute: attribute("objectGUID"),
+                },
+            )
+        }
+    }
+
+    #[test]
+    fn active_directory_guids_are_read_and_searched_as_bytes() {
+        let federation = active_directory();
+        let guid: Vec<u8> = (0..16).collect();
+        let entry = Entry::new(
+            LdapDn::parse("cn=jane,cn=users,dc=example,dc=org").unwrap(),
+            [("sAMAccountName".to_owned(), vec!["jane".to_owned()])],
+            [("objectGUID".to_owned(), vec![guid.clone()])],
+        );
+        let user = federated_user(&federation, &entry).unwrap();
+        assert_eq!(user.external_id, "03020100-0504-0706-0809-0a0b0c0d0e0f");
+        assert_eq!(
+            identified(&federation, &user.external_id),
+            Filter::EqualsBytes {
+                attribute: "objectGUID".to_owned(),
+                value: guid,
+            }
+        );
+        assert_eq!(
+            identified(&federation, "not-a-guid"),
+            Filter::equals("objectGUID", "not-a-guid")
+        );
+
+        let other = LdapFederation {
+            vendor: LdapVendor::Other,
+            ..federation
+        };
+        assert_eq!(
+            identified(&other, &user.external_id),
+            Filter::equals("objectGUID", user.external_id.as_str())
+        );
+        assert_eq!(federated_user(&other, &entry), None);
+    }
+}
