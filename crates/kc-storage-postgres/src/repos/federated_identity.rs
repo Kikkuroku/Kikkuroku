@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use kc_model::{Alias, EntityKind, FederatedIdentity, RealmContext, Secret, UserId};
+use kc_model::{Alias, EntityKind, FederatedIdentity, RealmContext, UserId};
 use kc_storage::vocabulary::separator::COMPOSITE_ID;
 use kc_storage::{FederatedIdentityRepository, StorageError, StorageResult};
 use sea_query::{Condition, Expr, ExprTrait, Order};
@@ -9,6 +9,7 @@ use uuid::Uuid;
 use crate::error::OpResult;
 use crate::rows::{id, parsed, touched, uuid, value};
 use crate::schema::FederatedIdentities;
+use crate::sealing::{opened_text, sealed_text};
 use crate::sql::{Fields, Run, byte_order, col, insert, matching, scope_fields, select, update};
 use crate::tx::{PgTenantTransaction, Scope};
 
@@ -32,12 +33,15 @@ fn federated_identity(row: &PgRow) -> OpResult<FederatedIdentity> {
         identity_provider: parsed(row, FederatedIdentities::IdentityProvider)?,
         subject: value(row, FederatedIdentities::Subject)?,
         username: value(row, FederatedIdentities::Username)?,
-        token: value::<Option<String>>(row, FederatedIdentities::Token)?.map(Secret::new),
+        token: value::<Option<String>>(row, FederatedIdentities::Token)?
+            .map(opened_text)
+            .transpose()?,
     })
 }
 
-fn fields(identity: &FederatedIdentity) -> Fields<FederatedIdentities> {
-    vec![
+/// The columns of `identity` besides its key; the token sealed.
+fn fields(identity: &FederatedIdentity) -> OpResult<Fields<FederatedIdentities>> {
+    Ok(vec![
         (
             FederatedIdentities::Subject,
             Expr::val(identity.subject.as_str()),
@@ -48,14 +52,9 @@ fn fields(identity: &FederatedIdentity) -> Fields<FederatedIdentities> {
         ),
         (
             FederatedIdentities::Token,
-            Expr::val(
-                identity
-                    .token
-                    .as_ref()
-                    .map(|token| token.expose().to_owned()),
-            ),
+            Expr::val(identity.token.as_ref().map(sealed_text).transpose()?),
         ),
-    ]
+    ])
 }
 
 fn of_user(scope: Scope, user: Uuid) -> Condition {
@@ -84,7 +83,7 @@ impl FederatedIdentityRepository for PgTenantTransaction {
                             Expr::val(identity.identity_provider.as_str()),
                         ),
                     ],
-                    fields(&identity),
+                    fields(&identity)?,
                 ]
                 .concat(),
             )?
@@ -154,7 +153,7 @@ impl FederatedIdentityRepository for PgTenantTransaction {
         let scope = self.scope_of(&identity)?;
         self.write(KIND, async move |conn| {
             let result = update(
-                fields(&identity),
+                fields(&identity)?,
                 key(scope, uuid(identity.user_id), &identity.identity_provider),
             )
             .run(conn)

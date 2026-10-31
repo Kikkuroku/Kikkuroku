@@ -21,4 +21,6 @@ Operational notes:
   application role.
 - Cache invalidation between instances uses `LISTEN/NOTIFY` on the store's database
   (`PgInvalidationBus`, see [m2-cache.md](m2-cache.md#several-instances)).
+- Secrets are sealed with per-tenant data keys when key encryption keys are configured
+  (`PgStore::with_encryption`, [m3-crypto.md](m3-crypto.md#secrets-at-rest-m22)).
 - Not done yet: pool tuning options, query-driven indexes.

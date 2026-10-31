@@ -82,7 +82,9 @@ A local playground with a demo realm, a demo app and Mailpit for e-mails:
 `python3 crates/kc-server/examples/demo-app.py` (see the example's header).
 
 With PostgreSQL: `KC_STORAGE__KIND=postgres KC_STORAGE__URL=postgres://kc_app:...@host/kc` (the
-role must own the schema and must not be superuser or `BYPASSRLS`).
+role must own the schema and must not be superuser or `BYPASSRLS`). Secrets are sealed at rest
+with `KC_STORAGE__ENCRYPTION__KEY__ID=2026-10 KC_STORAGE__ENCRYPTION__KEY__FILE=/run/secrets/kek`,
+a file holding `openssl rand -base64 32` (see `docs/migration/m3-crypto.md`).
 
 Realm documents (see `docs/migration/m9-export-import.md`) from the command line, with the same
 configuration as the server:

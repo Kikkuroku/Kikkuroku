@@ -2072,6 +2072,7 @@ dependencies = [
  "url",
  "uuid",
  "x509-parser",
+ "zeroize",
 ]
 
 [[package]]
@@ -2296,6 +2297,7 @@ dependencies = [
  "kc-model",
  "tokio",
  "url",
+ "zeroize",
 ]
 
 [[package]]
@@ -2318,8 +2320,10 @@ dependencies = [
  "chrono",
  "futures",
  "kc-cache",
+ "kc-crypto",
  "kc-model",
  "kc-storage",
+ "moka",
  "sea-query",
  "sea-query-sqlx",
  "serde",

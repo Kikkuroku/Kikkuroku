@@ -16,6 +16,8 @@ mod hosts;
 mod invitations;
 pub mod jobs;
 mod jwks;
+#[cfg(feature = "postgres")]
+mod key_files;
 mod keys;
 mod management;
 mod outbound;
@@ -296,10 +298,18 @@ pub async fn open_storage(
             Some(CacheInvalidation::Local) | None => Ok(cached(MemoryStore::new(), cache, None)),
         },
         #[cfg(feature = "postgres")]
-        StorageConfig::Postgres { url } => {
+        StorageConfig::Postgres { url, encryption } => {
             let store = PgStore::connect(url.expose())
                 .await?
                 .with_observer(Arc::new(StorageMetrics));
+            let store = if let Some(encryption) = encryption {
+                store.with_encryption(key_files::key_encryption_keys(encryption).await?)
+            } else {
+                tracing::warn!(
+                    "secrets are stored unencrypted: no storage.encryption key is configured"
+                );
+                store
+            };
             store.migrate().await?;
             let bus = (invalidation == Some(CacheInvalidation::Postgres)).then(|| {
                 Arc::new(PgInvalidationBus::new(store.pool().clone())) as Arc<dyn InvalidationBus>

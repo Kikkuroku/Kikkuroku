@@ -2,7 +2,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Instant;
 
-use kc_model::{EntityKind, TenantId};
+use kc_model::{EntityKind, SecretSealing, TenantId};
 use kc_storage::{Access, StorageError, StorageObserver, StorageResult, Work};
 use sqlx::{Connection, PgConnection, Postgres, Transaction};
 use tokio::sync::Mutex;
@@ -10,6 +10,7 @@ use tracing::field::Empty;
 use tracing::{Instrument, Span};
 
 use crate::error::{OpResult, from_sql};
+use crate::sealing::sealed_by;
 use crate::vocabulary::span::{self, field, value};
 
 /// One database transaction shared by all repositories of a storage transaction.
@@ -19,6 +20,8 @@ pub(crate) struct Session {
     observer: Arc<dyn StorageObserver>,
     /// The tenant the transaction is bound to; none for system transactions.
     tenant: Option<TenantId>,
+    /// Seals and opens the secrets the transaction's rows hold.
+    sealing: Arc<dyn SecretSealing>,
 }
 
 impl Session {
@@ -26,11 +29,13 @@ impl Session {
         tx: Transaction<'static, Postgres>,
         observer: Arc<dyn StorageObserver>,
         tenant: Option<TenantId>,
+        sealing: Arc<dyn SecretSealing>,
     ) -> Self {
         Self {
             tx: Mutex::new(tx),
             observer,
             tenant,
+            sealing,
         }
     }
 
@@ -44,11 +49,11 @@ impl Session {
             self.observer.as_ref(),
             self.tenant,
             Work::Operation(entity, Access::Read),
-            async {
+            sealed_by(Arc::clone(&self.sealing), async {
                 op(&mut tx)
                     .await
                     .map_err(|failure| failure.into_storage(entity, Access::Read))
-            },
+            }),
         )
         .await
     }
@@ -66,7 +71,7 @@ impl Session {
             self.observer.as_ref(),
             self.tenant,
             Work::Operation(entity, access),
-            async {
+            sealed_by(Arc::clone(&self.sealing), async {
                 let mut savepoint = tx.begin().await.map_err(StorageError::backend)?;
                 match op(&mut savepoint).await {
                     Ok(value) => savepoint
@@ -80,7 +85,7 @@ impl Session {
                         .map_err(StorageError::backend)
                         .and(Err(failure.into_storage(entity, access))),
                 }
-            },
+            }),
         )
         .await
     }

@@ -47,6 +47,20 @@ macro_rules! keyed {
     )*};
 }
 
+/// The tenants' data keys, wrapped (`0027_data_keys`).
+#[derive(Debug, Clone, Copy, Iden)]
+pub(crate) enum DataKeys {
+    Table,
+    TenantId,
+    Version,
+    KekId,
+    Wrapped,
+}
+
+impl Table for DataKeys {
+    const TABLE: Self = Self::Table;
+}
+
 #[derive(Debug, Clone, Copy, Iden)]
 pub(crate) enum Tenants {
     Table,

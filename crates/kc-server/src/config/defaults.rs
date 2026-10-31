@@ -1,0 +1,55 @@
+//! Defaults of the settings.
+
+use std::net::Ipv4Addr;
+use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
+
+pub(super) const BIND_ADDRESS: Ipv4Addr = Ipv4Addr::UNSPECIFIED;
+pub(super) const PORT: u16 = 8080;
+pub(super) const MANAGEMENT_PORT: u16 = 9000;
+pub(super) const SHUTDOWN_DELAY_SECS: u64 = 1;
+pub(super) const SHUTDOWN_TIMEOUT_SECS: u64 = 10;
+pub(super) const PUBLIC_URL: &str = "http://localhost:8080";
+pub(super) const SYSTEM_TENANT: &str = "system";
+pub(super) const CACHE_MAX_ENTRIES: u64 = 100_000;
+pub(super) const CACHE_TTL_SECS: u64 = 300;
+pub(super) const PURGE_INTERVAL_SECS: NonZeroU64 =
+    NonZeroU64::new(300).expect("five minutes are not zero");
+pub(super) const FEDERATION_SYNC_INTERVAL_SECS: NonZeroU64 =
+    NonZeroU64::new(60).expect("a minute is not zero");
+pub(super) const OUTBOX_INTERVAL_SECS: NonZeroU64 =
+    NonZeroU64::new(30).expect("thirty seconds are not zero");
+pub(super) const OUTBOX_BATCH: NonZeroUsize =
+    NonZeroUsize::new(100).expect("a hundred entries are not zero");
+pub(super) const OUTBOX_CONCURRENCY: NonZeroUsize =
+    NonZeroUsize::new(4).expect("four senders are not zero");
+pub(super) const OUTBOX_ATTEMPTS: NonZeroU32 =
+    NonZeroU32::new(8).expect("eight attempts are not zero");
+pub(super) const OUTBOX_BACKOFF_SECS: u64 = 60;
+pub(super) const OUTBOX_MAX_BACKOFF_SECS: u64 = 3600;
+pub(super) const LOG_FILTER: &str = "info";
+pub(super) const JWKS_TIMEOUT_SECS: NonZeroU64 =
+    NonZeroU64::new(5).expect("five seconds are not zero");
+pub(super) const JWKS_MAX_BYTES: usize = 64 * 1024;
+pub(super) const JWKS_CACHE_ENTRIES: u64 = 10_000;
+pub(super) const JWKS_CACHE_TTL_SECS: u64 = 600;
+pub(super) const JWKS_MIN_REFRESH_INTERVAL_SECS: u64 = 10;
+pub(super) const BACKCHANNEL_TIMEOUT_SECS: NonZeroU64 =
+    NonZeroU64::new(5).expect("five seconds are not zero");
+pub(super) const BACKCHANNEL_ATTEMPTS: NonZeroU32 =
+    NonZeroU32::new(3).expect("three attempts are not zero");
+pub(super) const BACKCHANNEL_BACKOFF_MILLIS: u64 = 500;
+pub(super) const WEBHOOK_TIMEOUT_SECS: NonZeroU64 =
+    NonZeroU64::new(5).expect("five seconds are not zero");
+pub(super) const SMTP_TOKENS_TIMEOUT_SECS: NonZeroU64 =
+    NonZeroU64::new(10).expect("ten seconds are not zero");
+pub(super) const SMTP_TOKENS_MAX_BYTES: usize = 64 * 1024;
+pub(super) const SMTP_TOKENS_CACHE_ENTRIES: u64 = 10_000;
+pub(super) const BROKERING_TIMEOUT_SECS: NonZeroU64 =
+    NonZeroU64::new(10).expect("ten seconds are not zero");
+pub(super) const BROKERING_MAX_BYTES: usize = 256 * 1024;
+pub(super) const AUTHENTICATION_CHANNEL_TIMEOUT_SECS: NonZeroU64 =
+    NonZeroU64::new(5).expect("five seconds are not zero");
+
+pub(super) const fn authentication_channel_timeout_secs() -> NonZeroU64 {
+    AUTHENTICATION_CHANNEL_TIMEOUT_SECS
+}

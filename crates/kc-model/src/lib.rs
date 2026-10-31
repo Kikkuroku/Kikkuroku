@@ -128,7 +128,10 @@ pub use required_action::RequiredAction;
 pub use revoked_token::RevokedToken;
 pub use role::{Role, RoleContainer};
 pub use saml_request::{AuthnContextComparison, RequestedAuthnContext, SamlAuthnRequest};
-pub use secret::{MIN_PROVIDED_SECRET_CHARS, ProvidedSecret, REDACTED, Secret, SecretHash};
+pub use secret::{
+    MIN_PROVIDED_SECRET_CHARS, ProvidedSecret, REDACTED, SealingError, Secret, SecretHash,
+    SecretSealing, with_sealing,
+};
 pub use session::{
     BrokerSession, ClientSession, Impersonation, MAX_USER_AGENT_CHARS, PresentedToken,
     RefreshTokenState, SessionKind, SignIn, UserAgent, UserSession,

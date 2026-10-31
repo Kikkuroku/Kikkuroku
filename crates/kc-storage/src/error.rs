@@ -33,6 +33,9 @@ pub enum ErrorKind {
     StaleVersion,
     /// A concurrent transaction committed conflicting changes; retry the unit of work.
     Conflict,
+    /// Stored data could not be sealed or opened: a key is missing or wrong, or the stored
+    /// value was changed.
+    Encryption,
     Backend,
 }
 
@@ -104,6 +107,14 @@ impl StorageError {
             ErrorKind::Conflict,
             None,
             format!("transaction conflict: {message}"),
+        )
+    }
+
+    pub fn encryption(message: impl Display) -> Self {
+        Self::new(
+            ErrorKind::Encryption,
+            None,
+            format!("storage encryption error: {message}"),
         )
     }
 

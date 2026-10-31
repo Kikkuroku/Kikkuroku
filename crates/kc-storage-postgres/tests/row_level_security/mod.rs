@@ -34,7 +34,7 @@ use sqlx::{AssertSqlSafe, Decode, PgConnection, Postgres, Type};
 use url::Url;
 use uuid::Uuid;
 
-use crate::support::{TestStore, fresh_store};
+use crate::support::{TestStore, fresh_sealed_store, fresh_store};
 
 fn at() -> Timestamp {
     Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
@@ -492,7 +492,7 @@ enum Function {
     SetConfig,
 }
 
-async fn scalars<T>(conn: &mut PgConnection, statement: &impl SqlxBinder) -> Vec<T>
+pub(crate) async fn scalars<T>(conn: &mut PgConnection, statement: &impl SqlxBinder) -> Vec<T>
 where
     T: for<'r> Decode<'r, Postgres> + Type<Postgres> + Send + Unpin,
 {
@@ -514,7 +514,7 @@ where
         .expect("one row")
 }
 
-async fn bind_tenant(conn: &mut PgConnection, tenant: TenantId) {
+pub(crate) async fn bind_tenant(conn: &mut PgConnection, tenant: TenantId) {
     let statement = Query::select()
         .expr(
             Func::cust(Function::SetConfig)
@@ -534,7 +534,7 @@ async fn count(conn: &mut PgConnection, table: &str) -> i64 {
     scalar(conn, &statement).await
 }
 
-async fn tenant_tables(conn: &mut PgConnection) -> Vec<String> {
+pub(crate) async fn tenant_tables(conn: &mut PgConnection) -> Vec<String> {
     let statement = Query::select()
         .column(PgTables::Tablename)
         .from(PgTables::Table)
@@ -547,7 +547,7 @@ async fn tenant_tables(conn: &mut PgConnection) -> Vec<String> {
 
 #[tokio::test]
 async fn raw_sql_sees_only_the_bound_tenant() {
-    let store = fresh_store().await;
+    let store = fresh_sealed_store().await;
     let a = seed(&store, "tenant-a").await;
     let b = seed(&store, "tenant-b").await;
 
@@ -596,7 +596,7 @@ async fn raw_sql_sees_only_the_bound_tenant() {
 
 #[tokio::test]
 async fn nothing_is_visible_without_a_tenant() {
-    let store = fresh_store().await;
+    let store = fresh_sealed_store().await;
     seed(&store, "tenant-a").await;
 
     let mut conn = store.pool().acquire().await.unwrap();
@@ -612,7 +612,7 @@ async fn nothing_is_visible_without_a_tenant() {
 
 #[tokio::test]
 async fn deleting_a_tenant_cascades_through_row_level_security() {
-    let store = fresh_store().await;
+    let store = fresh_sealed_store().await;
     let a = seed(&store, "tenant-a").await;
     let b = seed(&store, "tenant-b").await;
 

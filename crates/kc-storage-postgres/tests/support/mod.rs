@@ -6,9 +6,11 @@ use std::fmt;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use kc_crypto::{SealingKey, Zeroizing};
 use kc_model::TenantContext;
 use kc_storage::{
-    PoolStats, StorageObserver, StorageResult, Store, SystemTransaction, TenantTransaction,
+    KeyEncryptionKey, KeyEncryptionKeys, PoolStats, StorageError, StorageObserver, StorageResult,
+    Store, SystemTransaction, TenantTransaction,
 };
 use kc_storage_postgres::PgStore;
 use sqlx::postgres::PgPoolOptions;
@@ -42,6 +44,63 @@ impl TestStore {
             ..self
         }
     }
+
+    /// The store, sealing secrets with data keys `keys` wrap.
+    pub(crate) fn sealed(self, keys: KeyEncryptionKeys) -> Self {
+        Self {
+            store: self.store.with_encryption(keys),
+            ..self
+        }
+    }
+}
+
+/// A key encryption key held in memory, as a key file's would be.
+pub(crate) struct TestKey {
+    id: String,
+    key: SealingKey,
+}
+
+impl TestKey {
+    pub(crate) fn generate(id: &str) -> Arc<Self> {
+        Arc::new(Self {
+            id: id.to_owned(),
+            key: SealingKey::generate().expect("randomness").0,
+        })
+    }
+}
+
+impl fmt::Debug for TestKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TestKey")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
+
+#[async_trait]
+impl KeyEncryptionKey for TestKey {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    async fn wrap(&self, data_key: &[u8], context: &[u8]) -> StorageResult<Vec<u8>> {
+        self.key
+            .seal(data_key, context)
+            .map_err(StorageError::encryption)
+    }
+
+    async fn unwrap(&self, wrapped: &[u8], context: &[u8]) -> StorageResult<Zeroizing<Vec<u8>>> {
+        self.key
+            .open(wrapped, context)
+            .map_err(StorageError::encryption)
+    }
+}
+
+/// A fresh store sealing secrets with a key encryption key of its own.
+pub(crate) async fn fresh_sealed_store() -> TestStore {
+    fresh_store()
+        .await
+        .sealed(KeyEncryptionKeys::new(TestKey::generate("test")))
 }
 
 impl fmt::Debug for TestStore {

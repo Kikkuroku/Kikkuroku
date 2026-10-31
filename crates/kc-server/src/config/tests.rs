@@ -1,0 +1,225 @@
+use std::net::SocketAddr;
+
+use figment::Jail;
+use kc_model::Secret;
+use url::Url;
+
+use super::*;
+use crate::tenancy::TenantResolution;
+
+const CONFIG_FILE: &str = "kc.toml";
+const AUDIT: &str = "audit";
+const AUDIT_SECTION: &str = "[extensions.audit]\nurl = \"https://audit.example\"\n";
+const AUDIT_URL: &str = "https://audit.example";
+const AUDIT_MODE_VARIABLE: &str = "KC_EXTENSIONS__AUDIT__MODE";
+const AUDIT_MODE: &str = "nightly";
+const URL_KEY: &str = "url";
+const MODE_KEY: &str = "mode";
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn extension_sections_come_from_the_file_and_the_environment() {
+    Jail::expect_with(|jail| {
+        jail.create_file(CONFIG_FILE, AUDIT_SECTION)?;
+        jail.set_env(AUDIT_MODE_VARIABLE, AUDIT_MODE);
+        let config: ServerConfig = ServerConfig::figment(Some(Path::new(CONFIG_FILE))).extract()?;
+        let section = &config.extensions[AUDIT];
+        assert_eq!(section[URL_KEY], serde_json::json!(AUDIT_URL));
+        assert_eq!(section[MODE_KEY], serde_json::json!(AUDIT_MODE));
+        Ok(())
+    });
+}
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn environment_overrides_file_and_defaults() {
+    Jail::expect_with(|jail| {
+        jail.create_file("kc.toml", "[http]\nbind = \"127.0.0.1:9000\"\n[storage]\nkind = \"postgres\"\nurl = \"postgres://db\"\n")?;
+        jail.set_env("KC_HTTP__PUBLIC_URL", "https://auth.example.com");
+        jail.set_env("KC_TENANCY__RESOLUTION__MODE", "host");
+        jail.set_env("KC_TENANCY__RESOLUTION__DOMAIN", "auth.example.com");
+        jail.set_env("KC_BACKCHANNEL_LOGOUT__ATTEMPTS", "5");
+        let config: ServerConfig = ServerConfig::figment(Some(Path::new("kc.toml"))).extract()?;
+        assert_eq!(config.http.bind, SocketAddr::from(([127, 0, 0, 1], 9000)));
+        assert_eq!(config.http.public_url.as_str(), "https://auth.example.com/");
+        assert!(matches!(config.storage, StorageConfig::Postgres { .. }));
+        assert!(matches!(
+            config.tenancy.resolution,
+            TenantResolution::Host { .. }
+        ));
+        assert_eq!(config.jobs, JobsConfig::default());
+        assert_eq!(config.management, ManagementConfig::default());
+        assert_eq!(
+            config
+                .backchannel_logout
+                .map(|backchannel| (backchannel.attempts.get(), backchannel.timeout_secs)),
+            Some((5, defaults::BACKCHANNEL_TIMEOUT_SECS))
+        );
+        Ok(())
+    });
+}
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn storage_encryption_keys_come_from_the_file_and_the_environment() {
+    Jail::expect_with(|jail| {
+        jail.create_file(
+            CONFIG_FILE,
+            "[storage]\nkind = \"postgres\"\nurl = \"postgres://db\"\n[storage.encryption.key]\nid = \"2026-10\"\nfile = \"/run/keys/2026-10\"\n",
+        )?;
+        jail.set_env(
+            "KC_STORAGE__ENCRYPTION__PREVIOUS",
+            "[{id=\"2026-01\",file=\"/run/keys/2026-01\"}]",
+        );
+        let config: ServerConfig = ServerConfig::figment(Some(Path::new(CONFIG_FILE))).extract()?;
+        let key = |id: &str, file: &str| KeyFileConfig {
+            id: KeyId::try_from(id.to_owned()).unwrap(),
+            file: PathBuf::from(file),
+        };
+        assert_eq!(
+            config.storage,
+            StorageConfig::Postgres {
+                url: Secret::new("postgres://db"),
+                encryption: Some(EncryptionConfig {
+                    key: key("2026-10", "/run/keys/2026-10"),
+                    previous: vec![key("2026-01", "/run/keys/2026-01")],
+                }),
+            }
+        );
+        Ok(())
+    });
+}
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn management_and_telemetry_are_configurable() {
+    Jail::expect_with(|jail| {
+        jail.create_file(
+            "kc.toml",
+            "[management]\nbind = \"127.0.0.1:9100\"\n[telemetry]\notlp_endpoint = \"http://collector:4317\"\n",
+        )?;
+        jail.set_env("KC_MANAGEMENT__HEALTH_ON_PUBLIC_PORT", "true");
+        let config: ServerConfig = ServerConfig::figment(Some(Path::new("kc.toml"))).extract()?;
+        assert_eq!(
+            config.management,
+            ManagementConfig {
+                bind: SocketAddr::from(([127, 0, 0, 1], 9100)),
+                health_on_public_port: true,
+            }
+        );
+        assert_eq!(
+            config.telemetry.otlp_endpoint.map(String::from).as_deref(),
+            Some("http://collector:4317/")
+        );
+        assert_eq!(ServerConfig::default().management.bind.port(), 9000);
+        assert_eq!(config.telemetry.sample_ratio, SampleRatio::ALL);
+
+        jail.set_env("KC_TELEMETRY__SAMPLE_RATIO", "0.25");
+        jail.set_env("KC_SHUTDOWN__DELAY_SECS", "5");
+        let sampled: ServerConfig = ServerConfig::figment(Some(Path::new("kc.toml"))).extract()?;
+        assert_eq!(sampled.telemetry.sample_ratio.get(), 0.25);
+        assert_eq!(sampled.shutdown.delay_secs, 5);
+        jail.set_env("KC_TELEMETRY__SAMPLE_RATIO", "1.5");
+        assert!(
+            ServerConfig::figment(Some(Path::new("kc.toml")))
+                .extract::<ServerConfig>()
+                .is_err()
+        );
+        Ok(())
+    });
+}
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn job_intervals_and_request_timeouts_are_longer_than_zero() {
+    Jail::expect_with(|jail| {
+        for variable in [
+            "KC_JOBS__PURGE_INTERVAL_SECS",
+            "KC_JOBS__OUTBOX__INTERVAL_SECS",
+            "KC_BROKERING__TIMEOUT_SECS",
+        ] {
+            jail.set_env(variable, "0");
+            assert!(
+                ServerConfig::figment(None)
+                    .extract::<ServerConfig>()
+                    .is_err(),
+                "{variable}"
+            );
+            jail.set_env(variable, "7");
+            ServerConfig::figment(None).extract::<ServerConfig>()?;
+        }
+        Ok(())
+    });
+}
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn cache_invalidation_is_configurable() {
+    Jail::expect_with(|jail| {
+        jail.create_file(
+            "kc.toml",
+            "[cache]
+max_entries = 10
+",
+        )?;
+        jail.set_env("KC_CACHE__INVALIDATION", "postgres");
+        let config: ServerConfig = ServerConfig::figment(Some(Path::new("kc.toml"))).extract()?;
+        assert_eq!(
+            config.cache,
+            Some(CacheConfig {
+                max_entries: 10,
+                invalidation: CacheInvalidation::Postgres,
+                ..CacheConfig::default()
+            })
+        );
+        assert_eq!(
+            ServerConfig::default()
+                .cache
+                .map(|cache| cache.invalidation),
+            Some(CacheInvalidation::Local)
+        );
+        Ok(())
+    });
+}
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn the_authentication_channel_needs_only_a_url() {
+    const URL_VARIABLE: &str = "KC_AUTHENTICATION_CHANNEL__URL";
+    const URL: &str = "https://devices.example/ciba";
+    Jail::expect_with(|jail| {
+        assert_eq!(ServerConfig::default().authentication_channel, None);
+        jail.set_env(URL_VARIABLE, URL);
+        let config: ServerConfig = ServerConfig::figment(None).extract()?;
+        assert_eq!(
+            config.authentication_channel,
+            Some(AuthenticationChannelConfig {
+                url: Url::parse(URL).unwrap(),
+                allow_http: false,
+                timeout_secs: defaults::AUTHENTICATION_CHANNEL_TIMEOUT_SECS,
+            })
+        );
+        Ok(())
+    });
+}

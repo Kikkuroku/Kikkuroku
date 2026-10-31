@@ -1,10 +1,17 @@
+mod sealing;
+
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::ser::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::error::ValidationError;
 use crate::validation::{Length, Range, Rule};
 use crate::vocabulary::separator::PHC_FIELD;
+
+use self::sealing::installed;
+pub use self::sealing::{SealingError, SecretSealing, with_sealing};
 
 /// What `Debug` shows in place of a secret.
 pub const REDACTED: &str = "***";
@@ -13,10 +20,10 @@ const PROVIDED_SECRET: &str = "secret";
 /// The fewest characters of a client secret chosen instead of generated.
 pub const MIN_PROVIDED_SECRET_CHARS: usize = 32;
 
-/// `Debug` output is redacted.
+/// `Debug` output is redacted. Serialized as its value, sealed while a [`SecretSealing`] is
+/// installed ([`with_sealing`]).
 #[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
-#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Secret(String);
 
 impl Secret {
@@ -34,6 +41,27 @@ impl Secret {
 impl fmt::Debug for Secret {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Secret({REDACTED})")
+    }
+}
+
+impl Serialize for Secret {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match installed() {
+            Some(sealing) => {
+                serializer.serialize_str(&sealing.seal(&self.0).map_err(S::Error::custom)?)
+            }
+            None => serializer.serialize_str(&self.0),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Secret {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let stored = String::deserialize(deserializer)?;
+        match installed().and_then(|sealing| sealing.open(&stored)) {
+            Some(opened) => opened.map(Self).map_err(D::Error::custom),
+            None => Ok(Self(stored)),
+        }
     }
 }
 
