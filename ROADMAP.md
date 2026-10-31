@@ -833,14 +833,18 @@ Needs: M10; ideally M7–M13 in place.
       m21-ha.md: purge on one instance at a time, released on shutdown; outboxes claim batches
       with `FOR UPDATE SKIP LOCKED`, so instances take different entries; LDAP syncs claim each
       provider and period; key rotation has no job yet)*
-- [ ] Load tests (k6 or `goose`): browser login, refresh, client credentials, introspection,
-      admin search; tenant mixes (many small vs few large); nightly with regression thresholds
+- [x] Load tests (k6 or `goose`): browser login, refresh, client credentials, introspection,
+      admin search; tenant mixes (many small vs few large); regression thresholds *(`load/`:
+      goose scenarios with UMA decisions too, tenants seeded through the import, p95 and
+      failure thresholds, results as JSON and CSV)*
+- [ ] Nightly load test runs against the thresholds (with CI)
 - [ ] Profiling of hot paths (token endpoint, login POST); Argon2 concurrency limit in front of
       the blocking pool *(the limit is done: `kc_core::password_work`, `password_hashing.concurrency`,
-      `kc_password_hashes`; profiling waits for load tests)*
-- [ ] PostgreSQL: indexes from `pg_stat_statements` under load, pool and statement timeout
+      `kc_password_hashes`; profiled with the load tests, see m21-ha.md: system transactions
+      answered from the cache and role and group lookups of empty id sets; fixes next)*
+- [x] PostgreSQL: indexes from `pg_stat_statements` under load, pool and statement timeout
       settings *(pool, statement, lock and idle-in-transaction timeouts configurable since the
-      database outages work, `storage.pool`; indexes wait for load tests)*
+      database outages work, `storage.pool`; under load no index is missing)*
 - [ ] Session storage: decide on load-test data (decision 2); optional Redis/Valkey backend for
       sessions, authentication sessions, single-use entries and login failures
 - [x] Per-tenant rate limits (decision 19) and quotas (realms, clients, users) enforced in the
