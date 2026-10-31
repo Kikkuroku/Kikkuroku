@@ -9,6 +9,7 @@ pub mod holders;
 pub mod keys;
 pub mod password_change;
 pub mod password_policy;
+mod password_work;
 pub mod provisioning;
 pub mod references;
 pub mod registration;
@@ -38,6 +39,7 @@ pub use password_change::{
     password_expired,
 };
 pub use password_policy::{PolicyViolation, password_violations};
+pub use password_work::{PasswordWorkLoad, limit_password_work, password_work, password_work_load};
 pub use provisioning::{
     FirstAdmin, TenantProvisioning, appoint_admin, create_realm, default_keys, provision,
     provision_tenant,

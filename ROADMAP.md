@@ -828,7 +828,8 @@ Needs: M10; ideally M7–M13 in place.
 - [ ] Load tests (k6 or `goose`): browser login, refresh, client credentials, introspection,
       admin search; tenant mixes (many small vs few large); nightly with regression thresholds
 - [ ] Profiling of hot paths (token endpoint, login POST); Argon2 concurrency limit in front of
-      the blocking pool
+      the blocking pool *(the limit is done: `kc_core::password_work`, `password_hashing.concurrency`,
+      `kc_password_hashes`; profiling waits for load tests)*
 - [ ] PostgreSQL: indexes from `pg_stat_statements` under load, pool and statement timeout
       settings *(pool, statement, lock and idle-in-transaction timeouts configurable since the
       database outages work, `storage.pool`; indexes wait for load tests)*

@@ -3,6 +3,7 @@ mod defaults;
 mod jobs;
 mod listeners;
 mod outbound;
+mod passwords;
 mod reference;
 mod storage;
 mod telemetry;
@@ -32,6 +33,7 @@ pub use self::outbound::{
     AuthenticationChannelConfig, BackchannelLogoutConfig, BrokeringConfig, ClientJwksConfig,
     SmtpTokensConfig,
 };
+pub use self::passwords::PasswordHashingConfig;
 pub use self::storage::{
     CacheConfig, CacheInvalidation, EncryptionConfig, KeyFileConfig, KeyId, MAX_KEY_ID_CHARS,
     Migrations, PoolConfig, StorageConfig,
@@ -96,6 +98,7 @@ pub struct ServerConfig {
     pub client_certificates: Option<ClientCertificateConfig>,
     pub admin: AdminConfig,
     pub account: AccountConfig,
+    pub password_hashing: PasswordHashingConfig,
     pub import: ImportConfig,
     /// The sections of compiled-in extensions, by extension name.
     pub extensions: BTreeMap<String, serde_json::Value>,
@@ -176,6 +179,7 @@ impl Default for ServerConfig {
             client_certificates: None,
             admin: AdminConfig::default(),
             account: AccountConfig::default(),
+            password_hashing: PasswordHashingConfig::default(),
             import: ImportConfig::default(),
             extensions: BTreeMap::new(),
         }

@@ -10,6 +10,7 @@ use kc_model::{
 use kc_storage::{StorageError, TenantTransaction};
 
 use crate::password_policy::{PolicyViolation, password_violations};
+use crate::password_work::password_work;
 
 /// How a new password is checked and hashed.
 #[derive(Debug, Clone, Copy)]
@@ -46,7 +47,7 @@ pub async fn change_password(
             stored.recent(limit),
             password.to_owned(),
         )
-        .await
+        .await?
     {
         return Ok(Err(vec![PolicyViolation::Reused {
             history: limit.get(),
@@ -236,17 +237,20 @@ fn to_usize(count: u32) -> usize {
     usize::try_from(count).unwrap_or(usize::MAX)
 }
 
-async fn reused(verifiers: HashVerifiers, previous: Vec<SecretHash>, password: String) -> bool {
-    tokio::task::spawn_blocking(move || {
+async fn reused(
+    verifiers: HashVerifiers,
+    previous: Vec<SecretHash>,
+    password: String,
+) -> Result<bool, CryptoError> {
+    password_work(move || {
         previous
             .iter()
             .any(|hash| verifiers.verify(hash, &password))
     })
     .await
-    .unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))
 }
 
-/// Hashes `password` on the blocking thread pool.
+/// Hashes `password` on the blocking thread pool ([`password_work`]).
 ///
 /// # Errors
 ///
@@ -255,9 +259,7 @@ pub async fn hash_password(
     hashing: PasswordHashing,
     password: String,
 ) -> Result<SecretHash, CryptoError> {
-    tokio::task::spawn_blocking(move || hashing.hash(&password))
-        .await
-        .unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))
+    password_work(move || hashing.hash(&password)).await?
 }
 
 /// Storing a password failed; a password the policy refuses is not an error.

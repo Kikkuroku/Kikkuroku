@@ -70,6 +70,8 @@ drained by an upkeep job every 5 s. Duration histograms (`*_seconds`) use the bu
 | `kc_password_verifications_total` | `algorithm` (the stored hash's PHC id, e.g. `argon2id`, `pbkdf2-sha512`) | — (see m3-crypto.md) |
 | `kc_storage_pool_connections` (gauge) | `state` = `idle`/`in_use` | `agroal_available_count`, `agroal_active_count` |
 | `kc_storage_pool_max_connections` (gauge) | — | — (`db-pool-max-size` is configuration) |
+| `kc_password_hashes` (gauge) | `state` = `running`/`waiting` | — (the Argon2 provider's `cpuCores` semaphore is not measured, see m3-crypto.md) |
+| `kc_password_hashes_max` (gauge) | — | — |
 
 Label rules — bounded cardinality, no identifiers:
 
