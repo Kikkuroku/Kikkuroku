@@ -239,6 +239,14 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
             post(oidc::broker_backchannel_logout),
         )
         .route(
+            &realm_route(&[
+                broker_path::BROKER,
+                paths::ALIAS_SEGMENT,
+                broker_path::TOKEN,
+            ]),
+            post(oidc::provider_tokens),
+        )
+        .route(
             &protocol(paths::oidc::USERINFO),
             get(oidc::user_info)
                 .post(oidc::user_info)

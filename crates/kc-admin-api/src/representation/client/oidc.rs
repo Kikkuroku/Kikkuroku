@@ -91,6 +91,9 @@ pub struct OidcRepresentation {
     /// bearer grant.
     #[serde(default)]
     pub assertion_providers: BTreeSet<Alias>,
+    /// Aliases of the identity providers whose stored tokens of a user the client may retrieve.
+    #[serde(default)]
+    pub stored_token_providers: BTreeSet<Alias>,
 }
 
 impl Default for OidcRepresentation {
@@ -162,6 +165,7 @@ impl From<&OidcSettings> for OidcRepresentation {
             authorization_response_algorithm: oidc.authorization_response_algorithm.map(Into::into),
             allowed_resources: oidc.allowed_resources.clone(),
             assertion_providers: oidc.assertion_providers.clone(),
+            stored_token_providers: oidc.stored_token_providers.clone(),
         }
     }
 }
@@ -255,6 +259,7 @@ impl OidcRepresentation {
             authorization_response_algorithm: self.authorization_response_algorithm.map(Into::into),
             allowed_resources: self.allowed_resources,
             assertion_providers: self.assertion_providers,
+            stored_token_providers: self.stored_token_providers,
         };
         validated(settings, errors)
     }

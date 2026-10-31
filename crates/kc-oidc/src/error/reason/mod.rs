@@ -140,6 +140,21 @@ pub enum Reason {
     PostLogoutRedirectWithoutClient,
     PostLogoutRedirectUriMismatch,
 
+    /// The identity provider whose tokens are asked for is unknown or disabled.
+    UnknownIdentityProvider,
+    PublicClientProviderTokens,
+    /// The client may not retrieve the identity provider's tokens.
+    ProviderTokensNotAllowed,
+    /// The token is neither issued to nor meant for the client.
+    ClientOutsideAudience,
+    /// The user's account is not linked to the identity provider.
+    NotLinked,
+    /// The identity provider's tokens of the user are not kept, or expired and were not
+    /// refreshed.
+    ProviderTokenExpired,
+    /// The identity provider did not refresh the user's tokens.
+    ProviderUnavailable,
+
     ClientAuthenticationRequired,
     UnknownClient,
     MalformedBasicCredentials,

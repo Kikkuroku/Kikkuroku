@@ -1,6 +1,7 @@
 mod authorization;
 mod discovery;
 mod introspection;
+mod provider_tokens;
 mod session_end;
 mod token;
 mod userinfo;
@@ -33,6 +34,7 @@ use crate::telemetry::{self, RealmLabels};
 pub(crate) use self::authorization::{device_authorization, pushed_request};
 pub(crate) use self::discovery::discovery;
 pub(crate) use self::introspection::{introspection, revocation};
+pub(crate) use self::provider_tokens::provider_tokens;
 pub(crate) use self::session_end::{broker_backchannel_logout, token_logout};
 pub(crate) use self::token::token;
 pub(crate) use self::userinfo::user_info;

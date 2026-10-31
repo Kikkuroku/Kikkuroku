@@ -179,6 +179,21 @@ impl fmt::Display for Reason {
             Self::InvalidIdTokenHint => f.write_str("invalid id_token_hint"),
             Self::InvalidAction => f.write_str("invalid kc_action"),
             Self::InvalidLogoutToken => f.write_str("invalid logout_token"),
+            Self::UnknownIdentityProvider => f.write_str("unknown identity provider"),
+            Self::PublicClientProviderTokens => {
+                f.write_str("public clients cannot retrieve identity provider tokens")
+            }
+            Self::ProviderTokensNotAllowed => {
+                f.write_str("the client may not retrieve this identity provider's tokens")
+            }
+            Self::ClientOutsideAudience => {
+                f.write_str("the token is neither issued to nor meant for the client")
+            }
+            Self::NotLinked => f.write_str("the account is not linked to the identity provider"),
+            Self::ProviderTokenExpired => f.write_str("the identity provider's tokens are expired"),
+            Self::ProviderUnavailable => {
+                f.write_str("the identity provider did not refresh the tokens")
+            }
             Self::LogoutClientMismatch => {
                 f.write_str("client_id differs from the client the ID token was issued to")
             }

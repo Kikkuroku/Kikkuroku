@@ -36,6 +36,7 @@ impl Reason {
             | Self::InvalidIdTokenHint
             | Self::InvalidAction
             | Self::InvalidLogoutToken
+            | Self::UnknownIdentityProvider
             | Self::LogoutClientMismatch
             | Self::PostLogoutRedirectWithoutClient
             | Self::PostLogoutRedirectUriMismatch
@@ -116,7 +117,12 @@ impl Reason {
             | Self::TokenNotIssuedToClient
             | Self::NoServiceAccount
             | Self::ImpersonationDisabled
-            | Self::PublicClientBackchannel => OAuthErrorKind::UnauthorizedClient,
+            | Self::PublicClientBackchannel
+            | Self::PublicClientProviderTokens
+            | Self::ProviderTokensNotAllowed
+            | Self::ClientOutsideAudience => OAuthErrorKind::UnauthorizedClient,
+            Self::NotLinked => OAuthErrorKind::NotLinked,
+            Self::ProviderTokenExpired => OAuthErrorKind::ProviderTokenExpired,
             Self::UnsupportedGrantType => OAuthErrorKind::UnsupportedGrantType,
             Self::UnknownScopes(_)
             | Self::ScopesOutsideGrant(_)
@@ -139,9 +145,9 @@ impl Reason {
             Self::NoSigningKey | Self::NoClientEncryptionKey | Self::Internal => {
                 OAuthErrorKind::ServerError
             }
-            Self::ConcurrentRequest | Self::AuthenticationChannelUnavailable => {
-                OAuthErrorKind::TemporarilyUnavailable
-            }
+            Self::ConcurrentRequest
+            | Self::AuthenticationChannelUnavailable
+            | Self::ProviderUnavailable => OAuthErrorKind::TemporarilyUnavailable,
         }
     }
 }

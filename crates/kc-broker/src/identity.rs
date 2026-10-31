@@ -1,9 +1,11 @@
 use kc_model::vocabulary::claim;
-use kc_model::{Alias, BrokerSession, ClaimPath, ClaimType, Email, StringMap};
+use kc_model::{Alias, BrokerSession, ClaimPath, ClaimType, Email, IdentityProvider, StringMap};
 use kc_oidc::Claims;
 use kc_oidc::vocabulary::separator::NAME_PARTS;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::tokens::ProviderTokens;
 
 /// What an identity provider vouches for about a user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +27,10 @@ pub struct BrokeredIdentity {
     /// What the user session keeps for logging out at the provider.
     #[serde(default)]
     pub session_notes: StringMap,
+    /// The tokens the provider issued, kept when it stores tokens; serializing the identity
+    /// leaves them out.
+    #[serde(skip)]
+    pub tokens: Option<ProviderTokens>,
 }
 
 impl BrokeredIdentity {
@@ -53,7 +59,25 @@ impl BrokeredIdentity {
             session_id: text(claim::SESSION_ID),
             claims,
             session_notes: StringMap::new(),
+            tokens: None,
         })
+    }
+
+    #[must_use]
+    pub fn with_tokens(self, tokens: ProviderTokens) -> Self {
+        Self {
+            tokens: Some(tokens),
+            ..self
+        }
+    }
+
+    /// The identity as `provider` keeps it: without tokens unless it stores tokens.
+    #[must_use]
+    pub fn kept_by(self, provider: &IdentityProvider) -> Self {
+        Self {
+            tokens: self.tokens.filter(|_| provider.store_token),
+            ..self
+        }
     }
 
     /// The claim at `path`, nested objects followed.

@@ -12,6 +12,8 @@ pub mod path {
     pub const LOGOUT_RESPONSE: &str = "/logout-response";
     /// After the alias: where the provider posts back-channel logout requests.
     pub const BACKCHANNEL_LOGOUT: &str = "/backchannel-logout";
+    /// After the alias: where clients retrieve a user's stored tokens of the provider.
+    pub const TOKEN: &str = "/token";
     pub const SEPARATOR: &str = "/";
 }
 
@@ -21,6 +23,8 @@ pub mod note {
     pub const PENDING_LOGIN: &str = "broker-login";
     /// The first broker login of an identity no account is linked to yet.
     pub const FIRST_LOGIN: &str = "broker-first-login";
+    /// The provider's tokens during a first broker login, a secret note.
+    pub const FIRST_LOGIN_TOKENS: &str = "broker-first-login-tokens";
     /// The provider whose post broker login flow the signed-in user goes through.
     pub const POST_LOGIN: &str = "broker-post-login";
     /// How linking an identity at the client's request (`idp-link`) ended: the provider's
@@ -56,6 +60,10 @@ pub mod assertion {
 
 /// How long after it was issued a logout token from a provider is accepted.
 pub const LOGOUT_TOKEN_MAX_AGE_SECS: i64 = 300;
+
+/// A stored provider access token expiring within this many seconds is refreshed before it is
+/// handed out.
+pub const TOKEN_MIN_VALIDITY_SECS: i64 = 5;
 
 /// HTTP status codes counted as success.
 pub const SUCCESS_STATUSES: std::ops::RangeInclusive<u16> = 200..=299;
