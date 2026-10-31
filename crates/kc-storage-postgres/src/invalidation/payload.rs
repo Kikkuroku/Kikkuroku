@@ -1,5 +1,6 @@
 //! The notification payload: one invalidation as JSON, e.g.
-//! `{"scope":"realm","tenant":"…","realm":"…"}`.
+//! `{"scope":"realm","tenant":"…","realm":"…"}`, or a heartbeat (`{"scope":"heartbeat"}`) that
+//! shows a listener its connection still carries notifications.
 
 use kc_cache::Invalidation;
 use kc_model::{RealmId, TenantId};
@@ -12,6 +13,14 @@ enum Payload {
     Tenants,
     Tenant { tenant: TenantId },
     Realm { tenant: TenantId, realm: RealmId },
+    Heartbeat,
+}
+
+/// What a notification carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Notice {
+    Invalidation(Invalidation),
+    Heartbeat,
 }
 
 impl From<Invalidation> for Payload {
@@ -25,13 +34,16 @@ impl From<Invalidation> for Payload {
     }
 }
 
-impl From<Payload> for Invalidation {
+impl From<Payload> for Notice {
     fn from(payload: Payload) -> Self {
         match payload {
-            Payload::All => Self::All,
-            Payload::Tenants => Self::Tenants,
-            Payload::Tenant { tenant } => Self::Tenant(tenant),
-            Payload::Realm { tenant, realm } => Self::Realm(tenant, realm),
+            Payload::All => Self::Invalidation(Invalidation::All),
+            Payload::Tenants => Self::Invalidation(Invalidation::Tenants),
+            Payload::Tenant { tenant } => Self::Invalidation(Invalidation::Tenant(tenant)),
+            Payload::Realm { tenant, realm } => {
+                Self::Invalidation(Invalidation::Realm(tenant, realm))
+            }
+            Payload::Heartbeat => Self::Heartbeat,
         }
     }
 }
@@ -40,8 +52,12 @@ pub(crate) fn encode(invalidation: Invalidation) -> Result<String, serde_json::E
     serde_json::to_string(&Payload::from(invalidation))
 }
 
-pub(crate) fn decode(payload: &str) -> Result<Invalidation, serde_json::Error> {
-    serde_json::from_str::<Payload>(payload).map(Invalidation::from)
+pub(crate) fn heartbeat() -> Result<String, serde_json::Error> {
+    serde_json::to_string(&Payload::Heartbeat)
+}
+
+pub(crate) fn decode(payload: &str) -> Result<Notice, serde_json::Error> {
+    serde_json::from_str::<Payload>(payload).map(Notice::from)
 }
 
 #[cfg(test)]
@@ -59,8 +75,13 @@ mod tests {
         ];
         for invalidation in invalidations {
             let encoded = encode(invalidation).unwrap();
-            assert_eq!(decode(&encoded).unwrap(), invalidation, "{encoded}");
+            assert_eq!(
+                decode(&encoded).unwrap(),
+                Notice::Invalidation(invalidation),
+                "{encoded}"
+            );
         }
+        assert_eq!(decode(&heartbeat().unwrap()).unwrap(), Notice::Heartbeat);
     }
 
     #[test]

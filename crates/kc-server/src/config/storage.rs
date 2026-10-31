@@ -1,4 +1,5 @@
 use std::fmt;
+use std::num::{NonZeroU32, NonZeroU64};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -17,7 +18,66 @@ pub enum StorageConfig {
         /// Sealing the secrets rows hold; `None` stores them as they are.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         encryption: Option<EncryptionConfig>,
+        #[serde(default)]
+        pool: PoolConfig,
     },
+}
+
+/// The connections to PostgreSQL and the limits of their sessions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PoolConfig {
+    pub max_connections: NonZeroU32,
+    /// Connections kept open while idle.
+    pub min_connections: u32,
+    /// Seconds a request waits for a connection before it is answered as unavailable (503).
+    pub acquire_timeout_secs: NonZeroU64,
+    pub idle_timeout_secs: NonZeroU64,
+    /// Seconds a connection lives at most, so the pool follows a failover.
+    pub max_lifetime_secs: NonZeroU64,
+    /// Seconds a statement may run before the database cancels it.
+    pub statement_timeout_secs: NonZeroU64,
+    /// Seconds a statement waits for a lock before it fails as a conflict.
+    pub lock_timeout_secs: NonZeroU64,
+    /// Seconds a transaction may wait between statements before the database ends its session.
+    pub idle_in_transaction_timeout_secs: NonZeroU64,
+    /// Seconds startup waits for the database to answer; 0 tries once.
+    pub startup_timeout_secs: u64,
+}
+
+impl Default for PoolConfig {
+    fn default() -> Self {
+        Self {
+            max_connections: defaults::POOL_MAX_CONNECTIONS,
+            min_connections: 0,
+            acquire_timeout_secs: defaults::POOL_ACQUIRE_TIMEOUT_SECS,
+            idle_timeout_secs: defaults::POOL_IDLE_TIMEOUT_SECS,
+            max_lifetime_secs: defaults::POOL_MAX_LIFETIME_SECS,
+            statement_timeout_secs: defaults::STATEMENT_TIMEOUT_SECS,
+            lock_timeout_secs: defaults::LOCK_TIMEOUT_SECS,
+            idle_in_transaction_timeout_secs: defaults::IDLE_IN_TRANSACTION_TIMEOUT_SECS,
+            startup_timeout_secs: defaults::STARTUP_TIMEOUT_SECS,
+        }
+    }
+}
+
+#[cfg(feature = "postgres")]
+impl PoolConfig {
+    /// The settings of the store's pool.
+    pub fn settings(&self) -> kc_storage_postgres::PoolSettings {
+        let secs = |seconds: NonZeroU64| Duration::from_secs(seconds.get());
+        kc_storage_postgres::PoolSettings {
+            max_connections: self.max_connections.get(),
+            min_connections: self.min_connections,
+            acquire_timeout: secs(self.acquire_timeout_secs),
+            idle_timeout: secs(self.idle_timeout_secs),
+            max_lifetime: secs(self.max_lifetime_secs),
+            statement_timeout: secs(self.statement_timeout_secs),
+            lock_timeout: secs(self.lock_timeout_secs),
+            idle_in_transaction_timeout: secs(self.idle_in_transaction_timeout_secs),
+            ..kc_storage_postgres::PoolSettings::default()
+        }
+    }
 }
 
 /// The key encryption keys wrapping the data keys that seal secrets at rest.
@@ -146,6 +206,7 @@ mod tests {
         let postgres = StorageConfig::Postgres {
             url: kc_model::Secret::new("postgres://db"),
             encryption: None,
+            pool: PoolConfig::default(),
         };
         assert_eq!(postgres.invalidation(), CacheInvalidation::Postgres);
     }

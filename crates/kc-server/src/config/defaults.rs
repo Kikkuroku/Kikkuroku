@@ -12,6 +12,21 @@ pub(super) const PUBLIC_URL: &str = "http://localhost:8080";
 pub(super) const SYSTEM_TENANT: &str = "system";
 pub(super) const CACHE_MAX_ENTRIES: u64 = 100_000;
 pub(super) const CACHE_TTL_SECS: u64 = 300;
+pub(super) const POOL_MAX_CONNECTIONS: NonZeroU32 =
+    NonZeroU32::new(10).expect("ten connections are not zero");
+pub(super) const POOL_ACQUIRE_TIMEOUT_SECS: NonZeroU64 =
+    NonZeroU64::new(5).expect("five seconds are not zero");
+pub(super) const POOL_IDLE_TIMEOUT_SECS: NonZeroU64 =
+    NonZeroU64::new(600).expect("ten minutes are not zero");
+pub(super) const POOL_MAX_LIFETIME_SECS: NonZeroU64 =
+    NonZeroU64::new(1800).expect("half an hour is not zero");
+pub(super) const STATEMENT_TIMEOUT_SECS: NonZeroU64 =
+    NonZeroU64::new(60).expect("a minute is not zero");
+pub(super) const LOCK_TIMEOUT_SECS: NonZeroU64 =
+    NonZeroU64::new(10).expect("ten seconds are not zero");
+pub(super) const IDLE_IN_TRANSACTION_TIMEOUT_SECS: NonZeroU64 =
+    NonZeroU64::new(60).expect("a minute is not zero");
+pub(super) const STARTUP_TIMEOUT_SECS: u64 = 300;
 pub(super) const PURGE_INTERVAL_SECS: NonZeroU64 =
     NonZeroU64::new(300).expect("five minutes are not zero");
 pub(super) const FEDERATION_SYNC_INTERVAL_SECS: NonZeroU64 =

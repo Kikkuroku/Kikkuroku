@@ -26,12 +26,17 @@ pub(crate) const MAX_CONNECTIONS: u32 = 5;
 
 pub(crate) struct TestStore {
     store: PgStore,
-    _container: Option<ContainerAsync<Postgres>>,
+    container: Option<ContainerAsync<Postgres>>,
 }
 
 impl TestStore {
     pub(crate) fn pool(&self) -> &PgPool {
         self.store.pool()
+    }
+
+    /// The container serving the database; none on a shared server (`KC_TEST_DATABASE_URL`).
+    pub(crate) fn container(&self) -> Option<&ContainerAsync<Postgres>> {
+        self.container.as_ref()
     }
 
     pub(crate) fn pool_stats(&self) -> PoolStats {
@@ -143,11 +148,12 @@ async fn server() -> (Url, Option<ContainerAsync<Postgres>>) {
     (url, Some(container))
 }
 
+/// A fresh database owned by `kc_app`: its URL, and the container serving it when there is one.
 #[expect(
     clippy::disallowed_methods,
     reason = "role and database setup is DDL that sea-query cannot build"
 )]
-pub(crate) async fn fresh_store() -> TestStore {
+pub(crate) async fn fresh_database() -> (String, Option<ContainerAsync<Postgres>>) {
     let (admin_url, container) = server().await;
     let admin = PgPool::connect(admin_url.as_str())
         .await
@@ -164,12 +170,16 @@ pub(crate) async fn fresh_store() -> TestStore {
     .await
     .expect("create database");
     admin.close().await;
-
     let app_url = format!(
         "postgres://kc_app:kc_app@{}:{}/{database}",
         admin_url.host_str().expect("server host"),
         admin_url.port().unwrap_or(5432)
     );
+    (app_url, container)
+}
+
+pub(crate) async fn fresh_store() -> TestStore {
+    let (app_url, container) = fresh_database().await;
     let pool = PgPoolOptions::new()
         .max_connections(MAX_CONNECTIONS)
         .connect(&app_url)
@@ -177,8 +187,5 @@ pub(crate) async fn fresh_store() -> TestStore {
         .expect("connect as kc_app");
     let store = PgStore::new(pool);
     store.migrate().await.expect("migrate");
-    TestStore {
-        store,
-        _container: container,
-    }
+    TestStore { store, container }
 }

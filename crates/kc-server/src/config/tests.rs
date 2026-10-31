@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::num::{NonZeroU32, NonZeroU64};
 
 use figment::Jail;
 use kc_model::Secret;
@@ -76,6 +77,8 @@ fn storage_encryption_keys_come_from_the_file_and_the_environment() {
             CONFIG_FILE,
             "[storage]\nkind = \"postgres\"\nurl = \"postgres://db\"\n[storage.encryption.key]\nid = \"2026-10\"\nfile = \"/run/keys/2026-10\"\n",
         )?;
+        jail.set_env("KC_STORAGE__POOL__MAX_CONNECTIONS", "25");
+        jail.set_env("KC_STORAGE__POOL__STATEMENT_TIMEOUT_SECS", "15");
         jail.set_env(
             "KC_STORAGE__ENCRYPTION__PREVIOUS",
             "[{id=\"2026-01\",file=\"/run/keys/2026-01\"}]",
@@ -93,6 +96,11 @@ fn storage_encryption_keys_come_from_the_file_and_the_environment() {
                     key: key("2026-10", "/run/keys/2026-10"),
                     previous: vec![key("2026-01", "/run/keys/2026-01")],
                 }),
+                pool: PoolConfig {
+                    max_connections: NonZeroU32::new(25).unwrap(),
+                    statement_timeout_secs: NonZeroU64::new(15).unwrap(),
+                    ..PoolConfig::default()
+                },
             }
         );
         Ok(())

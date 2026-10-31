@@ -1,6 +1,7 @@
 mod binding;
 mod error;
 mod invalidation;
+mod pool;
 mod rekeying;
 mod repos;
 mod rows;
@@ -24,6 +25,7 @@ use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::binding::bound_repeatable;
+use crate::error::{backend, migration};
 use crate::schema::{Function, Tenants};
 use crate::sealing::{Encryption, NO_TENANT, Refusing, Unsealed};
 use crate::session::{Session, timed};
@@ -31,7 +33,8 @@ use crate::sql::{Run, col, has_rows};
 use crate::tx::{PgSystemTransaction, PgTenantTransaction};
 use crate::vocabulary::setting;
 
-pub use crate::invalidation::PgInvalidationBus;
+pub use crate::invalidation::{Liveness, PgInvalidationBus};
+pub use crate::pool::PoolSettings;
 
 /// `set_config(name, value, true)`: a setting that ends with the transaction.
 pub(crate) fn set_local(name: &str, value: &str) -> SelectStatement {
@@ -80,18 +83,17 @@ impl PgStore {
         Self { observer, ..self }
     }
 
-    pub async fn connect(url: &str) -> StorageResult<Self> {
-        PgPool::connect(url)
-            .await
-            .map(Self::new)
-            .map_err(StorageError::backend)
+    /// A store over a new pool of connections to `url`; a database that cannot be reached
+    /// now is `Unavailable`.
+    pub async fn connect(url: &str, settings: &PoolSettings) -> StorageResult<Self> {
+        pool::connect(url, settings).await.map(Self::new)
     }
 
     pub async fn migrate(&self) -> StorageResult<()> {
         sqlx::migrate!("./migrations")
             .run(&self.pool)
             .await
-            .map_err(StorageError::backend)
+            .map_err(migration)
     }
 
     pub fn pool(&self) -> &PgPool {
@@ -164,16 +166,16 @@ impl PgStore {
         if encryption.holds_newest(&mut tx, &sealing).await? {
             return Ok(Some((tx, sealing)));
         }
-        tx.rollback().await.map_err(StorageError::backend)?;
+        tx.rollback().await.map_err(backend)?;
         Ok(None)
     }
 
     async fn begin_system_session(&self) -> StorageResult<Session> {
-        let mut tx = self.pool.begin().await.map_err(StorageError::backend)?;
+        let mut tx = self.pool.begin().await.map_err(backend)?;
         set_local(setting::SYSTEM, setting::ON)
             .run(&mut tx)
             .await
-            .map_err(StorageError::backend)?;
+            .map_err(backend)?;
         let sealing: Arc<dyn SecretSealing> = match &self.encryption {
             Some(_) => Arc::new(Refusing(NO_TENANT)),
             None => Arc::new(Unsealed),

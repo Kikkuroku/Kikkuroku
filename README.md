@@ -84,7 +84,10 @@ A local playground with a demo realm, a demo app and Mailpit for e-mails:
 With PostgreSQL: `KC_STORAGE__KIND=postgres KC_STORAGE__URL=postgres://kc_app:...@host/kc` (the
 role must own the schema and must not be superuser or `BYPASSRLS`). Secret settings, such as this
 URL or the bootstrap password, may name where the value is instead:
-`KC_STORAGE__URL=file:/run/secrets/database-url` or `KC_BOOTSTRAP__ADMIN_PASSWORD=env:ADMIN_PASSWORD`. Secrets are sealed at rest
+`KC_STORAGE__URL=file:/run/secrets/database-url` or `KC_BOOTSTRAP__ADMIN_PASSWORD=env:ADMIN_PASSWORD`.
+The pool and the limits of each session are `KC_STORAGE__POOL__*` (`max_connections`,
+`acquire_timeout_secs`, `statement_timeout_secs`, `startup_timeout_secs`, ...; see
+`docs/migration/m21-ha.md`). Secrets are sealed at rest
 with `KC_STORAGE__ENCRYPTION__KEY__ID=2026-10 KC_STORAGE__ENCRYPTION__KEY__FILE=/run/secrets/kek`,
 a file holding `openssl rand -base64 32` (see `docs/migration/m3-crypto.md`);
 `cargo run -p kc-server -- rekey [--rotate-data-keys]` seals what was stored before and moves

@@ -13,8 +13,10 @@ and the storage part of `KeycloakSession` / `KeycloakTransactionManager`.
 - Repository methods take a `RealmContext` (realm-scoped) and owned entities; writes return
   the stored value (e.g. credential `update` returns the bumped version) instead of mutating.
 - Errors: opaque `StorageError` with `kind()` (`NotFound`, `Duplicate`, `TenantMismatch`,
-  `InvalidReference`, `Constraint`, `StaleVersion`, `Conflict`, `Backend`), `entity()`,
-  `referenced()`, `is_retryable()`.
+  `InvalidReference`, `Constraint`, `StaleVersion`, `Conflict`, `Encryption`, `Unavailable`,
+  `Backend`), `entity()`, `referenced()`, `is_retryable()` (conflicts, and `Unavailable`: the
+  storage cannot do the work now; work that failed so before its commit did not take effect,
+  a commit that failed so may have) and `is_unavailable()`.
 
 ## Why tenant-bound transactions
 

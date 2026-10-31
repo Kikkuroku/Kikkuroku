@@ -829,7 +829,8 @@ Needs: M10; ideally M7–M13 in place.
 - [ ] Profiling of hot paths (token endpoint, login POST); Argon2 concurrency limit in front of
       the blocking pool
 - [ ] PostgreSQL: indexes from `pg_stat_statements` under load, pool and statement timeout
-      settings
+      settings *(pool, statement, lock and idle-in-transaction timeouts configurable since the
+      database outages work, `storage.pool`; indexes wait for load tests)*
 - [ ] Session storage: decide on load-test data (decision 2); optional Redis/Valkey backend for
       sessions, authentication sessions, single-use entries and login failures
 - [ ] Per-tenant rate limits (decision 19) and quotas (realms, clients, users) enforced in the
@@ -838,6 +839,9 @@ Needs: M10; ideally M7–M13 in place.
       `kc-server migrate`
 - [ ] Container image: minimal, non-root, read-only file system, multi-arch, SBOM
 - [ ] Failure tests: instance kills during logins, database failover → retryable errors only
+      *(database: dropped connections, a server turned read-only and a frozen server end as
+      `Unavailable` (503, `Retry-After`) and recover without a restart, tested against
+      PostgreSQL; instance kills to come)*
 - [ ] Client addresses behind reverse proxies: `Forwarded` / `X-Forwarded-For` honoured from
       configured trusted proxies only (sessions, login and admin events, brute-force protection)
 - [ ] `docs/migration/m21-ha.md` (Infinispan and multi-site vs this design)

@@ -78,6 +78,7 @@ http-body-util.workspace = true
 kc-email = { workspace = true, features = ["testkit"] }
 kc-openapi = { workspace = true, features = ["testkit"] }
 proptest.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 tower.workspace = true
 
 [lints]

@@ -45,11 +45,23 @@ impl LoginError {
         }
     }
 
-    /// Retrying the request may succeed (concurrent modification).
+    /// Retrying the request may succeed: after a concurrent modification at once, while the
+    /// storage is unavailable later.
     pub fn is_retryable(&self) -> bool {
-        self.source
-            .downcast_ref::<StorageError>()
-            .is_some_and(StorageError::is_retryable)
+        self.storage().is_some_and(StorageError::is_retryable)
+    }
+
+    /// Whether the storage could not do the work now.
+    pub fn is_unavailable(&self) -> bool {
+        self.storage().is_some_and(StorageError::is_unavailable)
+    }
+
+    /// The storage failure behind this error, also through the errors of flow steps,
+    /// brokering and federation that carry one.
+    fn storage(&self) -> Option<&StorageError> {
+        let first: &(dyn Error + 'static) = self.source.as_ref();
+        std::iter::successors(Some(first), |&error| error.source())
+            .find_map(|error| error.downcast_ref::<StorageError>())
     }
 }
 

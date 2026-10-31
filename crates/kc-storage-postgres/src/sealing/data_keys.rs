@@ -13,6 +13,7 @@ use uuid::Uuid;
 use super::tenant::{TenantSealing, data_key_context};
 use crate::binding::bound;
 use crate::error::OpResult;
+use crate::error::backend;
 use crate::rows::value;
 use crate::schema::DataKeys;
 use crate::sql::{Run, col, insert_new, select};
@@ -92,7 +93,7 @@ impl Encryption {
             .to_owned()
             .fetch_all(tx)
             .await
-            .map_err(StorageError::backend)?;
+            .map_err(backend)?;
         let newest = rows
             .iter()
             .map(|row| {
@@ -146,11 +147,11 @@ impl Encryption {
             {
                 StorageError::not_found(EntityKind::Tenant, tenant)
             } else {
-                StorageError::backend(error)
+                backend(error)
             }
         })?
         .rows_affected();
-        tx.commit().await.map_err(StorageError::backend)?;
+        tx.commit().await.map_err(backend)?;
         Ok(stored > 0)
     }
 
@@ -208,8 +209,8 @@ pub(super) async fn stored_data_keys(
         .to_owned()
         .fetch_all(&mut tx)
         .await
-        .map_err(StorageError::backend)?;
-    tx.commit().await.map_err(StorageError::backend)?;
+        .map_err(backend)?;
+    tx.commit().await.map_err(backend)?;
     rows.iter()
         .map(|row| {
             Ok(StoredDataKey {

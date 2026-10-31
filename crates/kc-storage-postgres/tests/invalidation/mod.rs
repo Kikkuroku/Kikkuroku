@@ -20,6 +20,8 @@ use sqlx::{AssertSqlSafe, PgPool};
 
 use crate::support::fresh_store;
 
+mod liveness;
+
 const ATTEMPTS: u32 = 100;
 const PAUSE: Duration = Duration::from_millis(100);
 const INSTANCE_CONNECTIONS: u32 = 3;

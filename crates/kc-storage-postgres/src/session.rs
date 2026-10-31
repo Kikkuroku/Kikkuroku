@@ -3,13 +3,13 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use kc_model::{EntityKind, SecretSealing, TenantId};
-use kc_storage::{Access, StorageError, StorageObserver, StorageResult, Work};
+use kc_storage::{Access, StorageObserver, StorageResult, Work};
 use sqlx::{Connection, PgConnection, Postgres, Transaction};
 use tokio::sync::Mutex;
 use tracing::field::Empty;
 use tracing::{Instrument, Span};
 
-use crate::error::{OpResult, from_sql};
+use crate::error::{OpResult, backend, from_sql};
 use crate::sealing::sealed_by;
 use crate::vocabulary::span::{self, field, value};
 
@@ -72,17 +72,13 @@ impl Session {
             self.tenant,
             Work::Operation(entity, access),
             sealed_by(Arc::clone(&self.sealing), async {
-                let mut savepoint = tx.begin().await.map_err(StorageError::backend)?;
+                let mut savepoint = tx.begin().await.map_err(backend)?;
                 match op(&mut savepoint).await {
-                    Ok(value) => savepoint
-                        .commit()
-                        .await
-                        .map(|()| value)
-                        .map_err(StorageError::backend),
+                    Ok(value) => savepoint.commit().await.map(|()| value).map_err(backend),
                     Err(failure) => savepoint
                         .rollback()
                         .await
-                        .map_err(StorageError::backend)
+                        .map_err(backend)
                         .and(Err(failure.into_storage(entity, access))),
                 }
             }),
@@ -102,11 +98,7 @@ impl Session {
     }
 
     pub(crate) async fn rollback(self) -> StorageResult<()> {
-        self.tx
-            .into_inner()
-            .rollback()
-            .await
-            .map_err(StorageError::backend)
+        self.tx.into_inner().rollback().await.map_err(backend)
     }
 }
 

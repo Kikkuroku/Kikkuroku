@@ -2,14 +2,16 @@ mod payload;
 mod reconnect;
 
 use std::future;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use futures::stream::{self, BoxStream, StreamExt};
 use kc_cache::{BusError, Invalidation, InvalidationBus};
 use sea_query::{Func, Query, SelectStatement};
 use sqlx::PgPool;
-use sqlx::postgres::PgListener;
+use sqlx::postgres::{PgListener, PgPoolOptions};
 
+use crate::invalidation::payload::Notice;
 use crate::invalidation::reconnect::Attempt;
 use crate::schema::Function;
 use crate::sql::Run;
@@ -20,15 +22,44 @@ use crate::vocabulary::channel;
 /// Publishing sends one notification per invalidation on [`channel::CACHE_INVALIDATION`]
 /// right after the commit. A subscription holds one connection of the pool; when that
 /// connection is lost it reconnects with exponential backoff and, as after the first
-/// connect, yields [`Invalidation::All`]. It ends when the pool is closed.
+/// connect, yields [`Invalidation::All`]. While it listens it sends a heartbeat on the channel
+/// every [`Liveness::heartbeat_every`]; when nothing at all arrived for
+/// [`Liveness::silence_limit`], the connection went silent without breaking (a network
+/// partition, a frozen server) and it is dropped and replaced. It ends when the pool is closed.
 #[derive(Debug, Clone)]
 pub struct PgInvalidationBus {
     pool: PgPool,
+    liveness: Liveness,
+}
+
+/// How a subscription tells a live connection from one that went silent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Liveness {
+    pub heartbeat_every: Duration,
+    /// Longer than a few heartbeats, so a slow one is not taken for a dead connection.
+    pub silence_limit: Duration,
+}
+
+impl Default for Liveness {
+    fn default() -> Self {
+        Self {
+            heartbeat_every: Duration::from_secs(10),
+            silence_limit: Duration::from_secs(35),
+        }
+    }
 }
 
 impl PgInvalidationBus {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            liveness: Liveness::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_liveness(self, liveness: Liveness) -> Self {
+        Self { liveness, ..self }
     }
 }
 
@@ -52,8 +83,9 @@ impl InvalidationBus for PgInvalidationBus {
 
     fn subscribe(&self) -> BoxStream<'static, Invalidation> {
         let pool = self.pool.clone();
+        let liveness = self.liveness;
         stream::unfold(Subscription::Disconnected(Attempt::INITIAL), move |state| {
-            state.next(pool.clone())
+            state.next(pool.clone(), liveness)
         })
         .filter_map(future::ready)
         .boxed()
@@ -80,17 +112,20 @@ fn bus_error(error: sqlx::Error) -> BusError {
 
 enum Subscription {
     Disconnected(Attempt),
-    Listening(Box<PgListener>),
+    Listening(Box<PgListener>, Heartbeat),
 }
 
 impl Subscription {
     /// The next state and what it yields, or `None` once the pool is closed.
-    async fn next(self, pool: PgPool) -> Option<(Option<Invalidation>, Self)> {
+    async fn next(self, pool: PgPool, liveness: Liveness) -> Option<(Option<Invalidation>, Self)> {
         match self {
             Self::Disconnected(attempt) => {
                 tokio::time::sleep(attempt.delay()).await;
                 match listen(&pool).await {
-                    Ok(listener) => Some((Some(Invalidation::All), Self::Listening(listener))),
+                    Ok(listener) => Some((
+                        Some(Invalidation::All),
+                        Self::Listening(listener, Heartbeat::start(pool, liveness.heartbeat_every)),
+                    )),
                     Err(sqlx::Error::PoolClosed) => None,
                     Err(error) => {
                         tracing::warn!(
@@ -102,36 +137,93 @@ impl Subscription {
                     }
                 }
             }
-            Self::Listening(listener) => received(listener).await,
+            Self::Listening(listener, heartbeat) => {
+                received(listener, heartbeat, liveness.silence_limit).await
+            }
         }
     }
 }
 
-async fn received(mut listener: Box<PgListener>) -> Option<(Option<Invalidation>, Subscription)> {
+/// What arrives on `listener` within `silence_limit`. A listener that heard nothing for that
+/// long is dropped mid-read, never read again.
+async fn received(
+    mut listener: Box<PgListener>,
+    heartbeat: Heartbeat,
+    silence_limit: Duration,
+) -> Option<(Option<Invalidation>, Subscription)> {
     let lost = Subscription::Disconnected(Attempt::RECONNECT);
-    match listener.try_recv().await {
-        Ok(Some(notification)) => {
-            let invalidation = payload::decode(notification.payload()).unwrap_or_else(|error| {
-                tracing::warn!(%error, "unreadable cache invalidation; flushing the cache");
-                Invalidation::All
-            });
-            Some((Some(invalidation), Subscription::Listening(listener)))
+    match tokio::time::timeout(silence_limit, listener.try_recv()).await {
+        Ok(Ok(Some(notification))) => {
+            let invalidation = match payload::decode(notification.payload()) {
+                Ok(Notice::Invalidation(invalidation)) => Some(invalidation),
+                Ok(Notice::Heartbeat) => None,
+                Err(error) => {
+                    tracing::warn!(%error, "unreadable cache invalidation; flushing the cache");
+                    Some(Invalidation::All)
+                }
+            };
+            Some((invalidation, Subscription::Listening(listener, heartbeat)))
         }
-        Ok(None) => {
+        Ok(Ok(None)) => {
             tracing::warn!("lost the connection listening for cache invalidations");
             Some((None, lost))
         }
-        Err(sqlx::Error::PoolClosed) => None,
-        Err(error) => {
+        Ok(Err(sqlx::Error::PoolClosed)) => None,
+        Ok(Err(error)) => {
             tracing::warn!(%error, "listening for cache invalidations failed");
+            Some((None, lost))
+        }
+        Err(_) => {
+            tracing::warn!(
+                silent_secs = silence_limit.as_secs(),
+                "the connection listening for cache invalidations went silent; reconnecting"
+            );
             Some((None, lost))
         }
     }
 }
 
-async fn listen(pool: &PgPool) -> Result<Box<PgListener>, sqlx::Error> {
-    subscribed(Box::new(PgListener::connect_with(pool).await?)).await
+/// Sends a heartbeat on the invalidation channel at every interval while it lives.
+struct Heartbeat(tokio::task::AbortHandle);
+
+impl Heartbeat {
+    fn start(pool: PgPool, every: Duration) -> Self {
+        let beats = async move {
+            let mut ticks = tokio::time::interval(every);
+            loop {
+                ticks.tick().await;
+                let sent = match payload::heartbeat() {
+                    Ok(beat) => notify(&[beat]).run_on_pool(&pool).await.map(|_| ()),
+                    Err(error) => Err(sqlx::Error::Encode(Box::new(error))),
+                };
+                if let Err(error) = sent {
+                    tracing::debug!(%error, "cache invalidation heartbeat not sent");
+                }
+            }
+        };
+        Self(tokio::spawn(beats).abort_handle())
+    }
 }
+
+impl Drop for Heartbeat {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// A listener on a connection of its own, opened with `pool`'s options. It holds no connection
+/// of `pool`, and a listener dropped mid-read takes its connection along instead of handing it
+/// back to `pool`.
+async fn listen(pool: &PgPool) -> Result<Box<PgListener>, sqlx::Error> {
+    let own = PgPoolOptions::new()
+        .max_connections(LISTENER_CONNECTIONS)
+        .connect_with(PgPool::connect_options(pool).as_ref().clone())
+        .await?;
+    subscribed(Box::new(PgListener::connect_with(&own).await?)).await
+}
+
+/// The connections of a listener's own pool: the one it listens on.
+const LISTENER_CONNECTIONS: u32 = 1;
 
 /// `listener` on the invalidation channel, reporting lost connections instead of reconnecting
 /// by itself.

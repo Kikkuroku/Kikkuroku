@@ -27,4 +27,9 @@ Operational notes:
   (`PgInvalidationBus`, see [m2-cache.md](m2-cache.md#several-instances)).
 - Secrets are sealed with per-tenant data keys when key encryption keys are configured
   (`PgStore::with_encryption`, [m3-crypto.md](m3-crypto.md#secrets-at-rest-m22)).
-- Not done yet: pool tuning options, query-driven indexes.
+- `PgStore::connect(url, &PoolSettings)`: pool size, acquire, idle and lifetime timeouts, and
+  per session `statement_timeout`, `lock_timeout`, `idle_in_transaction_session_timeout`,
+  server-side TCP keepalives and `application_name = keycloak-rs`. Connection-level failures
+  (I/O, pool timeout, class 08, `57P01`–`57P03`, `25006` after a failover, class 53, `57014`)
+  are `Unavailable`; see [m21-ha.md](m21-ha.md#database-outages).
+- Not done yet: query-driven indexes.

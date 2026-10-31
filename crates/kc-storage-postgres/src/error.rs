@@ -4,8 +4,10 @@ use kc_storage::{Access, StorageError};
 use sqlx::postgres::PgDatabaseError;
 
 use crate::vocabulary::sqlstate::{
-    CHECK_VIOLATION, DEADLOCK_DETECTED, FOREIGN_KEY_VIOLATION, LOCK_NOT_AVAILABLE,
-    SERIALIZATION_FAILURE, UNIQUE_VIOLATION,
+    ADMIN_SHUTDOWN, CANNOT_CONNECT_NOW, CHECK_VIOLATION, CONNECTION_EXCEPTION_CLASS,
+    CRASH_SHUTDOWN, DEADLOCK_DETECTED, FOREIGN_KEY_VIOLATION, INSUFFICIENT_RESOURCES_CLASS,
+    LOCK_NOT_AVAILABLE, QUERY_CANCELED, READ_ONLY_SQL_TRANSACTION, SERIALIZATION_FAILURE,
+    TOO_MANY_CONNECTIONS, UNIQUE_VIOLATION,
 };
 use crate::vocabulary::{constraint, detail, message, referenced};
 
@@ -87,7 +89,55 @@ pub(crate) fn from_sql(error: sqlx::Error, entity: EntityKind, operation: Access
                 _ => None,
             }
         })
-        .unwrap_or_else(|| StorageError::backend(error))
+        .unwrap_or_else(|| backend(error))
+}
+
+/// `error` as a storage error: `Unavailable` when the database cannot do the work now, a
+/// backend failure otherwise.
+pub(crate) fn backend(error: sqlx::Error) -> StorageError {
+    if transient(&error) {
+        StorageError::unavailable(error)
+    } else {
+        StorageError::backend(error)
+    }
+}
+
+/// `error` of running the migrations, classified like [`backend`].
+pub(crate) fn migration(error: sqlx::migrate::MigrateError) -> StorageError {
+    use sqlx::migrate::MigrateError;
+    match &error {
+        MigrateError::Execute(cause) | MigrateError::ExecuteMigration(cause, _)
+            if transient(cause) =>
+        {
+            StorageError::unavailable(error)
+        }
+        _ => StorageError::backend(error),
+    }
+}
+
+/// Whether `error` says the database cannot do the work now (unreachable, restarting, failing
+/// over, out of connections or resources, too slow) rather than that the work is wrong.
+fn transient(error: &sqlx::Error) -> bool {
+    match error {
+        sqlx::Error::Io(_)
+        | sqlx::Error::PoolTimedOut
+        | sqlx::Error::PoolClosed
+        | sqlx::Error::WorkerCrashed => true,
+        sqlx::Error::Database(database) => database.code().is_some_and(|code| {
+            code.starts_with(CONNECTION_EXCEPTION_CLASS)
+                || code.starts_with(INSUFFICIENT_RESOURCES_CLASS)
+                || [
+                    ADMIN_SHUTDOWN,
+                    CRASH_SHUTDOWN,
+                    CANNOT_CONNECT_NOW,
+                    READ_ONLY_SQL_TRANSACTION,
+                    TOO_MANY_CONNECTIONS,
+                    QUERY_CANCELED,
+                ]
+                .contains(&code.as_ref())
+        }),
+        _ => false,
+    }
 }
 
 /// The last value of `Key (a, b)=(x, y) already exists.`

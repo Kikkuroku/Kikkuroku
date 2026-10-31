@@ -1,6 +1,7 @@
 mod concurrency;
 mod invalidation;
 mod observer;
+mod outages;
 mod row_level_security;
 mod sealing;
 mod support;

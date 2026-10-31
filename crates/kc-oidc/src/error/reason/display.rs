@@ -261,6 +261,7 @@ impl fmt::Display for Reason {
             ),
             Self::Internal => f.write_str("internal error"),
             Self::ConcurrentRequest => f.write_str("concurrent request, retry"),
+            Self::StorageUnavailable => f.write_str("temporarily unavailable, retry later"),
         }
     }
 }

@@ -69,8 +69,11 @@ cached entries until `time_to_live` (default 5 minutes) expires them — which i
 stays on with `postgres` invalidation. Delivery is asynchronous in both designs: another
 instance may answer from its cache for the few milliseconds until the notification arrives.
 
-Not covered: a listener connection that dies silently (no TCP reset) is only noticed by TCP
-keepalive; the TTL bounds staleness there too.
+A listener connection that goes silent without breaking (a network partition, a frozen server,
+no TCP reset) is noticed through heartbeats: every subscription sends one on the channel every
+10 seconds, and a listener that heard nothing for 35 seconds is dropped, replaced and the cache
+flushed (`Liveness`). The listener holds a connection of its own, opened with the store's
+connection options, outside the store's pool.
 
 Caches outside `kc-cache` that hold what the storage holds follow the bus through it: a key
 ring (`CachedKeys`) or an LDAP connection is rebuilt when the key list, or the provider's

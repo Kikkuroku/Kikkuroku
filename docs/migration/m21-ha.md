@@ -50,3 +50,39 @@ Leases are rows in the storage, not PostgreSQL advisory locks: an advisory lock 
 connection, which the pool would have to keep out of rotation for the job's lifetime, and
 transaction-mode connection poolers (PgBouncer) do not keep session state at all. A row works
 with any backend, is covered by the storage contract and is visible in the database.
+
+## Database outages
+
+Keycloak relies on its JDBC pool (Agroal) and Infinispan here. In keycloak-rs every layer
+answers a database that cannot do the work now the same way: the work fails as `ErrorKind::Unavailable`, which is retryable, and nothing in
+the instance needs a restart afterwards.
+
+| The database | What the instance does |
+|--------------|------------------------|
+| cannot be reached at startup (starting, DNS not there yet) | tries again after 1 s, doubling up to 30 s, until `storage.pool.startup_timeout_secs` (default 300) passed; a wrong password, a missing database or an invalid URL stop startup at once |
+| drops connections (restart, failover, `pg_terminate_backend`) | the transaction on a dropped connection fails as `Unavailable`; the pool tests connections before handing them out, so the next transaction gets a new one |
+| fails over to a server that refuses writes (`25006`, e.g. a former primary) | the write fails as `Unavailable`; connections live at most `max_lifetime_secs` (default 1800), so the pool moves to the new primary also when no connection breaks |
+| runs out of connections or resources, or a statement passes `statement_timeout` | `Unavailable` |
+| does not answer (partition, frozen) | a request waits for a connection at most `acquire_timeout_secs` (default 5), then fails as `Unavailable`; the invalidation listener notices the silence through heartbeats within 35 s, reconnects and flushes the cache |
+
+Every API answers `Unavailable` with `503` and `Retry-After: 5` (`1` after a conflict):
+`temporarily_unavailable` on the protocol endpoints, `unavailable` problem details on the
+admin and account APIs. Readiness (`/health/ready`) checks the storage, so a load balancer
+takes the instance out while the database is gone; liveness does not, so the orchestrator
+does not restart instances that cannot help it. Jobs log a failed round and try again at the
+next one; a job lease is not taken while the database is gone.
+
+Each session runs under server-side limits (`storage.pool`): `statement_timeout_secs` (60),
+`lock_timeout_secs` (10, a lock wait beyond it is a retryable conflict) and
+`idle_in_transaction_timeout_secs` (60, ends a session whose transaction waits between
+statements, releasing its locks). Server-side TCP keepalives let the database end the sessions
+of an instance that vanished.
+
+Requests are not retried by the server: a unit of work may have called other systems (an
+identity provider, a directory, a mail server) before the storage failed, and a commit that
+failed with its connection may have been applied, so retrying belongs to the client, which
+`Retry-After` tells when. Single-use protections (authorization codes, refresh token rotation,
+DPoP and assertion replay checks) make such a retry fail instead of acting twice.
+
+The invalidation listener needs a session-level connection: through PgBouncer, use session
+pooling for it, or point the instances at PostgreSQL directly.

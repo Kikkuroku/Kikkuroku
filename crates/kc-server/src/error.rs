@@ -1,12 +1,12 @@
 use std::borrow::Cow;
 
 use axum::Json;
-use axum::http::header::WWW_AUTHENTICATE;
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::header::{RETRY_AFTER, WWW_AUTHENTICATE};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use kc_crypto::CryptoError;
 use kc_login::LoginError;
-use kc_oidc::{OAuthError, OAuthErrorKind};
+use kc_oidc::{OAuthError, OAuthErrorKind, Reason};
 use kc_storage::{ErrorKind, StorageError};
 use serde::Serialize;
 
@@ -21,6 +21,15 @@ mod description {
     pub(super) const NOT_FOUND: &str = "not found";
     pub(super) const INTERNAL: &str = "internal error";
     pub(super) const RETRY: &str = "concurrent modification, retry";
+    pub(super) const STORAGE_UNAVAILABLE: &str = "the storage is unavailable, retry later";
+}
+
+/// Seconds clients are asked to wait (`Retry-After`) before trying again.
+mod retry_after {
+    /// After a concurrent modification: at once.
+    pub(super) const CONFLICT: &str = "1";
+    /// While the storage cannot be reached or fails over.
+    pub(super) const OUTAGE: &str = "5";
 }
 
 /// `WWW-Authenticate` challenges (RFC 6749 section 5.2, RFC 6750 section 3).
@@ -38,6 +47,7 @@ pub struct ApiError {
     error: &'static str,
     description: Cow<'static, str>,
     challenge: Option<&'static str>,
+    retry_after: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -53,6 +63,7 @@ impl ApiError {
             error,
             description,
             challenge: None,
+            retry_after: None,
         }
     }
 
@@ -70,11 +81,22 @@ impl ApiError {
     }
 
     pub(crate) fn unavailable(description: impl Into<Cow<'static, str>>) -> Self {
-        Self::new(
-            StatusCode::SERVICE_UNAVAILABLE,
-            code::TEMPORARILY_UNAVAILABLE,
-            description.into(),
-        )
+        Self {
+            retry_after: Some(retry_after::CONFLICT),
+            ..Self::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                code::TEMPORARILY_UNAVAILABLE,
+                description.into(),
+            )
+        }
+    }
+
+    /// The storage cannot do the work now; the client should come back after a while.
+    pub(crate) fn storage_unavailable() -> Self {
+        Self {
+            retry_after: Some(retry_after::OUTAGE),
+            ..Self::unavailable(description::STORAGE_UNAVAILABLE)
+        }
     }
 
     pub(crate) const fn internal() -> Self {
@@ -91,6 +113,10 @@ impl From<StorageError> for ApiError {
         match err.kind() {
             ErrorKind::NotFound => Self::not_found(),
             ErrorKind::Conflict | ErrorKind::StaleVersion => Self::unavailable(description::RETRY),
+            ErrorKind::Unavailable => {
+                tracing::warn!(error = %err, "storage unavailable");
+                Self::storage_unavailable()
+            }
             _ => {
                 tracing::error!(error = %err, "storage failure");
                 Self::internal()
@@ -108,7 +134,10 @@ impl From<CryptoError> for ApiError {
 
 impl From<LoginError> for ApiError {
     fn from(err: LoginError) -> Self {
-        if err.is_retryable() {
+        if err.is_unavailable() {
+            tracing::warn!(error = %err, "storage unavailable");
+            Self::storage_unavailable()
+        } else if err.is_retryable() {
             Self::unavailable(description::RETRY)
         } else {
             tracing::error!(error = %err, "login failure");
@@ -132,8 +161,14 @@ impl From<OAuthError> for ApiError {
             OAuthErrorKind::TemporarilyUnavailable => (StatusCode::SERVICE_UNAVAILABLE, None),
             _ => (StatusCode::BAD_REQUEST, None),
         };
+        let retry_after = match err.reason() {
+            Reason::StorageUnavailable => Some(retry_after::OUTAGE),
+            _ if kind == OAuthErrorKind::TemporarilyUnavailable => Some(retry_after::CONFLICT),
+            _ => None,
+        };
         Self {
             challenge,
+            retry_after,
             ..Self::new(status, kind.code(), Cow::Owned(err.description()))
         }
     }
@@ -145,14 +180,45 @@ impl IntoResponse for ApiError {
             error: self.error,
             error_description: &self.description,
         });
-        match self.challenge {
-            Some(challenge) => (
-                self.status,
-                [(WWW_AUTHENTICATE, HeaderValue::from_static(challenge))],
-                body,
-            )
-                .into_response(),
-            None => (self.status, body).into_response(),
+        let headers = [
+            self.challenge
+                .map(|challenge| (WWW_AUTHENTICATE, challenge)),
+            self.retry_after.map(|seconds| (RETRY_AFTER, seconds)),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|(name, value)| (name, HeaderValue::from_static(value)))
+        .collect::<HeaderMap>();
+        (self.status, headers, body).into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    use super::*;
+
+    fn answered(error: impl Into<ApiError>) -> Response {
+        error.into().into_response()
+    }
+
+    #[test]
+    fn storage_outages_ask_clients_to_come_back_later() {
+        let outage = || StorageError::unavailable(io::Error::from(io::ErrorKind::ConnectionReset));
+        for response in [
+            answered(outage()),
+            answered(OAuthError::from(outage())),
+            answered(LoginError::from(outage())),
+        ] {
+            assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(response.headers()[RETRY_AFTER], retry_after::OUTAGE);
         }
+        let conflict = answered(StorageError::conflict("concurrent update"));
+        assert_eq!(conflict.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(conflict.headers()[RETRY_AFTER], retry_after::CONFLICT);
+        let failure = answered(StorageError::backend(io::Error::other("broken")));
+        assert_eq!(failure.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(failure.headers().get(RETRY_AFTER).is_none());
     }
 }

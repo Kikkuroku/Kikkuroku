@@ -203,4 +203,6 @@ pub enum Reason {
     NoClientEncryptionKey,
     Internal,
     ConcurrentRequest,
+    /// The storage cannot be reached or is failing over.
+    StorageUnavailable,
 }
