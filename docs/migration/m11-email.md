@@ -225,8 +225,9 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
     sends what an earlier process left behind.
   - Per tenant, it takes up to `batch` (100) due e-mails. It claims each one with a versioned
     update to `attempts + 1` and `next_attempt_at = now + backoff`, and commits the claims
-    before anything is sent. A concurrent instance's claim then fails with `StaleVersion`, and
-    that instance skips the e-mail.
+    before anything is sent. On PostgreSQL concurrent instances take different e-mails (see
+    m21-ha.md, "Periodic jobs"); of claims that still meet, one commits and the others are
+    claimed again.
   - It sends with up to `concurrency` (4) e-mails of a tenant at once, then settles each e-mail
     in a transaction of its own:
     - sent: the e-mail is deleted;

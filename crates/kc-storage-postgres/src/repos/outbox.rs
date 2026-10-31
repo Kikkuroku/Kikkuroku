@@ -4,7 +4,7 @@ use kc_model::{
     Timestamp,
 };
 use kc_storage::{OutgoingEmailRepository, OutgoingEventRepository, StorageError, StorageResult};
-use sea_query::{Expr, ExprTrait, Func, Order, Query};
+use sea_query::{Expr, ExprTrait, Func, LockBehavior, LockType, Order, Query};
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
@@ -121,6 +121,7 @@ impl OutgoingEmailRepository for PgTenantTransaction {
                 .order_by(Table::NextAttemptAt, Order::Asc)
                 .order_by(Table::Id, Order::Asc)
                 .limit(limit)
+                .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)
                 .to_owned()
                 .fetch_all(conn)
                 .await?
@@ -266,6 +267,7 @@ impl OutgoingEventRepository for PgTenantTransaction {
                 .order_by(Events::NextAttemptAt, Order::Asc)
                 .order_by(Events::Id, Order::Asc)
                 .limit(limit)
+                .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)
                 .to_owned(),
             event,
         )

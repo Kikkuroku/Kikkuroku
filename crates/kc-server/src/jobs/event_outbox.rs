@@ -11,7 +11,7 @@ use tokio::task::JoinHandle;
 use tokio_stream::wrappers::IntervalStream;
 use tokio_util::sync::CancellationToken;
 
-use super::outbox::{retry_at, taken};
+use super::claims::{claiming, retry_at, taken};
 use crate::config::OutboxConfig;
 use crate::state::AppState;
 use crate::telemetry::{self, DeliveryOutcome};
@@ -103,7 +103,7 @@ impl EventOutboxJob {
     }
 
     async fn tenant_round(&self, tenant: &Tenant, now: Timestamp) -> StorageResult<DeliveryRound> {
-        let (claims, oldest) = self.claim(tenant, now).await?;
+        let (claims, oldest) = claiming(|| self.claim(tenant, now)).await?;
         stream::iter(claims)
             .map(|claim| async move {
                 let outcome = self.attempt(&claim).await;
