@@ -1,6 +1,7 @@
 mod binding;
 mod error;
 mod invalidation;
+mod migrations;
 mod pool;
 mod rekeying;
 mod repos;
@@ -25,7 +26,7 @@ use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::binding::bound_repeatable;
-use crate::error::{backend, migration};
+use crate::error::backend;
 use crate::schema::{Function, Tenants};
 use crate::sealing::{Encryption, NO_TENANT, Refusing, Unsealed};
 use crate::session::{Session, timed};
@@ -34,6 +35,7 @@ use crate::tx::{PgSystemTransaction, PgTenantTransaction};
 use crate::vocabulary::setting;
 
 pub use crate::invalidation::{Liveness, PgInvalidationBus};
+pub use crate::migrations::SchemaMismatch;
 pub use crate::pool::PoolSettings;
 
 /// `set_config(name, value, true)`: a setting that ends with the transaction.
@@ -89,11 +91,16 @@ impl PgStore {
         pool::connect(url, settings).await.map(Self::new)
     }
 
+    /// Applies the migrations of this build that are not applied yet, one instance at a time;
+    /// migrations of newer builds already applied are tolerated (expand and contract).
     pub async fn migrate(&self) -> StorageResult<()> {
-        sqlx::migrate!("./migrations")
-            .run(&self.pool)
-            .await
-            .map_err(migration)
+        migrations::apply(&self.pool).await
+    }
+
+    /// Fails unless every migration of this build is applied with the contents it has here
+    /// ([`SchemaMismatch`]); writes nothing.
+    pub async fn verify_schema(&self) -> StorageResult<()> {
+        migrations::verify(&self.pool).await
     }
 
     pub fn pool(&self) -> &PgPool {

@@ -106,3 +106,36 @@ proxy: counting every client of a proxy as one would let one of them lock the ot
 out through brute-force protection. Every hop a trusted proxy makes the leftmost hop the client;
 no header leaves the proxy itself; more than 32 trusted hops leave the client unknown. Ports and
 quoted, bracketed IPv6 addresses (`for="[2001:db8::7]:4711"`) are read.
+
+## Upgrades without downtime
+
+Keycloak upgrades stop the cluster (or need a blue-green setup) because a new version's
+database changes and caches do not run side by side with the old one. Here a rolling update
+runs two releases at once: the old instances keep serving while new ones start.
+
+- **Expand and contract.** A release's migrations leave the schema usable by the previous
+  release: they add tables, nullable columns or columns with defaults, indexes and functions.
+  Dropping, renaming or reshaping what the previous release uses waits for a later release, in a
+  migration named `*_contract.sql`. `tests/migrations/policy.rs` refuses breaking statements in
+  any other migration from `0029` on. Stored JSON (settings, notes, sessions) follows the same
+  rule: a release reads what the previous one wrote. An index on a large table is built with
+  `CREATE INDEX CONCURRENTLY` in a migration of its own that starts with `-- no-transaction`;
+  a plain `CREATE INDEX` blocks writes to the table while it builds.
+- **Older builds tolerate newer migrations.** An old instance restarted mid-update starts on the
+  schema the new release expanded; `sqlx` refused that before.
+- **One migrator at a time.** Migrations run under `sqlx`'s advisory lock; instances starting at
+  once wait for each other.
+- **`storage.migrations`:** `apply` (default) migrates at startup; `verify` changes nothing and
+  refuses to start unless every migration of the build is applied with the contents it has
+  (`kc-server migrate` ran). `kc-server migrate` applies the migrations and exits; it needs the
+  database URL only, not the cache or the key encryption keys.
+
+Kubernetes: a Job (or a Helm pre-upgrade hook) runs `kc-server migrate` with the new image; the
+Deployment's pods run with `KC_STORAGE__MIGRATIONS=verify` and roll one at a time
+(`maxUnavailable: 0`). Readiness admits a new pod once its storage answers; an old pod that
+receives `SIGTERM` fails readiness for `shutdown.delay_secs`, so the load balancer stops sending
+it requests, then finishes those in flight within `shutdown.timeout_secs`.
+
+VMs: run `kc-server migrate` once with the new binary, then replace the instances behind the load
+balancer one at a time with the same draining on `SIGTERM` (systemd's `KillSignal=SIGTERM`, a
+`TimeoutStopSec` above both settings).

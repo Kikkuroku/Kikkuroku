@@ -90,6 +90,7 @@ pub(crate) mod sqlstate {
     pub(crate) const QUERY_CANCELED: &str = "57014";
     /// The server has no room left: disk full, out of memory.
     pub(crate) const INSUFFICIENT_RESOURCES_CLASS: &str = "53";
+    pub(crate) const UNDEFINED_TABLE: &str = "42P01";
 }
 
 /// Constraints are named `<table>__<label>`; the label names the unique field, the referenced

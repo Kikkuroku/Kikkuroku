@@ -91,7 +91,9 @@ The pool and the limits of each session are `KC_STORAGE__POOL__*` (`max_connecti
 with `KC_STORAGE__ENCRYPTION__KEY__ID=2026-10 KC_STORAGE__ENCRYPTION__KEY__FILE=/run/secrets/kek`,
 a file holding `openssl rand -base64 32` (see `docs/migration/m3-crypto.md`);
 `cargo run -p kc-server -- rekey [--rotate-data-keys]` seals what was stored before and moves
-data keys onto a new key encryption key.
+data keys onto a new key encryption key. The server migrates the schema at startup;
+`cargo run -p kc-server -- migrate` does it alone, for instances started with
+`KC_STORAGE__MIGRATIONS=verify` (rolling upgrades, see `docs/migration/m21-ha.md`).
 
 Realm documents (see `docs/migration/m9-export-import.md`) from the command line, with the same
 configuration as the server:

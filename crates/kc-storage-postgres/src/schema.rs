@@ -61,6 +61,16 @@ impl Table for DataKeys {
     const TABLE: Self = Self::Table;
 }
 
+/// The migrations applied, as `sqlx` records them.
+#[derive(Debug, Clone, Copy, Iden)]
+pub(crate) enum SqlxMigrations {
+    #[iden = "_sqlx_migrations"]
+    Table,
+    Version,
+    Checksum,
+    Success,
+}
+
 /// Leases of the jobs one instance runs at a time (`0028_job_leases`).
 #[derive(Debug, Clone, Copy, Iden)]
 pub(crate) enum JobLeases {
