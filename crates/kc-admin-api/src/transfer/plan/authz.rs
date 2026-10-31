@@ -78,7 +78,7 @@ impl Context<'_> {
         })
     }
 
-    fn rule(&self, field: &FieldPath, rule: &RuleDocument) -> Validated<PolicyRule> {
+    pub(super) fn rule(&self, field: &FieldPath, rule: &RuleDocument) -> Validated<PolicyRule> {
         let names = &self.names;
         match rule {
             RuleDocument::Users(users) => names

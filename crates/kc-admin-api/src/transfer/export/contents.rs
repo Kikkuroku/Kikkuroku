@@ -13,8 +13,10 @@ use kc_model::{
 };
 use kc_storage::{ClientQuery, Page, StorageResult, TenantTransaction, UserQuery};
 
+use super::authorization::ServerContents;
 use super::{ExportOptions, Secrets, Users};
 use crate::transfer::snapshot::organization_groups;
+use kc_model::resource_server::ServerContext;
 
 /// What a realm holds that its document shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +47,8 @@ pub struct Contents {
     pub identity_providers: Vec<IdentityProvider>,
     pub idp_mappers: Vec<IdentityProviderMapper>,
     pub localization: Vec<LocalizedTexts>,
+    /// What the clients acting as resource servers hold.
+    pub servers: BTreeMap<ClientId, ServerContents>,
 }
 
 /// A local user with what a document shows of them.
@@ -117,15 +121,8 @@ impl Contents {
         };
         let policies = tx.policies().list(ctx, PolicyOwner::Realm).await?;
         let permissions = tx.admin_permissions().list(ctx).await?;
-        let named = named_users(&policies, &permissions);
-        let usernames = stream::iter(named.into_iter().map(Ok))
-            .and_then(|id| async move {
-                let user = tx.users().get(ctx, id).await?;
-                Ok(user.map(|user| (user.id, user.username)))
-            })
-            .try_filter_map(|user| async move { Ok(user) })
-            .try_collect()
-            .await?;
+        let servers = servers(tx, ctx, &clients).await?;
+        let usernames = usernames(tx, ctx, &policies, &permissions, &servers).await?;
         let organizations = tx.organizations().search(ctx, None, Page::ALL).await?;
         let organization_groups = try_join_all(
             organizations
@@ -147,6 +144,7 @@ impl Contents {
             identity_providers: tx.identity_providers().list(ctx, None, Page::ALL).await?,
             idp_mappers: tx.identity_provider_mappers().list(ctx).await?,
             localization: localization(tx, ctx).await?,
+            servers,
             policies,
             permissions,
             usernames,
@@ -162,6 +160,68 @@ impl Contents {
             administration,
         })
     }
+}
+
+/// The users the realm's policies and permissions and the resource servers' policies name,
+/// by id.
+async fn usernames(
+    tx: &dyn TenantTransaction,
+    ctx: RealmContext,
+    policies: &[Policy],
+    permissions: &[AdminPermission],
+    servers: &BTreeMap<ClientId, ServerContents>,
+) -> StorageResult<BTreeMap<UserId, Username>> {
+    let policies: Vec<Policy> = policies
+        .iter()
+        .chain(servers.values().flat_map(|held| &held.policies))
+        .cloned()
+        .collect();
+    stream::iter(named_users(&policies, permissions).into_iter().map(Ok))
+        .and_then(|id| async move {
+            let user = tx.users().get(ctx, id).await?;
+            Ok(user.map(|user| (user.id, user.username)))
+        })
+        .try_filter_map(|user| async move { Ok(user) })
+        .try_collect()
+        .await
+}
+
+/// What the resource servers among `clients` hold.
+async fn servers(
+    tx: &dyn TenantTransaction,
+    ctx: RealmContext,
+    clients: &[Client],
+) -> StorageResult<BTreeMap<ClientId, ServerContents>> {
+    let serving: Vec<ClientId> = clients
+        .iter()
+        .filter(|client| {
+            client
+                .oidc()
+                .is_some_and(|oidc| oidc.authorization.is_some())
+        })
+        .map(|client| client.id)
+        .collect();
+    stream::iter(serving.into_iter().map(Ok))
+        .and_then(|client| async move {
+            server_contents(tx, ServerContext::new(ctx, client))
+                .await
+                .map(|held| (client, held))
+        })
+        .try_collect()
+        .await
+}
+
+/// What the resource server `server` holds.
+async fn server_contents(
+    tx: &dyn TenantTransaction,
+    server: ServerContext,
+) -> StorageResult<ServerContents> {
+    Ok(ServerContents {
+        scopes: tx.resource_scopes().list(server).await?,
+        resources: tx.resources().list(server).await?,
+        policies: tx.policies().list(server.realm(), server.owner()).await?,
+        permissions: tx.resource_permissions().list(server).await?,
+    })
 }
 
 /// The realm's texts, by locale.

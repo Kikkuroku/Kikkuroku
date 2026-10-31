@@ -12,6 +12,7 @@ mod account_settings;
 mod authentication;
 mod authorization;
 mod authorization_matrix;
+mod authorization_transfers;
 mod clients;
 mod common;
 mod credentials;

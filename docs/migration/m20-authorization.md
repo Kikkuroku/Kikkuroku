@@ -103,6 +103,23 @@ client views or manages its authorization (Keycloak has the separate `view-autho
 | `POST .../authz/resource-server/policy/evaluate` | `POST /evaluations` with `{"user", "client", "scopes", "claims", "permissions": [{"resource", "scopes"}]}`: what the permissions decide as for a token of the user issued to `client` (the resource server by default) with those client scopes and claims, per resource and scope, with the reason down to each policy's decision. Writes nothing |
 | Admin events `AUTHORIZATION_RESOURCE_SERVER`, `AUTHORIZATION_RESOURCE`, `AUTHORIZATION_SCOPE`, `AUTHORIZATION_POLICY` | `authorization_resource_server`, `authorization_resource`, `authorization_scope`, `authorization_policy`, `authorization_permission` |
 
+## Export and import
+
+A client's realm document carries its authorization as resource server under `authorization`:
+`enforcement`, `strategy`, `registration`, and its `scopes`, `resources`, `policies` and
+`permissions`, referring to each other by name (resources name their scopes, permissions their
+resources, scopes and policies, aggregates the server's policies). Policies are written like
+the realm's and name users, clients, roles, groups, client scopes and organizations by natural
+key. A client without it acts as no resource server; a SAML client with it is refused.
+
+The authorization belongs to its client: a new client gets all of it, an overwritten one has it
+replaced, so the entities its document leaves out are deleted (permissions, then policies,
+resources and scopes), and a skipped one keeps its own. The server's entities keep their ids
+across imports, new ones get ids derived from the client and their name, so importing the same
+document again changes nothing. A change below the client reports the client as updated.
+Unknown names, aggregates containing themselves and permissions without policies are refused
+at their field (`clients[0].authorization.resources[0].scopes.fly`).
+
 ## Storage
 
 The contract is in `kc-storage` (`ResourceScopeRepository`, `ResourceRepository`,

@@ -101,6 +101,7 @@ impl Built {
         let creations = self.creations();
         let links = self.links();
         let Self {
+            clients,
             groups,
             users,
             texts,
@@ -110,6 +111,9 @@ impl Built {
             permissions,
             ..
         } = self;
+        let authorization = clients
+            .iter()
+            .flat_map(|planned| planned.authorization.steps());
         let texts = texts
             .iter()
             .filter_map(|written| written.creation().or_else(|| written.update()))
@@ -145,6 +149,7 @@ impl Built {
             .chain(new_policies)
             .chain(linked_policies)
             .chain(permissions)
+            .chain(authorization)
             .collect()
     }
 

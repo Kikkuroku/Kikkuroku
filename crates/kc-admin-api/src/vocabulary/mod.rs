@@ -174,6 +174,10 @@ pub mod derivation {
     pub const IDENTITY_PROVIDER: &str = "imported-identity-provider";
     pub const IDENTITY_PROVIDER_MAPPER: &str = "imported-identity-provider-mapper";
     pub const ORGANIZATION: &str = "imported-organization";
+    pub const RESOURCE_SCOPE: &str = "imported-resource-scope";
+    pub const RESOURCE: &str = "imported-resource";
+    pub const SERVER_POLICY: &str = "imported-server-policy";
+    pub const RESOURCE_PERMISSION: &str = "imported-resource-permission";
 }
 
 /// Entity tags of `ETag` and `If-Match` (RFC 9110 section 8.8.3).

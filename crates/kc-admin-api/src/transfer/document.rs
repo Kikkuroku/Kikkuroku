@@ -24,6 +24,13 @@ use crate::representation::{
     TenantRepresentation, yes,
 };
 
+mod authorization;
+
+pub use self::authorization::{
+    AuthorizationDocument, ProtectsDocument, ResourceDocument, ResourcePermissionDocument,
+    ResourceScopeDocument, SelectionDocument,
+};
+
 const UNSUPPORTED_VERSION: &str = "unsupported format version";
 
 /// The versions of the document format this build reads.
@@ -221,6 +228,10 @@ pub struct ClientDocument {
     /// Roles of the service account; only for clients using the client credentials grant.
     #[serde(default, skip_serializing_if = "RoleRefs::is_empty")]
     pub service_account_roles: RoleRefs,
+    /// The client's authorization as resource server; an OpenID Connect client without it acts
+    /// as none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authorization: Option<AuthorizationDocument>,
 }
 
 /// How a client authenticates. Unlike the admin API's representation, a document carries the

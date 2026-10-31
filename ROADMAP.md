@@ -810,9 +810,11 @@ Needs: M8.
       nothing granted answers 403 `request_denied`)*
 - [x] Resource registration endpoint for resource servers (service accounts, no user-owned
       resources) *(`/authz/protection/resource_set`; missing scopes are created)*
-- [ ] Admin API: resources, scopes, policies, permissions, evaluation as a given user;
-      export/import *(admin API done; export/import to come)*
-- [ ] Tests and `docs/migration/m20-authorization.md`
+- [x] Admin API: resources, scopes, policies, permissions, evaluation as a given user;
+      export/import *(a client's authorization travels with it in realm documents)*
+- [x] Tests and `docs/migration/m20-authorization.md` *(storage conformance, pure evaluation
+      with property tests, grant, registration, admin API and transfer tests, an HTTP journey from
+      resource registration to a requesting party token)*
 
 ### M21 — Performance & high availability
 

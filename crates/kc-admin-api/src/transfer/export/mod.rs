@@ -1,6 +1,7 @@
 //! A realm's document, the inverse of an import: entities refer to each other by natural key,
 //! and the blueprint's entities show up only once they were changed.
 
+mod authorization;
 mod contents;
 mod keys;
 
@@ -11,9 +12,12 @@ use std::fmt;
 use kc_core::{Administration, RealmBlueprint};
 use kc_model::{Client, ClientScope, Realm, Role, RoleContainer, Violation};
 
+pub use self::authorization::ServerContents;
 pub use self::contents::{Contents, UserContents, users_after};
 use self::keys::Keys;
-use super::document::{FormatVersion, RealmDocument, RoleDocument, UserDocument};
+use super::document::{
+    AuthorizationDocument, FormatVersion, RealmDocument, RoleDocument, UserDocument,
+};
 use crate::representation::RealmRepresentation;
 use crate::vocabulary::violation::{key, template};
 
@@ -102,7 +106,8 @@ pub fn export(
                 let shown = !pristine.client(client) || !roles.is_empty();
                 shown.then(|| {
                     let account = contents.service_accounts.get(&client.id);
-                    keys.client(client, roles, account, options.secrets)
+                    let authorization = client_authorization(contents, &keys, client);
+                    keys.client(client, roles, account, options.secrets, authorization)
                 })
             })
             .collect::<Result<Vec<_>, _>>()?,
@@ -209,6 +214,25 @@ fn client_roles(
             .collect(),
         |role| role.name.clone(),
     )
+}
+
+/// The document of `client`'s authorization, if it acts as resource server.
+fn client_authorization(
+    contents: &Contents,
+    keys: &Keys,
+    client: &Client,
+) -> Option<AuthorizationDocument> {
+    client
+        .oidc()
+        .and_then(|oidc| oidc.authorization)
+        .map(|settings| {
+            let held = contents
+                .servers
+                .get(&client.id)
+                .cloned()
+                .unwrap_or_default();
+            authorization::authorization(keys, settings, &held)
+        })
 }
 
 fn sorted<T, K: Ord>(items: Vec<T>, key: impl Fn(&T) -> K) -> Vec<T> {

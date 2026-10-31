@@ -39,6 +39,7 @@ fn contents() -> Contents {
         identity_providers: Vec::new(),
         idp_mappers: Vec::new(),
         localization: Vec::new(),
+        servers: BTreeMap::new(),
     }
 }
 

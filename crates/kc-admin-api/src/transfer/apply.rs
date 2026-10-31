@@ -1,7 +1,6 @@
 use futures::{TryStreamExt, stream};
 use kc_core::{PasswordChange, change_password};
 use kc_crypto::{HashVerifiers, PasswordHashing};
-use kc_model::authz::PolicyOwner;
 use kc_model::validation::Refused;
 use kc_model::{OrganizationMember, Realm, RealmContext, Timestamp};
 use kc_storage::TenantTransaction;
@@ -29,6 +28,7 @@ pub async fn apply(target: &Target<'_>, steps: Vec<Step>) -> Result<(), AdminErr
 }
 
 impl Step {
+    #[expect(clippy::too_many_lines, reason = "one arm per kind of step")]
     async fn run(self, target: &Target<'_>) -> Result<(), AdminError> {
         let tx = target.tx;
         let realm = target.realm.context();
@@ -117,17 +117,51 @@ impl Step {
             Self::DeletePermission(id) => {
                 tx.admin_permissions().delete(realm, id).await.map(drop)?;
             }
-            Self::DeletePolicy(id) => tx
-                .policies()
-                .delete(realm, PolicyOwner::Realm, id)
-                .await
-                .map(drop)?,
+            Self::DeletePolicy(owner, id) => {
+                tx.policies().delete(realm, owner, id).await.map(drop)?;
+            }
+            served @ (Self::CreateResourceScope(_)
+            | Self::UpdateResourceScope(_)
+            | Self::CreateResource(_)
+            | Self::UpdateResource(_)
+            | Self::CreateResourcePermission(_)
+            | Self::UpdateResourcePermission(_)
+            | Self::DeleteResourcePermission(..)
+            | Self::DeleteResource(..)
+            | Self::DeleteResourceScope(..)) => served.serve(tx).await?,
             Self::DeleteGroup(id) => tx.groups().delete(realm, id).await.map(drop)?,
             Self::DeleteClient(id) => tx.clients().delete(realm, id).await.map(drop)?,
             Self::DeleteRole(id) => tx.roles().delete(realm, id).await.map(drop)?,
             Self::DeleteClientScope(id) => tx.client_scopes().delete(realm, id).await.map(drop)?,
         }
         Ok(())
+    }
+}
+
+impl Step {
+    /// Writes a step about a resource server's scopes, resources or permissions.
+    async fn serve(self, tx: &dyn TenantTransaction) -> Result<(), AdminError> {
+        match self {
+            Self::CreateResourceScope(scope) => tx.resource_scopes().create(scope).await.map(drop),
+            Self::UpdateResourceScope(scope) => tx.resource_scopes().update(scope).await.map(drop),
+            Self::CreateResource(resource) => tx.resources().create(resource).await.map(drop),
+            Self::UpdateResource(resource) => tx.resources().update(resource).await.map(drop),
+            Self::CreateResourcePermission(permission) => {
+                tx.resource_permissions().create(permission).await.map(drop)
+            }
+            Self::UpdateResourcePermission(permission) => {
+                tx.resource_permissions().update(permission).await.map(drop)
+            }
+            Self::DeleteResourcePermission(server, id) => {
+                tx.resource_permissions().delete(server, id).await.map(drop)
+            }
+            Self::DeleteResource(server, id) => tx.resources().delete(server, id).await.map(drop),
+            Self::DeleteResourceScope(server, id) => {
+                tx.resource_scopes().delete(server, id).await.map(drop)
+            }
+            _ => Ok(()),
+        }
+        .map_err(AdminError::from)
     }
 }
 

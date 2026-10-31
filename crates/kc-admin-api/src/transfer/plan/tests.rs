@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::Utc;
 use kc_broker::Presets;
 use kc_crypto::{HashVerifiers, PasswordHashing};
-use kc_model::authz::{DecisionStrategy, PolicyRule};
+use kc_model::authz::{DecisionStrategy, PolicyOwner, PolicyRule};
 use kc_model::validation::{Refusals, Validated};
 use kc_model::vocabulary::flow;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
@@ -46,6 +46,7 @@ fn snapshot() -> Snapshot {
         identity_providers: BTreeMap::new(),
         idp_mappers: BTreeMap::new(),
         localization: BTreeMap::new(),
+        servers: BTreeMap::new(),
     }
 }
 
@@ -106,6 +107,7 @@ fn stored(snapshot: Snapshot, steps: &[Step]) -> Snapshot {
     steps.iter().fold(snapshot, store)
 }
 
+#[expect(clippy::too_many_lines, reason = "one arm per kind of step")]
 fn store(snapshot: Snapshot, step: &Step) -> Snapshot {
     match step {
         Step::UpdateRealm(realm) => Snapshot {
@@ -156,6 +158,21 @@ fn store(snapshot: Snapshot, step: &Step) -> Snapshot {
         Step::DeleteClient(_) | Step::DeleteRole(_) | Step::DeleteClientScope(_) => {
             store_deletion(snapshot, step)
         }
+        Step::CreatePolicy(policy) | Step::UpdatePolicy(policy)
+            if policy.owner != PolicyOwner::Realm =>
+        {
+            store_served(snapshot, step)
+        }
+        Step::CreateResourceScope(_)
+        | Step::UpdateResourceScope(_)
+        | Step::CreateResource(_)
+        | Step::UpdateResource(_)
+        | Step::CreateResourcePermission(_)
+        | Step::UpdateResourcePermission(_)
+        | Step::DeleteResourcePermission(..)
+        | Step::DeleteResource(..)
+        | Step::DeleteResourceScope(..)
+        | Step::DeletePolicy(PolicyOwner::ResourceServer(_), _) => store_served(snapshot, step),
         Step::CreatePolicy(policy) | Step::UpdatePolicy(policy) => {
             let mut policies = snapshot.policies.clone();
             policies.insert(policy.name.clone(), policy.clone());
@@ -172,7 +189,7 @@ fn store(snapshot: Snapshot, step: &Step) -> Snapshot {
                 ..snapshot
             }
         }
-        Step::DeletePolicy(id) => Snapshot {
+        Step::DeletePolicy(_, id) => Snapshot {
             policies: snapshot
                 .policies
                 .iter()
@@ -413,6 +430,71 @@ fn fields(errors: &Refusals) -> Vec<String> {
     errors.iter().map(|error| error.at().to_string()).collect()
 }
 
+/// `snapshot` once a step of a resource server is stored.
+fn store_served(snapshot: Snapshot, step: &Step) -> Snapshot {
+    let mut servers = snapshot.servers.clone();
+    match step {
+        Step::CreateResourceScope(scope) | Step::UpdateResourceScope(scope) => {
+            let held = servers.entry(scope.server).or_default();
+            held.scopes.retain(|_, other| other.id != scope.id);
+            held.scopes.insert(scope.name.clone(), scope.clone());
+        }
+        Step::CreateResource(resource) | Step::UpdateResource(resource) => {
+            let held = servers.entry(resource.server).or_default();
+            held.resources.retain(|_, other| other.id != resource.id);
+            held.resources
+                .insert(resource.name.clone(), resource.clone());
+        }
+        Step::CreatePolicy(policy) | Step::UpdatePolicy(policy) => {
+            if let PolicyOwner::ResourceServer(server) = policy.owner {
+                let held = servers.entry(server).or_default();
+                held.policies.retain(|_, other| other.id != policy.id);
+                held.policies.insert(policy.name.clone(), policy.clone());
+            }
+        }
+        Step::CreateResourcePermission(permission) | Step::UpdateResourcePermission(permission) => {
+            let held = servers.entry(permission.server).or_default();
+            held.permissions
+                .retain(|_, other| other.id != permission.id);
+            held.permissions
+                .insert(permission.name.clone(), permission.clone());
+        }
+        Step::DeleteResourcePermission(server, id) => {
+            servers
+                .entry(server.server())
+                .or_default()
+                .permissions
+                .retain(|_, permission| permission.id != *id);
+        }
+        Step::DeleteResource(server, id) => {
+            servers
+                .entry(server.server())
+                .or_default()
+                .resources
+                .retain(|_, resource| resource.id != *id);
+        }
+        Step::DeleteResourceScope(server, id) => {
+            servers
+                .entry(server.server())
+                .or_default()
+                .scopes
+                .retain(|_, scope| scope.id != *id);
+        }
+        Step::DeletePolicy(PolicyOwner::ResourceServer(server), id) => {
+            servers
+                .entry(*server)
+                .or_default()
+                .policies
+                .retain(|_, policy| policy.id != *id);
+        }
+        _ => {}
+    }
+    Snapshot {
+        servers,
+        ..snapshot
+    }
+}
+
 /// A short name for each step, to check their order.
 fn outline(steps: &[Step]) -> Vec<String> {
     steps
@@ -444,7 +526,20 @@ fn outline(steps: &[Step]) -> Vec<String> {
             Step::CreatePermission(permission) => format!("create permission {}", permission.name),
             Step::UpdatePermission(permission) => format!("update permission {}", permission.name),
             Step::DeletePermission(_) => "delete permission".to_owned(),
-            Step::DeletePolicy(_) => "delete policy".to_owned(),
+            Step::DeletePolicy(..) => "delete policy".to_owned(),
+            Step::CreateResourceScope(scope) => format!("create resource scope {}", scope.name),
+            Step::UpdateResourceScope(scope) => format!("update resource scope {}", scope.name),
+            Step::CreateResource(resource) => format!("create resource {}", resource.name),
+            Step::UpdateResource(resource) => format!("update resource {}", resource.name),
+            Step::CreateResourcePermission(permission) => {
+                format!("create resource permission {}", permission.name)
+            }
+            Step::UpdateResourcePermission(permission) => {
+                format!("update resource permission {}", permission.name)
+            }
+            Step::DeleteResourcePermission(..) => "delete resource permission".to_owned(),
+            Step::DeleteResource(..) => "delete resource".to_owned(),
+            Step::DeleteResourceScope(..) => "delete resource scope".to_owned(),
             Step::PutTexts(texts) => format!("put texts {}", texts.locale),
             Step::CreateIdentityProvider(provider) => {
                 format!("create identity provider {}", provider.alias)
@@ -1101,14 +1196,14 @@ fn pruning_deletes_permissions_then_aggregates_then_their_members() {
     let deletions: Vec<Step> = plan
         .steps
         .iter()
-        .filter(|step| matches!(step, Step::DeletePermission(_) | Step::DeletePolicy(_)))
+        .filter(|step| matches!(step, Step::DeletePermission(_) | Step::DeletePolicy(..)))
         .cloned()
         .collect();
     let policy = |name: &str| held.policies[&name.parse::<PolicyName>().unwrap()].id;
     let position = |id| {
         deletions
             .iter()
-            .position(|step| *step == Step::DeletePolicy(id))
+            .position(|step| *step == Step::DeletePolicy(PolicyOwner::Realm, id))
             .unwrap()
     };
     assert!(matches!(
