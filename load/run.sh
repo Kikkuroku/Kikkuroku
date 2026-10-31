@@ -29,7 +29,7 @@ done
 
 "$server" >"$reports/server.log" 2>&1 &
 serving=$!
-trap 'kill $serving 2>/dev/null || true' EXIT
+trap 'kill $serving 2>/dev/null && wait $serving 2>/dev/null; true' EXIT
 until curl -fsS "http://127.0.0.1:$management/health/ready" >/dev/null 2>&1; do
   kill -0 $serving || { cat "$reports/server.log"; exit 1; }
   sleep 0.5

@@ -16,7 +16,7 @@ use axum::http::header::{HOST, RETRY_AFTER};
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use kc_model::{Limit, RequestRate, TenantId, TenantLimits};
+use kc_model::{Limit, RequestRate, ResolvedTenant, TenantId, TenantLimits};
 use moka::sync::Cache;
 use serde::Serialize;
 
@@ -111,11 +111,12 @@ impl std::fmt::Debug for RequestLimiter {
 }
 
 /// Refuses requests of `class` beyond their tenant's rate with 429 and `Retry-After`. Requests
-/// whose tenant is unknown pass on to be answered as such.
+/// whose tenant is unknown pass on to be answered as such; the others carry their
+/// [`ResolvedTenant`].
 pub(crate) async fn limit_requests(
     State((state, class)): State<(AppState, RequestClass)>,
     params: Result<Path<BTreeMap<String, String>>, PathRejection>,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
     let host = request
@@ -132,22 +133,30 @@ pub(crate) async fn limit_requests(
         .tenancy
         .resolution
         .address(host, tenant_param);
-    let tenant = match address {
-        Some(address) => state.tenant(&address).await.ok(),
+    let resolved = match address {
+        Some(address) => state
+            .tenant(&address)
+            .await
+            .ok()
+            .map(|tenant| ResolvedTenant::new(address, tenant)),
         None => None,
     };
-    let refused = tenant.and_then(|tenant| {
-        class
-            .rate(&state.limits(&tenant))
-            .and_then(|rate| state.limiter().admit(tenant.id, class, rate).err())
-    });
-    match refused {
-        Some(wait) => {
-            telemetry::request_limited(class);
-            TooManyRequests(wait).into_response()
-        }
-        None => next.run(request).await,
+    let refused = resolved
+        .as_ref()
+        .map(ResolvedTenant::tenant)
+        .and_then(|tenant| {
+            class
+                .rate(&state.limits(tenant))
+                .and_then(|rate| state.limiter().admit(tenant.id, class, rate).err())
+        });
+    if let Some(wait) = refused {
+        telemetry::request_limited(class);
+        return TooManyRequests(wait).into_response();
     }
+    if let Some(resolved) = resolved {
+        request.extensions_mut().insert(resolved);
+    }
+    next.run(request).await
 }
 
 /// A request refused for its tenant's rate, to be tried again after the wait.

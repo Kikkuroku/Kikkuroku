@@ -191,6 +191,9 @@ impl GroupRepository for PgTenantTransaction {
         ids: &BTreeSet<GroupId>,
     ) -> StorageResult<Vec<Group>> {
         let scope = self.scope(realm, KIND)?;
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
         let condition =
             scoped::<Groups>(scope).add(col(Groups::Id).is_in(ids.iter().copied().map(uuid)));
         self.find_all(

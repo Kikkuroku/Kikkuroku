@@ -7,7 +7,7 @@ use axum::http::header::{HOST, USER_AGENT};
 use axum::http::request::Parts;
 use chrono::Utc;
 use kc_crypto::x509::CertificateChain;
-use kc_model::{ClientAddress, Realm, RealmName, Tenant, UserAgent};
+use kc_model::{ClientAddress, Realm, RealmName, ResolvedTenant, Tenant, UserAgent};
 use kc_oidc::Issuer;
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use kc_storage::{StorageResult, TenantTransaction};
@@ -52,7 +52,15 @@ impl FromRequestParts<AppState> for RealmRequest {
             .get(param::REALM)
             .and_then(|realm| RealmName::parse(realm).ok())
             .ok_or_else(ApiError::not_found)?;
-        let tenant = state.tenant(&address).await?;
+        let resolved = parts
+            .extensions
+            .get::<ResolvedTenant>()
+            .and_then(|resolved| resolved.for_address(&address))
+            .cloned();
+        let tenant = match resolved {
+            Some(tenant) => tenant,
+            None => state.tenant(&address).await?,
+        };
         let tx = state.store().begin(tenant.context()).await?;
         let realm = tx
             .realms()

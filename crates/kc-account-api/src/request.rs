@@ -15,7 +15,8 @@ use kc_crypto::KeyRing;
 use kc_model::vocabulary::account;
 use kc_model::{
     AuthenticationLevel, Client, ClientAddress, ClientIdentifier, EventId, EventKind, LoginEvent,
-    Realm, RealmName, RoleContainer, Tenant, TenantAddress, Timestamp, User, UserSession,
+    Realm, RealmName, ResolvedTenant, RoleContainer, Tenant, TenantAddress, Timestamp, User,
+    UserSession,
 };
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use kc_oidc::vocabulary::{scheme, separator};
@@ -117,7 +118,7 @@ impl<P: Permission> FromRequestParts<AccountState> for AccountRequest<P> {
             .await
             .map_err(|_| AccountError::not_found())?;
         let token = bearer_token(&parts.headers)?;
-        let tenant = tenant(state, &parts.headers, &path).await?;
+        let tenant = tenant(state, parts, &path).await?;
         let tx = state.store().begin(tenant.context()).await?;
         let realm = path
             .get(param::REALM)
@@ -314,17 +315,27 @@ fn bearer_token(headers: &HeaderMap) -> Result<&str, AccountError> {
         .ok_or_else(AccountError::missing_token)
 }
 
-/// The enabled tenant the request names.
+/// The enabled tenant the request names, as resolved before when it was.
 async fn tenant(
     state: &AccountState,
-    headers: &HeaderMap,
+    parts: &Parts,
     path: &BTreeMap<String, String>,
 ) -> Result<Tenant, AccountError> {
-    let host = headers.get(HOST).and_then(|value| value.to_str().ok());
+    let host = parts
+        .headers
+        .get(HOST)
+        .and_then(|value| value.to_str().ok());
     let address = state
         .realms()
         .tenant_address(host, path)
         .ok_or_else(AccountError::not_found)?;
+    if let Some(tenant) = parts
+        .extensions
+        .get::<ResolvedTenant>()
+        .and_then(|resolved| resolved.for_address(&address))
+    {
+        return Ok(tenant.clone());
+    }
     let sys = state.store().begin_system().await?;
     let tenant = match &address {
         TenantAddress::Name(name) => sys.tenants().get_by_name(name).await?,

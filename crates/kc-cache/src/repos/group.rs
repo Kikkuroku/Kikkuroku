@@ -27,6 +27,9 @@ impl GroupRepository for CachedTenantTransaction {
     ) -> StorageResult<Vec<Group>> {
         match self.cached_many::<_, Group>(realm, ids.iter().copied(), Lookup::Group) {
             None => self.inner.groups().get_many(realm, ids).await,
+            Some((cached, missing)) if missing.is_empty() => {
+                Ok(sorted_by(cached, |group| group.name.clone()))
+            }
             Some((cached, missing)) => {
                 let missing: BTreeSet<GroupId> = missing.into_iter().collect();
                 let loaded = self.inner.groups().get_many(realm, &missing).await?;
