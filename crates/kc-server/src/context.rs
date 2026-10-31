@@ -7,7 +7,7 @@ use axum::http::header::{HOST, USER_AGENT};
 use axum::http::request::Parts;
 use chrono::Utc;
 use kc_crypto::x509::CertificateChain;
-use kc_model::{Realm, RealmName, Tenant, UserAgent};
+use kc_model::{ClientAddress, Realm, RealmName, Tenant, UserAgent};
 use kc_oidc::Issuer;
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use kc_storage::{StorageResult, TenantTransaction};
@@ -61,10 +61,14 @@ impl FromRequestParts<AppState> for RealmRequest {
             .filter(|realm| realm.enabled)
             .ok_or_else(ApiError::not_found)?;
         telemetry::record_realm(&tenant.name, &realm.name);
-        let ip_address = ConnectInfo::<SocketAddr>::from_request_parts(parts, state)
+        let peer = ConnectInfo::<SocketAddr>::from_request_parts(parts, state)
             .await
             .ok()
             .map(|ConnectInfo(address)| address.ip());
+        let ip_address = parts
+            .extensions
+            .get::<ClientAddress>()
+            .map_or(peer, |client| client.ip());
         let user_agent = parts
             .headers
             .get(USER_AGENT)
@@ -74,7 +78,7 @@ impl FromRequestParts<AppState> for RealmRequest {
             .oidc()
             .client_certificates
             .as_ref()
-            .and_then(|certificates| certificates.presented(ip_address, &parts.headers));
+            .and_then(|certificates| certificates.presented(peer, &parts.headers));
         Ok(Self {
             tenant,
             realm,

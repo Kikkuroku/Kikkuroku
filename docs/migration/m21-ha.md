@@ -86,3 +86,23 @@ DPoP and assertion replay checks) make such a retry fail instead of acting twice
 
 The invalidation listener needs a session-level connection: through PgBouncer, use session
 pooling for it, or point the instances at PostgreSQL directly.
+
+## Client addresses behind proxies
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `proxy-headers=forwarded\|xforwarded`, `proxy-trusted-addresses` (IPs and CIDRs) | `http.proxies.header = "x_forwarded_for" \| "forwarded"` (default `x_forwarded_for`, what load balancers and ingress controllers send) and `http.proxies.trusted` (CIDR networks, e.g. `["10.0.0.0/8"]`); `KC_HTTP__PROXIES__TRUSTED='["10.0.0.0/8"]'` |
+| `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Port` shaping the request URL | not read: issuers come from `http.public_url` and the tenant's domains, and the proxy passes the `Host` header on unchanged (the default of nginx, HAProxy, Envoy, cloud load balancers) |
+| `X509ClientCertificateLookup` trusting its own header source | the same `http.proxies.trusted` decides whether certificate headers are believed |
+
+A request's client is resolved once, before any handler, and every place that records an address
+reads it: sessions, login and admin events, brute-force protection, the account API's session
+list. The client is the TCP peer unless the peer is a trusted proxy. Then the forwarding header,
+all its fields as one list, is read from the right, the end each proxy appends to: the first hop
+that is no trusted proxy is the client. What a client writes into the header itself sits left
+of that hop and is not read, so a client claims no other address. When that hop is no
+address (`unknown`, an obfuscated `Forwarded` identifier, garbage), the client is unknown, not the
+proxy: counting every client of a proxy as one would let one of them lock the others
+out through brute-force protection. Every hop a trusted proxy makes the leftmost hop the client;
+no header leaves the proxy itself; more than 32 trusted hops leave the client unknown. Ports and
+quoted, bracketed IPv6 addresses (`for="[2001:db8::7]:4711"`) are read.

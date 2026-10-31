@@ -1,7 +1,8 @@
 use std::collections::BTreeSet;
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::path::PathBuf;
 
+use ipnet::IpNet;
 use kc_model::TenantName;
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -14,6 +15,8 @@ pub struct HttpConfig {
     pub bind: SocketAddr,
     /// The URL clients use to reach the server; issuers are derived from it.
     pub public_url: Url,
+    #[serde(default)]
+    pub proxies: ProxyConfig,
 }
 
 impl Default for HttpConfig {
@@ -21,8 +24,32 @@ impl Default for HttpConfig {
         Self {
             bind: SocketAddr::from((defaults::BIND_ADDRESS, defaults::PORT)),
             public_url: Url::parse(defaults::PUBLIC_URL).expect("valid default URL"),
+            proxies: ProxyConfig::default(),
         }
     }
+}
+
+/// The proxies in front of the server (load balancers, ingress controllers, TLS terminators):
+/// what they forward about the client is believed from them only.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProxyConfig {
+    /// Their networks, e.g. `10.0.0.0/8` or `192.0.2.7/32`; none trusts no peer, and every
+    /// request's client is its peer.
+    pub trusted: BTreeSet<IpNet>,
+    /// The header they name the client in.
+    pub header: ForwardedHeader,
+}
+
+/// The header proxies forward the client's address in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ForwardedHeader {
+    /// `X-Forwarded-For`, a comma-separated list of addresses.
+    #[default]
+    XForwardedFor,
+    /// `Forwarded` (RFC 7239), its `for` parameters.
+    Forwarded,
 }
 
 /// The management listener: metrics and health, kept off the public port.
@@ -78,12 +105,11 @@ impl Default for TenancyConfig {
     }
 }
 
-/// Where TLS client certificates come from: a header set by a TLS-terminating proxy.
+/// Where TLS client certificates come from: a header set by a TLS-terminating proxy, believed
+/// on requests from the trusted proxies (`http.proxies.trusted`) only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClientCertificateConfig {
     pub header: CertificateHeader,
-    /// The proxies' addresses; the header is ignored on requests from other peers.
-    pub trusted_proxies: BTreeSet<IpAddr>,
     /// A PEM file of the authorities `tls_client_auth` certificates must chain to, read at
     /// startup; without it the proxy's verification is relied on.
     #[serde(default)]

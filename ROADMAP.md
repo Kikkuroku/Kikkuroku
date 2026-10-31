@@ -842,7 +842,7 @@ Needs: M10; ideally M7–M13 in place.
       *(database: dropped connections, a server turned read-only and a frozen server end as
       `Unavailable` (503, `Retry-After`) and recover without a restart, tested against
       PostgreSQL; instance kills to come)*
-- [ ] Client addresses behind reverse proxies: `Forwarded` / `X-Forwarded-For` honoured from
+- [x] Client addresses behind reverse proxies: `Forwarded` / `X-Forwarded-For` honoured from
       configured trusted proxies only (sessions, login and admin events, brute-force protection)
 - [ ] `docs/migration/m21-ha.md` (Infinispan and multi-site vs this design)
 

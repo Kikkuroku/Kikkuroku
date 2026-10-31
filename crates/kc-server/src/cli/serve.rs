@@ -45,7 +45,9 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     let oidc = OidcServices::trusting(&config, &extensions, trust)?;
     let oidc = match &config.client_certificates {
         Some(certificates) => OidcServices {
-            client_certificates: Some(Arc::new(ClientCertificates::load(certificates).await?)),
+            client_certificates: Some(Arc::new(
+                ClientCertificates::load(certificates, &config.http.proxies).await?,
+            )),
             ..oidc
         },
         None => oidc,
