@@ -43,9 +43,10 @@ behind the `Directory` port (search, password check, connection check).
   over TLS only) (`PasswordWrite`); Keycloak's `usePasswordModifyExtendedOp` writes
   `userPassword` without it, which is not ported. An empty password is refused before any
   request.
-- **Filters** are typed (`Filter::{Equals, Present, And, Or, Not, Raw}`) and escape assertion
-  values as RFC 4515 asks (`*`, `(`, `)`, `\`, NUL), so user input cannot change a filter's
-  structure; `Raw` is for filters administrators configure, written as given.
+- **Filters** are typed (`Filter::{Equals, EqualsBytes, AtLeast, Extensible, Present, And, Or,
+  Not, Raw}`) and escape assertion values as RFC 4515 asks (`*`, `(`, `)`, `\`, NUL; every byte
+  of binary values), so user input cannot change a filter's structure; `Raw` is for filters
+  administrators configure, written as given.
 - **Distinguished names** (`LdapDn`) are `type=value` pairs whose escapes RFC 4514 allows: `\`
   before a special character or two hex digits; entries, password checks and writes take them
   typed, so an empty name never reaches a bind.
@@ -76,6 +77,7 @@ storage derives from the config.
 | `usernameLDAPAttribute`, `rdnLDAPAttribute`, `uuidLDAPAttribute` | `users.username_attribute`, `users.rdn_attribute`, `users.uuid_attribute` (`LdapAttribute`: a descriptor or a numeric OID) |
 | `editMode` (`READ_ONLY`, `WRITABLE`, `UNSYNCED`) | `edit_mode: FederationEditMode::{ReadOnly, Writable, Unsynced}` |
 | `syncRegistrations` | `new_users: NewUsers::{Realm, Provider}` (default realm): whether users created in the realm get an entry of this provider (see Edit modes) |
+| `validatePasswordPolicy` (default off) | always: the realm's password policy checks a password before a writable provider gets it |
 | `vendor` (`ad`, `rhds`, `tivoli`, `edirectory`, `other`) | `vendor: LdapVendor::{ActiveDirectory, Other}`: the others only differ by their UUID attribute, which is configured |
 | `trustEmail` | `trust_email` |
 | (none) | `admin_roles: AdminRoleMapping::{Refused, Allowed}` (default refused): whether mappers may grant admin roles (see Mappers) |
@@ -101,15 +103,18 @@ in `LDAP_ENTRY_DN`; the DN is not kept here, entries are found again by their UU
 
 ## Import mode
 
-`kc-federation` holds the `UserFederation` port (find a user by username or e-mail, get one by
-their external id, check a password, check the connection) and `Federations`, the kinds of
-provider the server knows by provider id. The server registers
-`kc_federation_ldap::LdapUserFederation` as `ldap`; logins reach the registry through the flow
-context (`LoginService::with_federations`).
+`kc-federation` holds the `UserFederation` port and `Federations`, the kinds of provider the
+server knows by provider id. The port reads a provider's settings and users (find one by
+username or e-mail, get one by their external id, list them for syncs), checks passwords and the
+connection, and for writable providers writes profiles, passwords and grants and creates and
+deletes users. The server registers `kc_federation_ldap::LdapUserFederation` as `ldap`; logins
+reach the registry through the flow context (`LoginService::with_federations`).
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
-| `UserStorageProvider`, `UserLookupProvider`, `CredentialInputValidator` | `UserFederation` (`find`, `get`, `authenticate`, `check`) |
+| `UserStorageProvider`, `UserLookupProvider`, `CredentialInputValidator` | `UserFederation` (`settings`, `find`, `get`, `authenticate`, `check`, `managed`) |
+| `ImportSynchronization` | `UserFederation::users` (see Sync) |
+| `UserRegistrationProvider`, `CredentialInputUpdater`, the writable user model | `UserFederation::create`, `delete`, `set_password`, `update` with `written`, `write_grant` (see Edit modes) |
 | `UserStorageManager` asking providers by priority | `Federations::import`, enabled providers in ascending priority |
 | `importValidation` / `LDAPStorageProvider.validate` on each lookup | `Federations::refresh` at each login |
 | `LDAPIdentityStore` per component, rebuilt on update | one pooled `LdapDirectory` per provider, made again when its connection settings change |
@@ -124,16 +129,16 @@ context (`LoginService::with_federations`).
   Users of a disabled provider stay as they are.
 - **Passwords** of imported users are checked by their provider (LDAP: a bind as the entry,
   found again by its UUID), which answers a `PasswordCheck`. Failures count towards
-  brute-force protection like local ones; rehashing is the directory's.
+  brute-force protection like local ones; rehashing is the directory's. Users of a disabled or
+  deleted provider have no valid password, so they get the invalid-credentials answer where
+  Keycloak reports a disabled account. Users of an unsynced provider who have a local password
+  are checked against it alone; Keycloak tries the provider first, then the local credential.
 - **Expired passwords** (Active Directory `532` and `773`) sign the user of a writable provider
   in with `update-password` among their required actions, the new password going to the
   directory; for other providers they are invalid, the user having to change them at the
   directory. Keycloak reads the same codes in its account control mapper; here they are read
   whatever the mappers. A disabled account (`533`) gets the disabled-account message, a
-  locked-out one (`775`) the invalid-credentials answer. Users of a disabled or deleted provider have no
-  valid password, so they get the invalid-credentials answer where Keycloak reports a disabled
-  account. Users of an unsynced provider who have a local password are checked against it
-  alone; Keycloak tries the provider first, then the local credential.
+  locked-out one (`775`) the invalid-credentials answer.
 - **Unreachable providers** are passed over with a warning: lookups go on at the next provider,
   an imported user keeps their copy, and their password is refused as invalid without counting
   as a failure. A provider's user whose username or e-mail clashes with another user of the
@@ -169,9 +174,11 @@ import and refresh. Built-in ones have typed settings (`ComponentConfig::LdapMap
 | `hardcoded-attribute-mapper` (`user.model.attribute`, `attribute.value`) | `HardcodedAttribute { attribute, value }`, `hardcoded-attribute` |
 | `hardcoded-ldap-role-mapper` (`role` as `name` or `clientId.name`) | `HardcodedRole { role }` by `RoleId`, `hardcoded-role` |
 | `hardcoded-ldap-group-mapper` (`group` as a path) | `HardcodedGroup { group }` by `GroupId`, `hardcoded-group` |
-| `group-ldap-mapper`, `role-ldap-mapper` (LDAP groups imported as groups or roles of the same name) | `Membership(LdapMembership)`, `membership`: the names of the user's groups translated into existing roles, groups or attribute values (see below); groups and roles are not created from the directory |
+| `group-ldap-mapper`, `role-ldap-mapper` (LDAP groups imported as groups or roles of the same name; `mode` `READ_ONLY`, `IMPORT` or `LDAP_ONLY`) | `Membership(LdapMembership)`, `membership`: the names of the user's groups translated into existing roles, groups or attribute values, and with `edits: directory` the realm's grants written back (see below); groups and roles are not created from the directory |
 | `msad-user-account-control-mapper` (`always.read.enabled.value.from.ldap`) | `AccountControl`, `ad-account-control`: a user whose `userAccountControl` has `ACCOUNTDISABLE` is disabled, enabled again once it is cleared; the directory wins over local changes at each login, as with Keycloak's default `always.read.enabled.value.from.ldap`. Unreadable flags leave the user as they are. Bind errors (532, 773, 533, 775) are read with every password check (see Imported users). For writable providers `pwdLastSet` follows `update-password` both ways (see Edit modes); `ldap.password.policy.hints.enabled` is not ported |
-| `read.only`, `always.read.value.from.ldap`, `is.mandatory.in.ldap`, `attribute.default.value`, `is.binary.attribute`, `write.only` | not ported: they concern writes (writable mode) or no-import providers; binary attributes are not mapped |
+| `read.only` (user attribute mapper) | not ported: attribute and full name mappers write their attribute back whenever the provider is writable |
+| `is.mandatory.in.ldap`, `attribute.default.value` | not ported: attributes new entries need come from mappers writing them, a hardcoded LDAP attribute mapper for fixed values |
+| `always.read.value.from.ldap`, `write.only`, `is.binary.attribute` | not ported: the first two concern no-import providers (decision 14); binary attributes are not mapped |
 | `hardcoded-ldap-attribute-mapper` (`ldap.attribute.name`, `ldap.attribute.value`) | `HardcodedLdapAttribute`, `hardcoded-ldap-attribute`: writes the value to new entries and to entries of writable providers holding none in the attribute, where Keycloak writes it when it registers a user; a value the directory has is kept. `${RANDOM}` is not ported |
 | `certificate-ldap-mapper`, `kerberos-principal-attribute-mapper` | not ported yet: X.509 and Kerberos lookups |
 
@@ -292,9 +299,14 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
   while the bind name stays the same, and needs a new one when the name changes.
 - **Defaults:** a new provider gets the default mappers of its vendor (see Mappers).
 - **Validation:** field errors at `name`, `users.objectClasses`, `connection` (no URL, StartTLS
-  with `ldaps://`), `connection.bind.password`, `mapper` (a mapper setting the username, empty
-  rules or translations) and `mapper.role` / `mapper.group` (unknown); patterns that do not
-  compile and zero timeouts are refused with the body.
+  with `ldaps://`, a simple bind without a password, a zero timeout), `connection.bind.password`,
+  `mapper` (a mapper setting the username, empty rules or translations, `edits: directory` for a
+  `memberOf` source or an attribute target, a hardcoded LDAP attribute without a value) and
+  `mapper.role` / `mapper.group` (unknown); patterns that do not compile are refused with the
+  body.
+- **Users' grants:** granting a role or a group to a writable provider's user, or revoking it,
+  goes to the directory first where a membership mapper translates it back (see Membership
+  translation); a refusal is a 400, an unreachable directory a 502.
 - **Events:** admin events record providers and mappers as `COMPONENT` resources under
   `user-federation/{id}` and `user-federation/{id}/mappers/{id}`.
 - **Removing and unlinking** go a page of users per transaction after the request's own one
@@ -333,7 +345,7 @@ the user attributes the provider's mappers set (`UserFederation::managed`, LDAP 
 | Keycloak `editMode` | keycloak-rs |
 |----------|-------------|
 | `READ_ONLY`: the user model is read-only where mappers map it; password updates fail | `ReadOnly`: the locked attributes are read-only wherever the user profile applies (admin API, account API, `update-profile`, `verify-profile`, `update-email` and its link), whatever the profile's permissions say; the password is not changed |
-| `WRITABLE`: changes go to the directory | `Writable`: the attributes the mappers write back (`EntryMapper::writes`: user attribute and full name mappers) are edited in the realm and written to the entry before the realm stores them (`Federations::write_profile`); the username and the attributes no mapper writes back (hardcoded, membership) stay locked. Passwords go to the directory (`Federations::write_password`): Password Modify, or `unicodePwd` for Active Directory, after the realm's policy accepted them; the realm keeps no hash |
+| `WRITABLE`: changes go to the directory | `Writable`: the attributes the mappers write back (`EntryMapper::writes`: user attribute and full name mappers) are edited in the realm and written to the entry before the realm stores them (`Federations::write_profile`); the username and the attributes no mapper writes back (hardcoded, membership) stay locked. Passwords go to the directory (`Federations::write_password`): Password Modify, or `unicodePwd` for Active Directory, after the realm's policy accepted them; the realm keeps no hash. Role and group memberships go to group entries where a membership mapper's `edits` say so (see Membership translation); users are created and deleted there (below) |
 | `UNSYNCED`: changes stay local | `Unsynced`: nothing is locked; the realm keeps its own copy after the import: refreshes leave the profile alone, grants and the enabled state still follow the directory, and a local password is checked instead of the directory's |
 
 - **Profile:** `UserProfile::with_locked` makes attributes read-only (`ReadOnly` access, a
@@ -350,8 +362,8 @@ the user attributes the provider's mappers set (`UserFederation::managed`, LDAP 
 - **New users:** a user created in the realm (registration, admin `POST /users`, a broker's
   first login) gets an entry in the first enabled writable provider with `newUsers: provider`,
   by priority (`Federations::adopt`), and is stored as that provider's user; without one they
-  stay local,
-  as Keycloak does when no provider has `syncRegistrations`. The entry is named by its RDN
+  stay local, as Keycloak does when no provider has `syncRegistrations`. The entry is named by
+  its RDN
   attribute (value escaped as RFC 4514 asks) under the users' DN, with the user object classes,
   the username and what the mappers write; object classes that need more attributes
   (`inetOrgPerson` needs `cn` and `sn`) need mappers writing them, such as a full name mapper.
@@ -374,8 +386,9 @@ the user attributes the provider's mappers set (`UserFederation::managed`, LDAP 
   does. `Federations::write_password` takes the user as the realm stores them afterwards: a
   temporary password set by an admin keeps `update-password` and so writes `pwdLastSet` `0`;
   the `update-password` action drops it first.
-- **Password:** the admin API refuses `PUT /users/{id}/password` and `password-hash` with 409
-  (`error-federated-password`); `update-password` shows `readOnlyPasswordMessage` and stays
-  pending, also at the end of a reset-credentials flow, so an e-mailed link does not sign in a
-  directory user who did not change their directory password. Keycloak fails the same way with
-  a model exception.
+- **Read-only passwords** (read-only providers): the admin API refuses
+  `PUT /users/{id}/password` with 409 (`error-federated-password`), and `password-hash` for every
+  federated user whose password the realm does not keep; `update-password` shows
+  `readOnlyPasswordMessage` and stays pending, also at the end of a reset-credentials flow, so
+  an e-mailed link does not sign in a directory user who did not change their directory
+  password. Keycloak fails the same way with a model exception.
