@@ -1,18 +1,20 @@
+use std::collections::HashSet;
 use std::fmt;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use kc_model::{LdapBind, LdapConnection, LdapDn, LdapTransport, LdapUrl, Secret};
 use ldap3::adapters::{Adapter, EntriesOnly, PagedResults};
-use ldap3::{Ldap, LdapConnAsync, LdapConnSettings, LdapError as ProtocolError, SearchEntry};
+use ldap3::exop::PasswordModify;
+use ldap3::{Ldap, LdapConnAsync, LdapConnSettings, LdapError as ProtocolError, Mod, SearchEntry};
 use rustls::ClientConfig;
 
-use crate::directory::{Directory, Scope, Search};
+use crate::directory::{Change, Directory, PasswordWrite, Scope, Search};
 use crate::entry::Entry;
 use crate::error::{LdapError, LdapResult};
 use crate::pool::{Connector, Pool};
 use crate::tls::client_config;
-use crate::vocabulary::{report, result};
+use crate::vocabulary::{report, result, user};
 
 /// A directory reached over LDAP: searches share a small pool of connections bound as the
 /// realm, each made lazily and made again once the server closed it; password checks bind on
@@ -233,6 +235,119 @@ impl Directory for LdapDirectory {
         let _ = ldap.unbind().await;
         Ok(())
     }
+
+    async fn add(&self, dn: &LdapDn, attributes: &[(String, Vec<Vec<u8>>)]) -> LdapResult<()> {
+        let timeout = self.pool.connector().connection.read_timeout;
+        self.on_pooled(|mut ldap| {
+            let attributes: Vec<(Vec<u8>, HashSet<Vec<u8>>)> = attributes
+                .iter()
+                .map(|(name, values)| (name.clone().into_bytes(), values.iter().cloned().collect()))
+                .collect();
+            async move {
+                ldap.with_timeout(timeout)
+                    .add(dn.as_str(), attributes)
+                    .await?
+                    .success()
+                    .map(|_| ())
+            }
+        })
+        .await
+    }
+
+    async fn modify(&self, dn: &LdapDn, changes: &[Change]) -> LdapResult<()> {
+        let timeout = self.pool.connector().connection.read_timeout;
+        self.on_pooled(|mut ldap| {
+            let mods: Vec<Mod<Vec<u8>>> = changes.iter().map(modification).collect();
+            async move {
+                ldap.with_timeout(timeout)
+                    .modify(dn.as_str(), mods)
+                    .await?
+                    .success()
+                    .map(|_| ())
+            }
+        })
+        .await
+    }
+
+    async fn delete(&self, dn: &LdapDn) -> LdapResult<()> {
+        let timeout = self.pool.connector().connection.read_timeout;
+        self.on_pooled(|mut ldap| async move {
+            ldap.with_timeout(timeout)
+                .delete(dn.as_str())
+                .await?
+                .success()
+                .map(|_| ())
+        })
+        .await
+    }
+
+    async fn set_password(
+        &self,
+        dn: &LdapDn,
+        password: &Secret,
+        write: PasswordWrite,
+    ) -> LdapResult<()> {
+        if password.expose().is_empty() {
+            return Err(LdapError::refused("an empty password is no password"));
+        }
+        match write {
+            PasswordWrite::ModifyOperation => {
+                let timeout = self.pool.connector().connection.read_timeout;
+                self.on_pooled(|mut ldap| async move {
+                    ldap.with_timeout(timeout)
+                        .extended(PasswordModify {
+                            user_id: Some(dn.as_str()),
+                            old_pass: None,
+                            new_pass: Some(password.expose()),
+                        })
+                        .await?
+                        .success()
+                        .map(|_| ())
+                })
+                .await
+            }
+            PasswordWrite::ActiveDirectory => {
+                self.modify(
+                    dn,
+                    &[Change::Replace {
+                        attribute: user::UNICODE_PASSWORD.to_owned(),
+                        values: vec![unicode_password(password.expose())],
+                    }],
+                )
+                .await
+            }
+        }
+    }
+}
+
+fn modification(change: &Change) -> Mod<Vec<u8>> {
+    let values = |values: &[Vec<u8>]| values.iter().cloned().collect::<HashSet<_>>();
+    match change {
+        Change::Replace {
+            attribute,
+            values: given,
+        } => Mod::Replace(attribute.clone().into_bytes(), values(given)),
+        Change::Add {
+            attribute,
+            values: given,
+        } => Mod::Add(attribute.clone().into_bytes(), values(given)),
+        Change::Remove {
+            attribute,
+            values: given,
+        } => Mod::Delete(attribute.clone().into_bytes(), values(given)),
+    }
+}
+
+/// `password` as Active Directory's `unicodePwd` takes it: in quotes, as UTF-16LE.
+fn unicode_password(password: &str) -> Vec<u8> {
+    [user::PASSWORD_QUOTE]
+        .into_iter()
+        .chain(password.chars())
+        .chain([user::PASSWORD_QUOTE])
+        .collect::<String>()
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect()
 }
 
 /// What a failed operation tells about its connection.
@@ -278,5 +393,18 @@ fn failed(err: &ProtocolError) -> LdapError {
         Failure::Broken | Failure::Late => LdapError::unavailable(err.to_string()),
         Failure::Refused => LdapError::refused(err.to_string()),
         Failure::Misconfigured => LdapError::configuration(err.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn active_directory_passwords_are_quoted_utf16le() {
+        assert_eq!(
+            unicode_password("Pä1"),
+            [0x22, 0, b'P', 0, 0xe4, 0, b'1', 0, 0x22, 0]
+        );
     }
 }
