@@ -346,3 +346,37 @@ introspection (1,344 → 2,746), UMA decisions and admin search, by 47 % for ref
 logins, which Argon2 bounds. The mixed workload went from about 1,090 to 1,700 requests per
 second with either tenant mix. kc-server now spends more CPU per request than the database.
 
+
+### Against Keycloak
+
+`load/keycloak.sh` runs the same scenarios against Keycloak 26.8.1 in a container: one realm per
+tenant with the same clients, service accounts and users, imported with `--import-realm`, on the
+same PostgreSQL and host, after a 60-second warm-up of the JIT. Keycloak signs users in through
+its login form (the page, the credentials, the redirect with the code), keycloak-rs through the
+headless API; the client keeps no cookies, so every Keycloak login checks the password.
+
+Each scenario alone, 50 users, requests per second (keycloak-rs with its default pool of 10
+connections and with 50; Keycloak's default is 100):
+
+| scenario | Keycloak | keycloak-rs, pool 10 | keycloak-rs, pool 50 | statements per request, Keycloak / keycloak-rs |
+|---|---|---|---|---|
+| client credentials | 3,170 | 2,306 | 2,677 | 2.1 / 11.5 |
+| introspection | 6,985 | 2,746 | 3,279 | 2.1 / 12.5 |
+| UMA decision | 2,582 | 2,142 | 2,556 | 3.3 / 16.7 |
+| refresh | 2,009 | 1,218 | 1,446 | 0.2 / 20.7 |
+| admin user search | 4,861 | 1,742 | 2,205 | 3.1 / 20.8 |
+| login (3 requests) | 461 | 477 | 508 | 3.2 / 26.0 |
+
+The mixed workload: Keycloak about 2,900–3,000 requests per second, keycloak-rs 2,200 with 50
+connections and 1,700 with 10, with either tenant mix and no failures.
+
+- Keycloak caches users, their role and group mappings and revoked tokens in Infinispan besides
+  the configuration, and goes to the database only for what it misses there: PostgreSQL spends
+  0.03–0.6 ms of CPU per request for it, 1–3.5 ms for keycloak-rs, which reads users, mappings
+  and revocations on every request and binds each transaction to its tenant.
+- keycloak-rs spends less CPU of its own: client credentials 2.2 against 3.3 ms, UMA decisions
+  1.4 against 3.7 ms, refresh 4.0 against 5.9 ms, a login request 18 against 25 ms; the p95 of
+  the password step under the mixed workload is 87 against 167 ms.
+- A request holds its transaction from the first to the last step, so the pool bounds the
+  requests in flight: with 50 concurrent users, 50 connections serve 6–27 % more per scenario
+  and 30 % more mixed than the default 10.

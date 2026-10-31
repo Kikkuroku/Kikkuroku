@@ -1,42 +1,33 @@
 //! The load test against a server seeded by `kc-load-seed`, with goose's options (`--host`,
-//! `--users`, `--increase-rate`, `--run-time`, `--report-file`). Writes `summary.json` and
-//! `requests.csv` into the directory `KC_LOAD_RESULTS` names and fails when a request breaks
-//! the thresholds.
+//! `--users`, `--increase-rate`, `--run-time`, `--report-file`). `KC_LOAD_SERVER` names the
+//! server (`kikkuroku` or `keycloak`). Writes `summary.json` and `requests.csv` into the
+//! directory `KC_LOAD_RESULTS` names and fails when a request breaks the thresholds.
 
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use goose::goose::GooseResponse;
 use goose::prelude::*;
+use kc_load::http::{Session, failed, json_of, send, text};
 use kc_load::mix::Mix;
+use kc_load::server::{self, Server};
 use kc_load::summary::{Summary, Thresholds};
 use kc_load::table;
 use kc_load::vocabulary::{
-    ADMIN, ADMIN_SECRET, APP, PASSWORD, REALM, REDIRECT_URI, RESOURCE, SERVICE, SERVICE_SECRET,
-    param, path, request,
+    ADMIN, ADMIN_SECRET, APP, REDIRECT_URI, RESOURCE, SERVICE, SERVICE_SECRET, param, path, request,
 };
-use serde_json::{Value, json};
+use reqwest::redirect::Policy;
 use sha2::{Digest, Sha256};
 
 const RESULTS: &str = "KC_LOAD_RESULTS";
 const SUMMARY_FILE: &str = "summary.json";
 const TABLE_FILE: &str = "requests.csv";
 const VERIFIER: &str = "a-pkce-verifier-of-the-load-tests-at-least-43-characters-long";
-const AUTHORIZED: &str = "authorized";
 const LINE_BREAK: &str = "\n";
-
-/// The tenant and user a load test user plays, and the tokens it holds.
-#[derive(Debug, Clone)]
-struct Session {
-    tenant: String,
-    user: String,
-    service_token: Option<String>,
-    admin_token: Option<String>,
-    refresh_token: Option<String>,
-}
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -54,6 +45,7 @@ async fn main() -> ExitCode {
 }
 
 async fn run() -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    server::from_env()?;
     let scenario = |name: &str, weight: usize, transaction| -> Result<Scenario, GooseError> {
         Ok(scenario!(name)
             .set_weight(weight)?
@@ -87,12 +79,8 @@ async fn run() -> Result<Vec<String>, Box<dyn std::error::Error>> {
     Ok(summary.violations(Thresholds::from_env()))
 }
 
-#[expect(
-    clippy::unnecessary_box_returns,
-    reason = "goose's transaction results box their errors"
-)]
-fn failed(message: impl Into<String>) -> Box<TransactionError> {
-    Box::new(TransactionError::Custom(message.into()))
+fn target() -> Result<&'static dyn Server, Box<TransactionError>> {
+    server::from_env().map_err(failed)
 }
 
 fn session(user: &GooseUser) -> Result<Session, Box<TransactionError>> {
@@ -101,61 +89,18 @@ fn session(user: &GooseUser) -> Result<Session, Box<TransactionError>> {
         .ok_or_else(|| failed("no session"))
 }
 
-fn realm_path(tenant: &str, below: &str) -> String {
-    format!("/t/{tenant}/realms/{REALM}{below}")
-}
-
-/// Assigns the user its tenant and user, once.
-#[expect(
-    clippy::unused_async,
-    reason = "goose transactions are async functions"
-)]
+/// Assigns the user its tenant and user, once, and a client that neither follows redirects nor
+/// keeps cookies: every login presents its credentials.
 async fn assigned(user: &mut GooseUser) -> TransactionResult {
     let (tenant, name) = Mix::from_env().assigned(user.weighted_users_index);
-    user.set_session_data(Session {
-        tenant,
-        user: name,
-        service_token: None,
-        admin_token: None,
-        refresh_token: None,
-    });
-    Ok(())
-}
-
-/// Sends `builder` as the request `name` to `path`.
-async fn send(
-    user: &mut GooseUser,
-    name: &str,
-    path: &str,
-    method: GooseMethod,
-    builder: impl FnOnce(reqwest::RequestBuilder) -> reqwest::RequestBuilder,
-) -> Result<GooseResponse, Box<TransactionError>> {
-    let request = GooseRequest::builder()
-        .method(method)
-        .path(path)
-        .name(name)
-        .set_request_builder(builder(user.get_request_builder(&method, path)?))
-        .build();
-    user.request(request).await
-}
-
-/// The JSON body of a successful response.
-async fn json_of(response: GooseResponse) -> Result<Value, Box<TransactionError>> {
-    match response.response {
-        Ok(answer) if answer.status().is_success() => answer
-            .json::<Value>()
-            .await
-            .map_err(|error| failed(error.to_string())),
-        Ok(answer) => Err(failed(format!("answered {}", answer.status()))),
-        Err(error) => Err(failed(error.to_string())),
-    }
-}
-
-fn text(body: &Value, member: &str) -> Result<String, Box<TransactionError>> {
-    body.get(member)
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| failed(format!("no {member}")))
+    user.set_session_data(Session::new(tenant, name));
+    user.set_client_builder(
+        reqwest::Client::builder()
+            .redirect(Policy::none())
+            .timeout(REQUEST_TIMEOUT),
+    )
+    .await
+    .map_err(Box::new)
 }
 
 /// A client credentials token of `client`.
@@ -170,7 +115,7 @@ async fn client_token(
         (param::CLIENT_ID, client),
         (param::CLIENT_SECRET, secret),
     ];
-    let path = realm_path(tenant, path::TOKEN);
+    let path = target()?.realm_path(tenant, path::TOKEN);
     let response = send(
         user,
         request::CLIENT_CREDENTIALS,
@@ -209,7 +154,7 @@ async fn introspection(user: &mut GooseUser) -> TransactionResult {
         (param::CLIENT_ID, SERVICE),
         (param::CLIENT_SECRET, SERVICE_SECRET),
     ];
-    let path = realm_path(&session.tenant, path::INTROSPECT);
+    let path = target()?.realm_path(&session.tenant, path::INTROSPECT);
     let response = send(
         user,
         request::INTROSPECTION,
@@ -221,53 +166,14 @@ async fn introspection(user: &mut GooseUser) -> TransactionResult {
     json_of(response).await.map(drop)
 }
 
-/// Signs the user in through the headless API and exchanges the code; the refresh token.
+/// Signs the user in and exchanges the code; the refresh token.
 async fn signed_in(
     user: &mut GooseUser,
     session: &Session,
 ) -> Result<String, Box<TransactionError>> {
+    let server = target()?;
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(VERIFIER.as_bytes()));
-    let start = json!({
-        "client_id": APP,
-        "response_type": "code",
-        "redirect_uri": REDIRECT_URI,
-        "scope": "openid",
-        "code_challenge": challenge,
-        "code_challenge_method": "S256",
-    });
-    let started_at = realm_path(&session.tenant, path::HEADLESS_START);
-    let started = json_of(
-        send(
-            user,
-            request::LOGIN_START,
-            &started_at,
-            GooseMethod::Post,
-            |builder| builder.json(&start),
-        )
-        .await?,
-    )
-    .await?;
-    let answer = json!({
-        "session": started.get("session").cloned().unwrap_or(Value::Null),
-        "session_token": started.get("session_token").cloned().unwrap_or(Value::Null),
-        "fields": {"username": session.user, "password": PASSWORD},
-    });
-    let continued_at = realm_path(&session.tenant, path::HEADLESS_CONTINUE);
-    let done = json_of(
-        send(
-            user,
-            request::LOGIN_CREDENTIALS,
-            &continued_at,
-            GooseMethod::Post,
-            |builder| builder.json(&answer),
-        )
-        .await?,
-    )
-    .await?;
-    if done.get("status").and_then(Value::as_str) != Some(AUTHORIZED) {
-        return Err(failed(format!("login ended as {done}")));
-    }
-    let code = text(&done, param::CODE)?;
+    let code = server.authorization_code(user, session, &challenge).await?;
     let params = [
         (param::GRANT_TYPE, param::AUTHORIZATION_CODE),
         (param::CLIENT_ID, APP),
@@ -275,7 +181,7 @@ async fn signed_in(
         (param::REDIRECT_URI, REDIRECT_URI),
         (param::CODE_VERIFIER, VERIFIER),
     ];
-    let token_at = realm_path(&session.tenant, path::TOKEN);
+    let token_at = server.realm_path(&session.tenant, path::TOKEN);
     let tokens = json_of(
         send(
             user,
@@ -311,7 +217,7 @@ async fn refresh(user: &mut GooseUser) -> TransactionResult {
         (param::CLIENT_ID, APP),
         (param::REFRESH_TOKEN, current.as_str()),
     ];
-    let path = realm_path(&session.tenant, path::TOKEN);
+    let path = target()?.realm_path(&session.tenant, path::TOKEN);
     let tokens = json_of(
         send(
             user,
@@ -342,10 +248,7 @@ async fn admin_search(user: &mut GooseUser) -> TransactionResult {
         });
         token
     };
-    let path = format!(
-        "/t/{}/admin/v1/realms/{REALM}/users?search={}",
-        session.tenant, session.user
-    );
+    let path = target()?.user_search(&session.tenant, &session.user);
     let response = send(
         user,
         request::ADMIN_SEARCH,
@@ -363,10 +266,11 @@ async fn uma_decision(user: &mut GooseUser) -> TransactionResult {
         (param::GRANT_TYPE, param::UMA_TICKET),
         (param::CLIENT_ID, SERVICE),
         (param::CLIENT_SECRET, SERVICE_SECRET),
+        (param::AUDIENCE, SERVICE),
         (param::PERMISSION, RESOURCE),
         (param::RESPONSE_MODE, param::DECISION),
     ];
-    let path = realm_path(&session.tenant, path::TOKEN);
+    let path = target()?.realm_path(&session.tenant, path::TOKEN);
     let response = send(
         user,
         request::UMA_DECISION,
