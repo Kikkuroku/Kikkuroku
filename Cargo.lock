@@ -2100,6 +2100,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
+ "kc-core",
  "kc-federation",
  "kc-model",
  "kc-storage",

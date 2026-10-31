@@ -2,11 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
+use kc_core::{admin_groups_among, admin_roles_among};
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::vocabulary::{attribute, component};
 use kc_model::{
-    Component, Email, FederationEditMode, FederationLink, GrantOwner, GroupId, ProviderId, Realm,
-    RoleContainer, RoleId, RoleName, Timestamp, User, UserEmail, UserId, UserOrigin,
+    AdminRoleMapping, Component, Email, FederationEditMode, FederationLink, GrantOwner, GroupId,
+    ProviderId, Realm, RoleContainer, RoleId, RoleName, Timestamp, User, UserEmail, UserId,
+    UserOrigin,
 };
 use kc_storage::{ComponentParent, ComponentQuery, GroupParent, Page, TenantTransaction};
 
@@ -307,6 +309,20 @@ async fn granted(
     if roles.len() < found.roles.len() || groups.len() < found.groups.len() {
         tracing::warn!(provider = %provider.component.name, "user federation mappers name missing roles or groups");
     }
+    let (roles, groups) = match provider.settings.admin_roles {
+        AdminRoleMapping::Allowed => (roles, groups),
+        AdminRoleMapping::Refused => {
+            let admin_roles = admin_roles_among(tx, context, &roles).await?;
+            let admin_groups = admin_groups_among(tx, context, &groups).await?;
+            if !admin_roles.is_empty() || !admin_groups.is_empty() {
+                tracing::warn!(provider = %provider.component.name, "user federation mappers name admin roles, which the provider may not grant");
+            }
+            (
+                roles.difference(&admin_roles).copied().collect(),
+                groups.difference(&admin_groups).copied().collect(),
+            )
+        }
+    };
     tx.users()
         .replace_owned_roles(context, user.id, &owner, &roles)
         .await?;

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::ldap::{LdapConnection, LdapDn, is_attribute_type};
 use crate::error::ValidationError;
+use crate::identity_provider::AdminRoleMapping;
 
 /// A user federation provider reading users from an LDAP directory. Its users are imported
 /// into the realm and refreshed from the directory (decision 14).
@@ -22,6 +23,9 @@ pub struct LdapFederation {
     /// E-mail addresses read from the directory count as verified.
     #[serde(default)]
     pub trust_email: bool,
+    /// Whether mappers may grant the realm's admin roles.
+    #[serde(default)]
+    pub admin_roles: AdminRoleMapping,
 }
 
 impl LdapFederation {
@@ -36,6 +40,7 @@ impl LdapFederation {
             edit_mode: FederationEditMode::default(),
             vendor: LdapVendor::default(),
             trust_email: false,
+            admin_roles: AdminRoleMapping::default(),
         }
     }
 
