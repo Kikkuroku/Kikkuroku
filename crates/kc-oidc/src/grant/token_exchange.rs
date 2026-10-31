@@ -3,7 +3,6 @@ use std::collections::BTreeSet;
 use async_trait::async_trait;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_core::{built_in_client_role, client_session_expiry, effective_roles};
-use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::vocabulary::{management, scope};
 use kc_model::{
     Client, ClientIdentifier, ClientSession, ExchangedRefreshTokens, GrantType, Impersonation,
@@ -11,7 +10,7 @@ use kc_model::{
     UserSessionId, Username,
 };
 
-use super::pipeline::{SessionTokens, consented, load_subject, mappers, realm_scopes};
+use super::pipeline::{SessionTokens, consented, granted_within, load_subject, mappers};
 use super::{Grant, GrantContext};
 use crate::claims::TokenSubject;
 use crate::endpoint::{ActiveToken, EndpointContext, active};
@@ -20,7 +19,7 @@ use crate::issue::{Issuance, TokenResponse};
 use crate::organization::OrganizationSelection;
 use crate::params::Params;
 use crate::restriction::{AudienceRestriction, requested_resources};
-use crate::scope::{GrantedScopes, ScopeRequest};
+use crate::scope::GrantedScopes;
 use crate::token::Actor;
 use crate::vocabulary::{NOT_APPLICABLE, exchanged_token_type, note, param};
 
@@ -238,30 +237,6 @@ async fn requested_audience(
 }
 
 /// The requested scopes, refused when they go beyond the subject token's.
-async fn granted_within(
-    ctx: &GrantContext<'_>,
-    params: &Params,
-    subject: &ActiveToken,
-) -> OAuthResult<GrantedScopes> {
-    let granted = GrantedScopes::grant(
-        ctx.client,
-        realm_scopes(ctx).await?,
-        &ScopeRequest::parse(params.get(param::SCOPE)),
-    )?;
-    let held: Vec<&str> = subject.claims.scope.split(SPACE_DELIMITED).collect();
-    let outside: Vec<String> = granted
-        .scopes()
-        .iter()
-        .filter(|scope| scope.include_in_token_scope && !held.contains(&scope.name.as_str()))
-        .map(|scope| scope.name.to_string())
-        .collect();
-    if outside.is_empty() {
-        Ok(granted)
-    } else {
-        Err(Reason::ScopesOutsideGrant(outside).into())
-    }
-}
-
 fn acr(subject: &ActiveToken) -> Option<&str> {
     subject
         .session

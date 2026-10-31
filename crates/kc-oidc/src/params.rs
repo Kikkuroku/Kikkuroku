@@ -39,7 +39,7 @@ const SHOWN: [&str; 26] = [
 ];
 
 /// Parameters a request may repeat (RFC 8693 section 2.1, RFC 8707 section 2).
-const REPEATABLE: [&str; 2] = [param::AUDIENCE, param::RESOURCE];
+const REPEATABLE: [&str; 3] = [param::AUDIENCE, param::RESOURCE, param::PERMISSION];
 
 /// Request parameters, each present at most once (RFC 6749 section 3.1) except the
 /// [`REPEATABLE`] ones. Empty values count as absent. `Debug` redacts the values of parameters

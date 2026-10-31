@@ -156,6 +156,7 @@ fn token(user: User, client: &Client, audience: &[&str]) -> ActiveToken {
             act: None,
             may_act: None,
             cnf: None,
+            authorization: None,
             claims: Claims::new(),
         },
         client: client.clone(),

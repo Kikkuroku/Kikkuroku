@@ -805,8 +805,9 @@ Needs: M8.
       permissions)*
 - [x] Pure evaluation: identity + requested permissions → decisions with reasons
       *(`kc_authz::protection`)*
-- [ ] Token endpoint: `uma-ticket` grant with `permission`, `response_mode=decision|permissions`,
-      RPT with granted permissions
+- [x] Token endpoint: `uma-ticket` grant with `permission`, `response_mode=decision|permissions`,
+      RPT with granted permissions *(no tickets; `subject_token` or the service account;
+      nothing granted answers 403 `request_denied`)*
 - [ ] Resource registration endpoint for resource servers (service accounts, no user-owned
       resources)
 - [ ] Admin API: resources, scopes, policies, permissions, evaluation as a given user;

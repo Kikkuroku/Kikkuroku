@@ -111,6 +111,8 @@ pub enum EventKind {
     TokenExchange,
     /// A client exchanged an identity provider's assertion for tokens (RFC 7523).
     JwtAuthorizationGrant,
+    /// A client obtained a resource server's permissions (`uma-ticket`).
+    PermissionToken,
     UserInfoRequest,
     UpdatePassword,
     UpdateProfile,

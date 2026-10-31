@@ -173,6 +173,7 @@ const fn grant_event(grant: GrantType) -> Option<EventKind> {
         GrantType::ClientCredentials => Some(EventKind::ClientLogin),
         GrantType::TokenExchange => Some(EventKind::TokenExchange),
         GrantType::JwtBearer => Some(EventKind::JwtAuthorizationGrant),
+        GrantType::UmaTicket => Some(EventKind::PermissionToken),
         GrantType::DeviceCode | GrantType::Ciba => None,
     }
 }

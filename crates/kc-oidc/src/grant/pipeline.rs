@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use chrono::TimeDelta;
 use kc_core::effective_roles;
+use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::{
     Client, ClientScope, ClientSession, ConsentScreen, ProtocolMapper, RefreshTokenState,
     Timestamp, User, UserId, UserSession, UserSessionId,
@@ -10,12 +11,14 @@ use kc_model::{
 use super::GrantContext;
 use crate::access::granted_roles;
 use crate::claims::{RoleGrant, SubjectRequest, TokenSubject};
+use crate::endpoint::ActiveToken;
 use crate::error::{OAuthResult, Reason};
 use crate::issue::{Issuance, TokenResponse};
 use crate::organization::OrganizationSelection;
 use crate::params::Params;
 use crate::restriction::{AudienceRestriction, requested_resources};
 use crate::scope::{GrantedScopes, ScopeRequest};
+use crate::vocabulary::param;
 
 /// Mappers of the granted scopes, then the client's own.
 pub fn mappers<'a>(client: &'a Client, scopes: &'a GrantedScopes) -> Vec<&'a ProtocolMapper> {
@@ -251,4 +254,29 @@ pub(super) fn pending_answer(
     } else {
         Reason::AuthorizationPending
     })
+}
+
+/// The scopes `params` ask for, all within the scopes `subject` holds.
+pub(super) async fn granted_within(
+    ctx: &GrantContext<'_>,
+    params: &Params,
+    subject: &ActiveToken,
+) -> OAuthResult<GrantedScopes> {
+    let granted = GrantedScopes::grant(
+        ctx.client,
+        realm_scopes(ctx).await?,
+        &ScopeRequest::parse(params.get(param::SCOPE)),
+    )?;
+    let held: Vec<&str> = subject.claims.scope.split(SPACE_DELIMITED).collect();
+    let outside: Vec<String> = granted
+        .scopes()
+        .iter()
+        .filter(|scope| scope.include_in_token_scope && !held.contains(&scope.name.as_str()))
+        .map(|scope| scope.name.to_string())
+        .collect();
+    if outside.is_empty() {
+        Ok(granted)
+    } else {
+        Err(Reason::ScopesOutsideGrant(outside).into())
+    }
 }

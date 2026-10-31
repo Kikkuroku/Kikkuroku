@@ -160,7 +160,7 @@ impl Fixture {
     /// A token request proving `dpop` and presenting the TLS client certificate
     /// `certificate`.
     /// Runs `f` as a request of `client` proving `dpop`, committing when it succeeds.
-    async fn requesting<T>(
+    pub(super) async fn requesting<T>(
         &self,
         client: &Client,
         dpop: Option<&DpopKey>,

@@ -48,7 +48,8 @@ impl Reason {
             | Self::NotificationTokenInPollMode
             | Self::NotificationEndpointMissing
             | Self::InvalidNotificationToken
-            | Self::InvalidChannelResponse => OAuthErrorKind::InvalidRequest,
+            | Self::InvalidChannelResponse
+            | Self::MalformedPermission(_) => OAuthErrorKind::InvalidRequest,
             Self::InvalidBindingMessage => OAuthErrorKind::InvalidBindingMessage,
             Self::UnknownUser => OAuthErrorKind::UnknownUserId,
             Self::InvalidRequestUri => OAuthErrorKind::InvalidRequestUri,
@@ -56,7 +57,10 @@ impl Reason {
             | Self::AudienceNotAvailable(_)
             | Self::InvalidResource
             | Self::ResourcesNotAllowed(_)
-            | Self::ResourcesOutsideGrant(_) => OAuthErrorKind::InvalidTarget,
+            | Self::ResourcesOutsideGrant(_)
+            | Self::NotResourceServer
+            | Self::UnknownResources(_) => OAuthErrorKind::InvalidTarget,
+            Self::RequestDenied => OAuthErrorKind::RequestDenied,
             Self::AuthorizationPending => OAuthErrorKind::AuthorizationPending,
             Self::SlowDown => OAuthErrorKind::SlowDown,
             Self::ExpiredDeviceCode | Self::ExpiredAuthenticationRequest => {
@@ -125,6 +129,7 @@ impl Reason {
             Self::ProviderTokenExpired => OAuthErrorKind::ProviderTokenExpired,
             Self::UnsupportedGrantType => OAuthErrorKind::UnsupportedGrantType,
             Self::UnknownScopes(_)
+            | Self::UnknownResourceScopes(_)
             | Self::ScopesOutsideGrant(_)
             | Self::ExchangeConsentMissing
             | Self::AssertionConsentMissing

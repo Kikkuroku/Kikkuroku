@@ -358,6 +358,7 @@ impl Harness {
             act: None,
             may_act: None,
             cnf: None,
+            authorization: None,
             claims: Claims::new(),
         };
         sign(

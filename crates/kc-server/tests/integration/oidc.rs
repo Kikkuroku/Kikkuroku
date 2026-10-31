@@ -6,13 +6,16 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{JwkSet, JwsHeader, SigningKey, generate_key, hash_secret, sign};
+use kc_model::resource_server::ResourceServer;
 use kc_model::vocabulary::scope;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, JwksSource, KeyAlgorithm,
     OidcSettings, RealmId, RealmKeyId, ResourceIndicator, StoredSecret, Tenant, TenantContext,
     TenantId, User, UserId, UserOrigin,
 };
-use kc_oidc::vocabulary::{JWT_BEARER_ASSERTION, dpop, param, scheme, separator};
+use kc_oidc::vocabulary::{
+    JWT_BEARER_ASSERTION, dpop, param, scheme, separator, uma_response_mode,
+};
 use kc_server::config::ClientJwksConfig;
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
@@ -599,4 +602,47 @@ async fn clients_authenticate_with_certificates_from_trusted_proxies() {
             .iter()
             .any(|method| method == TLS_CLIENT_AUTH)
     );
+}
+
+#[tokio::test]
+async fn resource_servers_refuse_what_they_do_not_grant() {
+    let settings = OidcSettings {
+        grant_types: [GrantType::ClientCredentials, GrantType::UmaTicket].into(),
+        authorization: Some(ResourceServer::default()),
+        ..OidcSettings::default()
+    };
+    let app = server_for(
+        "backend",
+        secret_authentication(),
+        settings,
+        OidcServices::default(),
+    )
+    .await;
+    let discovery = send(
+        &app,
+        Request::get(format!("{REALM}/.well-known/openid-configuration"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert!(
+        discovery.body["grant_types_supported"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|grant| grant == GrantType::UmaTicket.as_str())
+    );
+    let refused = send(
+        &app,
+        form(
+            "/token",
+            &authenticated(&[
+                (param::GRANT_TYPE, GrantType::UmaTicket.as_str()),
+                (param::RESPONSE_MODE, uma_response_mode::DECISION),
+            ]),
+        ),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    assert_eq!(refused.body["error"], "request_denied");
 }
