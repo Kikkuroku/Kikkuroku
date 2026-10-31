@@ -138,6 +138,11 @@ impl TrustAnchors {
         &self.certificates
     }
 
+    /// The trusted certificates as anchors, e.g. for a TLS client's root store.
+    pub fn anchors(&self) -> &[TrustAnchor<'static>] {
+        &self.anchors
+    }
+
     /// The path from `chain`'s leaf to one of these anchors, valid at `at` for `purpose`.
     ///
     /// A leaf whose thumbprint equals a trusted certificate's stands for itself, the way

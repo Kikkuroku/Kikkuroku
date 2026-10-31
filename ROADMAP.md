@@ -633,8 +633,9 @@ Needs: M8, M11, M12; M7's validation engine.
 - [x] Admin API: profile configuration with consistency checks
 
 **LDAP** (`kc-federation-ldap`)
-- [ ] Client on `ldap3` (tokio, rustls): pool, StartTLS/LDAPS, bind `Secret`, timeouts, paged
-      search
+- [x] Client on `ldap3` (tokio, rustls): pool, StartTLS/LDAPS, bind `Secret`, timeouts, paged
+      search *(`kc_model::LdapConnection`, the `Directory` port and `LdapDirectory`; several URLs
+      tried in order; typed RFC 4515 filters; tests on an OpenLDAP container)*
 - [ ] `UserFederation` trait + registry; typed provider config in its `Component` (M1 deferred)
 - [ ] Import mode (decision 14): users mirrored with a federated origin, refreshed on login,
       password check by bind; read-only, writable and unsynced edit modes

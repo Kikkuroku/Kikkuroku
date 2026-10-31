@@ -27,6 +27,7 @@ Code stays free of these explanations; this is where they live.
 | M13 — WebAuthn, passkeys and recovery codes | [m13-webauthn.md](m13-webauthn.md) |
 | M14 — identity brokering | [m14-brokering.md](m14-brokering.md) |
 | M15 — organizations | [m15-organizations.md](m15-organizations.md) |
+| M16 — user profile & LDAP federation | [m16-user-profile-ldap.md](m16-user-profile-ldap.md) |
 | M17 — client registration, client policies & FAPI 2.0 | [m17-registration-policies.md](m17-registration-policies.md) |
 | M18 — additional grants | [m18-grants.md](m18-grants.md) |
 | M19 — SAML 2.0 | [m19-saml.md](m19-saml.md) |

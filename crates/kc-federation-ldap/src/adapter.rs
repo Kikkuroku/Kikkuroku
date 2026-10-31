@@ -1,0 +1,282 @@
+use std::fmt;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use kc_model::{LdapBind, LdapConnection, LdapDn, LdapTransport, LdapUrl, Secret};
+use ldap3::adapters::{Adapter, EntriesOnly, PagedResults};
+use ldap3::{Ldap, LdapConnAsync, LdapConnSettings, LdapError as ProtocolError, SearchEntry};
+use rustls::ClientConfig;
+
+use crate::directory::{Directory, Scope, Search};
+use crate::entry::Entry;
+use crate::error::{LdapError, LdapResult};
+use crate::pool::{Connector, Pool};
+use crate::tls::client_config;
+use crate::vocabulary::{report, result};
+
+/// A directory reached over LDAP: searches share a small pool of connections bound as the
+/// realm, each made lazily and made again once the server closed it; password checks bind on
+/// connections of their own.
+pub struct LdapDirectory {
+    pool: Pool<Settings>,
+}
+
+impl fmt::Debug for LdapDirectory {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let connection = &self.pool.connector().connection;
+        f.debug_struct("LdapDirectory")
+            .field("urls", &connection.urls)
+            .field("transport", &connection.transport)
+            .field("pool_size", &self.pool.size())
+            .finish_non_exhaustive()
+    }
+}
+
+/// What every connection is made with.
+struct Settings {
+    connection: LdapConnection,
+    tls: Arc<ClientConfig>,
+}
+
+impl LdapDirectory {
+    /// The directory `connection` describes. Connects only when used; refused for settings
+    /// that do not validate or certificates that do not parse.
+    pub fn new(connection: &LdapConnection) -> LdapResult<Self> {
+        connection
+            .validate()
+            .map_err(|err| LdapError::configuration(err.to_string()))?;
+        let settings = Settings {
+            connection: connection.clone(),
+            tls: client_config(&connection.trusted_certificates)?,
+        };
+        Ok(Self {
+            pool: Pool::new(settings, connection.pool_size),
+        })
+    }
+
+    /// `operation` on a pooled connection, once more on a new connection in the same slot when
+    /// the first broke.
+    async fn on_pooled<T, F, Fut>(&self, operation: F) -> LdapResult<T>
+    where
+        F: Fn(Ldap) -> Fut,
+        Fut: Future<Output = Result<T, ProtocolError>>,
+    {
+        let pooled = self.pool.take().await?;
+        match operation(pooled.connection.clone()).await {
+            Err(err) if Failure::of(&err) == Failure::Broken => {
+                tracing::debug!(error = %err, "pooled LDAP connection broke, connecting again");
+                let renewed = self.pool.replace(&pooled).await?;
+                operation(renewed.connection)
+                    .await
+                    .map_err(|err| failed(&err))
+            }
+            done => done.map_err(|err| failed(&err)),
+        }
+    }
+}
+
+impl Settings {
+    /// A connection to the first URL that answers, not bound yet.
+    async fn open(&self) -> LdapResult<Ldap> {
+        let mut reasons = Vec::new();
+        for url in &self.connection.urls {
+            match self.connect(url).await {
+                Ok(ldap) => return Ok(ldap),
+                Err(err) => reasons.push([url.as_str(), report::CAUSE, &err.to_string()].concat()),
+            }
+        }
+        Err(LdapError::unavailable(format!(
+            "no LDAP server answered ({})",
+            reasons.join(report::SEPARATOR)
+        )))
+    }
+
+    async fn connect(&self, url: &LdapUrl) -> Result<Ldap, ProtocolError> {
+        let settings = LdapConnSettings::new()
+            .set_conn_timeout(self.connection.connect_timeout)
+            .set_config(Arc::clone(&self.tls))
+            .set_starttls(self.connection.transport == LdapTransport::StartTls);
+        let (connection, ldap) = LdapConnAsync::with_settings(settings, url.as_str()).await?;
+        tokio::spawn(async move {
+            if let Err(err) = connection.drive().await {
+                tracing::debug!(error = %err, "LDAP connection ended");
+            }
+        });
+        Ok(ldap)
+    }
+
+    /// A connection bound as the realm.
+    async fn bound(&self) -> LdapResult<Ldap> {
+        let mut ldap = self.open().await?;
+        match &self.connection.bind {
+            LdapBind::Anonymous => Ok(ldap),
+            LdapBind::Simple { dn, password } => {
+                let answer = ldap
+                    .with_timeout(self.connection.read_timeout)
+                    .simple_bind(dn.as_str(), password.expose())
+                    .await
+                    .map_err(|err| failed(&err))?;
+                match answer.rc {
+                    result::SUCCESS => Ok(ldap),
+                    result::INVALID_CREDENTIALS => Err(LdapError::credentials(format!(
+                        "the directory refused the bind as {dn}"
+                    ))),
+                    _ => Err(LdapError::refused(format!(
+                        "the bind as {dn} failed: {answer}"
+                    ))),
+                }
+            }
+        }
+    }
+}
+
+#[async_trait]
+impl Connector for Settings {
+    type Connection = Ldap;
+
+    async fn connect(&self) -> LdapResult<Ldap> {
+        self.bound().await
+    }
+
+    fn is_closed(&self, connection: &mut Ldap) -> bool {
+        connection.is_closed()
+    }
+}
+
+#[async_trait]
+impl Directory for LdapDirectory {
+    async fn search(&self, search: &Search<'_>) -> LdapResult<Vec<Entry>> {
+        let base = search.base.as_str();
+        let scope = match search.scope {
+            Scope::OneLevel => ldap3::Scope::OneLevel,
+            Scope::Subtree => ldap3::Scope::Subtree,
+        };
+        let filter = search.filter.to_string();
+        let attributes: Vec<String> = search
+            .attributes
+            .iter()
+            .map(|attribute| (*attribute).to_owned())
+            .collect();
+        let connection = &self.pool.connector().connection;
+        let (timeout, page_size) = (connection.read_timeout, connection.page_size);
+        let found = self
+            .on_pooled(|mut ldap| {
+                let filter = filter.clone();
+                let attributes = attributes.clone();
+                async move {
+                    match page_size {
+                        Some(size) => {
+                            let pages =
+                                PagedResults::new(i32::try_from(size.get()).unwrap_or(i32::MAX));
+                            let adapters: Vec<Box<dyn Adapter<'_, String, Vec<String>>>> =
+                                vec![Box::new(EntriesOnly::new()), Box::new(pages)];
+                            let mut stream = ldap
+                                .with_timeout(timeout)
+                                .streaming_search_with(adapters, base, scope, &filter, attributes)
+                                .await?;
+                            let mut entries = Vec::new();
+                            while let Some(entry) = stream.next().await? {
+                                entries.push(entry);
+                            }
+                            stream.finish().await.success()?;
+                            Ok(entries)
+                        }
+                        None => ldap
+                            .with_timeout(timeout)
+                            .search(base, scope, &filter, attributes)
+                            .await?
+                            .success()
+                            .map(|(entries, _)| entries),
+                    }
+                }
+            })
+            .await?;
+        found
+            .into_iter()
+            .map(SearchEntry::construct)
+            .map(|entry| {
+                LdapDn::parse(&entry.dn)
+                    .map(|dn| Entry::new(dn, entry.attrs, entry.bin_attrs))
+                    .map_err(|_| {
+                        LdapError::refused(format!(
+                            "the directory sent the entry {}, whose name does not parse",
+                            entry.dn
+                        ))
+                    })
+            })
+            .collect()
+    }
+
+    async fn authenticate(&self, dn: &LdapDn, password: &Secret) -> LdapResult<bool> {
+        if password.expose().is_empty() {
+            return Ok(false);
+        }
+        let settings = self.pool.connector();
+        let mut ldap = settings.open().await?;
+        let answer = ldap
+            .with_timeout(settings.connection.read_timeout)
+            .simple_bind(dn.as_str(), password.expose())
+            .await
+            .map_err(|err| failed(&err));
+        let _ = ldap.unbind().await;
+        match answer?.rc {
+            result::SUCCESS => Ok(true),
+            result::INVALID_CREDENTIALS => Ok(false),
+            rc => Err(LdapError::refused(format!(
+                "the bind as {dn} failed with result code {rc}"
+            ))),
+        }
+    }
+
+    async fn check(&self) -> LdapResult<()> {
+        let mut ldap = self.pool.connector().bound().await?;
+        let _ = ldap.unbind().await;
+        Ok(())
+    }
+}
+
+/// What a failed operation tells about its connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Failure {
+    /// The connection broke; a new one may carry the operation.
+    Broken,
+    /// The server did not answer in time; the connection stays.
+    Late,
+    /// The server answered with an error, or with something unreadable.
+    Refused,
+    /// The settings do not make a valid operation, e.g. a filter that does not parse.
+    Misconfigured,
+}
+
+impl Failure {
+    fn of(err: &ProtocolError) -> Self {
+        match err {
+            ProtocolError::Io { .. }
+            | ProtocolError::OpSend { .. }
+            | ProtocolError::ResultRecv { .. }
+            | ProtocolError::IdScrubSend { .. }
+            | ProtocolError::MiscSend { .. }
+            | ProtocolError::EndOfStream
+            | ProtocolError::Rustls { .. } => Self::Broken,
+            ProtocolError::Timeout { .. } => Self::Late,
+            ProtocolError::FilterParsing
+            | ProtocolError::AdapterInit(_)
+            | ProtocolError::UrlParsing { .. }
+            | ProtocolError::UnknownScheme(_)
+            | ProtocolError::InvalidScopeString(_)
+            | ProtocolError::EmptyUnixPath
+            | ProtocolError::PortInUnixPath
+            | ProtocolError::MismatchedStreamType
+            | ProtocolError::DNSName { .. } => Self::Misconfigured,
+            _ => Self::Refused,
+        }
+    }
+}
+
+fn failed(err: &ProtocolError) -> LdapError {
+    match Failure::of(err) {
+        Failure::Broken | Failure::Late => LdapError::unavailable(err.to_string()),
+        Failure::Refused => LdapError::refused(err.to_string()),
+        Failure::Misconfigured => LdapError::configuration(err.to_string()),
+    }
+}
