@@ -28,6 +28,12 @@ pub enum LdapMapper {
     HardcodedRole { role: RoleId },
     /// Every user of the provider is a member of `group`.
     HardcodedGroup { group: GroupId },
+    /// The entries of the provider's users hold `value` in `ldap_attribute`, written to new
+    /// entries and to those holding none; the users are left as they are.
+    HardcodedLdapAttribute {
+        ldap_attribute: LdapAttribute,
+        value: String,
+    },
     /// Roles, groups or attribute values translated from the names of the user's groups.
     Membership(Box<LdapMembership>),
     /// Active Directory's account controls: users whose account is disabled there are
@@ -44,12 +50,14 @@ impl LdapMapper {
             Self::HardcodedAttribute { .. } => component::mapper::HARDCODED_ATTRIBUTE,
             Self::HardcodedRole { .. } => component::mapper::HARDCODED_ROLE,
             Self::HardcodedGroup { .. } => component::mapper::HARDCODED_GROUP,
+            Self::HardcodedLdapAttribute { .. } => component::mapper::HARDCODED_LDAP_ATTRIBUTE,
             Self::Membership(_) => component::mapper::MEMBERSHIP,
             Self::AccountControl => component::mapper::ACCOUNT_CONTROL,
         }
     }
 
-    /// The provider's username attribute names its users; no mapper sets the username.
+    /// The provider's username attribute names its users; no mapper sets the username. A
+    /// hardcoded LDAP attribute needs a value.
     pub fn validate(&self) -> Result<(), ValidationError> {
         match self {
             Self::Attribute { attribute, .. } | Self::HardcodedAttribute { attribute, .. }
@@ -58,6 +66,9 @@ impl LdapMapper {
                 Err(ValidationError::reserved(
                     component::mapper::FIELD_ATTRIBUTE,
                 ))
+            }
+            Self::HardcodedLdapAttribute { value, .. } if value.is_empty() => {
+                Err(ValidationError::empty(component::mapper::FIELD_VALUE))
             }
             Self::Membership(membership) => membership.validate(),
             _ => Ok(()),
@@ -120,10 +131,19 @@ mod tests {
         assert!(
             LdapMapper::Attribute {
                 attribute: attribute("department"),
-                ldap_attribute: ldap,
+                ldap_attribute: ldap.clone(),
             }
             .validate()
             .is_ok()
+        );
+        assert!(
+            LdapMapper::HardcodedLdapAttribute {
+                ldap_attribute: ldap,
+                value: String::new(),
+            }
+            .validate()
+            .is_err(),
+            "a hardcoded LDAP attribute needs a value"
         );
         let defaults = LdapMapper::defaults(LdapVendor::Other);
         assert_eq!(defaults.len(), 3);

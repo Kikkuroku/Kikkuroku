@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use kc_federation::{FederatedUser, GroupRef, RoleRef};
 use kc_model::{
     GroupEntries, GroupMember, LdapMembership, LdapScope, MembershipSource, MembershipTarget,
@@ -167,13 +169,18 @@ impl MembershipMapper {
                 .into_iter()
                 .collect(),
         };
-        chosen.iter().fold(Vec::new(), |unique, target| {
-            if unique.contains(target) {
-                unique
-            } else {
-                unique.into_iter().chain([target.clone()]).collect()
-            }
-        })
+        chosen
+            .into_iter()
+            .fold(
+                (Vec::new(), BTreeSet::new()),
+                |(mut unique, mut seen), target| {
+                    if seen.insert(target.clone()) {
+                        unique.push(target);
+                    }
+                    (unique, seen)
+                },
+            )
+            .0
     }
 }
 

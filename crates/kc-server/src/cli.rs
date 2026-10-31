@@ -365,7 +365,7 @@ async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxEr
     let shutdown = CancellationToken::new();
     let purge = jobs::spawn_purge(
         storage.store.clone(),
-        Duration::from_secs(config.jobs.purge_interval_secs),
+        Duration::from_secs(config.jobs.purge_interval_secs.get()),
         shutdown.clone(),
     );
     let upkeep =
@@ -386,7 +386,7 @@ async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxEr
     let outbox = jobs::OutboxJob::for_state(&state).spawn(state.outbox().clone(), shutdown.clone());
     let event_outbox = jobs::EventOutboxJob::for_state(&state).spawn(shutdown.clone());
     let federation_sync = jobs::FederationSyncJob::for_state(&state).spawn(
-        Duration::from_secs(state.config().jobs.federation_sync_interval_secs),
+        Duration::from_secs(state.config().jobs.federation_sync_interval_secs.get()),
         shutdown.clone(),
     );
     let drain = Duration::from_secs(stopping.timeout_secs);

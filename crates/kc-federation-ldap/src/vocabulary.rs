@@ -13,8 +13,6 @@ pub(crate) mod dn {
     /// Joins the values of a multi-valued relative name.
     pub(crate) const VALUE_SEPARATOR: char = '+';
     pub(crate) const TYPE_VALUE_SEPARATOR: char = '=';
-    /// Hex digits after an escape that write one byte.
-    pub(crate) const HEX_ESCAPE_DIGITS: usize = 2;
     /// Characters escaped wherever they are in an attribute value (RFC 4514 section 2.4).
     pub(crate) const RESERVED: [char; 8] = [',', '+', '"', '\\', '<', '>', ';', '='];
     /// Escaped at the start of a value.

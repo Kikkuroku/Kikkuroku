@@ -188,12 +188,15 @@ pub mod component {
         pub const HARDCODED_ATTRIBUTE: &str = "hardcoded-attribute";
         pub const HARDCODED_ROLE: &str = "hardcoded-role";
         pub const HARDCODED_GROUP: &str = "hardcoded-group";
+        pub const HARDCODED_LDAP_ATTRIBUTE: &str = "hardcoded-ldap-attribute";
         pub const MEMBERSHIP: &str = "membership";
         pub const ACCOUNT_CONTROL: &str = "ad-account-control";
         /// The name of the account control mapper Active Directory providers start with.
         pub const ACCOUNT_CONTROL_NAME: &str = "account controls";
         /// The field of a mapper naming the user attribute it sets.
         pub const FIELD_ATTRIBUTE: &str = "attribute";
+        /// The field of a mapper holding the value it writes.
+        pub const FIELD_VALUE: &str = "value";
         /// The mappers a new provider starts with: name, user attribute, LDAP attribute.
         pub const DEFAULTS: [(&str, &str, &str); 3] = [
             ("email", crate::vocabulary::attribute::EMAIL, "mail"),

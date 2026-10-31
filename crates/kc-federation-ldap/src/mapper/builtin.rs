@@ -42,6 +42,13 @@ impl MapperKind for BuiltIn {
             }
             LdapMapper::HardcodedRole { role } => Box::new(HardcodedRoleMapper(role)),
             LdapMapper::HardcodedGroup { group } => Box::new(HardcodedGroupMapper(group)),
+            LdapMapper::HardcodedLdapAttribute {
+                ldap_attribute,
+                value,
+            } => Box::new(HardcodedLdapAttributeMapper {
+                attribute: ldap_attribute.as_str().to_owned(),
+                value,
+            }),
             LdapMapper::Membership(membership) => Box::new(MembershipMapper::from(*membership)),
             LdapMapper::AccountControl => Box::new(AccountControlMapper),
         })
@@ -160,6 +167,35 @@ impl EntryMapper for HardcodedAttributeMapper {
 
     fn map(&self, _: &Entry, user: FederatedUser) -> FederatedUser {
         user.with_attribute(self.attribute.clone(), vec![self.value.clone()])
+    }
+}
+
+/// An LDAP attribute every user entry holds a value in.
+struct HardcodedLdapAttributeMapper {
+    attribute: String,
+    value: String,
+}
+
+impl EntryMapper for HardcodedLdapAttributeMapper {
+    fn attributes(&self) -> Vec<String> {
+        vec![self.attribute.clone()]
+    }
+
+    /// The value, where the entry holds none in the attribute; a value the directory has is
+    /// kept.
+    fn written(&self, entry: &Entry, _: &User) -> Vec<Change> {
+        if entry.values(&self.attribute).is_empty() && entry.binary(&self.attribute).is_empty() {
+            vec![Change::replace(
+                self.attribute.clone(),
+                [self.value.clone()],
+            )]
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn map(&self, _: &Entry, user: FederatedUser) -> FederatedUser {
+        user
     }
 }
 
@@ -526,5 +562,29 @@ mod tests {
             ]
         );
         assert_eq!(controls.password_set(&set), Vec::new());
+    }
+
+    #[test]
+    fn hardcoded_ldap_attributes_fill_in_entries_lacking_them() {
+        let managed = configured(LdapMapper::HardcodedLdapAttribute {
+            ldap_attribute: LdapAttribute::parse("description").unwrap(),
+            value: "managed".to_owned(),
+        });
+        let user = User::new(
+            kc_model::UserId::generate(),
+            TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
+            "jane".parse().unwrap(),
+            chrono::Utc::now(),
+        );
+        assert_eq!(
+            managed.written(&entry(&[]), &user),
+            [Change::replace("description", ["managed".to_owned()])]
+        );
+        assert_eq!(
+            managed.written(&entry(&[("description", &["kept"])]), &user),
+            Vec::new()
+        );
+        let found = FederatedUser::new("1", "jane".parse().unwrap());
+        assert_eq!(managed.map(&entry(&[]), found.clone()), found);
     }
 }

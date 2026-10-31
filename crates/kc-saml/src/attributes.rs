@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use kc_model::vocabulary::separator;
 use kc_model::{AttributeValues, SamlAttribute, SamlAttributeMapping, SamlValue, User, UserField};
 use kc_oidc::TokenSubject;
@@ -39,13 +41,21 @@ pub fn mapped_attributes<'a>(
 fn values(value: &SamlValue, subject: &TokenSubject) -> Vec<String> {
     match value {
         SamlValue::User { field } => user_values(&subject.user, field),
-        SamlValue::Roles => subject.roles.iter().fold(Vec::new(), |names, role| {
-            if names.contains(&role.name) {
-                names
-            } else {
-                names.into_iter().chain([role.name.clone()]).collect()
-            }
-        }),
+        SamlValue::Roles => {
+            subject
+                .roles
+                .iter()
+                .fold(
+                    (Vec::new(), BTreeSet::new()),
+                    |(mut names, mut seen), role| {
+                        if seen.insert(&role.name) {
+                            names.push(role.name.clone());
+                        }
+                        (names, seen)
+                    },
+                )
+                .0
+        }
         SamlValue::Groups { full_path } => subject
             .groups
             .iter()

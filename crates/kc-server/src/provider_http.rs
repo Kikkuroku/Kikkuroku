@@ -2,14 +2,13 @@ use std::fmt;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use futures::TryStreamExt;
 use kc_broker::{BrokerError, BrokerResult, HttpClient, HttpRequest, HttpResponse};
 use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE};
 use reqwest::redirect::Policy;
 use url::form_urlencoded::Serializer;
 
 use crate::config::BrokeringConfig;
-use crate::outbound;
+use crate::outbound::{self, BodyError};
 
 const HTTPS: &str = "https";
 const JSON: &str = "application/json";
@@ -28,7 +27,7 @@ impl ProviderHttp {
     pub fn new(config: BrokeringConfig) -> reqwest::Result<Self> {
         let http = reqwest::Client::builder()
             .redirect(Policy::none())
-            .timeout(Duration::from_secs(config.timeout_secs))
+            .timeout(Duration::from_secs(config.timeout_secs.get()))
             .user_agent(USER_AGENT)
             .build()?;
         Ok(Self { http, config })
@@ -70,19 +69,12 @@ impl HttpClient for ProviderHttp {
             .await
             .map_err(|err| unavailable(&err))?;
         let status = response.status().as_u16();
-        let limit = self.config.max_bytes;
-        let body = response
-            .bytes_stream()
-            .map_err(|err| unavailable(&err))
-            .try_fold(Vec::new(), |body, chunk| async move {
-                let body = [body, chunk.to_vec()].concat();
-                if body.len() > limit {
-                    Err(BrokerError::unavailable("the answer is too large"))
-                } else {
-                    Ok(body)
-                }
-            })
-            .await?;
+        let body = outbound::limited_body(response, self.config.max_bytes)
+            .await
+            .map_err(|err| match err {
+                BodyError::Transport(err) => unavailable(&err),
+                BodyError::TooLarge => BrokerError::unavailable("the answer is too large"),
+            })?;
         Ok(HttpResponse { status, body })
     }
 }
