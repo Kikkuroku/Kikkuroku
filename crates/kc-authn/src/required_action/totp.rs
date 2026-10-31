@@ -3,7 +3,7 @@ use kc_crypto::otp;
 use kc_model::realm::OtpKind;
 use kc_model::{
     Credential, CredentialData, CredentialId, CredentialKind, EventKind, OtpCredential, OtpMode,
-    Secret, StringMap,
+    Secret, SecretMap, StringMap,
 };
 
 use super::{ActionContext, ActionEvent, ActionOutcome, CredentialAction, RequiredActionProvider};
@@ -27,18 +27,17 @@ impl RequiredActionProvider for ConfigureTotp {
     }
 
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
-        let secret = match ctx.session.notes.get(note::TOTP_SECRET) {
-            Some(secret) => Secret::new(secret.clone()),
+        let secret = match ctx.session.secret_notes.get(note::TOTP_SECRET) {
+            Some(secret) => secret.clone(),
             None => otp::generate_secret()?,
         };
         offer(ctx, &secret, None)
     }
 
     async fn process(&self, ctx: &ActionContext<'_>, form: &Form) -> AuthResult<ActionOutcome> {
-        let Some(secret) = ctx.session.notes.get(note::TOTP_SECRET).cloned() else {
+        let Some(secret) = ctx.session.secret_notes.get(note::TOTP_SECRET).cloned() else {
             return self.challenge(ctx).await;
         };
-        let secret = Secret::new(secret);
         let draft = credential(ctx, secret.clone());
         let verified = form.get(field::OTP).and_then(|code| {
             otp::verify(
@@ -111,7 +110,8 @@ fn offer(
             provisioning_uri,
             message,
         },
-        notes: StringMap::from([(note::TOTP_SECRET.to_owned(), secret.expose().to_owned())]),
+        notes: StringMap::new(),
+        secret_notes: SecretMap::from([(note::TOTP_SECRET.to_owned(), secret.clone())]),
         notifications: Vec::new(),
         events: Vec::new(),
     })

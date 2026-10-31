@@ -3,7 +3,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta};
 use kc_model::duration::seconds;
-use kc_model::{StringMap, Timestamp, User, UserEmail};
+use kc_model::{SecretMap, StringMap, Timestamp, User, UserEmail};
 
 use super::{ActionContext, ActionOutcome, RequiredActionProvider};
 use crate::error::AuthResult;
@@ -99,6 +99,7 @@ fn send(ctx: &ActionContext<'_>, email: &UserEmail, message: Option<Message>) ->
             note::VERIFY_EMAIL_SENT_AT.to_owned(),
             ctx.flow.request.now.timestamp().to_string(),
         )]),
+        secret_notes: SecretMap::new(),
         notifications: vec![Notification::VerifyEmail {
             user: ctx.user.id,
             address: email.address.clone(),

@@ -4,7 +4,8 @@ use kc_model::{Realm, RealmId, Secret, Tenant};
 use kc_storage::{ErrorKind, Store};
 
 use super::rows::data_keys;
-use super::seed::{IDENTIFIER_SECRET, at, parse, seed};
+use super::secrets::{IDENTIFIER_SECRET, at, parse};
+use super::seed::seed;
 use super::{kind, sealed_store};
 use crate::row_level_security::bind_tenant;
 use crate::support::{TestKey, fresh_store};

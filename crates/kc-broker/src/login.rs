@@ -90,12 +90,13 @@ impl LoginState {
     }
 }
 
-/// `session` remembering `login`.
+/// `session` remembering `login` among its secret notes.
 pub(crate) fn with_pending_login(
     session: AuthenticationSession,
     login: &PendingLogin,
 ) -> BrokerResult<AuthenticationSession> {
-    with_record(session, note::PENDING_LOGIN, login)
+    let json = serde_json::to_string(login).map_err(BrokerError::internal)?;
+    Ok(session.with_secret_note(note::PENDING_LOGIN, Secret::new(json)))
 }
 
 /// The login `state` names for `provider`, and `session` without it. Fails unless the session
@@ -105,12 +106,15 @@ pub fn take_pending_login(
     provider: &Alias,
     state: &LoginState,
 ) -> BrokerResult<(AuthenticationSession, PendingLogin)> {
-    let pending = record::<PendingLogin>(&session, note::PENDING_LOGIN)
+    let pending = session
+        .secret_notes
+        .get(note::PENDING_LOGIN)
+        .and_then(|json| serde_json::from_str::<PendingLogin>(json.expose()).ok())
         .filter(|login| login.provider == *provider)
         .filter(|login| verify_secret(&login.state, state.secret.expose()))
         .filter(|_| state.session == session.id)
         .ok_or_else(|| BrokerError::invalid_state("no matching login was started"))?;
-    Ok((without(session, note::PENDING_LOGIN), pending))
+    Ok((session.without_secret_note(note::PENDING_LOGIN), pending))
 }
 
 /// `session` running the post broker login flow of `provider`.
@@ -220,9 +224,14 @@ mod tests {
         let (session, state) = started();
         let parsed = LoginState::of(&answer(&state)).unwrap();
         assert_eq!(parsed, state);
+        assert!(
+            session.notes.is_empty(),
+            "the login's secrets are kept among the secret notes"
+        );
         let (session, pending) =
             take_pending_login(session, &"corp".parse().unwrap(), &parsed).unwrap();
         assert_eq!(pending.nonce().expose(), "nonce");
+        assert!(session.secret_notes.is_empty());
         assert!(take_pending_login(session, &"corp".parse().unwrap(), &parsed).is_err());
     }
 

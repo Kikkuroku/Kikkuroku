@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use kc_crypto::{generate_recovery_codes, hash_recovery_code};
 use kc_model::{
     Credential, CredentialData, CredentialId, CredentialKind, EventKind, RequiredAction,
-    SecretHash, StringMap,
+    SecretHash, SecretMap, StringMap,
 };
 
 use super::{ActionContext, ActionEvent, ActionOutcome, CredentialAction, RequiredActionProvider};
@@ -98,6 +98,7 @@ fn offer(message: Option<Message>) -> AuthResult<ActionOutcome> {
     Ok(ActionOutcome::Challenge {
         page: Page::ConfigureRecoveryCodes { codes, message },
         notes: StringMap::from([(note::RECOVERY_CODES.to_owned(), hashes)]),
+        secret_notes: SecretMap::new(),
         notifications: Vec::new(),
         events: Vec::new(),
     })

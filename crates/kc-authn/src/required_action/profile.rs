@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use kc_core::{AttributeChanges, FieldError, ProfileContext, ProfileTarget, UserProfile};
-use kc_model::{EventKind, StringMap, User};
+use kc_model::{EventKind, SecretMap, StringMap, User};
 
 use super::{ActionContext, ActionEvent, ActionOutcome, RequiredActionProvider};
 use crate::error::AuthResult;
@@ -61,6 +61,7 @@ impl RequiredActionProvider for VerifyProfile {
                         errors,
                     },
                     notes: StringMap::new(),
+                    secret_notes: SecretMap::new(),
                     notifications: Vec::new(),
                     events: vec![
                         ActionEvent::new(EventKind::VerifyProfile)
