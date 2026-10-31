@@ -171,7 +171,7 @@ mod tests {
     fn provided_secrets_need_enough_characters() {
         let long = "s".repeat(MIN_PROVIDED_SECRET_CHARS);
         assert_eq!(ProvidedSecret::parse(long.clone()).unwrap().expose(), long);
-        assert!(ProvidedSecret::parse(&long[1..]).is_err());
+        assert!(ProvidedSecret::parse("s".repeat(MIN_PROVIDED_SECRET_CHARS - 1)).is_err());
         assert_eq!(
             format!("{:?}", ProvidedSecret::parse(long).unwrap()),
             "ProvidedSecret(***)"

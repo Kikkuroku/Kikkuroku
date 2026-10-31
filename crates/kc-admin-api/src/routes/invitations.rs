@@ -8,7 +8,7 @@ use kc_model::validation::Refused;
 use kc_model::{
     AdminResource, Client, ClientId, ClientIdentifier, Email, EntityKind, Invalid,
     InvitationStatus, Organization, OrganizationInvitation, OrganizationInvitationId, Realm,
-    Timestamp,
+    SaturatingTime, Timestamp,
 };
 use kc_storage::Page;
 use schemars::JsonSchema;
@@ -258,7 +258,7 @@ async fn invite(
         body.email,
         target,
         now,
-        now + lifespan(&request.realm)?,
+        now.saturating_add(lifespan(&request.realm)?),
     )
     .with_names(body.first_name, body.last_name);
     let invitation = request
@@ -382,7 +382,7 @@ async fn resend(
     let renewed = request
         .tx
         .organization_invitations()
-        .update(invitation.renewed(now, now + lifespan(&request.realm)?))
+        .update(invitation.renewed(now, now.saturating_add(lifespan(&request.realm)?)))
         .await?;
     let representation =
         InvitationRepresentation::of(&renewed, Some(client.client_id.clone()), now);

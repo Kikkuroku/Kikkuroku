@@ -35,8 +35,8 @@ impl RoleReference {
         let client_roles = whole
             .match_indices(separator::CLIENT_ROLE)
             .filter_map(|(at, separator)| {
-                let client = ClientIdentifier::parse(&whole[..at]).ok()?;
-                let role = RoleName::parse(&whole[at + separator.len()..]).ok()?;
+                let client = ClientIdentifier::parse(whole.get(..at)?).ok()?;
+                let role = RoleName::parse(whole.get(at + separator.len()..)?).ok()?;
                 Some((client, role))
             })
             .collect();

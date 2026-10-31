@@ -117,6 +117,7 @@ unreachable = "warn"
 todo = "warn"
 unimplemented = "warn"
 indexing_slicing = "warn"
+string_slice = "warn"
 
 [profile.dev]
 debug = "line-tables-only"

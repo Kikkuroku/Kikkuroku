@@ -1,5 +1,5 @@
 use chrono::{DateTime, TimeDelta};
-use kc_model::{KeyAlgorithm, Timestamp};
+use kc_model::{KeyAlgorithm, SaturatingTime, Timestamp};
 use kc_oidc::{Issuer, OAuthResult, Params, Reason, TokenClaims, sign, verify};
 use serde::{Deserialize, Serialize};
 
@@ -28,7 +28,7 @@ pub(crate) fn restart_cookie(
         .keys
         .signer(KeyAlgorithm::Hs512)
         .ok_or(Reason::NoSigningKey)?;
-    let expires_at = issuer.now + lifespan;
+    let expires_at = issuer.now.saturating_add(lifespan);
     sign(
         &RestartToken {
             iss: issuer.url.to_owned(),

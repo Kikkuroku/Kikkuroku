@@ -5,6 +5,7 @@ use axum::http::{Method, StatusCode};
 use axum::routing::get;
 use axum::{Json, Router};
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Utc};
+use kc_model::SaturatingTime;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -119,7 +120,9 @@ fn instant(raw: &str, end_of_day: bool) -> Option<String> {
 fn day_bound(date: NaiveDate, end_of_day: bool) -> DateTime<Utc> {
     let start = date.and_time(NaiveTime::MIN).and_utc();
     if end_of_day {
-        start + TimeDelta::days(1) - TimeDelta::milliseconds(1)
+        start
+            .saturating_add(TimeDelta::days(1))
+            .saturating_sub(TimeDelta::milliseconds(1))
     } else {
         start
     }

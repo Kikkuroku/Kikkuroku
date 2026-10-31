@@ -57,15 +57,15 @@ fn preflight(origin: Option<HeaderValue>) -> Response {
         granting(origin).into_iter().chain([
             (
                 ACCESS_CONTROL_ALLOW_METHODS,
-                HeaderValue::from_static(cors::ALLOWED_METHODS),
+                const { HeaderValue::from_static(cors::ALLOWED_METHODS) },
             ),
             (
                 ACCESS_CONTROL_ALLOW_HEADERS,
-                HeaderValue::from_static(cors::ALLOWED_HEADERS),
+                const { HeaderValue::from_static(cors::ALLOWED_HEADERS) },
             ),
             (
                 ACCESS_CONTROL_MAX_AGE,
-                HeaderValue::from_static(cors::MAX_AGE),
+                const { HeaderValue::from_static(cors::MAX_AGE) },
             ),
         ])
     });

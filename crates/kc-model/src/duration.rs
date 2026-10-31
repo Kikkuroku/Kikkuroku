@@ -11,13 +11,13 @@ pub const fn seconds(n: u64) -> Duration {
 }
 
 pub const fn minutes(n: u64) -> Duration {
-    seconds(n * SECONDS_PER_MINUTE)
+    seconds(n.saturating_mul(SECONDS_PER_MINUTE))
 }
 
 pub const fn hours(n: u64) -> Duration {
-    minutes(n * MINUTES_PER_HOUR)
+    minutes(n.saturating_mul(MINUTES_PER_HOUR))
 }
 
 pub const fn days(n: u64) -> Duration {
-    hours(n * HOURS_PER_DAY)
+    hours(n.saturating_mul(HOURS_PER_DAY))
 }

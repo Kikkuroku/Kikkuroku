@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use kc_crypto::{CryptoResult, generate_key, random_token};
+use kc_crypto::{CryptoError, CryptoResult, generate_key, random_token};
 use kc_model::vocabulary::management;
 use kc_model::{
     Credential, EncryptionAlgorithm, KeyAlgorithm, Realm, RealmContext, RealmId, RealmKey,
@@ -32,7 +32,7 @@ pub async fn default_keys(
         .collect()
     })
     .await
-    .unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))
+    .map_err(|stopped| CryptoError::internal(stopped.to_string()))?
 }
 
 /// The bytes of a realm's identifier secret.

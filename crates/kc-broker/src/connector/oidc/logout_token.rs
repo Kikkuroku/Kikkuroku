@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta};
+use kc_model::SaturatingTime;
 use kc_model::Timestamp;
 use kc_oidc::LogoutEvents;
 use kc_oidc::client_auth::JwksResolver;
@@ -77,14 +78,15 @@ fn check(claims: LogoutTokenClaims, expected: &Expected<'_>) -> BrokerResult<Bro
     if !claims.aud.contains(expected.client_id) {
         return invalid("the logout token is not for this client");
     }
-    if at(claims.iat)
-        .is_none_or(|iat| iat - skew > expected.now || iat + max_age + skew < expected.now)
-    {
+    if at(claims.iat).is_none_or(|iat| {
+        iat.saturating_sub(skew) > expected.now
+            || iat.saturating_add(max_age).saturating_add(skew) < expected.now
+    }) {
         return invalid("the logout token was not issued recently");
     }
     if claims
         .exp
-        .is_some_and(|exp| at(exp).is_none_or(|exp| exp + skew <= expected.now))
+        .is_some_and(|exp| at(exp).is_none_or(|exp| exp.saturating_add(skew) <= expected.now))
     {
         return invalid("the logout token expired");
     }

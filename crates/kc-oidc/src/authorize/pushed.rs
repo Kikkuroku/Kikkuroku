@@ -1,6 +1,6 @@
 use chrono::TimeDelta;
 use kc_crypto::{hash_secret, random_token};
-use kc_model::{Client, Realm, SingleUseEntry};
+use kc_model::{Client, Realm, SaturatingTime, SingleUseEntry};
 use kc_storage::TenantTransaction;
 use serde::Serialize;
 
@@ -70,8 +70,12 @@ pub async fn push(
     ]
     .concat();
     let record = serde_json::to_string(&params).map_err(|_| Reason::Internal)?;
-    let entry = SingleUseEntry::new(context, entry_key(&request_uri), now + lifespan)
-        .with(namespace::RECORD, record);
+    let entry = SingleUseEntry::new(
+        context,
+        entry_key(&request_uri),
+        now.saturating_add(lifespan),
+    )
+    .with(namespace::RECORD, record);
     if tx.single_use().put_if_absent(entry, now).await? {
         Ok(PushedRequest {
             request_uri,

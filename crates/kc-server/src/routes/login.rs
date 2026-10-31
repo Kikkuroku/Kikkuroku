@@ -1055,9 +1055,12 @@ fn framed_page_headers<'a>(
             .and_then(|policy| HeaderValue::from_str(&csp::allow_frames(policy, frames)).ok());
         (name, allowing.unwrap_or(value))
     };
-    [(CACHE_CONTROL, HeaderValue::from_static(content::NO_STORE))]
-        .into_iter()
-        .chain(security_headers(realm).map(framing))
+    [(
+        CACHE_CONTROL,
+        const { HeaderValue::from_static(content::NO_STORE) },
+    )]
+    .into_iter()
+    .chain(security_headers(realm).map(framing))
 }
 
 fn security_headers(realm: &Realm) -> impl Iterator<Item = (HeaderName, HeaderValue)> + '_ {
@@ -1208,7 +1211,10 @@ pub(crate) async fn headless_continue(
 
 fn no_store_json(body: impl serde::Serialize) -> Response {
     (
-        [(CACHE_CONTROL, HeaderValue::from_static(content::NO_STORE))],
+        [(
+            CACHE_CONTROL,
+            const { HeaderValue::from_static(content::NO_STORE) },
+        )],
         axum::Json(body),
     )
         .into_response()

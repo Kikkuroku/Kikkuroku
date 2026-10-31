@@ -1,7 +1,9 @@
 use chrono::{SecondsFormat, TimeDelta};
 use kc_crypto::SigningKey;
 use kc_crypto::x509::Certificate;
-use kc_model::{AssertionEncryption, NameIdFormat, SamlBinding, SignedParts, Timestamp};
+use kc_model::{
+    AssertionEncryption, NameIdFormat, SamlBinding, SaturatingTime, SignedParts, Timestamp,
+};
 use kc_xmlsec::{Element, ElementBuilder, Placement, encrypt_element, sign_enveloped};
 use url::Url;
 
@@ -187,7 +189,7 @@ impl Response<'_> {
     }
 
     fn assertion(&self, assertion: &Assertion<'_>) -> Element {
-        let expires_at = instant(self.issued_at + assertion.lifespan);
+        let expires_at = instant(self.issued_at.saturating_add(assertion.lifespan));
         let subject = assertion_element(saml::SUBJECT)
             .with_child(
                 assertion_element(saml::NAME_ID)

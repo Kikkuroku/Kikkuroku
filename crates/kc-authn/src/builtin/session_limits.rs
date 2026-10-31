@@ -132,7 +132,7 @@ async fn exceeded(
             limits.message.clone().unwrap_or_else(default_message),
         )))),
         Behavior::TerminateOldestSession => {
-            let excess = count - (u64::from(limit.get()) - 1);
+            let excess = count.saturating_sub(u64::from(limit.get()).saturating_sub(1));
             let oldest = ctx
                 .tx
                 .user_sessions()

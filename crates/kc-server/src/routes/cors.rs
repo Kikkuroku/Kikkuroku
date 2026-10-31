@@ -28,9 +28,9 @@ pub(crate) fn grant(
                 (ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone()),
                 (
                     ACCESS_CONTROL_ALLOW_CREDENTIALS,
-                    HeaderValue::from_static(value::TRUE),
+                    const { HeaderValue::from_static(value::TRUE) },
                 ),
-                (VARY, HeaderValue::from_static(value::ORIGIN)),
+                (VARY, const { HeaderValue::from_static(value::ORIGIN) }),
             ]
         })
         .unwrap_or_default()
@@ -43,17 +43,17 @@ pub(crate) async fn preflight(headers: HeaderMap) -> Response {
             (ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone()),
             (
                 ACCESS_CONTROL_ALLOW_METHODS,
-                HeaderValue::from_static(value::METHODS),
+                const { HeaderValue::from_static(value::METHODS) },
             ),
             (
                 ACCESS_CONTROL_ALLOW_HEADERS,
-                HeaderValue::from_static(value::HEADERS),
+                const { HeaderValue::from_static(value::HEADERS) },
             ),
             (
                 ACCESS_CONTROL_MAX_AGE,
-                HeaderValue::from_static(value::MAX_AGE),
+                const { HeaderValue::from_static(value::MAX_AGE) },
             ),
-            (VARY, HeaderValue::from_static(value::ORIGIN)),
+            (VARY, const { HeaderValue::from_static(value::ORIGIN) }),
         ]
     });
     with_headers(

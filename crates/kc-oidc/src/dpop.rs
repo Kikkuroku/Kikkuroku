@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, TimeDelta};
 use kc_crypto::{UnverifiedJws, fingerprint};
-use kc_model::{RealmContext, SingleUseEntry, Timestamp};
+use kc_model::{RealmContext, SaturatingTime, SingleUseEntry, Timestamp};
 use kc_storage::TenantTransaction;
 use serde::{Deserialize, Serialize};
 use url::{Position, Url};
@@ -67,7 +67,10 @@ pub async fn verify_proof(
     let entry = SingleUseEntry::new(
         realm,
         single_use::key(DPOP_PROOF, &[&key]),
-        proof.issued_at + PROOF_LIFETIME + CLOCK_SKEW,
+        proof
+            .issued_at
+            .saturating_add(PROOF_LIFETIME)
+            .saturating_add(CLOCK_SKEW),
     );
     if tx.single_use().put_if_absent(entry, now).await? {
         Ok(proof.confirmation)
@@ -101,7 +104,11 @@ fn checked(
     }
     let issued_at = DateTime::from_timestamp(claims.iat, 0)
         .filter(|issued_at| {
-            *issued_at <= now + CLOCK_SKEW && *issued_at >= now - PROOF_LIFETIME - CLOCK_SKEW
+            *issued_at <= now.saturating_add(CLOCK_SKEW)
+                && *issued_at
+                    >= now
+                        .saturating_sub(PROOF_LIFETIME)
+                        .saturating_sub(CLOCK_SKEW)
         })
         .ok_or_else(|| refused(STALE))?;
     let token_hash = access_token.map(|token| fingerprint(token.as_bytes()));

@@ -337,18 +337,16 @@ impl IntoResponse for AdminError {
         .into_response();
         let content_type = (
             CONTENT_TYPE,
-            HeaderValue::from_static(media_type::PROBLEM_JSON),
+            const { HeaderValue::from_static(media_type::PROBLEM_JSON) },
         );
-        match self.0.challenge {
-            Some(challenge) => (
-                status,
-                [
-                    content_type,
-                    (WWW_AUTHENTICATE, HeaderValue::from_static(challenge)),
-                ],
-                body,
-            )
-                .into_response(),
+        match self
+            .0
+            .challenge
+            .and_then(|challenge| HeaderValue::from_str(challenge).ok())
+        {
+            Some(challenge) => {
+                (status, [content_type, (WWW_AUTHENTICATE, challenge)], body).into_response()
+            }
             None => (status, [content_type], body).into_response(),
         }
     }

@@ -6,7 +6,7 @@ use chrono::{TimeDelta, Utc};
 use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt, TryStreamExt, stream};
 use kc_cache::CachedStore;
-use kc_model::{InstanceId, JobName, Realm, Tenant, Timestamp};
+use kc_model::{InstanceId, JobName, Realm, SaturatingTime, Tenant, Timestamp};
 use kc_storage::{Page, StorageResult, Store, TenantTransaction};
 use tokio::task::JoinHandle;
 use tokio_stream::wrappers::IntervalStream;
@@ -52,7 +52,7 @@ pub fn spawn_purge(
         Arc::clone(&store),
         named(job::PURGE),
         holder,
-        every * LEASE_ROUNDS,
+        every.saturating_mul(LEASE_ROUNDS),
     )
     .spawn(every, shutdown, move || {
         let store = Arc::clone(&store);
@@ -162,7 +162,7 @@ async fn purge_events(
     let cutoff = |retention: Option<Duration>| {
         retention
             .and_then(|retention| TimeDelta::from_std(retention).ok())
-            .map(|retention| now - retention)
+            .map(|retention| now.saturating_sub(retention))
     };
     let settings = &realm.events;
     let login = match cutoff(settings.login_events.as_ref().and_then(|s| s.expiration)) {

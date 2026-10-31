@@ -136,7 +136,10 @@ pub(crate) async fn broker_backchannel_logout(
             futures::future::join_all(events.into_iter().map(Dispatch::send)).await;
             Ok((
                 StatusCode::OK,
-                [(CACHE_CONTROL, HeaderValue::from_static(cache::NO_STORE))],
+                [(
+                    CACHE_CONTROL,
+                    const { HeaderValue::from_static(cache::NO_STORE) },
+                )],
             )
                 .into_response())
         }

@@ -2,7 +2,10 @@ use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta};
 use kc_crypto::random_token;
-use kc_model::{AuthenticationSessionId, ClientIdentifier, KeyAlgorithm, Realm, Timestamp, UserId};
+use kc_model::{
+    AuthenticationSessionId, ClientIdentifier, KeyAlgorithm, Realm, SaturatingTime, Timestamp,
+    UserId,
+};
 use kc_oidc::{Issuer, OAuthError, OAuthResult, Reason, TokenClaims, sign};
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -38,7 +41,7 @@ impl LinkClaims {
             sub: user,
             azp: client,
             iat: issuer.now.timestamp(),
-            exp: (issuer.now + lifespan).timestamp(),
+            exp: issuer.now.saturating_add(lifespan).timestamp(),
             jti: random_token(action_token::ID_BYTES)?.expose().to_owned(),
             asid: None,
         })
