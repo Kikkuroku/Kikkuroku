@@ -81,7 +81,9 @@ in `LDAP_ENTRY_DN`; the DN is not kept here, entries are found again by their UU
   `UserRepository::get_federated` finds the user of a link. Deleting the provider deletes its
   users. PostgreSQL keeps the id in `users.federation_external_id` next to
   `federation_component_id`, both set or both empty (migration `0025_federation_links`).
-- **Admin API:** a user's `origin` is `{"type": "federated", "component", "externalId"}`.
+- **Admin API:** a user's `origin` is `{"type": "federated", "component", "externalId"}`, and
+  user queries and listings tell local and federated users apart by `origin` (`UserQuery::origin`
+  in storage: `Local`, `Federated` or `FederatedBy` one provider).
 
 
 ## Import mode

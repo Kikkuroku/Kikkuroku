@@ -12,7 +12,7 @@ pub use error::{ErrorKind, StorageError, StorageResult};
 pub use observe::{Access, PoolStats, StorageObserver, Unobserved, Work};
 pub use query::{
     AdminEventQuery, BrokerMatch, BrokerSessions, ClientQuery, ComponentParent, ComponentQuery,
-    GroupParent, Holding, LoginEventQuery, Page, Position, SessionQuery, UserQuery,
+    GroupParent, Holding, LoginEventQuery, OriginFilter, Page, Position, SessionQuery, UserQuery,
 };
 pub use repository::*;
 pub use store::{Store, SystemTransaction, TenantTransaction};

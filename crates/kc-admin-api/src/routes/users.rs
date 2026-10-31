@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use kc_core::user_profile::{NewUser, ProfileTarget};
 use kc_core::{MemberDomains, effective_roles};
 use kc_model::{AdminResource, Alias, Invalid, Refusals, Rule, User, UserId, Violation};
-use kc_storage::UserQuery;
+use kc_storage::{OriginFilter, UserQuery};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::de::{self, Deserializer};
@@ -49,8 +49,28 @@ struct UserFilter {
     enabled: Option<bool>,
     email_verified: Option<bool>,
     service_accounts: Option<bool>,
+    origin: Option<OriginParam>,
     /// Whitespace-separated `name:value` pairs, at most [`MAX_ATTRIBUTE_FILTERS`].
     q: Option<AttributeFilter>,
+}
+
+/// Where users come from.
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum OriginParam {
+    /// Created in the realm: neither imported nor service accounts.
+    Local,
+    /// Imported from any user federation provider.
+    Federated,
+}
+
+impl From<OriginParam> for OriginFilter {
+    fn from(origin: OriginParam) -> Self {
+        match origin {
+            OriginParam::Local => Self::Local,
+            OriginParam::Federated => Self::Federated,
+        }
+    }
 }
 
 /// Attribute pairs that must all be among the user's attribute values.
@@ -117,6 +137,7 @@ impl From<UserFilter> for UserQuery {
             email_verified: filter.email_verified,
             attributes: filter.q.unwrap_or_default().0,
             include_service_accounts: filter.service_accounts.unwrap_or_default(),
+            origin: filter.origin.map(OriginFilter::from),
             ..Self::default()
         }
     }

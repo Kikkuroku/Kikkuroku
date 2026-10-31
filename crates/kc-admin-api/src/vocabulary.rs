@@ -160,7 +160,8 @@ pub mod field {
     pub const ROLE: &str = "role";
     pub const GROUP: &str = "group";
     pub const ORGANIZATION: &str = "organization";
-    pub const FEDERATION: &str = "federation";
+    pub const ORIGIN: &str = "origin";
+    pub const COMPONENT: &str = "component";
     pub const EXPIRES_IN_SECONDS: &str = "expiresInSeconds";
     pub const CLIENT_ID: &str = "clientId";
     pub const OIDC: &str = "oidc";

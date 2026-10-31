@@ -114,8 +114,8 @@ pub use self::user::{
 };
 pub use self::user_mail::{EmailTest, ExecuteActionsEmail, VerificationEmail};
 pub use self::user_query::{
-    GroupCriterion, GroupMembersRepresentation, RoleCriterion, RoleHoldingRepresentation,
-    UserCriteria,
+    GroupCriterion, GroupMembersRepresentation, OriginCriterion, RoleCriterion,
+    RoleHoldingRepresentation, UserCriteria,
 };
 
 /// Serde default of members that are `true` unless sent.

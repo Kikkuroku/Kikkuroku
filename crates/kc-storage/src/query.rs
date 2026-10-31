@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use kc_model::{
     AdminOperation, AdminResource, Alias, BrokerSession, ClientId, ClientIdentifier, ComponentId,
     CredentialKind, EventId, EventKind, GroupId, OrganizationId, ProviderId, RoleId, SessionKind,
-    Timestamp, UserId, UserSessionId, Username,
+    Timestamp, UserId, UserOrigin, UserSessionId, Username,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,10 +77,30 @@ pub struct UserQuery {
     pub organization: Option<OrganizationId>,
     /// Holds a credential of this kind.
     pub credential: Option<CredentialKind>,
-    /// Imported from this user storage component.
-    pub federation: Option<ComponentId>,
+    pub origin: Option<OriginFilter>,
     /// Only users whose username sorts (byte-wise) after this one, to continue a listing.
     pub after: Option<Username>,
+}
+
+/// Where the users a query finds come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OriginFilter {
+    /// Created in the realm: neither imported nor a service account.
+    Local,
+    /// Imported from any user federation provider.
+    Federated,
+    /// Imported from this user federation provider.
+    FederatedBy(ComponentId),
+}
+
+impl OriginFilter {
+    pub fn matches(self, origin: &UserOrigin) -> bool {
+        match (self, origin) {
+            (Self::Local, UserOrigin::Local) | (Self::Federated, UserOrigin::Federated(_)) => true,
+            (Self::FederatedBy(provider), UserOrigin::Federated(link)) => link.provider == provider,
+            _ => false,
+        }
+    }
 }
 
 /// Users with a direct mapping of one of `roles`, or directly members of one of `groups`.
