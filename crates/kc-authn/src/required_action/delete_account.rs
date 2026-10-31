@@ -75,9 +75,7 @@ async fn permitted(ctx: &ActionContext<'_>) -> AuthResult<bool> {
 /// The client and the name of the role that lets users delete their account.
 fn deletion_role() -> (ClientIdentifier, RoleName) {
     (
-        account::CLIENT_ID
-            .parse()
-            .expect("the account client id is valid"),
-        RoleName::parse(account::role::DELETE_ACCOUNT).expect("built-in role names are valid"),
+        ClientIdentifier::from_builtin(account::CLIENT_ID),
+        RoleName::from_builtin(account::role::DELETE_ACCOUNT),
     )
 }

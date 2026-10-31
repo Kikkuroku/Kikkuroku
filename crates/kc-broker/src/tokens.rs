@@ -1,7 +1,7 @@
 //! A provider's tokens as the realm keeps them for a user.
 
 use chrono::TimeDelta;
-use kc_model::{Secret, Timestamp};
+use kc_model::{SaturatingTime, Secret, Timestamp};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -80,7 +80,7 @@ impl ProviderTokens {
     /// expiry is.
     pub(crate) fn valid_after(&self, now: Timestamp, margin: TimeDelta) -> bool {
         self.expires_at
-            .is_none_or(|expires_at| expires_at > (now + margin).timestamp())
+            .is_none_or(|expires_at| expires_at > now.saturating_add(margin).timestamp())
     }
 
     /// The seconds from `now` until the access token expires.

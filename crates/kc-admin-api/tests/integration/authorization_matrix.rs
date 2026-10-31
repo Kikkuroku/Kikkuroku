@@ -26,7 +26,7 @@ struct Case {
 }
 
 fn cases() -> Vec<Case> {
-    let document = kc_admin_api::openapi();
+    let document = kc_admin_api::openapi().unwrap();
     document["paths"]
         .as_object()
         .unwrap()

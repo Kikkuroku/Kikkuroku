@@ -219,7 +219,7 @@ fn with_update_password(user: User, temporary: bool) -> User {
 }
 
 fn update_password() -> Alias {
-    Alias::parse(UPDATE_PASSWORD).expect("built-in required action aliases are valid")
+    Alias::from_builtin(UPDATE_PASSWORD)
 }
 
 fn violation_error(violation: PolicyViolation) -> Refused {

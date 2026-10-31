@@ -73,10 +73,10 @@ fn opened(
 ) -> Option<Vec<u8>> {
     let data_key = key.decrypt(encrypted.hash.of_crypto(), &encrypted.value)?;
     let algorithm = method.algorithm();
-    if data_key.len() != algorithm.key_len() || sealed.len() < NONCE_LEN {
+    if data_key.len() != algorithm.key_len() {
         return None;
     }
-    let (nonce, ciphertext) = sealed.split_at(NONCE_LEN);
+    let (nonce, ciphertext) = sealed.split_at_checked(NONCE_LEN)?;
     let opening = LessSafeKey::new(UnboundKey::new(algorithm, &data_key).ok()?);
     let mut in_out = ciphertext.to_vec();
     let plaintext = opening

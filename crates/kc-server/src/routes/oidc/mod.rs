@@ -252,8 +252,11 @@ pub(crate) async fn settle<T>(
 pub(crate) fn no_store<T: IntoResponse>(body: T) -> impl IntoResponse {
     (
         [
-            (CACHE_CONTROL, HeaderValue::from_static(cache::NO_STORE)),
-            (PRAGMA, HeaderValue::from_static(cache::NO_CACHE)),
+            (
+                CACHE_CONTROL,
+                const { HeaderValue::from_static(cache::NO_STORE) },
+            ),
+            (PRAGMA, const { HeaderValue::from_static(cache::NO_CACHE) }),
         ],
         body,
     )

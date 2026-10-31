@@ -34,6 +34,6 @@ pub fn router<S: Clone + Send + Sync + 'static>(state: AccountState) -> Router<S
 
 /// The OpenAPI 3.1 document of [`router`], without servers: they depend on how the server
 /// resolves tenants.
-pub fn openapi() -> Value {
+pub fn openapi() -> Result<Value, serde_json::Error> {
     openapi::document(&routes::api().into_parts().1)
 }

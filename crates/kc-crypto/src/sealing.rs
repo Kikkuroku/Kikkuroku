@@ -66,10 +66,7 @@ impl SealingKey {
     /// When `sealed` was sealed with another key or for other data, or was changed since.
     pub fn open(&self, sealed: &[u8], aad: &[u8]) -> CryptoResult<Zeroizing<Vec<u8>>> {
         let unopenable = || CryptoError::malformed("the sealed value does not open with this key");
-        if sealed.len() < NONCE_LEN {
-            return Err(unopenable());
-        }
-        let (nonce, ciphertext) = sealed.split_at(NONCE_LEN);
+        let (nonce, ciphertext) = sealed.split_at_checked(NONCE_LEN).ok_or_else(unopenable)?;
         let nonce = Nonce::try_assume_unique_for_key(nonce).map_err(|_| unopenable())?;
         let mut opened = Zeroizing::new(ciphertext.to_vec());
         let plaintext_len = self

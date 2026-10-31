@@ -17,7 +17,7 @@ use super::{
 
 /// Validates `values` for an optional admin-editable attribute `name` validated by `validations`.
 fn check(
-    name: &str,
+    name: &'static str,
     validations: Vec<Validation>,
     values: &[&str],
 ) -> Vec<(String, FieldErrorKind)> {

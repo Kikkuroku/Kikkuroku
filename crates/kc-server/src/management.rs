@@ -40,7 +40,10 @@ pub fn management_app(app: AppState, metrics: Metrics) -> Router {
 
 async fn render(State(metrics): State<Metrics>) -> impl IntoResponse {
     (
-        [(CONTENT_TYPE, HeaderValue::from_static(PROMETHEUS_TEXT))],
+        [(
+            CONTENT_TYPE,
+            const { HeaderValue::from_static(PROMETHEUS_TEXT) },
+        )],
         metrics.render(),
     )
 }

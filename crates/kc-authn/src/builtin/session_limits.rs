@@ -132,7 +132,7 @@ async fn exceeded(
             limits.message.clone().unwrap_or_else(default_message),
         )))),
         Behavior::TerminateOldestSession => {
-            let excess = count - (u64::from(limit.get()) - 1);
+            let excess = count.saturating_sub(u64::from(limit.get()).saturating_sub(1));
             let oldest = ctx
                 .tx
                 .user_sessions()
@@ -151,5 +151,5 @@ async fn exceeded(
 }
 
 fn default_message() -> MessageKey {
-    MessageKey::parse(message::SESSION_LIMIT_EXCEEDED).expect("built-in message keys are valid")
+    MessageKey::from_builtin(message::SESSION_LIMIT_EXCEEDED)
 }

@@ -6,8 +6,8 @@ use chrono::TimeDelta;
 use kc_core::client_session_expiry;
 use kc_crypto::{hash_secret, random_bytes, random_token};
 use kc_model::{
-    Client, ClientId, ClientSession, GrantType, REDACTED, Realm, ResourceIndicator, SingleUseEntry,
-    Timestamp, UserSession, UserSessionId,
+    Client, ClientId, ClientSession, GrantType, REDACTED, Realm, ResourceIndicator, SaturatingTime,
+    SingleUseEntry, Timestamp, UserSession, UserSessionId,
 };
 use kc_storage::TenantTransaction;
 use serde::{Deserialize, Serialize};
@@ -96,7 +96,7 @@ pub async fn authorize_device(
     let policy = &realm.oauth.device;
     let lifespan = TimeDelta::from_std(policy.code_lifespan)
         .map_err(|_| OAuthError::from(Reason::Internal))?;
-    let expires_at = now + lifespan;
+    let expires_at = now.saturating_add(lifespan);
     let device_code = random_token(DEVICE_CODE_BYTES)?.expose().to_owned();
     let user_code = new_user_code()?;
     let record = PendingDevice {
@@ -337,8 +337,11 @@ fn new_user_code() -> OAuthResult<String> {
         .into_iter()
         .filter(|byte| *byte < code_format::UNBIASED_LIMIT)
         .take(code_format::LENGTH)
-        .map(|byte| {
-            char::from(code_format::ALPHABET[usize::from(byte) % code_format::ALPHABET.len()])
+        .filter_map(|byte| {
+            usize::from(byte)
+                .checked_rem(code_format::ALPHABET.len())
+                .and_then(|index| code_format::ALPHABET.get(index))
+                .map(|&letter| char::from(letter))
         })
         .collect();
     if code.len() == code_format::LENGTH {
@@ -359,8 +362,10 @@ fn normalize(typed: &str) -> String {
 
 /// The code as shown: two halves joined by the separator.
 fn display(code: &str) -> String {
-    let (first, second) = code.split_at(code.len() / 2);
-    [first, &code_format::SEPARATOR.to_string(), second].concat()
+    code.split_at_checked(code.len() / 2).map_or_else(
+        || code.to_owned(),
+        |(first, second)| [first, &code_format::SEPARATOR.to_string(), second].concat(),
+    )
 }
 
 #[cfg(test)]

@@ -40,9 +40,9 @@ pub(super) fn built_in_actions(realm: RealmContext) -> Vec<RequiredAction> {
                     &derivation_name(id_namespace::REQUIRED_ACTION, alias),
                 ),
                 realm,
-                Alias::parse(alias).expect("built-in aliases are valid"),
+                Alias::from_builtin(alias),
                 name,
-                ProviderId::parse(alias).expect("built-in provider ids are valid"),
+                ProviderId::from_builtin(alias),
             )
             .with_priority(priority);
             if enabled { action } else { action.disabled() }

@@ -109,6 +109,15 @@ pedantic = { level = "warn", priority = -1 }
 missing_errors_doc = "allow"
 must_use_candidate = "allow"
 module_name_repetitions = "allow"
+# Production code returns errors; panicking is for tests and test support only.
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+unreachable = "warn"
+todo = "warn"
+unimplemented = "warn"
+indexing_slicing = "warn"
+string_slice = "warn"
 
 [profile.dev]
 debug = "line-tables-only"

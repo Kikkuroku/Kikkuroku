@@ -110,7 +110,7 @@ impl BackchannelTarget {
             iss: issuer.url.to_owned(),
             aud: BTreeSet::from([self.client.client_id.to_string()]),
             iat: now,
-            exp: now + LOGOUT_TOKEN_LIFESPAN_SECS,
+            exp: now.saturating_add(LOGOUT_TOKEN_LIFESPAN_SECS),
             jti: new_jti(),
             sub: self.user,
             sid: self.settings.session_required.then_some(self.session),

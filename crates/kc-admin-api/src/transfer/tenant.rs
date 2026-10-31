@@ -108,8 +108,8 @@ pub async fn import_tenant(
     let admin_name = tenancy.admin_realm();
     let admin_at = names.iter().position(|name| name == admin_name);
     let admin = Realm::new(RealmId::generate(), tenant.context(), admin_name.clone());
-    let admin = match admin_at {
-        Some(index) => document.realms[index]
+    let admin = match admin_at.and_then(|index| Some((index, document.realms.get(index)?))) {
+        Some((index, found)) => found
             .realm
             .clone()
             .apply(admin)
@@ -187,7 +187,12 @@ fn realm_names(document: &TenantDocument) -> Result<Vec<RealmName>, AdminError> 
             let at = realm_at(index).at(member::REALM).at(member::NAME);
             match name {
                 None => Some(Refused::new(at, Invalid::Required)),
-                Some(name) if named[..index].contains(&Some(name)) => {
+                Some(name)
+                    if named
+                        .iter()
+                        .take(index)
+                        .any(|earlier| *earlier == Some(name)) =>
+                {
                     Some(Refused::new(at, Invalid::Duplicate))
                 }
                 Some(_) => None,

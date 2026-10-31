@@ -126,7 +126,6 @@ pub fn without_first_login(session: AuthenticationSession) -> AuthenticationSess
 }
 
 /// `registry` with the steps of first broker login flows.
-#[expect(clippy::missing_panics_doc, reason = "built-in provider ids are valid")]
 pub fn with_first_login_steps(registry: Registry) -> Registry {
     let steps: [(&str, Provider); 5] = [
         (
@@ -153,10 +152,7 @@ pub fn with_first_login_steps(registry: Registry) -> Registry {
     steps
         .into_iter()
         .fold(registry, |registry, (id, provider)| {
-            registry.with(
-                ProviderId::parse(id).expect("built-in provider ids are valid"),
-                provider,
-            )
+            registry.with(ProviderId::from_builtin(id), provider)
         })
 }
 

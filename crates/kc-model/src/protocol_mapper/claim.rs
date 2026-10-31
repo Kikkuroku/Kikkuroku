@@ -37,6 +37,18 @@ impl ClaimPath {
         }
     }
 
+    /// A claim path spelled out in the code, split at its dots; debug builds check that it
+    /// parses to the same segments.
+    #[must_use]
+    pub fn from_builtin(path: &'static str) -> Self {
+        let split = Self(path.split(SEPARATOR).map(str::to_owned).collect());
+        debug_assert!(
+            Self::parse(path).is_ok_and(|parsed| parsed == split),
+            "invalid built-in claim path: {path}"
+        );
+        split
+    }
+
     pub fn segments(&self) -> &[String] {
         &self.0
     }

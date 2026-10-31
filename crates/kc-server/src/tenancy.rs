@@ -1,7 +1,7 @@
 use kc_model::{DomainName, RealmName, Tenant, TenantAddress, TenantName};
 use serde::{Deserialize, Serialize};
-use url::Url;
 
+use crate::config::PublicUrl;
 use crate::paths::{REALMS_SEGMENT, TENANT_SCOPE, TENANT_SEGMENT, TENANT_VARIABLE, separator};
 
 /// How a request names its tenant.
@@ -30,7 +30,7 @@ impl TenantResolution {
     }
 
     /// Issuer (base URL) of a realm: on the tenant's canonical domain when it has one.
-    pub fn issuer(&self, public_url: &Url, tenant: &Tenant, realm: &RealmName) -> String {
+    pub fn issuer(&self, public_url: &PublicUrl, tenant: &Tenant, realm: &RealmName) -> String {
         let realm_path = [
             separator::PATH,
             REALMS_SEGMENT,
@@ -69,8 +69,8 @@ impl TenantResolution {
 
     /// Whether the server answers `domain` itself: its public host and, in host mode, its
     /// domain and every name below it.
-    pub fn reserves(&self, public_url: &Url, domain: &DomainName) -> bool {
-        let public = public_url.host_str() == Some(domain.as_str());
+    pub fn reserves(&self, public_url: &PublicUrl, domain: &DomainName) -> bool {
+        let public = public_url.host() == domain.as_str();
         let below = match self {
             Self::Path => false,
             Self::Host { domain: own } => {
@@ -85,7 +85,7 @@ impl TenantResolution {
     }
 
     /// The URL of every tenant's routes with the tenant as the `{tenant}` variable.
-    pub fn tenant_url_template(&self, public_url: &Url) -> UrlTemplate {
+    pub fn tenant_url_template(&self, public_url: &PublicUrl) -> UrlTemplate {
         let base = public_url.as_str().trim_end_matches(separator::PATH);
         UrlTemplate(match self {
             Self::Path => [base, TENANT_SCOPE].concat(),
@@ -109,7 +109,7 @@ impl TenantResolution {
 }
 
 /// `public_url`'s scheme and port with `host`: where a tenant's own domain is served.
-pub fn origin(public_url: &Url, host: &str) -> String {
+pub fn origin(public_url: &PublicUrl, host: &str) -> String {
     let port = public_url
         .port()
         .map(|port| [separator::PORT.to_string(), port.to_string()].concat())
@@ -139,7 +139,7 @@ fn own_domain(host: &str) -> Option<TenantAddress> {
 }
 
 /// A URL with variables in braces, as OpenAPI server URLs write them; not a valid URL until
-/// they are filled in, so not a [`Url`].
+/// they are filled in, so not a URL.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
 pub struct UrlTemplate(String);
@@ -198,7 +198,7 @@ mod tests {
     fn issuers_use_the_canonical_domain_when_there_is_one() {
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now());
         let realm = RealmName::parse("main").unwrap();
-        let public = Url::parse("https://auth.example.com:8443/").unwrap();
+        let public = PublicUrl::parse("https://auth.example.com:8443/").unwrap();
         assert_eq!(
             TenantResolution::Path.issuer(&public, &tenant, &realm),
             "https://auth.example.com:8443/t/acme/realms/main"
@@ -221,7 +221,7 @@ mod tests {
 
     #[test]
     fn the_servers_own_names_are_reserved() {
-        let public = Url::parse("https://auth.example.com/").unwrap();
+        let public = PublicUrl::parse("https://auth.example.com/").unwrap();
         let reserved =
             |mode: &TenantResolution, host: &str| mode.reserves(&public, &host.parse().unwrap());
         assert!(reserved(&TenantResolution::Path, "auth.example.com"));

@@ -2,6 +2,19 @@
 
 use serde_json::{Map, Value};
 
+/// JSON's `null`, for members and elements that are missing.
+static NULL: Value = Value::Null;
+
+/// The member `name` of a JSON object; `null` when it has none, or for anything else.
+pub(crate) fn member<'a>(value: &'a Value, name: &str) -> &'a Value {
+    value.get(name).unwrap_or(&NULL)
+}
+
+/// The element `index` of a JSON array; `null` when it has none, or for anything else.
+pub(crate) fn element(value: &Value, index: usize) -> &Value {
+    value.get(index).unwrap_or(&NULL)
+}
+
 /// The elements of a JSON array; nothing for anything else.
 pub(crate) fn elements(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()

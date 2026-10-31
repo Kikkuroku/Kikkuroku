@@ -40,7 +40,7 @@ pub(super) fn account(realm: RealmContext) -> Account {
         ..Client::new(
             built_in_client(realm.realm_id(), CLIENT_ID),
             realm,
-            ClientIdentifier::parse(CLIENT_ID).expect("the account client id is valid"),
+            ClientIdentifier::from_builtin(CLIENT_ID),
         )
         .with_oidc(OidcSettings {
             grant_types: BTreeSet::new(),
@@ -54,7 +54,7 @@ pub(super) fn account(realm: RealmContext) -> Account {
                 built_in_client_role(realm.realm_id(), CLIENT_ID, name),
                 realm,
                 client.id,
-                RoleName::parse(name).expect("built-in role names are valid"),
+                RoleName::from_builtin(name),
             )
             .with_description(*description);
             (role, *default)

@@ -126,19 +126,19 @@ pub(super) fn management(realm: RealmContext, administration: Administration) ->
         ..Client::new(
             built_in_client(realm.realm_id(), CLIENT_ID),
             realm,
-            ClientIdentifier::parse(CLIENT_ID).expect("the management client id is valid"),
+            ClientIdentifier::from_builtin(CLIENT_ID),
         )
         .with_oidc(OidcSettings {
             grant_types: BTreeSet::new(),
             ..OidcSettings::default()
         })
     };
-    let role = |name: &str, description: &str| {
+    let role = |name: &'static str, description: &str| {
         Role::client_role(
             built_in_client_role(realm.realm_id(), CLIENT_ID, name),
             realm,
             client.id,
-            RoleName::parse(name).expect("built-in role names are valid"),
+            RoleName::from_builtin(name),
         )
         .with_description(description)
     };
@@ -164,8 +164,7 @@ pub(super) fn admin_cli(realm: RealmContext) -> Client {
         ..Client::new(
             built_in_client(realm.realm_id(), admin_cli::CLIENT_ID),
             realm,
-            ClientIdentifier::parse(admin_cli::CLIENT_ID)
-                .expect("the admin CLI client id is valid"),
+            ClientIdentifier::from_builtin(admin_cli::CLIENT_ID),
         )
         .with_oidc(OidcSettings {
             grant_types: BTreeSet::from([GrantType::DeviceCode]),

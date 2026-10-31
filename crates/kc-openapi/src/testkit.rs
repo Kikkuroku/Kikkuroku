@@ -1,6 +1,15 @@
 //! Answers checked against an OpenAPI document, for the subset of JSON Schema schemars
 //! writes.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::string_slice,
+    reason = "test support fails the test by panicking"
+)]
+
 use axum::http::{Method, StatusCode};
 use serde_json::{Map, Value};
 

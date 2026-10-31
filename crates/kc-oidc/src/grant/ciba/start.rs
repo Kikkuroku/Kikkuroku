@@ -3,7 +3,9 @@ use std::fmt;
 use chrono::TimeDelta;
 use kc_crypto::random_token;
 use kc_model::realm::CibaDeliveryMode;
-use kc_model::{Client, Email, GrantType, REDACTED, Realm, Timestamp, User, Username};
+use kc_model::{
+    Client, Email, GrantType, REDACTED, Realm, SaturatingTime, Timestamp, User, Username,
+};
 use kc_storage::TenantTransaction;
 use serde::Serialize;
 
@@ -120,7 +122,7 @@ pub async fn start_authentication(
             requested.min(policy.expires_in)
         });
     let expires_in = TimeDelta::from_std(lifespan).map_err(|_| Reason::Internal)?;
-    let expires_at = now + expires_in;
+    let expires_at = now.saturating_add(expires_in);
     let auth_req_id = random_token(ciba::AUTH_REQ_ID_BYTES)?;
     let token = random_token(ciba::CALLBACK_TOKEN_BYTES)?;
     let key = request_key(auth_req_id.expose());

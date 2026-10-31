@@ -53,9 +53,11 @@ pub(crate) async fn user_info(
     )
     .map(|(_, response)| match response {
         UserInfoResponse::Json(claims) => no_store(Json(Value::Object(claims))).into_response(),
-        UserInfoResponse::Encrypted(jwe) => {
-            no_store(([(CONTENT_TYPE, HeaderValue::from_static(media::JWT))], jwe)).into_response()
-        }
+        UserInfoResponse::Encrypted(jwe) => no_store((
+            [(CONTENT_TYPE, const { HeaderValue::from_static(media::JWT) })],
+            jwe,
+        ))
+        .into_response(),
     });
     Ok(with_cors(&headers, client.as_ref(), response))
 }

@@ -79,7 +79,7 @@ pub(crate) fn config_with(
     }
 }
 
-pub(crate) fn attribute(name: &str) -> AttributeDefinition {
+pub(crate) fn attribute(name: &'static str) -> AttributeDefinition {
     AttributeDefinition::new(name, name)
 }
 

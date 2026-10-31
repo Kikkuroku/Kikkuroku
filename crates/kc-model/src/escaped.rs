@@ -15,17 +15,19 @@ pub fn split<'a>(raw: &'a str, escape: char, separators: &[char]) -> Option<Vec<
                     _ => (cuts, false),
                 }
             });
-    (!dangling).then(|| {
-        let starts = std::iter::once(0).chain(cuts.iter().map(|&(_, end)| end));
-        let ends = cuts
-            .iter()
-            .map(|&(start, _)| start)
-            .chain(std::iter::once(raw.len()));
-        starts
-            .zip(ends)
-            .map(|(start, end)| &raw[start..end])
-            .collect()
-    })
+    (!dangling)
+        .then(|| {
+            let starts = std::iter::once(0).chain(cuts.iter().map(|&(_, end)| end));
+            let ends = cuts
+                .iter()
+                .map(|&(start, _)| start)
+                .chain(std::iter::once(raw.len()));
+            starts
+                .zip(ends)
+                .map(|(start, end)| raw.get(start..end))
+                .collect()
+        })
+        .flatten()
 }
 
 /// `part` without its escapes, each escaped character kept.

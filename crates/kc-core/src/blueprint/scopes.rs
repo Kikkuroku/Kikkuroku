@@ -52,14 +52,14 @@ pub(super) fn built_in_scopes(realm: RealmContext, offline_access: RoleId) -> Ve
                 ..ClientScope::new(
                     built_in_scope(realm.realm_id(), spec.name),
                     realm,
-                    ScopeName::parse(spec.name).expect("built-in scope names are valid"),
+                    ScopeName::from_builtin(spec.name),
                 )
             };
             let scope = spec
                 .mappers
                 .into_iter()
                 .fold(scope, |scope, (name, mapper)| {
-                    let name = MapperName::parse(name).expect("built-in mapper names are valid");
+                    let name = MapperName::from_builtin(name);
                     scope.with_mapper(name, mapper)
                 });
             BuiltInScope {

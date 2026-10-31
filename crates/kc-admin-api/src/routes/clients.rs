@@ -8,7 +8,7 @@ use kc_model::validation::{FieldPath, Refused};
 use kc_model::vocabulary::admin_cli;
 use kc_model::{
     AdminResource, Client, ClientAuthentication, ClientId, ClientSecret, GrantType, Invalid,
-    SamlSettings, SecretHash, StoredSecret, UserId,
+    SamlSettings, SaturatingTime, SecretHash, StoredSecret, UserId,
 };
 use kc_oidc::client_policy::{self, Setup};
 use kc_saml::ServiceProvider;
@@ -337,7 +337,7 @@ async fn rotate_secret(
         expires_at: None,
     };
     let rotated = match grace {
-        Some(grace) => current.rotate(next, request.now + grace),
+        Some(grace) => current.rotate(next, request.now.saturating_add(grace)),
         None => ClientSecret::new(next),
     };
     let configured = by_policies(

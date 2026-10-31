@@ -367,5 +367,5 @@ async fn account_roles(
 }
 
 fn account_client_id() -> ClientIdentifier {
-    ClientIdentifier::parse(account::CLIENT_ID).expect("the account client id is valid")
+    ClientIdentifier::from_builtin(account::CLIENT_ID)
 }

@@ -107,7 +107,11 @@ impl<'a> AttestedCredential<'a> {
         }
         let (credential_id, rest) = split(rest, length)?;
         let (value, after) = cbor::decode_prefix(rest)?;
-        let public_key = &rest[..rest.len() - after.len()];
+        let public_key = rest
+            .len()
+            .checked_sub(after.len())
+            .and_then(|read| rest.get(..read))
+            .ok_or_else(WebAuthnError::malformed)?;
         let key = CoseKey::from_value(&value)?;
         Ok((
             Self {

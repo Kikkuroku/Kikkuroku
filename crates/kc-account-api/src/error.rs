@@ -293,7 +293,7 @@ impl IntoResponse for AccountError {
         .into_response();
         let content_type = (
             CONTENT_TYPE,
-            HeaderValue::from_static(media_type::PROBLEM_JSON),
+            const { HeaderValue::from_static(media_type::PROBLEM_JSON) },
         );
         match self
             .0

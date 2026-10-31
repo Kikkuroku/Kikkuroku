@@ -16,29 +16,39 @@ use crate::vocabulary::otpauth;
 const OFFSET_MASK: u8 = 0x0f;
 /// ... of four bytes read as a 31-bit big-endian number.
 const SIGN_BIT_MASK: u8 = 0x7f;
+const TRUNCATED_BYTES: usize = 4;
 const DECIMAL_BASE: u32 = 10;
 const SECRET_BYTES: usize = 20;
 
 /// RFC 4226 HOTP value of `counter`.
-pub fn hotp(secret: &[u8], counter: u64, digits: OtpDigits, algorithm: OtpAlgorithm) -> String {
+pub fn hotp(
+    secret: &[u8],
+    counter: u64,
+    digits: OtpDigits,
+    algorithm: OtpAlgorithm,
+) -> CryptoResult<String> {
     let tag = hmac::sign(
         &hmac::Key::new(hmac_algorithm(algorithm), secret),
         &counter.to_be_bytes(),
     );
     let bytes = tag.as_ref();
-    let offset = usize::from(bytes[bytes.len() - 1] & OFFSET_MASK);
-    let truncated = u32::from_be_bytes([
-        bytes[offset] & SIGN_BIT_MASK,
-        bytes[offset + 1],
-        bytes[offset + 2],
-        bytes[offset + 3],
-    ]);
+    let truncated = bytes
+        .last()
+        .map(|last| usize::from(last & OFFSET_MASK))
+        .and_then(|offset| bytes.get(offset..offset.checked_add(TRUNCATED_BYTES)?))
+        .and_then(|window| <[u8; TRUNCATED_BYTES]>::try_from(window).ok())
+        .map(|[first, second, third, fourth]| {
+            u32::from_be_bytes([first & SIGN_BIT_MASK, second, third, fourth])
+        })
+        .ok_or_else(|| CryptoError::internal("the HMAC is shorter than its truncation"))?;
     let width = digits.count();
-    format!(
+    Ok(format!(
         "{:0width$}",
-        truncated % DECIMAL_BASE.pow(width),
+        DECIMAL_BASE
+            .checked_pow(width)
+            .map_or(truncated, |modulus| truncated % modulus),
         width = width as usize
-    )
+    ))
 }
 
 /// RFC 6238 time step of `now`.
@@ -59,8 +69,9 @@ pub fn verify(
     let secret = from_base32(credential.secret.expose())?;
     let window = u64::from(look_ahead);
     let matches = |counter: u64| {
-        let expected = hotp(&secret, counter, credential.digits, credential.algorithm);
-        verify_slices_are_equal(expected.as_bytes(), code.as_bytes()).is_ok()
+        hotp(&secret, counter, credential.digits, credential.algorithm).is_ok_and(|expected| {
+            verify_slices_are_equal(expected.as_bytes(), code.as_bytes()).is_ok()
+        })
     };
     Ok(match credential.mode {
         OtpMode::Totp {
@@ -180,7 +191,7 @@ mod tests {
         ];
         for (counter, code) in (0..).zip(expected) {
             assert_eq!(
-                hotp(RFC_SECRET, counter, OtpDigits::Six, OtpAlgorithm::Sha1),
+                hotp(RFC_SECRET, counter, OtpDigits::Six, OtpAlgorithm::Sha1).unwrap(),
                 code
             );
         }
@@ -190,7 +201,7 @@ mod tests {
     fn totp_matches_rfc_6238_test_vector() {
         let step = totp_step(at(59), Duration::from_secs(30));
         assert_eq!(
-            hotp(RFC_SECRET, step, OtpDigits::Eight, OtpAlgorithm::Sha1),
+            hotp(RFC_SECRET, step, OtpDigits::Eight, OtpAlgorithm::Sha1).unwrap(),
             "94287082"
         );
     }
@@ -207,7 +218,8 @@ mod tests {
             totp_step(now, Duration::from_secs(30)),
             OtpDigits::Six,
             OtpAlgorithm::Sha1,
-        );
+        )
+        .unwrap();
         let used = verify(&totp, &code, now, 1, false).unwrap().unwrap();
         assert_eq!(verify(&used, &code, now, 1, false).unwrap(), None);
         assert!(verify(&used, &code, now, 1, true).unwrap().is_some());
@@ -216,7 +228,7 @@ mod tests {
 
     #[test]
     fn hotp_counter_advances_past_the_match() {
-        let code = hotp(RFC_SECRET, 2, OtpDigits::Six, OtpAlgorithm::Sha1);
+        let code = hotp(RFC_SECRET, 2, OtpDigits::Six, OtpAlgorithm::Sha1).unwrap();
         let next = verify(
             &credential(OtpMode::Hotp { counter: 1 }),
             &code,
@@ -230,12 +242,12 @@ mod tests {
 
     #[test]
     fn hotp_rejects_the_last_counter() {
-        let last = hotp(RFC_SECRET, u64::MAX, OtpDigits::Six, OtpAlgorithm::Sha1);
+        let last = hotp(RFC_SECRET, u64::MAX, OtpDigits::Six, OtpAlgorithm::Sha1).unwrap();
         let credential = credential(OtpMode::Hotp {
             counter: u64::MAX - 1,
         });
         assert_eq!(verify(&credential, &last, at(0), 1, false).unwrap(), None);
-        let before = hotp(RFC_SECRET, u64::MAX - 1, OtpDigits::Six, OtpAlgorithm::Sha1);
+        let before = hotp(RFC_SECRET, u64::MAX - 1, OtpDigits::Six, OtpAlgorithm::Sha1).unwrap();
         assert_eq!(
             verify(&credential, &before, at(0), 1, false)
                 .unwrap()

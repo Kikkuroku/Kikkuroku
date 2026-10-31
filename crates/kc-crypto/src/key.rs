@@ -170,10 +170,7 @@ impl PrivateKey {
             }),
             PrivateKey::Ecdsa(pair, curve) => {
                 let point = pair.public_key().as_ref();
-                let (x, y) = point
-                    .get(1..)
-                    .unwrap_or_default()
-                    .split_at(curve.coordinate_len());
+                let (x, y) = point.get(1..)?.split_at_checked(curve.coordinate_len())?;
                 Some(JwkParams::Ec {
                     crv: *curve,
                     x: base64url(x),

@@ -2,18 +2,18 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Html;
-use axum::routing::get;
+use axum::routing::{MethodRouter, get};
 use kc_admin_api::vocabulary::media_type;
 use kc_admin_api::{AdminState, Tenancy};
 use kc_model::{DomainName, RealmName, Tenant, TenantAddress, TenantName};
 use serde::Serialize;
 use serde_json::Value;
-use url::Url;
 
 use crate::bootstrap::MASTER_REALM;
-use crate::config::ServerConfig;
+use crate::config::{PublicUrl, ServerConfig};
 use crate::invitations::MailedInvitations;
 use crate::paths::{self, param};
 use crate::state::AppState;
@@ -25,7 +25,7 @@ use crate::user_mails::MailedUserNotices;
 #[derive(Debug)]
 struct ServerTenancy {
     resolution: TenantResolution,
-    public_url: Url,
+    public_url: PublicUrl,
     system_tenant: TenantName,
     admin_realm: RealmName,
 }
@@ -63,7 +63,7 @@ pub(crate) fn tenancy(config: &ServerConfig) -> impl Tenancy + 'static {
         resolution: config.tenancy.resolution.clone(),
         public_url: config.http.public_url.clone(),
         system_tenant: config.tenancy.system_tenant.clone(),
-        admin_realm: RealmName::parse(MASTER_REALM).expect("valid realm name"),
+        admin_realm: RealmName::from_builtin(MASTER_REALM),
     }
 }
 
@@ -108,6 +108,19 @@ struct Variable {
 
 /// `document` with every tenant's routes as its server: the tenant a variable defaulting to
 /// the system tenant.
+/// A `GET` route answering `document`; when it could not be written, an error, logged once.
+pub(crate) fn served_document(
+    document: Result<String, serde_json::Error>,
+) -> MethodRouter<AppState> {
+    match document {
+        Ok(document) => get(move || async move { ([(CONTENT_TYPE, media_type::JSON)], document) }),
+        Err(err) => {
+            tracing::error!(error = %err, "the OpenAPI document could not be written");
+            get(|| async { StatusCode::INTERNAL_SERVER_ERROR })
+        }
+    }
+}
+
 pub(crate) fn with_servers(document: Value, config: &ServerConfig) -> String {
     let server = Server {
         url: config
@@ -140,12 +153,11 @@ pub(crate) fn docs(state: &AppState) -> Router<AppState> {
     if !(config.admin.openapi || config.admin.swagger_ui) {
         return Router::new();
     }
-    let document = with_servers(kc_admin_api::openapi(), config);
     let schema = kc_admin_api::transfer::document_schema().to_string();
     let openapi = Router::new()
         .route(
             paths::OPENAPI,
-            get(move || async move { ([(CONTENT_TYPE, media_type::JSON)], document) }),
+            served_document(kc_admin_api::openapi().map(|document| with_servers(document, config))),
         )
         .route(
             paths::DOCUMENT_SCHEMA,

@@ -2,14 +2,11 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::http::header::CONTENT_TYPE;
-use axum::routing::get;
 use kc_account_api::{AccountState, Realms};
-use kc_admin_api::vocabulary::media_type;
 use kc_model::{RealmName, Tenant, TenantAddress};
-use url::Url;
 
-use crate::admin::with_servers;
+use crate::admin::{served_document, with_servers};
+use crate::config::PublicUrl;
 use crate::paths::{self, param};
 use crate::state::AppState;
 use crate::tenancy::TenantResolution;
@@ -18,7 +15,7 @@ use crate::tenancy::TenantResolution;
 #[derive(Debug)]
 struct ServerRealms {
     resolution: TenantResolution,
-    public_url: Url,
+    public_url: PublicUrl,
 }
 
 impl Realms for ServerRealms {
@@ -65,9 +62,8 @@ pub(crate) fn docs(state: &AppState) -> Router<AppState> {
     if !config.account.openapi {
         return Router::new();
     }
-    let document = with_servers(kc_account_api::openapi(), config);
     Router::new().route(
         paths::ACCOUNT_OPENAPI,
-        get(move || async move { ([(CONTENT_TYPE, media_type::JSON)], document) }),
+        served_document(kc_account_api::openapi().map(|document| with_servers(document, config))),
     )
 }

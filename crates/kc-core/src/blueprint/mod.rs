@@ -8,7 +8,7 @@ mod scopes;
 use std::collections::BTreeMap;
 
 use kc_model::realm::{FlowBindings, RealmDefaults};
-use kc_model::vocabulary::role::{DEFAULT_ROLES_PREFIX, OFFLINE_ACCESS};
+use kc_model::vocabulary::role::OFFLINE_ACCESS;
 use kc_model::{
     AuthenticationFlow, Client, ClientScope, Realm, RealmId, RequiredAction, Role, RoleId, RoleName,
 };
@@ -62,25 +62,15 @@ impl RealmBlueprint {
 
     /// A realm whose admin roles reach as far as `administration`.
     #[must_use]
-    #[expect(
-        clippy::missing_panics_doc,
-        reason = "built-in names are valid for every realm name"
-    )]
     pub fn administering(realm: Realm, administration: Administration) -> Self {
         let context = realm.context();
-        let role = |name: &str| {
-            Role::realm_role(
-                built_in_role(realm.id, name),
-                context,
-                RoleName::parse(name).expect("built-in role names are valid"),
-            )
+        let role = |name: RoleName| {
+            Role::realm_role(built_in_role(realm.id, name.as_str()), context, name)
         };
-        let offline_access = role(OFFLINE_ACCESS).with_description("Offline tokens");
-        let default_roles = role(&format!(
-            "{DEFAULT_ROLES_PREFIX}{}",
-            realm.name.as_str().to_lowercase()
-        ))
-        .with_description("Roles every user of the realm gets");
+        let offline_access =
+            role(RoleName::from_builtin(OFFLINE_ACCESS)).with_description("Offline tokens");
+        let default_roles = role(RoleName::default_roles_of(&realm.name))
+            .with_description("Roles every user of the realm gets");
         let account = account::account(context);
         let default_roles = default_roles.with_composites(
             [offline_access.id]
@@ -147,6 +137,8 @@ impl RealmBlueprint {
 
 #[cfg(test)]
 mod tests {
+    use kc_model::vocabulary::role::DEFAULT_ROLES_PREFIX;
+
     use std::collections::BTreeSet;
 
     use kc_model::vocabulary::account::{CLIENT_ID as ACCOUNT_CLIENT_ID, role as account_role};

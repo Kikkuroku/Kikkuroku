@@ -78,10 +78,6 @@ impl LdapMapper {
     /// The mappers a new provider of `vendor` starts with, by name: the e-mail from `mail`, the
     /// first name from `givenName` and the last name from `sn`, and Active Directory's account
     /// controls for its directories.
-    ///
-    /// # Panics
-    ///
-    /// Only if the built-in attribute names stopped being valid.
     pub fn defaults(vendor: LdapVendor) -> Vec<(&'static str, Self)> {
         component::mapper::DEFAULTS
             .iter()
@@ -89,10 +85,8 @@ impl LdapMapper {
                 (
                     *name,
                     Self::Attribute {
-                        attribute: AttributeName::parse(user_attribute)
-                            .expect("built-in attribute names are valid"),
-                        ldap_attribute: LdapAttribute::parse(ldap_attribute)
-                            .expect("built-in LDAP attributes are valid"),
+                        attribute: AttributeName::from_builtin(user_attribute),
+                        ldap_attribute: LdapAttribute::from_builtin(ldap_attribute),
                     },
                 )
             })

@@ -218,5 +218,5 @@ async fn admin_roles(
 }
 
 pub(crate) fn management_client_id() -> ClientIdentifier {
-    ClientIdentifier::parse(management::CLIENT_ID).expect("the management client id is valid")
+    ClientIdentifier::from_builtin(management::CLIENT_ID)
 }

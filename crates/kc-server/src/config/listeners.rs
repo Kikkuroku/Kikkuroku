@@ -2,19 +2,18 @@ use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+use super::PublicUrl;
+use super::defaults;
+use crate::tenancy::TenantResolution;
 use ipnet::IpNet;
 use kc_model::TenantName;
 use serde::{Deserialize, Serialize};
-use url::Url;
-
-use super::defaults;
-use crate::tenancy::TenantResolution;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HttpConfig {
     pub bind: SocketAddr,
     /// The URL clients use to reach the server; issuers are derived from it.
-    pub public_url: Url,
+    pub public_url: PublicUrl,
     #[serde(default)]
     pub proxies: ProxyConfig,
 }
@@ -23,7 +22,7 @@ impl Default for HttpConfig {
     fn default() -> Self {
         Self {
             bind: SocketAddr::from((defaults::BIND_ADDRESS, defaults::PORT)),
-            public_url: Url::parse(defaults::PUBLIC_URL).expect("valid default URL"),
+            public_url: PublicUrl::localhost(defaults::PORT),
             proxies: ProxyConfig::default(),
         }
     }
@@ -100,7 +99,7 @@ impl Default for TenancyConfig {
     fn default() -> Self {
         Self {
             resolution: TenantResolution::Path,
-            system_tenant: TenantName::parse(defaults::SYSTEM_TENANT).expect("valid name"),
+            system_tenant: TenantName::from_builtin(defaults::SYSTEM_TENANT),
         }
     }
 }

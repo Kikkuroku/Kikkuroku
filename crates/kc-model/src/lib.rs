@@ -40,6 +40,7 @@ mod serde_util;
 mod session;
 mod state;
 mod tenant;
+pub mod time;
 mod user;
 pub mod validation;
 pub mod vocabulary;
@@ -152,6 +153,7 @@ pub use validation::{
 };
 
 pub type Timestamp = chrono::DateTime<chrono::Utc>;
+pub use time::SaturatingTime;
 
 pub type StringMap = BTreeMap<String, String>;
 

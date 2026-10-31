@@ -7,7 +7,9 @@ use kc_broker::{
     with_first_login_steps, with_link_action,
 };
 use kc_core::{EventListener, EventPublisher, EventSink, LoggingListener};
-use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders, TrustAnchors};
+use kc_email::{
+    EmailRenderer, EmailTemplates, SenderSource, SmtpSenders, TrustAnchors, UnavailableTemplates,
+};
 use kc_login::LoginService;
 use kc_model::{ProviderId, Realm, Tenant, TenantAddress};
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
@@ -19,7 +21,7 @@ use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
 use kc_oidc::registration::HostResolver;
 use kc_oidc::{KeySource, MapperRegistry};
 use kc_storage::Store;
-use kc_theme::{PageRenderer, Theme};
+use kc_theme::{PageRenderer, Theme, UnavailableTheme};
 
 use crate::authentication_channel::HttpAuthenticationChannel;
 use crate::backchannel::HttpBackchannelNotifier;
@@ -42,8 +44,31 @@ use crate::webhook::{WEBHOOK_SINK, WebhookSink};
 /// The id realms name the logging listener by.
 pub const LOG_LISTENER: &str = "log";
 
-fn built_in_id(id: &str) -> ProviderId {
-    ProviderId::parse(id).expect("built-in listener and sink ids are valid")
+fn built_in_id(id: &'static str) -> ProviderId {
+    ProviderId::from_builtin(id)
+}
+
+/// The built-in theme, or a stand-in failing every page when it could not be built.
+fn built_in_theme() -> Arc<dyn PageRenderer> {
+    match Theme::built_in() {
+        Ok(theme) => Arc::new(theme),
+        Err(err) => {
+            tracing::error!(error = %err, "the built-in theme could not be built");
+            Arc::new(UnavailableTheme::new(&err))
+        }
+    }
+}
+
+/// The built-in e-mail templates, or a stand-in failing every e-mail when they could not be
+/// built.
+fn built_in_emails() -> Arc<dyn EmailRenderer> {
+    match EmailTemplates::built_in() {
+        Ok(templates) => Arc::new(templates),
+        Err(err) => {
+            tracing::error!(error = %err, "the built-in e-mail templates could not be built");
+            Arc::new(UnavailableTemplates::new(&err))
+        }
+    }
 }
 
 /// Realms whose parsed keys are kept in memory.
@@ -103,13 +128,11 @@ impl Default for OidcServices {
             )
             .with_federations(Extensions::default().federations())
             .with_password_verifiers(Extensions::default().password_verifiers()),
-            theme: Arc::new(Theme::built_in().expect("the built-in theme is valid")),
+            theme: built_in_theme(),
             backchannel: Arc::new(NoBackchannel),
             channel: Arc::new(NoAuthenticationChannel),
             client_notifier: Arc::new(NoClientNotifier),
-            emails: Arc::new(
-                EmailTemplates::built_in().expect("the built-in e-mail templates are valid"),
-            ),
+            emails: built_in_emails(),
             senders: Arc::new(SmtpSenders::default()),
             webhook: None,
             hosts: Arc::new(SystemHosts),

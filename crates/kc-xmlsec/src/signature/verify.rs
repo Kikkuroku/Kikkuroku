@@ -165,7 +165,7 @@ fn signature_children<'a>(
             .iter()
             .zip(expected)
             .all(|(child, local)| named(child, local));
-    let rest = &children[expected.len().min(children.len())..];
+    let rest = children.get(expected.len()..).unwrap_or_default();
     let trailing = match rest {
         [] => true,
         [key_info] => named(key_info, dsig::KEY_INFO),

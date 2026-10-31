@@ -118,10 +118,6 @@ impl Jwk {
     }
 
     /// RFC 7638 thumbprint (SHA-256, base64url).
-    #[expect(
-        clippy::missing_panics_doc,
-        reason = "a map of strings always serializes"
-    )]
     pub fn thumbprint(&self) -> String {
         let required: BTreeMap<&str, &str> = match &self.params {
             JwkParams::Rsa { n, e } => BTreeMap::from([
@@ -139,8 +135,14 @@ impl Jwk {
                 BTreeMap::from([(CURVE, crv.name()), (KEY_TYPE, OKP), (X, x.as_str())])
             }
         };
-        let canonical = serde_json::to_vec(&required).expect("a map of strings serializes");
-        base64url(digest(&SHA256, &canonical).as_ref())
+        let canonical = serde_json::Value::Object(
+            required
+                .into_iter()
+                .map(|(member, value)| (member.to_owned(), serde_json::Value::from(value)))
+                .collect(),
+        )
+        .to_string();
+        base64url(digest(&SHA256, canonical.as_bytes()).as_ref())
     }
 }
 
@@ -173,7 +175,8 @@ impl JwkParams {
 
 /// `bytes` without leading zero bytes, as big-endian integers are written in JWKs.
 pub(crate) fn without_leading_zeros(bytes: &[u8]) -> &[u8] {
-    &bytes[bytes.iter().take_while(|&&byte| byte == 0).count()..]
+    let zeros = bytes.iter().take_while(|&&byte| byte == 0).count();
+    bytes.get(zeros..).unwrap_or_default()
 }
 
 impl EcCurve {

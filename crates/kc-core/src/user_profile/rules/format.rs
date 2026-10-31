@@ -7,16 +7,17 @@ use kc_model::{Length, Range, Rule};
 use regex::Regex;
 use url::Url;
 
-use super::text::reject_if;
+use super::text::{matches, reject_if};
 use crate::user_profile::error::FieldErrorKind;
 use crate::user_profile::vocabulary::{character, format, limit, pattern};
 
 const URI_SCHEMES: [&str; 2] = [url_scheme::HTTP, url_scheme::HTTPS];
 
-static EMAIL_LOCAL_PART: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(pattern::EMAIL_LOCAL_PART).expect("valid local part pattern"));
-static EMAIL_DOMAIN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(pattern::EMAIL_DOMAIN).expect("valid domain pattern"));
+/// `None` only if the pattern does not compile, which the tests rule out; nothing matches it.
+static EMAIL_LOCAL_PART: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(pattern::EMAIL_LOCAL_PART).ok());
+static EMAIL_DOMAIN: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(pattern::EMAIL_DOMAIN).ok());
 
 /// RFC 5322 addresses with a host name or an IP address literal as domain.
 pub(super) struct EmailRule;
@@ -37,12 +38,12 @@ fn is_email(value: &str) -> bool {
 
 fn is_local_part(local: &str) -> bool {
     Length::new(Range::at_most(limit::EMAIL_LOCAL_PART)).keeps(local)
-        && EMAIL_LOCAL_PART.is_match(local)
+        && matches(&EMAIL_LOCAL_PART, local)
 }
 
 fn is_domain(domain: &str) -> bool {
     Length::new(Range::at_most(limit::EMAIL_DOMAIN)).keeps(domain)
-        && (EMAIL_DOMAIN.is_match(domain) || is_address_literal(domain))
+        && (matches(&EMAIL_DOMAIN, domain) || is_address_literal(domain))
 }
 
 fn is_address_literal(domain: &str) -> bool {
@@ -100,6 +101,11 @@ impl Rule<str> for LocalDateRule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_email_patterns_compile() {
+        assert!(EMAIL_LOCAL_PART.is_some() && EMAIL_DOMAIN.is_some());
+    }
 
     #[test]
     fn emails_follow_rfc_5322() {

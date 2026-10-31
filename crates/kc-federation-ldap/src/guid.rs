@@ -2,14 +2,12 @@
 //! groups in reverse byte order.
 
 use crate::vocabulary::user::{GUID_BYTES, GUID_GROUPS, GUID_SEPARATOR};
-use crate::vocabulary::{BYTE_DIGITS, HEX_DIGITS, HEX_RADIX};
+use crate::vocabulary::{BYTE_DIGITS, HEX_RADIX};
 
 /// `byte` as two lowercase hex digits.
 pub(crate) fn hex(byte: u8) -> [char; 2] {
-    [
-        char::from(HEX_DIGITS[usize::from(byte >> 4)]),
-        char::from(HEX_DIGITS[usize::from(byte & 0x0f)]),
-    ]
+    [byte >> 4, byte & 0x0f]
+        .map(|nibble| char::from_digit(u32::from(nibble), HEX_RADIX).unwrap_or_default())
 }
 
 /// The text form of the GUID `bytes`; none unless they are 16 bytes.
@@ -20,7 +18,8 @@ pub(crate) fn guid_text(bytes: &[u8]) -> Option<String> {
             .map(|group| {
                 group
                     .iter()
-                    .flat_map(|&index| hex(bytes[index]))
+                    .filter_map(|&index| bytes.get(index))
+                    .flat_map(|&byte| hex(byte))
                     .collect::<String>()
             })
             .collect::<Vec<_>>()

@@ -172,6 +172,17 @@ impl LdapAttribute {
         }
     }
 
+    /// An attribute type spelled out in the code, taken as written; debug builds check that it
+    /// parses to itself.
+    #[must_use]
+    pub fn from_builtin(name: &'static str) -> Self {
+        debug_assert!(
+            Self::parse(name).is_ok_and(|parsed| parsed.0 == name),
+            "invalid built-in LDAP attribute: {name}"
+        );
+        Self(name.to_owned())
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }

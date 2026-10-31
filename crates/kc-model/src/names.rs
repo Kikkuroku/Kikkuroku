@@ -64,6 +64,18 @@ macro_rules! name_types {
                 validate($field, &value).map(|()| Self(value))
             }
 
+            /// A name spelled out in the code, e.g. a built-in scope, taken as written; debug
+            /// builds check that it parses to itself.
+            #[must_use]
+            pub fn from_builtin(name: &'static str) -> Self {
+                debug_assert!(
+                    Self::parse(name).is_ok_and(|parsed| parsed.0 == name),
+                    "invalid built-in {}: {name}",
+                    $field
+                );
+                Self(name.to_owned())
+            }
+
             #[must_use]
             pub fn as_str(&self) -> &str {
                 &self.0
@@ -472,6 +484,24 @@ fn no_edge_hyphen(field: &'static str, v: &str) -> Result<(), ValidationError> {
     (!v.starts_with(HYPHEN) && !v.ends_with(HYPHEN))
         .then_some(())
         .ok_or_else(|| ValidationError::malformed(field, "must not start or end with '-'"))
+}
+
+impl RoleName {
+    /// The name of `realm`'s default roles, `default-roles-<realm, lower-cased>`: a role name
+    /// for every realm name, which is an identifier of at most 64 characters.
+    #[must_use]
+    pub fn default_roles_of(realm: &RealmName) -> Self {
+        let name = [
+            crate::vocabulary::role::DEFAULT_ROLES_PREFIX,
+            &realm.as_str().to_lowercase(),
+        ]
+        .concat();
+        debug_assert!(
+            Self::parse(&name).is_ok_and(|parsed| parsed.0 == name),
+            "invalid default roles name: {name}"
+        );
+        Self(name)
+    }
 }
 
 #[cfg(test)]

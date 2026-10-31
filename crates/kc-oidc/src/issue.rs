@@ -254,7 +254,7 @@ impl Issuer<'_> {
         refresh_token: Option<Signed<RefreshToken>>,
         id_token: Option<Signed<IdToken>>,
     ) -> TokenResponse {
-        let seconds_left = |exp: i64| (exp - self.now.timestamp()).max(0);
+        let seconds_left = |exp: i64| exp.saturating_sub(self.now.timestamp()).max(0);
         TokenResponse {
             expires_in: seconds_left(access_token.claims.exp),
             scope: access_token.claims.scope,

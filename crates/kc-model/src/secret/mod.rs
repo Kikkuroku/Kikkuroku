@@ -115,6 +115,12 @@ impl fmt::Debug for ProvidedSecret {
 pub struct SecretHash(String);
 
 impl SecretHash {
+    /// The PHC string `$algorithm$digest` of an unsalted digest, well-formed by construction.
+    #[must_use]
+    pub fn from_digest(algorithm: &str, digest: &str) -> Self {
+        Self([PHC_FIELD, algorithm, PHC_FIELD, digest].concat())
+    }
+
     pub fn from_phc(phc: impl Into<String>) -> Result<Self, ValidationError> {
         Some(phc.into())
             .filter(|phc| phc.len() > PHC_FIELD.len() && phc.starts_with(PHC_FIELD))
@@ -165,7 +171,7 @@ mod tests {
     fn provided_secrets_need_enough_characters() {
         let long = "s".repeat(MIN_PROVIDED_SECRET_CHARS);
         assert_eq!(ProvidedSecret::parse(long.clone()).unwrap().expose(), long);
-        assert!(ProvidedSecret::parse(&long[1..]).is_err());
+        assert!(ProvidedSecret::parse("s".repeat(MIN_PROVIDED_SECRET_CHARS - 1)).is_err());
         assert_eq!(
             format!("{:?}", ProvidedSecret::parse(long).unwrap()),
             "ProvidedSecret(***)"

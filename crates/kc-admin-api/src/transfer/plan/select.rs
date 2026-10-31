@@ -106,7 +106,7 @@ pub(super) fn select<'a, T, K: Ord>(
         .map(|(index, (item, key))| {
             let at = field.index(index);
             let refused_at = at.at(key_member);
-            judge.selected(key, first[key] != index, (at, item), refused_at)
+            judge.selected(key, first.get(key) != Some(&index), (at, item), refused_at)
         })
         .fold(Selected::default(), Selected::merge)
 }

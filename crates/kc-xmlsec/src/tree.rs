@@ -218,13 +218,16 @@ impl Element {
 
     /// This element with `child` inserted among its children at `index`.
     pub(crate) fn with_child_at(&self, index: usize, child: Element) -> Element {
-        let index = index.min(self.children.len());
+        let (before, after) = self
+            .children
+            .split_at_checked(index)
+            .unwrap_or((&self.children, &[]));
         Self {
-            children: self.children[..index]
+            children: before
                 .iter()
                 .cloned()
                 .chain([Node::Element(child)])
-                .chain(self.children[index..].iter().cloned())
+                .chain(after.iter().cloned())
                 .collect(),
             ..self.clone()
         }

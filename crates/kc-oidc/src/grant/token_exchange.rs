@@ -465,7 +465,11 @@ impl Exchange<'_> {
             None,
         )?;
         Ok(TokenResponse {
-            expires_in: (id.claims.exp - ctx.issuer.now.timestamp()).max(0),
+            expires_in: id
+                .claims
+                .exp
+                .saturating_sub(ctx.issuer.now.timestamp())
+                .max(0),
             access_token: id.token,
             token_type: NOT_APPLICABLE,
             refresh_token: None,

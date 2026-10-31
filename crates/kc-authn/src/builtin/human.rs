@@ -16,10 +16,9 @@ use crate::vocabulary::field;
 /// before the reset-credentials flow asks for a name, and `registration-human-check` on the
 /// registration form.
 #[must_use]
-#[expect(clippy::missing_panics_doc, reason = "built-in provider ids are valid")]
 pub fn with_human_checks(registry: Registry, checks: HumanChecks) -> Registry {
     let checks = Arc::new(checks);
-    let id = |raw: &str| ProviderId::parse(raw).expect("built-in provider ids are valid");
+    let id = |raw: &'static str| ProviderId::from_builtin(raw);
     registry
         .with(
             id(authenticator::HUMAN_CHECK),

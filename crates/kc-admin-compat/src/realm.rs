@@ -5,13 +5,14 @@ use axum::http::{Method, StatusCode};
 use axum::routing::get;
 use axum::{Json, Router};
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Utc};
+use kc_model::SaturatingTime;
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::context::{Ctx, TenantCtx};
 use crate::error::CompatError;
 use crate::import;
-use crate::json::{present, text};
+use crate::json::{member, present, text};
 use crate::roles::page;
 use crate::users::realm_path;
 use crate::vocabulary::{SEPARATOR, event, param, segment};
@@ -93,10 +94,10 @@ async fn remove(
 
 fn kc_realm(realm: &Value) -> KcRealm {
     KcRealm {
-        id: text(&realm[event::ID]),
-        realm: text(&realm[event::NAME]),
-        display_name: text(&realm[event::DISPLAY_NAME]),
-        enabled: realm[event::ENABLED].as_bool(),
+        id: text(member(realm, event::ID)),
+        realm: text(member(realm, event::NAME)),
+        display_name: text(member(realm, event::DISPLAY_NAME)),
+        enabled: member(realm, event::ENABLED).as_bool(),
     }
 }
 
@@ -119,7 +120,9 @@ fn instant(raw: &str, end_of_day: bool) -> Option<String> {
 fn day_bound(date: NaiveDate, end_of_day: bool) -> DateTime<Utc> {
     let start = date.and_time(NaiveTime::MIN).and_utc();
     if end_of_day {
-        start + TimeDelta::days(1) - TimeDelta::milliseconds(1)
+        start
+            .saturating_add(TimeDelta::days(1))
+            .saturating_sub(TimeDelta::milliseconds(1))
     } else {
         start
     }
@@ -159,20 +162,20 @@ async fn admin_events(
 }
 
 fn to_keycloak(native: &Value) -> KcAdminEvent {
-    let actor = &native[event::ACTOR];
+    let actor = member(native, event::ACTOR);
     KcAdminEvent {
-        time: epoch_millis(&native[event::TIME]),
-        realm_id: text(&actor[event::REALM_ID]),
+        time: epoch_millis(member(native, event::TIME)),
+        realm_id: text(member(actor, event::REALM_ID)),
         auth_details: KcAuthDetails {
-            realm_id: text(&actor[event::REALM_ID]),
-            client_id: text(&actor[param::CLIENT_ID]),
-            user_id: text(&actor[event::USER_ID]),
-            ip_address: text(&actor[event::IP_ADDRESS]),
+            realm_id: text(member(actor, event::REALM_ID)),
+            client_id: text(member(actor, param::CLIENT_ID)),
+            user_id: text(member(actor, event::USER_ID)),
+            ip_address: text(member(actor, event::IP_ADDRESS)),
         },
-        operation_type: upper(&native[event::OPERATION]),
-        resource_type: upper(&native[event::RESOURCE]),
-        resource_path: text(&native[event::RESOURCE_PATH]),
-        representation: text(&native[event::REPRESENTATION]),
-        error: text(&native[event::ERROR]),
+        operation_type: upper(member(native, event::OPERATION)),
+        resource_type: upper(member(native, event::RESOURCE)),
+        resource_path: text(member(native, event::RESOURCE_PATH)),
+        representation: text(member(native, event::REPRESENTATION)),
+        error: text(member(native, event::ERROR)),
     }
 }

@@ -52,7 +52,7 @@ fn concrete(path: &str, operation: &Value) -> String {
 
 #[test]
 fn the_document_is_complete() {
-    let document = kc_admin_api::openapi();
+    let document = kc_admin_api::openapi().unwrap();
     let text = document.to_string();
     let schemas = document["components"]["schemas"].as_object().unwrap();
     let dangling: Vec<&str> = text
@@ -90,7 +90,7 @@ fn the_document_is_complete() {
 #[tokio::test]
 async fn every_documented_operation_is_routed() {
     let harness = Harness::new().await;
-    let document = kc_admin_api::openapi();
+    let document = kc_admin_api::openapi().unwrap();
     let operations = operations(&document);
     assert!(operations.len() > 100, "{}", operations.len());
     for (path, method, operation) in operations {
@@ -129,7 +129,7 @@ fn unions(value: &Value, at: &str) -> Vec<(String, Value)> {
 
 #[test]
 fn the_document_suits_client_generators() {
-    let document = kc_admin_api::openapi();
+    let document = kc_admin_api::openapi().unwrap();
     assert!(!document.to_string().contains("\"anyOf\""));
     let schemas = document["components"]["schemas"].as_object().unwrap();
     for (at, union) in unions(&document, "") {

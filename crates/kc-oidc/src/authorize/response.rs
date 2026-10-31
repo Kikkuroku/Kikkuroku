@@ -1,7 +1,7 @@
 use chrono::TimeDelta;
 use kc_crypto::{JwsHeader, sign};
 use kc_model::vocabulary::claim;
-use kc_model::{OidcRequest, Realm, ResponseMode, ResponseSigning};
+use kc_model::{OidcRequest, Realm, ResponseMode, ResponseSigning, SaturatingTime};
 use serde_json::{Map, Value};
 use url::Url;
 use url::form_urlencoded::Serializer;
@@ -174,7 +174,7 @@ fn secured(
             ),
             (
                 claim::EXPIRES_AT.to_owned(),
-                Value::from((responder.issuer.now + lifespan).timestamp()),
+                Value::from(responder.issuer.now.saturating_add(lifespan).timestamp()),
             ),
         ])
         .collect();

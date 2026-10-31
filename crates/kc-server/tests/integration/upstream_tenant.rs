@@ -24,7 +24,7 @@ use kc_model::{
     TenantId, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
-use kc_server::config::{BrokeringConfig, CacheConfig, HttpConfig, StorageConfig};
+use kc_server::config::{BrokeringConfig, CacheConfig, HttpConfig, PublicUrl, StorageConfig};
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
 use kc_storage::Store;
 use tokio::net::TcpListener;
@@ -253,7 +253,7 @@ async fn server() -> Server {
     let (downstream, downstream_realm) = downstream_realm(store.as_ref(), &base).await;
     let config = ServerConfig {
         http: HttpConfig {
-            public_url: base.clone(),
+            public_url: PublicUrl::parse(base.as_str()).unwrap(),
             ..HttpConfig::default()
         },
         brokering: Some(BrokeringConfig {

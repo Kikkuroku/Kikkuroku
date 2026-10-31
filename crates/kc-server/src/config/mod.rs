@@ -4,6 +4,7 @@ mod jobs;
 mod listeners;
 mod outbound;
 mod passwords;
+mod public_url;
 mod reference;
 mod storage;
 mod telemetry;
@@ -34,6 +35,7 @@ pub use self::outbound::{
     SmtpTokensConfig,
 };
 pub use self::passwords::PasswordHashingConfig;
+pub use self::public_url::PublicUrl;
 pub use self::storage::{
     CacheConfig, CacheInvalidation, EncryptionConfig, KeyFileConfig, KeyId, MAX_KEY_ID_CHARS,
     Migrations, PoolConfig, StorageConfig,

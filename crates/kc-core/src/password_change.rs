@@ -4,8 +4,8 @@ use std::num::NonZeroU32;
 use kc_crypto::{CryptoError, HashVerifiers, PasswordHashing};
 use kc_model::realm::PasswordPolicy;
 use kc_model::{
-    Credential, CredentialData, CredentialId, CredentialKind, RealmScoped, SecretHash, Timestamp,
-    User,
+    Credential, CredentialData, CredentialId, CredentialKind, RealmScoped, SaturatingTime,
+    SecretHash, Timestamp, User,
 };
 use kc_storage::{StorageError, TenantTransaction};
 
@@ -216,7 +216,7 @@ pub fn password_expired(policy: &PasswordPolicy, credential: &Credential, now: T
     policy
         .expire_after
         .and_then(|lifetime| chrono::TimeDelta::from_std(lifetime).ok())
-        .is_some_and(|lifetime| credential.created_at + lifetime <= now)
+        .is_some_and(|lifetime| credential.created_at.saturating_add(lifetime) <= now)
 }
 
 fn password_hash(credential: &Credential) -> Option<SecretHash> {

@@ -8,7 +8,7 @@ use kc_federation::{
 use kc_model::vocabulary::component;
 use kc_model::{
     AdminResource, AdminRoleMapping, Component, ComponentId, LdapFederation, LdapMapper,
-    ProviderId, Timestamp,
+    ProviderId, SaturatingTime, Timestamp,
 };
 use kc_storage::{ComponentParent, ComponentQuery};
 use schemars::JsonSchema;
@@ -465,7 +465,7 @@ async fn sync(
     let mode = match body {
         SyncRequest::Full => SyncMode::Full,
         SyncRequest::Changed { since } => SyncMode::Changed {
-            since: since.unwrap_or(now - CHANGED_SYNC_LOOKBACK),
+            since: since.unwrap_or(now.saturating_sub(CHANGED_SYNC_LOOKBACK)),
         },
     };
     let outcome = state

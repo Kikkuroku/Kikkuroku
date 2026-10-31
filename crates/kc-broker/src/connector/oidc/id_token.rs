@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta};
 use kc_crypto::token_hash;
-use kc_model::{KeyAlgorithm, Secret, Timestamp};
+use kc_model::{KeyAlgorithm, SaturatingTime, Secret, Timestamp};
 use kc_oidc::Claims;
 use kc_oidc::client_auth::JwksResolver;
 use serde::Deserialize;
@@ -82,12 +82,12 @@ fn check(
     if !authorized {
         return invalid("the ID token names another authorized party");
     }
-    if at(claims.exp).is_none_or(|exp| exp + skew <= expected.now) {
+    if at(claims.exp).is_none_or(|exp| exp.saturating_add(skew) <= expected.now) {
         return invalid("the ID token expired");
     }
     if claims
         .nbf
-        .is_some_and(|nbf| at(nbf).is_none_or(|nbf| nbf - skew > expected.now))
+        .is_some_and(|nbf| at(nbf).is_none_or(|nbf| nbf.saturating_sub(skew) > expected.now))
     {
         return invalid("the ID token is not valid yet");
     }

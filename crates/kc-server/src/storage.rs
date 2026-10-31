@@ -136,13 +136,18 @@ async fn connected(
         }
         .map(|()| store)
     };
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(pool.startup_timeout_secs);
+    let deadline =
+        tokio::time::Instant::now().checked_add(Duration::from_secs(pool.startup_timeout_secs));
     let mut delays = startup_delays();
     loop {
         match attempt().await {
             Err(err) if not_ready(&err) => {
                 let delay = delays.next().unwrap_or(startup::MAX_DELAY);
-                if tokio::time::Instant::now() + delay > deadline {
+                let next = tokio::time::Instant::now().checked_add(delay);
+                if deadline
+                    .zip(next)
+                    .is_some_and(|(deadline, next)| next > deadline)
+                {
                     return Err(err);
                 }
                 tracing::warn!(error = %err, retry_in_secs = delay.as_secs(), "the database is not ready; trying again");
@@ -169,7 +174,7 @@ fn not_ready(err: &StorageError) -> bool {
 #[cfg(feature = "postgres")]
 fn startup_delays() -> impl Iterator<Item = Duration> {
     std::iter::successors(Some(startup::FIRST_DELAY), |delay| {
-        Some((*delay * 2).min(startup::MAX_DELAY))
+        Some(delay.saturating_mul(2).min(startup::MAX_DELAY))
     })
 }
 

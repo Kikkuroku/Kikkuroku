@@ -18,7 +18,7 @@ use serde_json::{Map, Value, json};
 use self::view::to_keycloak;
 use crate::context::Ctx;
 use crate::error::CompatError;
-use crate::json::{into_members, present, text, with_members, without};
+use crate::json::{into_members, member, present, text, with_members, without};
 use crate::native::Native;
 use crate::roles::page;
 use crate::users::{KcUser, realm_path};
@@ -195,7 +195,7 @@ impl KcClient {
 
     /// `current` (or an empty native client) with the members this representation names.
     fn onto(self, current: Value, scope_ids: &BTreeMap<String, String>) -> Value {
-        let oidc = self.oidc_onto(current[client::OIDC].clone());
+        let oidc = self.oidc_onto(member(&current, client::OIDC).clone());
         let authentication = self.authentication();
         let bindings = scope_bindings(
             self.default_client_scopes,
@@ -274,7 +274,7 @@ async fn list(
             .filter(|client| {
                 wanted
                     .as_deref()
-                    .is_none_or(|wanted| client[param::CLIENT_ID] == wanted)
+                    .is_none_or(|wanted| member(client, param::CLIENT_ID) == wanted)
             })
             .map(|client| to_keycloak(client, &names))
             .collect(),
@@ -315,7 +315,7 @@ pub(crate) async fn create_client(native: &Native, body: KcClient) -> Result<Str
     let created: Value = native
         .expect(Method::POST, &[segment::CLIENTS], &[], Some(&fresh))
         .await?;
-    Ok(text(&created[client::ID]).unwrap_or_default())
+    Ok(text(member(&created, client::ID)).unwrap_or_default())
 }
 
 /// Keycloak's partial update: members left out keep their values.
@@ -370,7 +370,7 @@ async fn regenerate_secret(
         .await?;
     Ok(Json(KcSecret {
         kind: client::SECRET,
-        value: text(&rotated[client::SECRET]).unwrap_or_default(),
+        value: text(member(&rotated, client::SECRET)).unwrap_or_default(),
     }))
 }
 

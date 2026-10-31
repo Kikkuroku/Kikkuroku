@@ -106,7 +106,8 @@ async fn new_credentials_are_recorded_with_their_kind_and_id() {
         totp_step(Utc::now(), TOTP_PERIOD),
         OtpDigits::Six,
         OtpAlgorithm::Sha1,
-    );
+    )
+    .unwrap();
     let done = run(
         &f,
         session,

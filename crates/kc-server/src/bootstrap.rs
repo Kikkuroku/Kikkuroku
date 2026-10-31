@@ -24,14 +24,13 @@ const SYSTEM_TENANT_DISPLAY_NAME: &str = "System";
 
 /// Ensures the system tenant with its `master` realm, which administers every tenant, exists
 /// and, when configured, creates the initial administrator. Idempotent.
-#[expect(clippy::missing_panics_doc, reason = "the master realm name is valid")]
 pub async fn bootstrap(
     store: &dyn Store,
     system_tenant: &TenantName,
     config: &BootstrapConfig,
     now: Timestamp,
 ) -> Result<(Tenant, Realm), BootstrapError> {
-    let master = RealmName::parse(MASTER_REALM).expect("valid realm name");
+    let master = RealmName::from_builtin(MASTER_REALM);
     let (tenant, realm) = if let Some(found) = existing(store, system_tenant, &master).await? {
         found
     } else {

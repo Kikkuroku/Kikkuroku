@@ -230,8 +230,10 @@ impl UserProfileRepresentation {
                 let at = move |member: &str| {
                     FieldPath::member(field::ATTRIBUTES).index(index).at(member)
                 };
-                let duplicate = self.attributes[..index]
+                let duplicate = self
+                    .attributes
                     .iter()
+                    .take(index)
                     .any(|earlier| earlier.name == attribute.name)
                     .then(|| Refused::new(at(field::NAME), Invalid::Duplicate));
                 let unknown_group = attribute
@@ -251,8 +253,9 @@ impl UserProfileRepresentation {
             .iter()
             .enumerate()
             .filter(|(index, group)| {
-                self.groups[..*index]
+                self.groups
                     .iter()
+                    .take(*index)
                     .any(|earlier| earlier.name == group.name)
             })
             .map(|(index, _)| {

@@ -174,7 +174,7 @@ fn map(bytes: &[u8], count: u64, depth: usize) -> WebAuthnResult<(Value, &[u8])>
     let unique = entries
         .iter()
         .enumerate()
-        .all(|(index, (key, _))| entries[..index].iter().all(|(other, _)| other != key));
+        .all(|(index, (key, _))| entries.iter().take(index).all(|(other, _)| other != key));
     if unique {
         Ok((Value::Map(entries), rest))
     } else {

@@ -41,7 +41,7 @@ pub(crate) fn chosen_locale(user: &User) -> Option<Locale> {
 /// The realm's default language, else the server's.
 pub(crate) fn realm_locale(realm: &Realm) -> Locale {
     realm.localization.as_ref().map_or_else(
-        || Locale::parse(DEFAULT_LOCALE).expect("the default locale is valid"),
+        || Locale::from_builtin(DEFAULT_LOCALE),
         |localization| localization.default_locale.clone(),
     )
 }

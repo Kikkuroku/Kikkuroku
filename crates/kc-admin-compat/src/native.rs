@@ -52,7 +52,8 @@ impl Native {
         let prefix = uri
             .path()
             .find(&compat_realms)
-            .map_or("", |at| &uri.path()[..at]);
+            .and_then(|at| uri.path().get(..at))
+            .unwrap_or_default();
         let base = [
             prefix,
             SEPARATOR,
@@ -140,7 +141,7 @@ impl Native {
                 Request::builder().method(method).uri(uri),
                 |builder, (name, value)| builder.header(name, value),
             )
-            .header(CONTENT_TYPE, HeaderValue::from_static(JSON));
+            .header(CONTENT_TYPE, const { HeaderValue::from_static(JSON) });
         let request = version
             .into_iter()
             .fold(request, |builder, version| {

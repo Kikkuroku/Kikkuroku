@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use kc_crypto::{CryptoResult, ImportedMaterial, generate_key, import_key};
+use kc_crypto::{CryptoError, CryptoResult, ImportedMaterial, generate_key, import_key};
 use kc_model::{KeyStatus, RealmContext, RealmKey, RealmKeyAlgorithm, RealmKeyId, Timestamp};
 
 /// The priority of the first key of an algorithm.
@@ -16,7 +16,7 @@ pub async fn new_key(
         generate_key(RealmKeyId::generate(), realm, algorithm, created_at)
     })
     .await
-    .unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))
+    .map_err(|stopped| CryptoError::internal(stopped.to_string()))?
 }
 
 /// `material`, made elsewhere, as a key of `algorithm`. Parsing it is CPU-bound and runs on the
@@ -37,7 +37,7 @@ pub async fn imported_key(
         )
     })
     .await
-    .unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))
+    .map_err(|stopped| CryptoError::internal(stopped.to_string()))?
 }
 
 /// The priority above every key of `algorithm` in `keys`.

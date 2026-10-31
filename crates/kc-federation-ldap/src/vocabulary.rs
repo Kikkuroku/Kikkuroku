@@ -1,7 +1,6 @@
 //! LDAP protocol values (RFC 4511) and search filter syntax (RFC 4515).
 
-/// Digits of lowercase hexadecimal.
-pub(crate) const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
+/// The radix of hexadecimal digits, written lowercase.
 pub(crate) const HEX_RADIX: u32 = 16;
 /// Hex digits a byte is written with.
 pub(crate) const BYTE_DIGITS: usize = 2;

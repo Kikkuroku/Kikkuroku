@@ -76,10 +76,9 @@ fn link_outcome(session: &AuthenticationSession, provider: &Alias) -> Option<boo
 }
 
 /// `actions` with `idp-link`.
-#[expect(clippy::missing_panics_doc, reason = "built-in provider ids are valid")]
 pub fn with_link_action(actions: RequiredActions) -> RequiredActions {
     actions.with(
-        ProviderId::parse(required_action::IDP_LINK).expect("built-in provider ids are valid"),
+        ProviderId::from_builtin(required_action::IDP_LINK),
         Arc::new(LinkIdentityProvider),
     )
 }

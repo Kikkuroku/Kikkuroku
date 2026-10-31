@@ -5,7 +5,7 @@ use std::time::Duration;
 use chrono::{TimeDelta, Utc};
 use kc_federation::{Federations, SyncMode};
 use kc_model::vocabulary::component;
-use kc_model::{Component, ProviderId, Realm, SingleUseEntry, Tenant, Timestamp};
+use kc_model::{Component, ProviderId, Realm, SaturatingTime, SingleUseEntry, Tenant, Timestamp};
 use kc_storage::{ComponentQuery, ErrorKind, Page, StorageResult, Store};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -100,8 +100,7 @@ impl FederationSyncJob {
         now: Timestamp,
         round: FederationSyncRound,
     ) -> StorageResult<FederationSyncRound> {
-        let provider_type = ProviderId::parse(component::USER_FEDERATION)
-            .expect("the user federation provider type is valid");
+        let provider_type = ProviderId::from_builtin(component::USER_FEDERATION);
         let tx = self.store.begin(tenant.context()).await?;
         let providers = tx
             .components()
@@ -155,10 +154,13 @@ impl FederationSyncJob {
             return Vec::new();
         };
         let changed = settings.sync.changed_every.and_then(|period| {
-            let lookback = TimeDelta::from_std(period).ok()? * CHANGED_PERIODS;
+            let lookback = TimeDelta::from_std(period)
+                .ok()?
+                .checked_mul(CHANGED_PERIODS)
+                .unwrap_or(TimeDelta::MAX);
             Some((
                 SyncMode::Changed {
-                    since: now - lookback,
+                    since: now.saturating_sub(lookback),
                 },
                 vocabulary::CHANGED,
                 period,
@@ -188,7 +190,10 @@ impl FederationSyncJob {
         let tx = self.store.begin(realm.context().tenant()).await?;
         let claimed = tx
             .single_use()
-            .put_if_absent(SingleUseEntry::new(realm.context(), key, now + period), now)
+            .put_if_absent(
+                SingleUseEntry::new(realm.context(), key, now.saturating_add(period)),
+                now,
+            )
             .await?;
         match tx.commit().await {
             Ok(()) => Ok(claimed),

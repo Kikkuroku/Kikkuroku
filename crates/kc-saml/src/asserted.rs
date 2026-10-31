@@ -1,7 +1,7 @@
 use chrono::TimeDelta;
 use kc_crypto::x509::Certificate;
 use kc_crypto::{DecryptionKey, VerificationKey};
-use kc_model::{ProviderSignatures, StringMap, Timestamp};
+use kc_model::{ProviderSignatures, SaturatingTime, StringMap, Timestamp};
 use kc_xmlsec::vocabulary::{DSIG_NAMESPACE, dsig};
 use kc_xmlsec::{Document, Element, Limits, decrypt_element, verify_enveloped};
 
@@ -313,7 +313,7 @@ impl ExpectedResponse<'_> {
     /// not expired.
     fn confirms(&self, data: &Element) -> SamlResult<bool> {
         let expired = match data.attribute(None, saml::NOT_ON_OR_AFTER) {
-            Some(expiry) => instant(expiry)? + self.clock_skew <= self.now,
+            Some(expiry) => instant(expiry)?.saturating_add(self.clock_skew) <= self.now,
             None => true,
         };
         Ok(
@@ -331,12 +331,12 @@ impl ExpectedResponse<'_> {
             .attribute(None, saml::NOT_BEFORE)
             .map(instant)
             .transpose()?
-            .is_some_and(|start| self.now + self.clock_skew < start);
+            .is_some_and(|start| self.now.saturating_add(self.clock_skew) < start);
         let late = conditions
             .attribute(None, saml::NOT_ON_OR_AFTER)
             .map(instant)
             .transpose()?
-            .is_some_and(|end| end + self.clock_skew <= self.now);
+            .is_some_and(|end| end.saturating_add(self.clock_skew) <= self.now);
         if early || late {
             Err(SamlError::malformed("the assertion is not valid now"))
         } else {

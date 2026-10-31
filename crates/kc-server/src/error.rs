@@ -187,7 +187,7 @@ impl IntoResponse for ApiError {
         ]
         .into_iter()
         .flatten()
-        .map(|(name, value)| (name, HeaderValue::from_static(value)))
+        .filter_map(|(name, value)| HeaderValue::from_str(value).ok().map(|value| (name, value)))
         .collect::<HeaderMap>();
         (self.status, headers, body).into_response()
     }

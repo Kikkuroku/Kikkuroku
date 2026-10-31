@@ -193,14 +193,14 @@ fn split_unescaped(text: &str, separator: char) -> Vec<&str> {
             _ if escaped => (parts, start, false),
             ESCAPE => (parts, start, true),
             c if c == separator => (
-                pushed(parts, &text[start..index]),
+                pushed(parts, text.get(start..index).unwrap_or_default()),
                 index + c.len_utf8(),
                 false,
             ),
             _ => (parts, start, false),
         },
     );
-    pushed(parts, &text[start..])
+    pushed(parts, text.get(start..).unwrap_or_default())
 }
 
 fn pushed<'a>(mut parts: Vec<&'a str>, part: &'a str) -> Vec<&'a str> {
@@ -245,7 +245,7 @@ fn trim_unescaped(text: &str) -> &str {
     if backslashes.is_multiple_of(2) || end.len() == start.len() {
         end
     } else {
-        &start[..end.len() + SPACE.len_utf8()]
+        start.get(..end.len() + SPACE.len_utf8()).unwrap_or(end)
     }
 }
 
