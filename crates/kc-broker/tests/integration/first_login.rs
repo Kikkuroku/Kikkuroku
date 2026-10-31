@@ -1,12 +1,17 @@
+use std::sync::Arc;
+
 use crate::common::{ALIAS, CLIENT_ID, Fixture, IDP, LoggedIn, signed_in};
 use kc_authn::{Duplicate, Failure, FormField, Page};
 use kc_broker::testkit::FakeClientCheck;
 use kc_broker::{BrokerErrorKind, FirstLogin, MappedUser, Refusal};
+use kc_federation::Federations;
+use kc_federation::testkit::{FakeFederation, FakeWrite, settings};
 use kc_model::realm::SignatureAlgorithm;
-use kc_model::vocabulary::attribute;
+use kc_model::vocabulary::{attribute, component};
 use kc_model::{
-    IdentityProvider, IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedRole, IdpMapping,
-    OidcProviderConfig, ProviderClientAuthentication, Realm, Role, RoleId, SyncMode, User, UserId,
+    Component, ComponentId, FederationEditMode, IdentityProvider, IdpClaimToAttribute,
+    IdpClaimToRole, IdpHardcodedRole, IdpMapping, LdapFederation, NewUsers, OidcProviderConfig,
+    ProviderClientAuthentication, Realm, Role, RoleId, SyncMode, User, UserId, UserOrigin,
 };
 use kc_oidc::Params;
 use kc_oidc::vocabulary::param;
@@ -431,4 +436,42 @@ async fn form_post_providers_are_asked_for_it() {
         name == kc_oidc::vocabulary::param::RESPONSE_MODE
             && value == kc_oidc::vocabulary::response_mode::FORM_POST
     }));
+}
+
+#[tokio::test]
+async fn new_accounts_get_an_entry_at_a_writable_provider_taking_new_users() {
+    let directory = FakeFederation::default();
+    let f = Fixture {
+        federations: Federations::default().with(component::LDAP, Arc::new(directory.clone())),
+        ..Fixture::new([jane()], trusted).await
+    };
+    let tx = f.tx().await;
+    let provider = tx
+        .components()
+        .create(Component::new(
+            ComponentId::generate(),
+            f.realm.context(),
+            "directory",
+            LdapFederation {
+                edit_mode: FederationEditMode::Writable,
+                new_users: NewUsers::Provider,
+                ..settings()
+            },
+        ))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let user = signed_in(f.log_in("u-1").await);
+    assert!(matches!(
+        &user.origin,
+        UserOrigin::Federated(link) if link.provider == provider.id && link.external_id == "created-jane"
+    ));
+    assert_eq!(
+        directory.writes(),
+        [FakeWrite::Created {
+            external_id: "created-jane".to_owned(),
+            username: "jane".to_owned(),
+        }]
+    );
 }

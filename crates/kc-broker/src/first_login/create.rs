@@ -9,8 +9,9 @@ use crate::profile::{new_user, username};
 use crate::vocabulary::BROKERED_USER;
 
 /// Creates the account and links the identity to it, unless an account has the profile's
-/// e-mail or username: then it passes, remembering that account for later steps. Fails
-/// without a valid username.
+/// e-mail or username: then it passes, remembering that account for later steps. A writable
+/// federation provider taking new users gets an entry for the account. Fails without a valid
+/// username.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CreateUserIfUnique;
 
@@ -39,6 +40,7 @@ impl Authenticator for CreateUserIfUnique {
             &first.profile,
             ctx.request.now,
         );
+        let user = ctx.federation.adopt(ctx.tx, ctx.realm, user).await?;
         let user =
             accounts::create(ctx.tx, ctx.realm, &first.identity, user, &first.profile).await?;
         Ok(Outcome::Success(Some(user)))

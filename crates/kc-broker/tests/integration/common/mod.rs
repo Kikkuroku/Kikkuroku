@@ -50,6 +50,7 @@ pub(crate) struct Fixture {
     pub(crate) idp: FakeIdp,
     pub(crate) provider: IdentityProvider,
     pub(crate) broker: Broker,
+    pub(crate) federations: Federations,
 }
 
 impl Fixture {
@@ -131,6 +132,7 @@ impl Fixture {
             idp,
             provider,
             broker,
+            federations: Federations::default(),
         }
     }
 
@@ -280,7 +282,7 @@ impl Fixture {
             request: &request,
             scopes: &scopes,
             validators: &ValidatorRegistry::new(),
-            federation: &Federations::default(),
+            federation: &self.federations,
         };
         let flow = first_broker_login_flow(self.realm.context());
         let session = with_first_login(session, first).unwrap();
