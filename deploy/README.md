@@ -34,9 +34,17 @@ CREATE ROLE kikkuroku LOGIN PASSWORD '...';
 CREATE DATABASE kikkuroku OWNER kikkuroku;
 ```
 
-Each instance opens up to `storage.pool.max_connections` (10) connections plus one to listen for
-cache invalidations: keep replicas × 11 below the database's `max_connections`. Behind PgBouncer
-use session pooling; `LISTEN` does not work in transaction mode.
+Each instance opens up to `storage.pool.max_connections` (40) connections plus one to listen for
+cache invalidations: keep replicas × (`max_connections` + 1) below the database's
+`max_connections` (the Helm chart sizes the pool from `database.maxConnections`). Behind
+PgBouncer use session pooling; `LISTEN` does not work in transaction mode.
+
+Point `storage.url` at the address your failover manager moves to the primary (HAProxy or a DNS
+name under Patroni, CloudNativePG's `-rw` service, the writer endpoint of Aurora or RDS), never
+at a replica: connections that reach a standby are refused, and the instance stays unready until
+the address leads to the primary. With a synchronous standby, keep
+`storage.pool.statement_timeout_secs` (60) above the time the failover manager needs to demote
+an isolated primary. Several sites: `docs/migration/m21-ha.md`, "Several sites".
 
 ## Kubernetes (Helm)
 

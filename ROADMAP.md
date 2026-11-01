@@ -853,8 +853,11 @@ Needs: M10; ideally M7–M13 in place.
       settings *(pool, statement, lock and idle-in-transaction timeouts configurable since the
       database outages work, `storage.pool`; under load no index is missing; dependency
       statistics on client sessions keep their lookups on the primary key)*
-- [ ] Session storage: decide on load-test data (decision 2); optional Redis/Valkey backend for
-      sessions, authentication sessions, single-use entries and login failures
+- [x] Session storage: decide on load-test data (decision 2); optional Redis/Valkey backend for
+      sessions, authentication sessions, single-use entries and login failures *(decided:
+      PostgreSQL only, no Redis/Valkey backend; m21-ha.md "Session storage": the database spends a
+      third to a sixth of an instance's CPU on a refresh or login, and an asynchronously
+      replicated store would lose used codes, rotated refresh tokens and logouts on failover)*
 - [x] Per-tenant rate limits (decision 19) and quotas (realms, clients, users) enforced in the
       admin API *(rate limits per instance; the tenant's own limits through the admin API apply
       at once on every instance, server defaults in `limits`; quotas checked by the admin API,
@@ -867,13 +870,16 @@ Needs: M10; ideally M7–M13 in place.
       crates through `cargo auditable`; the Helm chart and hardened systemd units in `deploy/`,
       rolled forward and back under traffic on k3s without a failed request)*
 - [x] Failure tests: instance kills during logins, database failover → retryable errors only
-      *(database: dropped connections, a server turned read-only and a frozen server end as
-      `Unavailable` (503, `Retry-After`) and recover without a restart, tested against
-      PostgreSQL; instances: every step of a login on another instance, repeated answers and code
+      *(database: dropped connections, a server turned read-only, a frozen server and an address
+      still leading to a standby after a failover end as `Unavailable` (503, `Retry-After`) and
+      recover without a restart, tested against PostgreSQL and a streaming standby; instances: every step of a login on another instance, repeated answers and code
       exchanges after an instance died; rolling updates and rollbacks on k3s under traffic)*
 - [x] Client addresses behind reverse proxies: `Forwarded` / `X-Forwarded-For` honoured from
       configured trusted proxies only (sessions, login and admin events, brute-force protection)
-- [ ] `docs/migration/m21-ha.md` (Infinispan and multi-site vs this design)
+- [x] `docs/migration/m21-ha.md` (Infinispan and multi-site vs this design) *("Several sites":
+      Keycloak's multi-cluster v1 and v2 against one primary with a synchronous standby in
+      another site; connections that lead to a standby are refused, so a stale address after a
+      failover delays an instance instead of failing its writes)*
 
 ### M22 — Hardening & release 1.0
 
@@ -974,8 +980,10 @@ transient brokered users; LDAP no-import mode; admin and account GUIs.
 ## Open decisions
 
 1. Administration: system tenant with an operator realm + admin realm per tenant (proposal: yes).
-2. Hot session state: PostgreSQL only vs. Redis. Decided for now: sessions live in the storage
-   backend (M5); a Redis backend for the session repositories can be added behind the same traits.
+2. Hot session state: PostgreSQL only vs. Redis. Decided: PostgreSQL only, on the M21 load tests
+   (m21-ha.md "Session storage"): the database is not what runs out, sessions commit durably
+   and together with events and e-mails, and failovers lose no session write. A Redis backend
+   for the session repositories can still be added behind the same traits.
 3. Project license (port of Apache-2.0 code: keep attribution).
 4. Template engine for pages and e-mails (M7): `minijinja` (runtime, sandboxed, autoescape,
    overridable per tenant later) vs `askama` (compile-time checked, no runtime overrides).

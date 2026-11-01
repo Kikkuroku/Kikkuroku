@@ -1,13 +1,17 @@
 //! The pool of connections to the database and the limits each session runs under.
 
+use std::io;
 use std::str::FromStr;
 use std::time::Duration;
 
 use kc_storage::{StorageError, StorageResult};
-use sqlx::PgPool;
+use sea_query::{Func, Query};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::{PgConnection, PgPool, Row};
 
 use crate::error::backend;
+use crate::schema::Function;
+use crate::sql::Run;
 use crate::vocabulary::session;
 
 /// How the store connects: the pool's size and timeouts, and the server-side limits of every
@@ -85,7 +89,8 @@ impl PoolSettings {
 }
 
 /// A pool of connections to `url` with `settings`, connected once; a database that cannot be
-/// reached now is `Unavailable`.
+/// reached now is `Unavailable`. Connections that lead to a standby are closed as they open,
+/// and the pool connects again until `url` leads to the primary.
 pub(crate) async fn connect(url: &str, settings: &PoolSettings) -> StorageResult<PgPool> {
     let options = PgConnectOptions::from_str(url)
         .map_err(StorageError::backend)?
@@ -98,7 +103,23 @@ pub(crate) async fn connect(url: &str, settings: &PoolSettings) -> StorageResult
         .idle_timeout(settings.idle_timeout)
         .max_lifetime(settings.max_lifetime)
         .test_before_acquire(true)
+        .after_connect(|conn, _| Box::pin(refusing_standby(conn)))
         .connect_with(options)
         .await
         .map_err(backend)
 }
+
+async fn refusing_standby(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+    let recovering: bool = Query::select()
+        .expr(Func::cust(Function::PgIsInRecovery))
+        .fetch_one(conn)
+        .await?
+        .try_get(0)?;
+    if recovering {
+        Err(sqlx::Error::Io(io::Error::other(STANDBY)))
+    } else {
+        Ok(())
+    }
+}
+
+const STANDBY: &str = "the server is a standby, which takes no writes";
