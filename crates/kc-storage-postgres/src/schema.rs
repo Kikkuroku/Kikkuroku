@@ -271,6 +271,7 @@ pub(crate) enum Function {
     JsonbBuildObject,
     SetConfig,
     PgNotify,
+    PgIsInRecovery,
     Strpos,
     ConvertTo,
 }

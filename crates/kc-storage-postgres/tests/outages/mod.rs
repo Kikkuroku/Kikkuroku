@@ -1,6 +1,8 @@
 //! The database dropping connections or failing over to a server that refuses writes: the work
 //! in progress fails as `Unavailable`, which is retryable, and the store recovers by itself.
 
+mod standby;
+
 use chrono::Utc;
 use kc_model::{Tenant, TenantId};
 use kc_storage::{ErrorKind, StorageError, Store};
@@ -11,7 +13,7 @@ use std::time::Duration;
 use kc_storage_postgres::{PgStore, PoolSettings};
 use sqlx::{AssertSqlSafe, PgPool};
 
-use crate::support::{TestStore, fresh_database, fresh_store};
+use crate::support::{fresh_database, fresh_store};
 
 #[derive(Iden)]
 enum PgStatActivity {
@@ -71,7 +73,7 @@ async fn read_only(pool: &PgPool, on: bool) {
     .expect("alter database");
 }
 
-async fn create_tenant(store: &TestStore, name: &str) -> Result<Tenant, StorageError> {
+async fn create_tenant(store: &dyn Store, name: &str) -> Result<Tenant, StorageError> {
     let sys = store.begin_system().await?;
     let tenant = sys
         .tenants()

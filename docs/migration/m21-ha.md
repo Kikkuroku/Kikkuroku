@@ -72,7 +72,8 @@ the instance needs a restart afterwards.
 |--------------|------------------------|
 | cannot be reached at startup (starting, DNS not there yet) | tries again after 1 s, doubling up to 30 s, until `storage.pool.startup_timeout_secs` (default 300) passed; a wrong password, a missing database or an invalid URL stop startup at once |
 | drops connections (restart, failover, `pg_terminate_backend`) | the transaction on a dropped connection fails as `Unavailable`; the pool tests connections before handing them out, so the next transaction gets a new one |
-| fails over to a server that refuses writes (`25006`, e.g. a former primary) | the write fails as `Unavailable`; connections live at most `max_lifetime_secs` (default 1800), so the pool moves to the new primary also when no connection breaks |
+| fails over while its address still leads to a standby (a cached DNS answer, as after an Aurora or RDS failover, or a replica's address configured by mistake) | a new connection that leads to a standby (`pg_is_in_recovery()`) is closed, and the pool connects again, for at most `acquire_timeout_secs`, until the address leads to the primary; until then work fails as `Unavailable` and readiness fails, rather than reads going on while every write fails. A server cannot turn from primary into standby without a restart, which ends its connections, so connections are checked when they open only |
+| refuses writes as the primary (`default_transaction_read_only`, a managed service whose disk is full: `25006`) | the write fails as `Unavailable`, reads go on; connecting again would reach the same server, so connections stay. They live at most `max_lifetime_secs` (default 1800) |
 | runs out of connections or resources, or a statement passes `statement_timeout` | `Unavailable` |
 | does not answer (partition, frozen) | a request waits for a connection at most `acquire_timeout_secs` (default 5), then fails as `Unavailable`; the invalidation listener notices the silence through heartbeats within 35 s, reconnects and flushes the cache |
 
@@ -141,6 +142,73 @@ in the storage, and caches only hold what the storage has. No stickiness is need
   (the authentication session ended with the code), and signing in there completes the login; a
   repeated code exchange is refused with `invalid_grant`, since a code is used once, and the
   client starts a new authorization.
+
+## Several sites
+
+Keycloak has two multi-site designs, both active-active over a synchronously replicated database
+that holds users, realms and sessions (the tested setup: Aurora PostgreSQL with a writer in one
+availability zone and a synchronous reader in another), with a load balancer in front of both
+sites that asks `/lb-check` whether a site is available:
+
+- **Multi-cluster (v1):** each site also runs an external Infinispan cluster holding sessions,
+  authentication sessions, login failures and action tokens, replicated to the other site (of
+  them only sessions are also in the database), and carrying invalidations. A fencing function
+  takes a site offline when that replication breaks, and bringing it back needs manual steps
+  (taking the site online again, synchronizing the caches).
+- **Multi-cluster v2:** no external Infinispan. Cache invalidations go to the other clusters
+  through an outbox table each cluster polls every 100 ms, and a request that changed realm data
+  waits up to five polling intervals for the other clusters to consume the message. A cluster
+  that lost its database connection clears its caches, and cached realm data expires after an
+  hour. It requires a commit latency below 10 ms (5 ms suggested) and clocks within 10 s.
+
+keycloak-rs instances keep nothing a site would have to replicate, so several sites are one
+deployment spread over them: instances in every site, behind a load balancer that routes by
+their readiness, and one PostgreSQL primary with a synchronous standby in another site.
+
+- **One address for the primary.** Every instance connects to the primary through an address
+  the failover manager moves: Patroni behind HAProxy or with a DNS callback, the `-rw` service of
+  CloudNativePG, the writer endpoint of Aurora or RDS. `sqlx` takes one host (no
+  `target_session_attrs`); connections that land on a standby are refused (see "Database
+  outages"), so a stale answer delays the instance instead of splitting reads from writes.
+- **Invalidation across sites:** `LISTEN/NOTIFY` on the primary reaches the listeners of every
+  site after the commit, in one round trip; nothing polls and no request waits for other sites.
+  Lost notifications are covered as within one site ([m2-cache.md](m2-cache.md#several-instances)):
+  pending scopes are sent again, a listener that reconnects (also to a new primary) flushes its
+  cache, and the time to live bounds the rest.
+- **Latency.** Each statement is a round trip to the primary, so the instances of the site
+  without the primary pay the inter-site round trip for each. Requests answered from the cache
+  (client credentials, introspection, UMA decisions) send none; a refresh sends 9 and a login
+  request 16 (see "Session storage"), so 1 ms between the sites adds about 9 ms to a refresh. As
+  for Keycloak, the commit latency with the synchronous standby has to stay low (under 10 ms).
+- **Clocks** in sync (NTP), as for job leases within a site.
+
+| Failure | What happens | Data lost |
+|---------|--------------|-----------|
+| an instance | the load balancer stops sending it requests once readiness fails; the instances of both sites continue its logins, sessions and tokens (see "Instances that stop") | none |
+| the primary | the failover manager promotes the synchronous standby. Transactions on the dropped connections fail as `Unavailable` (`503`, `Retry-After`); new connections are refused while the address still leads to a standby, and the pool reaches the new primary once the address moves; the listeners reconnect and flush their caches. Tested with a streaming standby behind an address that leads to it after the failover (`kc-storage-postgres/tests/outages/standby.rs`) | none: commits waited for the standby |
+| a site | the load balancer sends every request to the other site's instances; job leases held there expire, and an instance of the other site takes over within three rounds | none |
+| the link between the sites | instances that cannot reach the primary fail readiness and their work fails as `Unavailable`, so the load balancer routes to the site that can. Which side keeps the primary is the failover manager's decision (a quorum, Patroni's distributed configuration store) | none, see below |
+
+PostgreSQL ends a commit's wait for its synchronous standby when the statement times out, and
+then reports the commit as done, with a warning, although only the primary has it; a failover
+loses that commit. A primary cut off from its standby therefore must be demoted before
+`storage.pool.statement_timeout_secs` (60 by default) passes: keep that timeout above the time the
+failover manager needs to demote an isolated primary (Patroni: `ttl`, 30 s by default), whose
+shutdown ends the waiting sessions with an error instead.
+
+As in Keycloak, not supported:
+
+- **Two writable databases** (multi-primary, bidirectional logical replication): single-use
+  entries, refresh token rotation and lockouts rely on one primary deciding who was first.
+- **Asynchronous replication between sites:** a failover would lose acknowledged writes, so a
+  used code or a rotated refresh token would be accepted again and an ended session would come
+  back.
+- **Reading from replicas:** a request reads its own writes and checks single-use entries in the
+  primary's snapshot; the cache keeps most reads off the database instead.
+
+Keycloak's cross-site operations (taking a site offline in Infinispan, synchronizing the caches
+when it returns) have no counterpart: a site comes back by starting its instances. Request rates
+are per instance (decision 19), so a tenant's rate adds up over the instances of every site.
 
 ## Request rates per tenant
 
@@ -426,3 +494,56 @@ Each scenario alone, 50 users, defaults of both servers, requests per second:
 
 The mixed workload: about 12,300 requests per second with 40 tenants of 25 users and 11,800
 with 4 tenants of 250, against Keycloak's 2,900 and 3,000; no failures.
+
+## Session storage
+
+Keycloak kept sessions in Infinispan only until version 25; since 26 they are persisted in the
+database by default, while Infinispan holds them in memory and collects their refresh times to
+write them in batches (Keycloak's refresh above sends 0.2 statements). On PostgreSQL it commits
+session and event writes with `synchronous_commit` off (`async-commit`, on by default), so a
+crash or a failover may lose the last fraction of a second of them. Here user sessions, client
+sessions, authentication sessions, single-use entries and login failures are rows in PostgreSQL,
+written in the request's transaction and committed durably.
+
+Measured on the code above (decision 2), each scenario alone, 50 users, 40 tenants of 25 users,
+30 seconds, on the same host as before:
+
+| | refresh | login request (3 per login) |
+|---|---|---|
+| requests per second | 2,436 | 517 |
+| CPU per request, kc-server / PostgreSQL | 2.97 / 0.93 ms | 18.1 / 2.8 ms |
+| CPU per request, Keycloak / its PostgreSQL | 5.87 / 0.03 ms | 25.3 / 0.58 ms |
+| round trips to PostgreSQL per request, of them on session tables | 9.2, 3.1 | 16.1, 5.1 |
+| PostgreSQL execution time per request, of it on session tables | 0.36 ms, 0.30 ms (82 %) | 1.53 ms, 1.13 ms (74 %) |
+
+- **The database is not what runs out.** PostgreSQL spends a third (refresh) to a sixth (login)
+  of the CPU an instance spends on the same request. Instances scale out and the database up, so
+  a database core keeps up with three to six instance cores of session work: about 1,000
+  refreshes per second per database core. Keycloak's sizing guide budgets 0.35 to 0.7 vCPU of
+  its database per 100 logins, logouts and refreshes per second; here 100 refreshes per second
+  take 0.09 database vCPU and 100 login requests 0.28.
+- **Overall cheaper than Keycloak:** a refresh costs 3.9 ms of CPU on both sides together
+  against Keycloak's 5.9 ms, a login request 20.9 ms against 25.9 ms; Keycloak moves the cost
+  into its instances.
+- **What a session store would save** is at most the database's share: session tables are most
+  of its time per request, while BEGIN, the tenant binding, savepoints and COMMIT would remain
+  for the rest of the transaction or move to the other store's round trips.
+
+Decided: sessions stay in PostgreSQL; no Redis or Valkey backend for 1.0.
+
+- **Failover loses nothing.** Redis and Valkey replicate asynchronously (`WAIT` makes a write
+  wait for replicas, but a failover may still promote one that missed it), so a failover loses
+  acknowledged writes: a used authorization code or a rotated refresh token is accepted again,
+  an ended session or a lockout disappears. A synchronous PostgreSQL standby loses no commit.
+  Keycloak's asynchronous session commits have the same weakness, so every session write here
+  commits durably.
+- **One transaction.** A login commits the session, its authorization code (a single-use entry),
+  the login event, the events queued for sinks and the e-mails together; two stores would need a
+  protocol between them for the case where one commits and the other does not.
+- **One stateful service** to run highly available, back up and size, where the measurements
+  ask for no second one.
+
+When the database's CPU rather than the instances' bounds a deployment's session load, the
+first step is fewer round trips per session write within the same contract (a refresh spends 4
+of its 9 on BEGIN, the tenant binding and COMMIT, 2 on the savepoint around its write); a
+separate backend can still implement the session repositories behind the same traits.
