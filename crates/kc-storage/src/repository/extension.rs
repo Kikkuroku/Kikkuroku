@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use kc_model::{ExtensionModule, ModuleHash, ProviderId, RealmContext, RealmExtension};
+use kc_model::{ExtensionModule, ModuleHash, ProviderId, RealmContext, RealmExtension, Timestamp};
 
 use crate::error::StorageResult;
 
@@ -29,4 +29,11 @@ pub trait ExtensionRepository: Send + Sync {
         realm: RealmContext,
         hash: &ModuleHash,
     ) -> StorageResult<Option<ExtensionModule>>;
+    /// Deletes the modules of `realm` stored before `stored_before` that no installation runs:
+    /// uploaded, but never installed. How many it deleted.
+    async fn delete_unused_modules(
+        &self,
+        realm: RealmContext,
+        stored_before: Timestamp,
+    ) -> StorageResult<u64>;
 }

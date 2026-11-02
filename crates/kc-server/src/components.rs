@@ -1,12 +1,33 @@
 //! The operator's WebAssembly components: each `<name>.wasm` file of `components.directory` is
 //! an extension named `<name>`, set up from `[extensions.<name>]` like compiled-in ones.
 
+use std::sync::Arc;
+
+use kc_admin_api::components::{NoRealmComponents, RealmComponents};
+
 use crate::config::ComponentsConfig;
-use crate::extension::{Extension, ExtensionError};
+use crate::extension::{Extension, ExtensionError, Extensions};
 
 #[cfg(not(feature = "wasm"))]
 const NOT_BUILT_IN: &str =
     "components.directory is set, but this server was built without the `wasm` feature";
+#[cfg(not(feature = "wasm"))]
+const REALMS_NOT_BUILT_IN: &str =
+    "components.realms.enabled is set, but this server was built without the `wasm` feature";
+
+/// What the admin API runs the components realms install with: nothing unless
+/// `components.realms.enabled`.
+#[cfg(not(feature = "wasm"))]
+pub fn realms(
+    config: &ComponentsConfig,
+    _: &Extensions,
+) -> Result<Arc<dyn RealmComponents>, ExtensionError> {
+    if config.realms.enabled {
+        Err(ExtensionError::new(REALMS_NOT_BUILT_IN))
+    } else {
+        Ok(Arc::new(NoRealmComponents))
+    }
+}
 
 /// The components of the configured directory, compiled; none without a directory.
 #[cfg(not(feature = "wasm"))]
@@ -20,38 +41,151 @@ pub fn load(
 }
 
 #[cfg(feature = "wasm")]
-pub use self::wasm::load;
+pub use self::wasm::{load, realms};
 
 #[cfg(feature = "wasm")]
 mod wasm {
     use std::collections::BTreeSet;
     use std::ffi::OsStr;
     use std::path::{Path, PathBuf};
-    use std::sync::Arc;
     use std::time::Duration;
 
     use async_trait::async_trait;
     use futures::{StreamExt, TryStreamExt, stream};
+    use kc_admin_api::components::{ComponentDescription, InspectedComponent};
     use kc_core::{EventSink, SinkError};
-    use kc_model::Event;
-    use kc_model::ProviderId;
+    use kc_model::{Event, ProviderId};
     use kc_wasm::{
         Component, ComponentIdpMapper, ComponentMapper, ComponentSink, ComponentValidator,
         HttpLimits, Limits, Runtime, WasmErrorKind,
     };
     use serde_json::Value;
     use tokio::fs;
+    use tokio::sync::Semaphore;
     use tokio_stream::wrappers::ReadDirStream;
 
-    use super::{ComponentsConfig, Extension, ExtensionError};
+    use super::{
+        Arc, ComponentsConfig, Extension, ExtensionError, Extensions, NoRealmComponents,
+        RealmComponents,
+    };
     use crate::config::resolve_reference;
+    use crate::email_events::EMAIL_LISTENER;
     use crate::event_payload::EventPayload;
-    use crate::extension::{ExtensionConfig, Extensions};
+    use crate::extension::ExtensionConfig;
+    use crate::state::LOG_LISTENER;
+    use crate::webhook::WEBHOOK_SINK;
 
     const COMPONENT_EXTENSION: &str = "wasm";
     const HIDDEN_PREFIX: &str = ".";
     const MIB: usize = 1 << 20;
     const POINT_SEPARATOR: &str = ",";
+    const INSPECTED: &str = "uploaded";
+
+    /// What the admin API runs the components realms install with: nothing unless
+    /// `components.realms.enabled`. They run with the realms' limits and never reach private
+    /// networks; they cannot take the ids the server provides.
+    pub fn realms(
+        config: &ComponentsConfig,
+        extensions: &Extensions,
+    ) -> Result<Arc<dyn RealmComponents>, ExtensionError> {
+        let realms = &config.realms;
+        if !realms.enabled {
+            return Ok(Arc::new(NoRealmComponents));
+        }
+        let runtime = Runtime::new(Limits {
+            cpu: Duration::from_millis(realms.cpu_millis.get()),
+            wall: Duration::from_millis(realms.wall_millis.get()),
+            memory: usize::try_from(realms.memory_mib.get())
+                .unwrap_or(usize::MAX)
+                .saturating_mul(MIB),
+            concurrency: realms.concurrency.get(),
+            http: HttpLimits {
+                private_networks: false,
+                ..limits(config).http
+            },
+        })
+        .map_err(ExtensionError::new)?;
+        let provided = extensions
+            .provider_ids()
+            .into_iter()
+            .chain(
+                [EMAIL_LISTENER, LOG_LISTENER, WEBHOOK_SINK]
+                    .into_iter()
+                    .map(ProviderId::from_builtin),
+            )
+            .collect();
+        Ok(Arc::new(RealmRuntime {
+            runtime,
+            module_limit: realms.module_max_bytes,
+            provided,
+            compiling: Semaphore::new(
+                usize::try_from(realms.concurrency.get()).unwrap_or(usize::MAX),
+            ),
+        }))
+    }
+
+    /// The runtime of the components realms install; it compiles as many modules at once as
+    /// it runs calls.
+    struct RealmRuntime {
+        runtime: Arc<Runtime>,
+        module_limit: usize,
+        provided: BTreeSet<ProviderId>,
+        compiling: Semaphore,
+    }
+
+    #[async_trait]
+    impl RealmComponents for RealmRuntime {
+        fn module_limit(&self) -> Option<usize> {
+            Some(self.module_limit)
+        }
+
+        fn provides(&self, name: &ProviderId) -> bool {
+            self.provided.contains(name)
+        }
+
+        async fn inspect(&self, bytes: Vec<u8>) -> Result<Arc<dyn InspectedComponent>, String> {
+            let _slot = self
+                .compiling
+                .acquire()
+                .await
+                .map_err(|error| error.to_string())?;
+            Component::load(&self.runtime, INSPECTED, bytes)
+                .await
+                .map(|component| Arc::new(Inspected(component)) as Arc<dyn InspectedComponent>)
+                .map_err(|error| error.to_string())
+        }
+    }
+
+    struct Inspected(Component);
+
+    impl InspectedComponent for Inspected {
+        fn description(&self) -> ComponentDescription {
+            let component = &self.0;
+            ComponentDescription {
+                name: component.declared_name().to_owned(),
+                version: component.version().to_owned(),
+                points: component
+                    .points()
+                    .iter()
+                    .map(|point| point.as_str().to_owned())
+                    .collect(),
+                hosts: component.hosts().to_vec(),
+                installation_schema: component.installation_schema().cloned(),
+                usage_schema: component.usage_schema().cloned(),
+                secret_settings: component.secret_settings(),
+            }
+        }
+
+        fn installation_settings(&self, settings: Value) -> Value {
+            self.0.installation_settings(settings)
+        }
+
+        fn check_installation(&self, settings: &Value) -> Result<(), String> {
+            self.0
+                .check_installation(settings)
+                .map_err(|error| error.to_string())
+        }
+    }
 
     /// The components of the configured directory, by file name, compiled; none without a
     /// directory.

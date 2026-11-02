@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 pub use self::administration::{
     AccountConfig, AdminClientConfig, AdminConfig, BootstrapConfig, ExistingRealms, ImportConfig,
 };
-pub use self::components::ComponentsConfig;
+pub use self::components::{ComponentsConfig, RealmComponentsConfig};
 pub use self::jobs::{JobsConfig, OutboxConfig};
 pub use self::listeners::{
     CertificateHeader, ClientCertificateConfig, ForwardedHeader, HttpConfig, ManagementConfig,

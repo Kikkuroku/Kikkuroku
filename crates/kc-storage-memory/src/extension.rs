@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use kc_model::{
     EntityKind, ExtensionModule, ModuleHash, ProviderId, RealmContext, RealmExtension, RealmId,
+    Timestamp,
 };
 use kc_storage::vocabulary::field;
 use kc_storage::{ExtensionRepository, StorageError, StorageResult};
@@ -87,6 +88,33 @@ impl TenantState {
         }
     }
 
+    /// Without the unused modules of `realm` stored before `stored_before`, and how many those
+    /// were.
+    fn without_unused_modules(&self, realm: RealmId, stored_before: Timestamp) -> (Self, u64) {
+        let unused = |(module_realm, hash): &(RealmId, ModuleHash), module: &ExtensionModule| {
+            *module_realm == realm
+                && module.created_at < stored_before
+                && !self
+                    .extensions
+                    .values()
+                    .any(|e| e.realm_id == realm && &e.module == hash)
+        };
+        let kept: imbl::OrdMap<(RealmId, ModuleHash), ExtensionModule> = self
+            .extension_modules
+            .iter()
+            .filter(|(key, module)| !unused(key, module))
+            .map(|(key, module)| (key.clone(), module.clone()))
+            .collect();
+        let deleted = self.extension_modules.len().saturating_sub(kept.len());
+        (
+            Self {
+                extension_modules: kept,
+                ..self.clone()
+            },
+            u64::try_from(deleted).unwrap_or(u64::MAX),
+        )
+    }
+
     fn extension(&self, realm: RealmId, name: &ProviderId) -> Option<&RealmExtension> {
         self.extensions
             .values()
@@ -148,5 +176,14 @@ impl ExtensionRepository for MemoryTenantTransaction {
     ) -> StorageResult<Option<ExtensionModule>> {
         let realm = self.scope(realm)?;
         Ok(self.read(|state| state.extension_modules.get(&(realm, hash.clone())).cloned()))
+    }
+
+    async fn delete_unused_modules(
+        &self,
+        realm: RealmContext,
+        stored_before: Timestamp,
+    ) -> StorageResult<u64> {
+        let realm = self.scope(realm)?;
+        self.write(|state| Ok(state.without_unused_modules(realm, stored_before)))
     }
 }

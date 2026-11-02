@@ -78,3 +78,7 @@ pub const CHECKS: &str = "checks";
 pub const SYNCS: &str = "syncs";
 /// Below a federation provider: making its users local ones.
 pub const UNLINKS: &str = "unlinks";
+/// The WebAssembly components installed in a realm.
+pub const EXTENSIONS: &str = "extensions";
+/// The modules uploaded for a realm's components.
+pub const EXTENSION_MODULES: &str = "extension-modules";

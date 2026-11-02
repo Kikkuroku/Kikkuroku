@@ -1,6 +1,7 @@
 use std::fmt;
 use std::sync::Arc;
 
+use kc_admin_api::components::{NoRealmComponents, RealmComponents};
 use kc_authn::{FlowEngine, HumanChecks, RequiredActions, builtin};
 use kc_broker::{
     Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, SamlConnector,
@@ -81,6 +82,7 @@ pub struct AppState {
     config: Arc<ServerConfig>,
     oidc: Arc<OidcServices>,
     extensions: Arc<Extensions>,
+    realm_components: Arc<dyn RealmComponents>,
     outbox: OutboxWaker,
     events: EventPublisher,
     draining: Draining,
@@ -259,6 +261,7 @@ impl AppState {
             config: Arc::new(config),
             oidc: Arc::new(OidcServices::default()),
             extensions: Arc::new(Extensions::default()),
+            realm_components: Arc::new(NoRealmComponents),
             outbox: OutboxWaker::default(),
             events: EventPublisher::default(),
             draining: Draining::default(),
@@ -324,6 +327,19 @@ impl AppState {
 
     pub fn extensions(&self) -> &Extensions {
         &self.extensions
+    }
+
+    /// The state running the components realms install with `components`.
+    #[must_use]
+    pub fn with_realm_components(self, components: Arc<dyn RealmComponents>) -> Self {
+        Self {
+            realm_components: components,
+            ..self
+        }
+    }
+
+    pub(crate) fn realm_components(&self) -> Arc<dyn RealmComponents> {
+        Arc::clone(&self.realm_components)
     }
 
     #[must_use]

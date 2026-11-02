@@ -402,6 +402,25 @@ impl Extensions {
             })
     }
 
+    /// The ids the extensions provide something under, which realms' components cannot take.
+    pub fn provider_ids(&self) -> std::collections::BTreeSet<ProviderId> {
+        provider_ids_of(&self.authenticators)
+            .chain(provider_ids_of(&self.required_actions))
+            .chain(provider_ids_of(&self.protocol_mappers))
+            .chain(provider_ids_of(&self.idp_mappers))
+            .chain(provider_ids_of(&self.connectors))
+            .chain(provider_ids_of(&self.presets))
+            .chain(provider_ids_of(&self.listeners))
+            .chain(provider_ids_of(&self.sinks))
+            .chain(provider_ids_of(&self.validators))
+            .chain(provider_ids_of(&self.awaited_validators))
+            .chain(provider_ids_of(&self.human_checks))
+            .chain(provider_ids_of(&self.user_federations))
+            .chain(provider_ids_of(&self.ldap_mappers))
+            .chain(provider_ids_of(&self.health_checks))
+            .collect()
+    }
+
     /// The user profile's validators: the built-in ones and the extensions' custom and awaited
     /// ones.
     pub fn validators(&self) -> ValidatorRegistry {
@@ -492,6 +511,10 @@ enum Sink {
     /// The realms that name it.
     Named(Arc<dyn EventSink>),
     Everywhere(Arc<dyn EventSink>),
+}
+
+fn provider_ids_of<T>(entries: &[(ProviderId, T)]) -> impl Iterator<Item = ProviderId> + '_ {
+    entries.iter().map(|(id, _)| id.clone())
 }
 
 fn with<T>(entries: Vec<(ProviderId, T)>, id: ProviderId, entry: T) -> Vec<(ProviderId, T)> {

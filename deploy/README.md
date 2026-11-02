@@ -35,6 +35,9 @@ mounted secret.
 Components that send HTTP (event sinks) reach only the hosts they declare, over `https`, at
 public addresses; `components.private_networks = true` lets them call services of your own
 network, and `KC_COMPONENTS__ALLOW_HTTP=true` plain `http` for development.
+`KC_COMPONENTS__REALMS__ENABLED=true` lets realm administrators upload and install components
+through the admin API, within the `components.realms` limits; theirs never reach private
+networks.
 
 - `kc-server` as a static binary on `gcr.io/distroless/static-debian13:nonroot`: no libc, no
   shell, user 65532.

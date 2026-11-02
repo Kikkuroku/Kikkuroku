@@ -81,3 +81,12 @@ pub(super) const COMPONENT_HTTP_REQUESTS: NonZeroU32 =
 pub(super) const COMPONENT_HTTP_MAX_BYTES: usize = 1024 * 1024;
 pub(super) const COMPONENT_HTTP_TIMEOUT_SECS: NonZeroU64 =
     NonZeroU64::new(10).expect("ten seconds are not zero");
+pub(super) const REALM_COMPONENT_MODULE_MAX_BYTES: usize = 8 * 1024 * 1024;
+pub(super) const REALM_COMPONENT_CPU_MILLIS: NonZeroU64 =
+    NonZeroU64::new(10).expect("ten milliseconds are not zero");
+pub(super) const REALM_COMPONENT_WALL_MILLIS: NonZeroU64 =
+    NonZeroU64::new(5_000).expect("five seconds are not zero");
+pub(super) const REALM_COMPONENT_MEMORY_MIB: NonZeroU32 =
+    NonZeroU32::new(16).expect("16 MiB are not zero");
+pub(super) const REALM_COMPONENT_CONCURRENCY: NonZeroU32 =
+    NonZeroU32::new(8).expect("eight calls are not zero");

@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use kc_model::{
-    ExtensionModule, ModuleHash, ProviderId, RealmContext, RealmExtension, RealmScoped,
+    ExtensionModule, ModuleHash, ProviderId, RealmContext, RealmExtension, RealmScoped, Timestamp,
 };
 use kc_storage::{ExtensionRepository, StorageResult};
 
@@ -59,5 +59,17 @@ impl ExtensionRepository for CachedTenantTransaction {
         hash: &ModuleHash,
     ) -> StorageResult<Option<ExtensionModule>> {
         self.inner.extensions().get_module(realm, hash).await
+    }
+
+    async fn delete_unused_modules(
+        &self,
+        realm: RealmContext,
+        stored_before: Timestamp,
+    ) -> StorageResult<u64> {
+        self.touch(realm);
+        self.inner
+            .extensions()
+            .delete_unused_modules(realm, stored_before)
+            .await
     }
 }

@@ -130,6 +130,56 @@ pub async fn extensions(store: &dyn Store) {
             .is_some()
     );
 
+    let (third, fourth) = (hash('c'), hash('d'));
+    let stored_at = |module: ExtensionModule, at| ExtensionModule {
+        created_at: at,
+        ..module
+    };
+    extensions
+        .put_module(stored_at(
+            module(&third, b"\0asm-3"),
+            at() - chrono::TimeDelta::hours(2),
+        ))
+        .await
+        .unwrap();
+    extensions
+        .put_module(stored_at(module(&fourth, b"\0asm-4"), at()))
+        .await
+        .unwrap();
+    assert_eq!(
+        extensions
+            .delete_unused_modules(f.realm, at() - chrono::TimeDelta::hours(1))
+            .await
+            .unwrap(),
+        1,
+        "only the unused module stored before the cutoff"
+    );
+    assert_eq!(extensions.get_module(f.realm, &third).await.unwrap(), None);
+    assert!(
+        extensions
+            .get_module(f.realm, &fourth)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(
+        extensions
+            .delete_unused_modules(f.realm, at() + chrono::TimeDelta::hours(1))
+            .await
+            .unwrap(),
+        1,
+        "a later cutoff takes the newer unused module too"
+    );
+    assert_eq!(extensions.get_module(f.realm, &fourth).await.unwrap(), None);
+    assert!(
+        extensions
+            .get_module(f.realm, &second)
+            .await
+            .unwrap()
+            .is_some(),
+        "a module an installation runs stays, however old"
+    );
+
     let other = tx
         .realms()
         .create(Realm::new(RealmId::generate(), f.tenant, parse("other")))

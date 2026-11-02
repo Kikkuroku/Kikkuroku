@@ -242,6 +242,8 @@ pub enum AdminResource {
     RealmLocalization,
     /// A user's account at an identity provider.
     FederatedIdentity,
+    /// A WebAssembly component installed in the realm, or a module uploaded for one.
+    Extension,
 }
 
 /// Who performed an admin operation; admins may act on realms other than their own.

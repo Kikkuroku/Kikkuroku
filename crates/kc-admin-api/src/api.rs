@@ -23,6 +23,9 @@ pub(crate) const SAML_METADATA: kc_openapi::Media = kc_openapi::Media(&[
     media_type::XML[1],
 ]);
 
+/// WebAssembly components come as their binary modules.
+pub(crate) const WASM_MODULE: kc_openapi::Media = kc_openapi::Media(&[media_type::WASM]);
+
 /// What an operation requires of its caller.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Requirement {
