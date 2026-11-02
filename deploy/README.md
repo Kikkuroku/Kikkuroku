@@ -32,6 +32,9 @@ Each `<name>.wasm` is configured in `[extensions.<name>]` or with
 `KC_EXTENSIONS__<NAME>__<KEY>` variables (keys match the component's settings ignoring case,
 `_` and `-`: `API_KEY` sets `apiKey`), secret settings as `env:` or `file:` references, e.g. to a
 mounted secret.
+Components that send HTTP (event sinks) reach only the hosts they declare, over `https`, at
+public addresses; `components.private_networks = true` lets them call services of your own
+network, and `KC_COMPONENTS__ALLOW_HTTP=true` plain `http` for development.
 
 - `kc-server` as a static binary on `gcr.io/distroless/static-debian13:nonroot`: no libc, no
   shell, user 65532.

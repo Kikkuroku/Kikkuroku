@@ -1,5 +1,5 @@
-//! A protocol mapper, identity provider mapper and profile validator for the host's tests; its
-//! `behaviour` setting picks what it does.
+//! A protocol mapper, identity provider mapper, profile validator and event sink for the host's
+//! tests; its `behaviour` setting picks what it does.
 
 use serde_json::{Map, Value, json};
 
@@ -11,6 +11,7 @@ wit_bindgen::generate!({
             include kikkuroku:extension/protocol-mapper-component@0.1.0;
             include kikkuroku:extension/idp-mapper-component@0.1.0;
             include kikkuroku:extension/profile-validator-component@0.1.0;
+            include kikkuroku:extension/event-sink-component@0.1.0;
         }
     ",
     path: "../../../../../wit",
@@ -18,10 +19,12 @@ wit_bindgen::generate!({
     generate_all,
 });
 
+use exports::kikkuroku::extension::event_sink::{self, Delivery};
 use exports::kikkuroku::extension::idp_mapper::{self, Account, Mapping as IdentityMapping};
 use exports::kikkuroku::extension::plugin::{self, Metadata};
 use exports::kikkuroku::extension::profile_validator::{self, ValueCheck, Violation};
 use exports::kikkuroku::extension::protocol_mapper::{self, Failure, Mapping, Token};
+use kikkuroku::extension::http::{HttpError, Request, send};
 use kikkuroku::extension::log::{Level, log};
 
 struct TestMapper;
@@ -36,7 +39,8 @@ impl plugin::Guest for TestMapper {
                     "type": "object",
                     "properties": {
                         "prefix": {"type": "string"},
-                        "apiKey": {"type": "string", "writeOnly": true}
+                        "apiKey": {"type": "string", "writeOnly": true},
+                        "url": {"type": "string"}
                     },
                     "required": ["prefix"],
                     "additionalProperties": false
@@ -48,7 +52,7 @@ impl plugin::Guest for TestMapper {
                     "type": "object",
                     "properties": {
                         "behaviour": {
-                            "enum": ["claim", "loop", "allocate", "panic", "garbage", "fail"]
+                            "enum": ["claim", "loop", "allocate", "panic", "garbage", "fail", "http"]
                         },
                         "claim": {"type": "string"},
                         "forbidden": {"type": "string"}
@@ -57,6 +61,7 @@ impl plugin::Guest for TestMapper {
                 })
                 .to_string(),
             ),
+            hosts: vec!["127.0.0.1".to_owned(), "*.example.com".to_owned()],
         }
     }
 }
@@ -87,6 +92,15 @@ impl protocol_mapper::Guest for TestMapper {
                 audiences: Vec::new(),
             }),
             "fail" => Err(Failure::Unavailable("the test mapper is down".to_owned())),
+            "http" => match send(&Request {
+                method: "GET".to_owned(),
+                url: "https://api.example.com/".to_owned(),
+                headers: Vec::new(),
+                body: Vec::new(),
+            }) {
+                Err(HttpError::Refused(reason)) => Err(Failure::Refused(reason)),
+                other => Err(Failure::Invalid(format!("unexpected: {other:?}"))),
+            },
             _ => claim(&mapping, setting("claim").unwrap_or("team")),
         }
     }
@@ -131,6 +145,32 @@ impl profile_validator::Guest for TestMapper {
                     parameters: vec![forbidden],
                 }))
             }
+        }
+    }
+}
+
+impl event_sink::Guest for TestMapper {
+    /// Posts the event to the installation's `url`.
+    fn deliver(delivery: Delivery) -> Result<(), Failure> {
+        let installation = parse(&delivery.installation)?;
+        let url = installation["url"]
+            .as_str()
+            .ok_or_else(|| Failure::Invalid("no url to deliver to".to_owned()))?;
+        let response = send(&Request {
+            method: "POST".to_owned(),
+            url: url.to_owned(),
+            headers: vec![("content-type".to_owned(), "application/json".to_owned())],
+            body: delivery.event.into_bytes(),
+        })
+        .map_err(|error| match error {
+            HttpError::Refused(reason) => Failure::Refused(reason),
+            HttpError::Unavailable(reason) => Failure::Unavailable(reason),
+            HttpError::TooLarge => Failure::Invalid("the answer is too large".to_owned()),
+        })?;
+        match response.status {
+            200..300 => Ok(()),
+            500.. | 429 => Err(Failure::Unavailable(format!("answered {}", response.status))),
+            status => Err(Failure::Refused(format!("answered {status}"))),
         }
     }
 }

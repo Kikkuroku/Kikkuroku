@@ -30,10 +30,14 @@ mod wasm {
     use std::sync::Arc;
     use std::time::Duration;
 
+    use async_trait::async_trait;
     use futures::{StreamExt, TryStreamExt, stream};
+    use kc_core::{EventSink, SinkError};
+    use kc_model::Event;
     use kc_model::ProviderId;
     use kc_wasm::{
-        Component, ComponentIdpMapper, ComponentMapper, ComponentValidator, Limits, Runtime,
+        Component, ComponentIdpMapper, ComponentMapper, ComponentSink, ComponentValidator,
+        HttpLimits, Limits, Runtime, WasmErrorKind,
     };
     use serde_json::Value;
     use tokio::fs;
@@ -41,6 +45,7 @@ mod wasm {
 
     use super::{ComponentsConfig, Extension, ExtensionError};
     use crate::config::resolve_reference;
+    use crate::event_payload::EventPayload;
     use crate::extension::{ExtensionConfig, Extensions};
 
     const COMPONENT_EXTENSION: &str = "wasm";
@@ -74,6 +79,13 @@ mod wasm {
                 .unwrap_or(usize::MAX)
                 .saturating_mul(MIB),
             concurrency: config.concurrency.get(),
+            http: HttpLimits {
+                requests: config.http_requests.get(),
+                response_bytes: config.http_max_bytes,
+                timeout: Duration::from_secs(config.http_timeout_secs.get()),
+                allow_http: config.allow_http,
+                private_networks: config.private_networks,
+            },
         }
     }
 
@@ -128,8 +140,8 @@ mod wasm {
         }))
     }
 
-    /// A component as an extension: it provides the protocol mapper, identity provider mapper
-    /// and profile validator named like it, those of them it implements.
+    /// A component as an extension: it provides the protocol mapper, identity provider mapper,
+    /// profile validator and event sink named like it, those of them it implements.
     struct ComponentExtension {
         runtime: Arc<Runtime>,
         component: Arc<Component>,
@@ -167,14 +179,43 @@ mod wasm {
             } else {
                 extensions
             };
-            Ok(if component.validates_values() {
+            let extensions = if component.validates_values() {
                 let validator =
                     ComponentValidator::new(Arc::clone(runtime), Arc::clone(component), &settings)
                         .map_err(ExtensionError::new)?;
-                extensions.with_awaited_validator(id, Arc::new(validator))
+                extensions.with_awaited_validator(id.clone(), Arc::new(validator))
+            } else {
+                extensions
+            };
+            Ok(if component.delivers_events() {
+                let sink =
+                    ComponentSink::new(Arc::clone(runtime), Arc::clone(component), &settings)
+                        .map_err(ExtensionError::new)?;
+                extensions.with_event_sink(id, Arc::new(ComponentEvents(sink)))
             } else {
                 extensions
             })
+        }
+    }
+
+    /// An event sink a component implements: it receives events as webhooks do. Answers that
+    /// may pass later are retried, the others given up.
+    struct ComponentEvents(ComponentSink);
+
+    #[async_trait]
+    impl EventSink for ComponentEvents {
+        async fn deliver(&self, event: &Event) -> Result<(), SinkError> {
+            let payload =
+                serde_json::to_string(&EventPayload::from(event)).map_err(SinkError::permanent)?;
+            self.0
+                .deliver(event.realm(), payload)
+                .await
+                .map_err(|error| match error.kind() {
+                    WasmErrorKind::Unavailable | WasmErrorKind::TimedOut | WasmErrorKind::Host => {
+                        SinkError::retryable(error)
+                    }
+                    _ => SinkError::permanent(error),
+                })
         }
     }
 

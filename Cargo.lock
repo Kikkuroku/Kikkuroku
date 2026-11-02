@@ -2728,16 +2728,19 @@ name = "kc-wasm"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "chrono",
  "jsonschema",
  "kc-broker",
  "kc-core",
  "kc-model",
  "kc-oidc",
+ "reqwest",
  "serde",
  "serde_json",
  "tokio",
  "tracing",
+ "url",
  "wasmtime",
  "wasmtime-wasi",
 ]

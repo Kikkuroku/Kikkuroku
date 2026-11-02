@@ -76,3 +76,8 @@ pub(super) const COMPONENT_MEMORY_MIB: NonZeroU32 =
     NonZeroU32::new(64).expect("64 MiB are not zero");
 pub(super) const COMPONENT_CONCURRENCY: NonZeroU32 =
     NonZeroU32::new(16).expect("sixteen calls are not zero");
+pub(super) const COMPONENT_HTTP_REQUESTS: NonZeroU32 =
+    NonZeroU32::new(8).expect("eight requests are not zero");
+pub(super) const COMPONENT_HTTP_MAX_BYTES: usize = 1024 * 1024;
+pub(super) const COMPONENT_HTTP_TIMEOUT_SECS: NonZeroU64 =
+    NonZeroU64::new(10).expect("ten seconds are not zero");

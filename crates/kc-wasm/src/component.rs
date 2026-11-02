@@ -8,6 +8,8 @@ use serde_json::{Map, Value};
 use wasmtime::component::{Instance, InstancePre};
 use wasmtime::{Store, Trap};
 
+use crate::bindings::event_sink::EventSinkComponentIndices;
+use crate::bindings::event_sink::exports::kikkuroku::extension::event_sink::Delivery;
 use crate::bindings::idp_mapper::IdpMapperComponentIndices;
 use crate::bindings::idp_mapper::exports::kikkuroku::extension::idp_mapper::{
     Account, Mapping as IdentityMapping,
@@ -24,6 +26,7 @@ use crate::bindings::protocol_mapper::exports::kikkuroku::extension::protocol_ma
 };
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
 use crate::host::HostState;
+use crate::outbound::Calls;
 use crate::runtime::Runtime;
 use crate::settings::{self, Schema};
 
@@ -39,6 +42,9 @@ pub struct Component {
     claims: Option<ProtocolMapperComponentIndices>,
     identities: Option<IdpMapperComponentIndices>,
     values: Option<ProfileValidatorComponentIndices>,
+    events: Option<EventSinkComponentIndices>,
+    /// The hosts it declared it sends HTTP requests to.
+    hosts: Arc<[String]>,
     installation: Option<Schema>,
     usage: Option<Schema>,
 }
@@ -63,19 +69,22 @@ impl Component {
         let claims = ProtocolMapperComponentIndices::new(&pre);
         let identities = IdpMapperComponentIndices::new(&pre);
         let values = ProfileValidatorComponentIndices::new(&pre);
-        if let (Err(claims), Err(identities), Err(values)) = (&claims, &identities, &values) {
+        let events = EventSinkComponentIndices::new(&pre);
+        if let (Err(claims), Err(identities), Err(values), Err(events)) =
+            (&claims, &identities, &values, &events)
+        {
             return Err(WasmError::new(
                 WasmErrorKind::Invalid,
                 format!(
                     "the component implements no extension point the server knows \
                      (protocol mapper: {claims}; identity provider mapper: {identities}; \
-                     profile validator: {values})"
+                     profile validator: {values}; event sink: {events})"
                 ),
             ));
         }
         let name: Arc<str> = Arc::from(name);
         let metadata = within(runtime, async {
-            let (mut store, instance) = instance(runtime, &pre, &name, INSTALLING).await?;
+            let (mut store, instance) = instance(runtime, &pre, &name, INSTALLING, None).await?;
             plugin
                 .load(&mut store, &instance)
                 .map_err(|error| trapped(&error, &store))?
@@ -95,6 +104,8 @@ impl Component {
             claims: claims.ok(),
             identities: identities.ok(),
             values: values.ok(),
+            events: events.ok(),
+            hosts: metadata.hosts.into(),
         })
     }
 
@@ -111,6 +122,16 @@ impl Component {
     /// Whether the component checks values of the user profile (`profile-validator`).
     pub fn validates_values(&self) -> bool {
         self.values.is_some()
+    }
+
+    /// Whether the component receives events (`event-sink`).
+    pub fn delivers_events(&self) -> bool {
+        self.events.is_some()
+    }
+
+    /// The hosts the component declared it sends HTTP requests to.
+    pub fn hosts(&self) -> &[String] {
+        &self.hosts
     }
 
     pub fn name(&self) -> &str {
@@ -163,7 +184,8 @@ impl Component {
             .as_ref()
             .ok_or_else(|| absent("protocol mapper"))?;
         within(runtime, async {
-            let (mut store, instance) = instance(runtime, &self.pre, &self.name, tenant).await?;
+            let (mut store, instance) =
+                instance(runtime, &self.pre, &self.name, tenant, None).await?;
             indices
                 .load(&mut store, &instance)
                 .map_err(|error| trapped(&error, &store))?
@@ -186,12 +208,39 @@ impl Component {
             .as_ref()
             .ok_or_else(|| absent("profile validator"))?;
         within(runtime, async {
-            let (mut store, instance) = instance(runtime, &self.pre, &self.name, tenant).await?;
+            let (mut store, instance) =
+                instance(runtime, &self.pre, &self.name, tenant, None).await?;
             indices
                 .load(&mut store, &instance)
                 .map_err(|error| trapped(&error, &store))?
                 .kikkuroku_extension_profile_validator()
                 .call_check_value(&mut store, check)
+                .await
+                .map_err(|error| trapped(&error, &store))
+        })
+        .await
+    }
+
+    pub(crate) async fn deliver(
+        &self,
+        runtime: &Runtime,
+        tenant: &str,
+        delivery: &Delivery,
+    ) -> WasmResult<Result<(), Failure>> {
+        let indices = self.events.as_ref().ok_or_else(|| absent("event sink"))?;
+        let calls = Calls::new(
+            runtime.client().clone(),
+            Arc::clone(&self.hosts),
+            runtime.limits().http,
+        );
+        within(runtime, async {
+            let (mut store, instance) =
+                instance(runtime, &self.pre, &self.name, tenant, Some(calls)).await?;
+            indices
+                .load(&mut store, &instance)
+                .map_err(|error| trapped(&error, &store))?
+                .kikkuroku_extension_event_sink()
+                .call_deliver(&mut store, delivery)
                 .await
                 .map_err(|error| trapped(&error, &store))
         })
@@ -209,7 +258,8 @@ impl Component {
             .as_ref()
             .ok_or_else(|| absent("identity provider mapper"))?;
         within(runtime, async {
-            let (mut store, instance) = instance(runtime, &self.pre, &self.name, tenant).await?;
+            let (mut store, instance) =
+                instance(runtime, &self.pre, &self.name, tenant, None).await?;
             indices
                 .load(&mut store, &instance)
                 .map_err(|error| trapped(&error, &store))?
@@ -254,17 +304,19 @@ fn absent(point: &str) -> WasmError {
     )
 }
 
-/// A store for one call and the component instantiated in it.
+/// A store for one call and the component instantiated in it; `http` is what the call may send.
 async fn instance(
     runtime: &Runtime,
     pre: &InstancePre<HostState>,
     name: &Arc<str>,
     tenant: &str,
+    http: Option<Calls>,
 ) -> WasmResult<(Store<HostState>, Instance)> {
     let mut store = runtime.store(HostState::new(
         Arc::clone(name),
         tenant.to_owned(),
         runtime.limits().memory,
+        http,
     ));
     let instance = pre
         .instantiate_async(&mut store)

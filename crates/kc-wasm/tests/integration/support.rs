@@ -17,6 +17,7 @@ pub(crate) fn limits() -> Limits {
         wall: Duration::from_secs(5),
         memory: 8 << 20,
         concurrency: 8,
+        ..Limits::default()
     }
 }
 

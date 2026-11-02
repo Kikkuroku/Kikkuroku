@@ -32,6 +32,8 @@ interface plugin {
         installation-schema: option<json>,
         /// JSON Schema of the settings of each use, an object of string values.
         usage-schema: option<json>,
+        /// Hosts the component sends HTTP requests to; `*.example.com` covers its subdomains.
+        hosts: list<string>,
     }
 
     describe: func() -> metadata;
@@ -48,6 +50,36 @@ interface log {
     }
 
     log: func(level: level, message: string);
+}
+
+/// HTTP requests a component sends through the server: `https` only, to the hosts it declared,
+/// within the server's limits. Only extension points that do I/O may send them.
+interface http {
+    record request {
+        method: string,
+        url: string,
+        headers: list<tuple<string, string>>,
+        body: list<u8>,
+    }
+
+    record response {
+        status: u16,
+        headers: list<tuple<string, string>>,
+        body: list<u8>,
+    }
+
+    variant http-error {
+        /// The request breaks the rules: not `https`, a host the component did not declare, an
+        /// address the server does not reach, too many requests in one call, or an extension
+        /// point that sends none.
+        refused(string),
+        /// The receiver cannot be reached or did not answer in time.
+        unavailable(string),
+        /// The answer is larger than the server reads.
+        too-large,
+    }
+
+    send: func(request: request) -> result<response, http-error>;
 }
 
 /// Contributes claims to a token.
@@ -133,6 +165,24 @@ interface profile-validator {
     check-value: func(check: value-check) -> result<option<violation>, failure>;
 }
 
+/// Receives the events of the realms that name it, at least once each, after the transaction
+/// that recorded them committed.
+interface event-sink {
+    use types.{call-context, failure, json};
+
+    record delivery {
+        context: call-context,
+        /// The installation settings, a JSON object.
+        installation: json,
+        /// The event as webhooks receive it: `version`, `tenantId`, `realmId`, `type` and
+        /// `event`. Repeated deliveries carry the same event id.
+        event: json,
+    }
+
+    /// `unavailable` failures are delivered again later; the others are not.
+    deliver: func(delivery: delivery) -> result<_, failure>;
+}
+
 /// What every component implements; the server asks it once, when it loads the component.
 world plugin-component {
     import log;
@@ -155,4 +205,11 @@ world profile-validator-component {
     import log;
     export plugin;
     export profile-validator;
+}
+
+world event-sink-component {
+    import log;
+    import http;
+    export plugin;
+    export event-sink;
 }

@@ -9,9 +9,11 @@ use wasmtime::{
     UpdateDeadline,
 };
 
+use crate::bindings::event_sink::kikkuroku::extension::http;
 use crate::bindings::plugin::PluginComponent;
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
 use crate::host::HostState;
+use crate::outbound::{self, HttpLimits};
 
 /// How often the engine's epoch advances: the unit of a call's CPU budget.
 const TICK: Duration = Duration::from_millis(1);
@@ -34,6 +36,8 @@ pub struct Limits {
     pub memory: usize,
     /// Calls running at once; more wait for a free slot.
     pub concurrency: u32,
+    /// HTTP requests of the extension points that do I/O.
+    pub http: HttpLimits,
 }
 
 impl Default for Limits {
@@ -43,6 +47,7 @@ impl Default for Limits {
             wall: Duration::from_secs(30),
             memory: 64 * MIB,
             concurrency: 16,
+            http: HttpLimits::default(),
         }
     }
 }
@@ -52,6 +57,7 @@ impl Default for Limits {
 pub struct Runtime {
     engine: Engine,
     linker: Linker<HostState>,
+    client: reqwest::Client,
     limits: Limits,
     slots: Arc<Semaphore>,
 }
@@ -66,6 +72,9 @@ impl Runtime {
             |state| state,
         )
         .map_err(host)?;
+        http::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |state| state)
+            .map_err(host)?;
+        let client = outbound::client(&limits.http)?;
         let ticking = engine.weak();
         thread::Builder::new()
             .name(TICKER_THREAD.to_owned())
@@ -74,6 +83,7 @@ impl Runtime {
         Ok(Arc::new(Self {
             engine,
             linker,
+            client,
             limits,
             slots: Arc::new(Semaphore::new(
                 usize::try_from(limits.concurrency).unwrap_or(usize::MAX),
@@ -91,6 +101,11 @@ impl Runtime {
 
     pub(crate) fn linker(&self) -> &Linker<HostState> {
         &self.linker
+    }
+
+    /// The client HTTP requests of components go out with.
+    pub(crate) fn client(&self) -> &reqwest::Client {
+        &self.client
     }
 
     /// A free slot, waited for.

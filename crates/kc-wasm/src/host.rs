@@ -5,16 +5,22 @@ use wasmtime::{StoreLimits, StoreLimitsBuilder};
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
+use crate::bindings::event_sink::kikkuroku::extension::http::{
+    Host as Http, HttpError, Request, Response,
+};
 use crate::bindings::plugin::kikkuroku::extension::log::{Host as Log, Level};
 use crate::bindings::plugin::kikkuroku::extension::types::Host as Types;
+use crate::outbound::Calls;
 
 /// Lines a call may write to the log.
 const LOG_LINES: u32 = 32;
 /// What a call's standard error keeps, e.g. a panic's message.
 const STDERR_BYTES: usize = 4096;
+const NO_HTTP: &str = "this extension point sends no HTTP requests";
 
 /// What one call of a component sees: WASI without files, environment or network, its memory
-/// limit, and where its log lines and standard error go.
+/// limit, where its log lines and standard error go, and the HTTP requests it may send, if
+/// any.
 pub(crate) struct HostState {
     wasi: WasiCtx,
     table: ResourceTable,
@@ -23,10 +29,16 @@ pub(crate) struct HostState {
     component: Arc<str>,
     tenant: String,
     lines: u32,
+    http: Option<Calls>,
 }
 
 impl HostState {
-    pub(crate) fn new(component: Arc<str>, tenant: String, memory: usize) -> Self {
+    pub(crate) fn new(
+        component: Arc<str>,
+        tenant: String,
+        memory: usize,
+        http: Option<Calls>,
+    ) -> Self {
         let stderr = MemoryOutputPipe::new(STDERR_BYTES);
         let wasi = WasiCtxBuilder::new()
             .stderr(stderr.clone())
@@ -45,6 +57,7 @@ impl HostState {
             component,
             tenant,
             lines: LOG_LINES,
+            http,
         }
     }
 
@@ -68,6 +81,15 @@ impl WasiView for HostState {
 }
 
 impl Types for HostState {}
+
+impl Http for HostState {
+    async fn send(&mut self, request: Request) -> Result<Response, HttpError> {
+        match self.http.as_mut() {
+            Some(calls) => calls.send(request).await,
+            None => Err(HttpError::Refused(NO_HTTP.to_owned())),
+        }
+    }
+}
 
 impl Log for HostState {
     fn log(&mut self, level: Level, message: String) {
