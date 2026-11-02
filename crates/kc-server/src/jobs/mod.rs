@@ -28,6 +28,8 @@ pub use self::outbox::{OutboxJob, OutboxRound, OutboxWaker};
 /// Names of the jobs one instance runs at a time.
 pub mod job {
     pub const PURGE: &str = "purge";
+    /// The bootstrap and the startup import.
+    pub const STARTUP: &str = "startup";
 }
 
 fn named(job: &'static str) -> JobName {
@@ -37,6 +39,27 @@ fn named(job: &'static str) -> JobName {
 /// Rounds a job's lease lasts: an instance that stopped without releasing it is replaced after
 /// at most this many rounds.
 const LEASE_ROUNDS: u32 = 3;
+
+/// How often an instance waiting for the startup's lease tries again, and its holder renews it.
+const STARTUP_ROUND: Duration = Duration::from_secs(5);
+
+/// Runs `work` on one instance at a time: `holder` waits until it holds the startup's lease,
+/// keeps it while `work` runs and releases it then, so instances starting together bootstrap
+/// and import one after the other.
+pub async fn at_startup<T>(
+    store: Arc<dyn Store>,
+    holder: InstanceId,
+    work: impl Future<Output = T>,
+) -> StorageResult<T> {
+    Leased::new(
+        store,
+        named(job::STARTUP),
+        holder,
+        STARTUP_ROUND.saturating_mul(LEASE_ROUNDS),
+    )
+    .alone(STARTUP_ROUND, work)
+    .await
+}
 
 /// Periodically removes expired sessions, authentication sessions, single-use entries,
 /// revocations, initial access tokens and events past their realm's retention, in every

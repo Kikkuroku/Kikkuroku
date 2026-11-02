@@ -115,3 +115,49 @@ Upgrades:
 On `SIGTERM` an instance fails its readiness check for `shutdown.delay_secs` while it still
 serves, then finishes the requests in flight. Point the load balancer's health check at
 `http://<vm>:9000/health/ready` with an interval below `shutdown.delay_secs`.
+
+## Realms as files
+
+Realms can be kept as realm documents (`docs/migration/m9-export-import.md`) next to the
+deployment. `import/system/example.yaml` is one to start from: a realm `example` with a browser
+application (`example-web`, a public client with PKCE), the API it calls (`example-api`, holding
+the roles `reader` and `editor`), a worker calling the API with its own keys (`example-worker`,
+client credentials with `private_key_jwt`), an `api` scope granting the API's audience and roles,
+the realm roles `user` and `admin`, and the groups `admins` and `editors`. It holds no users and
+no secrets. A test imports it, so it stays valid.
+
+From the command line, against the configured storage:
+
+```sh
+kc-server import --tenant system --file deploy/import/system/example.yaml --dry-run
+kc-server import --tenant system --file deploy/import/system/example.yaml
+```
+
+At every start, from `import.directory`, which holds one directory per tenant (`system` here):
+new realms are created, existing ones skipped, or with `import.existing = "converge"` brought
+back to their documents. Instances starting together import one after the other; the others
+wait (see `docs/migration/m21-ha.md`, "Periodic jobs"), so a large import delays their start
+too.
+
+- VMs: copy `import/` to `/etc/kikkuroku/import` and add `[import]` with
+  `directory = "/etc/kikkuroku/import"` to `kikkuroku.toml`.
+- Kubernetes: put the documents into a ConfigMap
+  (`kubectl -n identity create configmap kikkuroku-realms --from-file=deploy/import/system/`) and
+  mount it:
+
+  ```yaml
+  config:
+    import:
+      directory: /realms
+      existing: converge
+  extraVolumes:
+    - name: realms
+      configMap:
+        name: kikkuroku-realms
+  extraVolumeMounts:
+    - name: realms
+      mountPath: /realms/system
+      readOnly: true
+  ```
+
+`kc-server schema` prints the documents' JSON Schema for editors and validators.

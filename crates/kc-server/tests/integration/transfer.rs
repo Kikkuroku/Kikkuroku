@@ -31,6 +31,8 @@ const NOWHERE: &str = "nowhere";
 const MOVED: &str = "moved";
 const SHOP_YAML_FILE: &str = "shop.yaml";
 const OUTLET_YAML_FILE: &str = "outlet.yml";
+/// The example documents of `deploy/import`, one directory per tenant.
+const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../deploy/import");
 
 fn document(realm: &str, role: &str) -> Value {
     json!({"version": 1, "realm": {"name": realm}, "roles": [{"name": role}]})
@@ -81,8 +83,16 @@ impl Setup {
     }
 
     async fn import(&self, existing: ExistingRealms) -> Vec<(String, Outcome)> {
+        self.import_from(&self.directory, existing).await
+    }
+
+    async fn import_from(
+        &self,
+        directory: &Path,
+        existing: ExistingRealms,
+    ) -> Vec<(String, Outcome)> {
         let config = ImportConfig {
-            directory: Some(self.directory.clone()),
+            directory: Some(directory.to_owned()),
             existing,
         };
         import_directory(
@@ -362,6 +372,31 @@ async fn yaml_documents_import_and_export_like_json_ones() {
         read_document::<RealmDocument>(&path).await,
         Err(TransferError::Parse(..))
     ));
+}
+
+#[tokio::test]
+async fn the_example_documents_import_and_converge_without_changes() {
+    let setup = Setup::new().await;
+    let examples = Path::new(EXAMPLES);
+    let imported = setup.import_from(examples, ExistingRealms::Skip).await;
+    assert!(!imported.is_empty());
+    assert!(
+        imported
+            .iter()
+            .all(|(_, outcome)| matches!(outcome, Outcome::Imported(_))),
+        "{imported:?}"
+    );
+
+    let converged = setup.import_from(examples, ExistingRealms::Converge).await;
+    assert!(
+        converged.iter().all(|(_, outcome)| matches!(
+            outcome,
+            Outcome::Imported(report) if report.entries.created.is_empty()
+                && report.entries.updated.is_empty()
+                && report.entries.deleted.is_empty()
+        )),
+        "{converged:?}"
+    );
 }
 
 /// A document for the realm `realm` with the role `READER` and `count` users holding it; the
