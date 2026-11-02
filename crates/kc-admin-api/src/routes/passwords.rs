@@ -97,7 +97,13 @@ async fn set_password(
         PasswordHandling::Provider => {
             let stored = with_update_password(user.clone(), body.temporary);
             provider_password(&request, &stored, password).await?;
-            return password_changed(request, user, body.temporary, segment::PASSWORD).await;
+            return Box::pin(password_changed(
+                request,
+                user,
+                body.temporary,
+                segment::PASSWORD,
+            ))
+            .await;
         }
         PasswordHandling::Realm => {}
     }
@@ -113,7 +119,13 @@ async fn set_password(
         .map_err(|violations| {
             AdminError::validation(violations.into_iter().map(violation_error).collect())
         })?;
-    password_changed(request, user, body.temporary, segment::PASSWORD).await
+    Box::pin(password_changed(
+        request,
+        user,
+        body.temporary,
+        segment::PASSWORD,
+    ))
+    .await
 }
 
 /// Makes a password hashed elsewhere the user's password. Only hashes a built-in verifier can
@@ -141,7 +153,13 @@ async fn import_password_hash(
         request.now,
     )
     .await?;
-    password_changed(request, user, body.temporary, segment::PASSWORD_HASH).await
+    Box::pin(password_changed(
+        request,
+        user,
+        body.temporary,
+        segment::PASSWORD_HASH,
+    ))
+    .await
 }
 
 /// Writes `password` to the writable provider of `user` once the realm's policy accepts it;

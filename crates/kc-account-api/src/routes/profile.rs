@@ -85,7 +85,8 @@ async fn replace(
         .with_locked(&locked);
     let submitted = body.changes(&profile, &request.user);
     let update = profile
-        .validate(ProfileTarget::Existing(&request.user), &submitted)
+        .validate_checked(ProfileTarget::Existing(&request.user), &submitted)
+        .await
         .map_err(|errors| AccountError::validation(refusals(errors)))?;
     let outside = MemberDomains::of_member(request.tx.as_ref(), &request.realm, update.user())
         .await?

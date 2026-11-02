@@ -1,4 +1,4 @@
-use crate::common::Fixture;
+use crate::common::{Fixture, checked_remotely, refused_remotely, remote};
 use chrono::Utc;
 use kc_authn::level::Standing;
 use kc_authn::vocabulary::{event_detail, note};
@@ -218,6 +218,22 @@ async fn with_verification_a_link_goes_to_the_new_address_first() {
     assert!(
         matches!(done.result, ActionsResult::Done { .. }),
         "once the link was opened the action is done: {:?}",
+        done.result
+    );
+}
+
+#[tokio::test]
+async fn awaited_validators_check_the_new_address() {
+    let (f, user) = setup(|realm| checked_remotely(realm, attribute::EMAIL)).await;
+    let f = f.with_validators(remote());
+    let (session, ..) = shown(run(&f, updating(&f), &user, None).await);
+    let (session, _, errors, _) =
+        shown(run(&f, session, &user, Some(address("bad@new.example"))).await);
+    assert!(refused_remotely(&errors, attribute::EMAIL), "{errors:?}");
+    let done = run(&f, session, &user, Some(address(NEW_EMAIL))).await;
+    assert!(
+        matches!(done.result, ActionsResult::Done { .. }),
+        "{:?}",
         done.result
     );
 }

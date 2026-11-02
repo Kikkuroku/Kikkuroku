@@ -109,6 +109,30 @@ interface idp-mapper {
     map-identity: func(mapping: mapping) -> result<account, failure>;
 }
 
+/// Checks values of the user profile's attributes.
+interface profile-validator {
+    use types.{call-context, failure, json};
+
+    /// Why a value is refused: a message key the realm's texts translate, and its arguments.
+    record violation {
+        message: string,
+        parameters: list<string>,
+    }
+
+    record value-check {
+        context: call-context,
+        /// The installation settings, a JSON object.
+        installation: json,
+        /// The settings of this validation of the attribute.
+        settings: list<tuple<string, string>>,
+        /// One non-blank value.
+        value: string,
+    }
+
+    /// `none` when the value passes, what is wrong with it when it does not.
+    check-value: func(check: value-check) -> result<option<violation>, failure>;
+}
+
 /// What every component implements; the server asks it once, when it loads the component.
 world plugin-component {
     import log;
@@ -125,4 +149,10 @@ world idp-mapper-component {
     import log;
     export plugin;
     export idp-mapper;
+}
+
+world profile-validator-component {
+    import log;
+    export plugin;
+    export profile-validator;
 }

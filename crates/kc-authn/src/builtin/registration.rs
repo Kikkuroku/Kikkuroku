@@ -129,7 +129,7 @@ impl FormAction for RegistrationUserCreation {
                 message: Message::RegistrationNotAllowed,
             }]);
         }
-        match registered(ctx, form) {
+        match registered(ctx, form).await {
             Ok(update) => profile_form::rejected(ctx.tx, ctx.realm, update.user()).await,
             Err(errors) => Ok(errors.into_iter().map(FormError::Attribute).collect()),
         }
@@ -137,6 +137,7 @@ impl FormAction for RegistrationUserCreation {
 
     async fn success(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Option<User>> {
         let user = registered(ctx, form)
+            .await
             .map(ProfileUpdate::into_user)
             .map_err(|_| changed_form())?;
         let realm = ctx.realm.context();
@@ -173,10 +174,14 @@ pub struct RegistrationPassword;
 #[async_trait]
 impl FormAction for RegistrationPassword {
     async fn validate(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Vec<FormError>> {
-        let problem = confirmed_password(form, field::PASSWORD).err().or_else(|| {
+        let confirmed = confirmed_password(form, field::PASSWORD).err();
+        let registered = match confirmed {
+            Some(_) => None,
+            None => registered(ctx, form).await.ok(),
+        };
+        let problem = confirmed.or_else(|| {
             let password = form.raw(field::PASSWORD).unwrap_or_default();
-            registered(ctx, form)
-                .ok()
+            registered
                 .map(|update| {
                     password_violations(&ctx.realm.credentials.password, password, update.user())
                 })
@@ -243,10 +248,12 @@ fn new_user<'a>(ctx: &StepContext<'_>) -> ProfileTarget<'a> {
 }
 
 /// The profile attributes of `form` applied to the new user, or what is wrong with them.
-fn registered(ctx: &StepContext<'_>, form: &Form) -> Result<ProfileUpdate, Vec<FieldError>> {
+async fn registered(ctx: &StepContext<'_>, form: &Form) -> Result<ProfileUpdate, Vec<FieldError>> {
     let profile = registration_profile(ctx);
     let target = new_user(ctx);
-    profile.validate(target, &profile_form::submitted(&profile, target, form))
+    profile
+        .validate_checked(target, &profile_form::submitted(&profile, target, form))
+        .await
 }
 
 /// The form accepted by every action no longer validates when they act on it.

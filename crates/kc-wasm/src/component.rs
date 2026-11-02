@@ -14,6 +14,10 @@ use crate::bindings::idp_mapper::exports::kikkuroku::extension::idp_mapper::{
 };
 use crate::bindings::plugin::PluginComponentIndices;
 use crate::bindings::plugin::kikkuroku::extension::types::Failure;
+use crate::bindings::profile_validator::ProfileValidatorComponentIndices;
+use crate::bindings::profile_validator::exports::kikkuroku::extension::profile_validator::{
+    ValueCheck, Violation,
+};
 use crate::bindings::protocol_mapper::ProtocolMapperComponentIndices;
 use crate::bindings::protocol_mapper::exports::kikkuroku::extension::protocol_mapper::{
     Mapping, Token,
@@ -34,6 +38,7 @@ pub struct Component {
     pre: InstancePre<HostState>,
     claims: Option<ProtocolMapperComponentIndices>,
     identities: Option<IdpMapperComponentIndices>,
+    values: Option<ProfileValidatorComponentIndices>,
     installation: Option<Schema>,
     usage: Option<Schema>,
 }
@@ -57,12 +62,14 @@ impl Component {
         let plugin = PluginComponentIndices::new(&pre).map_err(invalid)?;
         let claims = ProtocolMapperComponentIndices::new(&pre);
         let identities = IdpMapperComponentIndices::new(&pre);
-        if let (Err(claims), Err(identities)) = (&claims, &identities) {
+        let values = ProfileValidatorComponentIndices::new(&pre);
+        if let (Err(claims), Err(identities), Err(values)) = (&claims, &identities, &values) {
             return Err(WasmError::new(
                 WasmErrorKind::Invalid,
                 format!(
                     "the component implements no extension point the server knows \
-                     (protocol mapper: {claims}; identity provider mapper: {identities})"
+                     (protocol mapper: {claims}; identity provider mapper: {identities}; \
+                     profile validator: {values})"
                 ),
             ));
         }
@@ -87,6 +94,7 @@ impl Component {
             pre,
             claims: claims.ok(),
             identities: identities.ok(),
+            values: values.ok(),
         })
     }
 
@@ -98,6 +106,11 @@ impl Component {
     /// Whether the component maps brokered identities (`idp-mapper`).
     pub fn maps_identities(&self) -> bool {
         self.identities.is_some()
+    }
+
+    /// Whether the component checks values of the user profile (`profile-validator`).
+    pub fn validates_values(&self) -> bool {
+        self.values.is_some()
     }
 
     pub fn name(&self) -> &str {
@@ -156,6 +169,29 @@ impl Component {
                 .map_err(|error| trapped(&error, &store))?
                 .kikkuroku_extension_protocol_mapper()
                 .call_map_claims(&mut store, mapping)
+                .await
+                .map_err(|error| trapped(&error, &store))
+        })
+        .await
+    }
+
+    pub(crate) async fn check_value(
+        &self,
+        runtime: &Runtime,
+        tenant: &str,
+        check: &ValueCheck,
+    ) -> WasmResult<Result<Option<Violation>, Failure>> {
+        let indices = self
+            .values
+            .as_ref()
+            .ok_or_else(|| absent("profile validator"))?;
+        within(runtime, async {
+            let (mut store, instance) = instance(runtime, &self.pre, &self.name, tenant).await?;
+            indices
+                .load(&mut store, &instance)
+                .map_err(|error| trapped(&error, &store))?
+                .kikkuroku_extension_profile_validator()
+                .call_check_value(&mut store, check)
                 .await
                 .map_err(|error| trapped(&error, &store))
         })

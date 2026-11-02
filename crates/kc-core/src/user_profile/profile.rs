@@ -6,15 +6,15 @@ use kc_model::realm::{
     AttributeDefinition, AttributeGroup, Localization, LoginSettings, UserProfileConfig, Validation,
 };
 use kc_model::vocabulary::attribute;
-use kc_model::{AttributeName, Realm, ScopeName, User};
+use kc_model::{AttributeName, Realm, RealmContext, ScopeName, User};
 
 use super::access::{Access, Situation};
 use super::changes::AttributeChanges;
 use super::context::{ProfileContext, ProfileTarget};
 use super::error::FieldError;
 use super::resolve::Run;
-use super::rules::ValidatorRegistry;
-use super::values::{ROOT_ATTRIBUTES, current_values};
+use super::rules::{Check, ValidatorRegistry};
+use super::values::{ROOT_ATTRIBUTES, current_values, normalize};
 use super::vocabulary::LOCALE_DISPLAY_NAME;
 
 static DEFAULT_PROFILE: LazyLock<UserProfileConfig> = LazyLock::new(UserProfileConfig::default);
@@ -25,6 +25,8 @@ static NOTHING_LOCKED: BTreeSet<String> = BTreeSet::new();
 /// A realm's user profile as one context sees it.
 #[derive(Debug, Clone, Copy)]
 pub struct UserProfile<'a> {
+    /// The realm whose profile this is; awaited validators are asked only with one.
+    realm: Option<RealmContext>,
     config: &'a UserProfileConfig,
     login: &'a LoginSettings,
     localization: Option<&'a Localization>,
@@ -82,6 +84,7 @@ impl<'a> UserProfile<'a> {
         context: ProfileContext,
     ) -> Self {
         Self {
+            realm: None,
             config,
             login,
             localization: None,
@@ -94,6 +97,7 @@ impl<'a> UserProfile<'a> {
 
     pub fn for_realm(realm: &'a Realm, context: ProfileContext) -> Self {
         Self {
+            realm: Some(realm.context()),
             localization: realm.localization.as_ref(),
             ..Self::new(&realm.user_profile, &realm.login, context)
         }
@@ -213,6 +217,72 @@ impl<'a> UserProfile<'a> {
         }
         .outcome()
         .map(|(user, changed)| ProfileUpdate { user, changed })
+    }
+
+    /// This profile's validators with the verdicts of the awaited ones on every value the rules
+    /// could check when validating `changes` to `target`: the submitted, current and default
+    /// values of each attribute one of them validates.
+    pub async fn checked(
+        &self,
+        target: ProfileTarget<'_>,
+        changes: &AttributeChanges,
+    ) -> ValidatorRegistry {
+        let Some(realm) = self.realm.filter(|_| self.validators.awaits_any()) else {
+            return self.validators.clone();
+        };
+        let checks: BTreeSet<Check> = self
+            .definitions()
+            .flat_map(|definition| {
+                let name = definition.name.as_str();
+                let values: BTreeSet<String> = changes
+                    .get(name)
+                    .map(|submitted| normalize(name, submitted))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .chain(
+                        target
+                            .existing()
+                            .map(|user| current_values(user, name))
+                            .unwrap_or_default(),
+                    )
+                    .chain(definition.default_value.iter().cloned())
+                    .collect();
+                definition
+                    .validations
+                    .iter()
+                    .filter_map(|validation| match validation {
+                        Validation::Custom { validator, config }
+                            if self.validators.awaits(validator) =>
+                        {
+                            Some((validator, config))
+                        }
+                        _ => None,
+                    })
+                    .flat_map(|(provider, config)| {
+                        values.iter().map(|value| Check {
+                            provider: provider.clone(),
+                            config: config.clone(),
+                            value: value.clone(),
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        Box::pin(self.validators.with_verdicts(realm, checks)).await
+    }
+
+    /// [`Self::validate`] with the verdicts of the awaited validators fetched first
+    /// ([`Self::checked`]).
+    pub async fn validate_checked(
+        &self,
+        target: ProfileTarget<'_>,
+        changes: &AttributeChanges,
+    ) -> Result<ProfileUpdate, Vec<FieldError>> {
+        let validators = Box::pin(self.checked(target, changes)).await;
+        let profile: UserProfile<'_> = *self;
+        profile
+            .with_validators(&validators)
+            .validate(target, changes)
     }
 
     fn situation<'s>(&'s self, target: ProfileTarget<'s>) -> Situation<'s> {

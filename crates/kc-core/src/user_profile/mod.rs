@@ -23,4 +23,4 @@ pub use self::identities::taken_identities;
 pub use self::member_domains::MemberDomains;
 pub use self::options::offered_options;
 pub use self::profile::{ProfileAttribute, ProfileUpdate, UserProfile, validate_profile};
-pub use self::rules::{CustomValidator, ValidatorRegistry, ValueRule};
+pub use self::rules::{AsyncValidator, CustomValidator, ValidatorRegistry, ValueRule};

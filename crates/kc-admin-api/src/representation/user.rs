@@ -183,6 +183,23 @@ impl UserRepresentation {
             .collect()
     }
 
+    /// `validators` with the verdicts of their awaited ones on what [`Self::apply`] checks of
+    /// `target`; `apply` refuses values they did not check.
+    pub async fn checked(
+        &self,
+        target: ProfileTarget<'_>,
+        realm: &Realm,
+        (validators, locked): (&ValidatorRegistry, &BTreeSet<String>),
+    ) -> ValidatorRegistry {
+        if !validators.awaits_any() {
+            return validators.clone();
+        }
+        let profile = UserProfile::for_realm(realm, ProfileContext::Admin)
+            .with_validators(validators)
+            .with_locked(locked);
+        Box::pin(profile.checked(target, &self.changes())).await
+    }
+
     /// `target` with this representation applied: the profile is validated in the admin
     /// context, with the `locked` attributes read-only, required actions against the aliases of
     /// the realm's enabled ones. Uniqueness is left to storage.

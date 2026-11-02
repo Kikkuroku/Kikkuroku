@@ -9,13 +9,17 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::{Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
+use kc_core::user_profile::{
+    AttributeChanges, NewUser, ProfileContext, ProfileTarget, UserProfile,
+};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{UnverifiedJws, hash_secret};
+use kc_model::realm::{AttributeDefinition, UserProfileConfig, Validation};
 use kc_model::vocabulary::grant_type;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, CustomMapping, GrantType, Mapping,
-    OidcSettings, ProtocolMapper, RealmId, StoredSecret, StringMap, Tenant, TenantId, TokenTarget,
-    User, UserId, UserOrigin,
+    OidcSettings, ProtocolMapper, Realm, RealmId, StoredSecret, StringMap, Tenant, TenantContext,
+    TenantId, TokenTarget, User, UserId, UserOrigin, Violation,
 };
 use kc_oidc::vocabulary::param;
 use kc_server::components;
@@ -218,4 +222,55 @@ async fn components_without_the_settings_they_require_stop_the_server() {
     let unreadable = directory.config(json!({"prefix": "", "apiKey": "file:/nowhere/key"}));
     let refused = configure(&unreadable, &all).unwrap_err().to_string();
     assert!(refused.contains("apiKey"), "{refused}");
+}
+
+#[tokio::test]
+async fn a_component_checks_profile_values_of_realms_naming_it() {
+    let directory = Directory::new().await;
+    let config = directory.config(json!({"prefix": "unused"}));
+    let loaded = components::load(&config.components).await.unwrap();
+    let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
+    let validators = configure(&config, &all).unwrap().validators();
+    let realm = Realm {
+        user_profile: UserProfileConfig {
+            attributes: [
+                AttributeDefinition::new("nickname", "Nickname").validated_by([
+                    Validation::Custom {
+                        validator: COMPONENT.parse().unwrap(),
+                        config: StringMap::from([("forbidden".to_owned(), "admin".to_owned())]),
+                    },
+                ]),
+            ]
+            .into(),
+            ..UserProfileConfig::default()
+        },
+        ..Realm::new(
+            RealmId::generate(),
+            TenantContext::new(TenantId::generate()),
+            "main".parse().unwrap(),
+        )
+    };
+    let profile =
+        UserProfile::for_realm(&realm, ProfileContext::Admin).with_validators(&validators);
+    let target = ProfileTarget::New(NewUser {
+        id: UserId::generate(),
+        realm: realm.context(),
+        created_at: Utc::now(),
+    });
+    let changes = |nickname: &str| {
+        AttributeChanges::new()
+            .with("username", ["jane"])
+            .with("nickname", [nickname])
+    };
+    assert!(
+        profile
+            .validate_checked(target, &changes("jane"))
+            .await
+            .is_ok()
+    );
+    let refused = profile
+        .validate_checked(target, &changes("superadmin"))
+        .await
+        .unwrap_err();
+    assert_eq!(refused[0].key(), "error-forbidden-word", "{refused:?}");
 }

@@ -1,14 +1,17 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use async_trait::async_trait;
 use kc_core::user_profile::{
-    CustomValidator, CustomViolation, FieldErrorKind, ProfileContext, ProfileTarget, UserProfile,
-    ValidatorRegistry,
+    AsyncValidator, CustomValidator, CustomViolation, FieldErrorKind, ProfileContext,
+    ProfileTarget, UserProfile, ValidatorRegistry,
 };
 use kc_model::realm::{
     AttributeDefinition, FiniteF64, Localization, ProfileRole, UserProfileConfig, Validation,
 };
 use kc_model::vocabulary::attribute::{FIRST_NAME, LOCALE, USERNAME};
-use kc_model::{ProviderId, StringMap, Violation};
+use kc_model::{
+    ProviderId, Realm, RealmContext, RealmId, StringMap, TenantContext, TenantId, Violation,
+};
 
 use super::{
     attribute, changes, config_with, error, errors_of, jane, login, new_user, permissions,
@@ -409,4 +412,87 @@ fn custom_validators_come_from_the_registry() {
         [error("code", FieldErrorKind::UnknownValidator(provider))]
     );
     assert!(format!("{registry:?}").contains("even-length"));
+}
+
+/// Refuses values containing `x` after yielding; records the values it was asked about.
+struct Remote(Arc<Mutex<Vec<String>>>);
+
+#[async_trait]
+impl AsyncValidator for Remote {
+    async fn check(
+        &self,
+        _: RealmContext,
+        _: &StringMap,
+        value: &str,
+    ) -> Result<(), CustomViolation> {
+        tokio::task::yield_now().await;
+        self.0.lock().unwrap().push(value.to_owned());
+        if value.contains('x') {
+            Err(CustomViolation::new("noX"))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[tokio::test]
+async fn awaited_validators_give_their_verdicts_before_the_rules_run() {
+    let provider = ProviderId::parse("remote").unwrap();
+    let realm = Realm {
+        user_profile: config_with([attribute("code").validated_by([Validation::Custom {
+            validator: provider.clone(),
+            config: StringMap::new(),
+        }])]),
+        login: login(),
+        ..Realm::new(
+            RealmId::generate(),
+            TenantContext::new(TenantId::generate()),
+            "main".parse().unwrap(),
+        )
+    };
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let registry = ValidatorRegistry::new()
+        .with_awaited(provider.clone(), Arc::new(Remote(Arc::clone(&seen))));
+    let user = jane().with_attribute("code", ["stored".to_owned()]);
+    let target = ProfileTarget::Existing(&user);
+    let profile = UserProfile::for_realm(&realm, ProfileContext::Admin).with_validators(&registry);
+
+    assert!(
+        profile
+            .validate_checked(target, &changes(&[("code", &["abc"])]))
+            .await
+            .is_ok()
+    );
+    assert_eq!(
+        errors_of(
+            profile
+                .validate_checked(target, &changes(&[("code", &["xyz"])]))
+                .await
+        ),
+        [error(
+            "code",
+            FieldErrorKind::Custom(CustomViolation::new("noX"))
+        )]
+    );
+    assert!(
+        seen.lock().unwrap().contains(&"stored".to_owned()),
+        "current values are checked too"
+    );
+    assert_eq!(
+        errors_of(profile.validate(target, &changes(&[("code", &["abc"])]))),
+        [error(
+            "code",
+            FieldErrorKind::UnknownValidator(provider.clone())
+        )],
+        "without verdicts values are refused"
+    );
+    let realmless = UserProfile::new(&realm.user_profile, &realm.login, ProfileContext::Admin)
+        .with_validators(&registry);
+    assert!(
+        realmless
+            .validate_checked(target, &changes(&[("code", &["abc"])]))
+            .await
+            .is_err(),
+        "a profile without its realm asks no awaited validator"
+    );
 }

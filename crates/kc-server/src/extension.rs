@@ -15,7 +15,7 @@ use kc_authn::{
 use kc_broker::{
     Connectors, CustomIdpMapper, IdentityProviderConnector, IdpMappers, Presets, ProviderPreset,
 };
-use kc_core::user_profile::{CustomValidator, ValidatorRegistry};
+use kc_core::user_profile::{AsyncValidator, CustomValidator, ValidatorRegistry};
 use kc_core::{EventListener, EventPublisher, EventSink};
 use kc_crypto::{HashVerifier, HashVerifiers};
 use kc_federation::{Federations, UserFederation};
@@ -110,6 +110,7 @@ pub struct Extensions {
     listeners: Vec<(ProviderId, Arc<dyn EventListener>)>,
     sinks: Vec<(ProviderId, Sink)>,
     validators: Vec<(ProviderId, Arc<dyn CustomValidator>)>,
+    awaited_validators: Vec<(ProviderId, Arc<dyn AsyncValidator>)>,
     human_checks: Vec<(ProviderId, Arc<dyn HumanCheck>)>,
     user_federations: Vec<(ProviderId, Arc<dyn UserFederation>)>,
     ldap_mappers: Vec<(ProviderId, Arc<dyn MapperKind>)>,
@@ -217,6 +218,20 @@ impl Extensions {
     ) -> Self {
         Self {
             validators: with(self.validators, id, validator),
+            ..self
+        }
+    }
+
+    /// A validator that is awaited, e.g. a WebAssembly component, for attributes with a
+    /// `custom` validation of `id`; profiles fetch its verdicts before their rules run.
+    #[must_use]
+    pub fn with_awaited_validator(
+        self,
+        id: ProviderId,
+        validator: Arc<dyn AsyncValidator>,
+    ) -> Self {
+        Self {
+            awaited_validators: with(self.awaited_validators, id, validator),
             ..self
         }
     }
@@ -387,13 +402,21 @@ impl Extensions {
             })
     }
 
-    /// The user profile's validators: the built-in ones and the extensions' custom ones.
+    /// The user profile's validators: the built-in ones and the extensions' custom and awaited
+    /// ones.
     pub fn validators(&self) -> ValidatorRegistry {
-        self.validators
+        let with_custom = self
+            .validators
             .iter()
             .cloned()
             .fold(ValidatorRegistry::new(), |registry, (id, validator)| {
                 registry.with_custom(id, validator)
+            });
+        self.awaited_validators
+            .iter()
+            .cloned()
+            .fold(with_custom, |registry, (id, validator)| {
+                registry.with_awaited(id, validator)
             })
     }
 
@@ -448,6 +471,7 @@ impl fmt::Debug for Extensions {
             .field("listeners", &ids(&self.listeners))
             .field("sinks", &ids(&self.sinks))
             .field("validators", &ids(&self.validators))
+            .field("awaited_validators", &ids(&self.awaited_validators))
             .field("human_checks", &ids(&self.human_checks))
             .field("health_checks", &ids(&self.health_checks))
             .field(

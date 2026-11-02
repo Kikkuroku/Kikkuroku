@@ -32,7 +32,7 @@ use kc_model::{
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_openapi::testkit::Contract;
 use kc_server::config::{AccountConfig, HttpConfig, ProxyConfig, StorageConfig};
-use kc_server::{AppState, ServerConfig, app, open_store};
+use kc_server::{AppState, Extensions, ServerConfig, app, open_store};
 use kc_storage::{LoginEventQuery, Page, Store};
 use serde_json::Value;
 use tower::ServiceExt;
@@ -161,6 +161,15 @@ async fn server() -> Server {
 /// `acme/main` storing login events, with the clients [`SPA`], [`VIEWER`] and [`NOBODY`], the
 /// user `jane` with a password and the user `max`, reached over `network`.
 async fn server_at(network: Network) -> Server {
+    server_built(network, Extensions::default(), |realm| realm).await
+}
+
+/// The server of [`server_at`] with `extensions`, its realm changed by `change`.
+async fn server_built(
+    network: Network,
+    extensions: Extensions,
+    change: impl FnOnce(Realm) -> Realm,
+) -> Server {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
     let now = Utc::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
@@ -180,13 +189,13 @@ async fn server_at(network: Network) -> Server {
     let tx = store.begin(tenant.context()).await.unwrap();
     let realm = tx
         .realms()
-        .update(Realm {
+        .update(change(Realm {
             events: EventSettings {
                 login_events: Some(LoginEventStorage::default()),
                 ..realm.events.clone()
             },
             ..realm
-        })
+        }))
         .await
         .unwrap();
     let view_profile =
@@ -230,9 +239,11 @@ async fn server_at(network: Network) -> Server {
         ..ServerConfig::default()
     };
     let app = match network {
-        Network::Direct => app(AppState::new(store.clone(), config)).layer(MockConnectInfo(
-            SocketAddr::new(CLIENT_ADDRESS, CLIENT_PORT),
-        )),
+        Network::Direct => {
+            app(AppState::new(store.clone(), config).with_extensions(extensions)).layer(
+                MockConnectInfo(SocketAddr::new(CLIENT_ADDRESS, CLIENT_PORT)),
+            )
+        }
         Network::BehindProxy => {
             let config = ServerConfig {
                 http: HttpConfig {
@@ -244,7 +255,7 @@ async fn server_at(network: Network) -> Server {
                 },
                 ..config
             };
-            app(AppState::new(store.clone(), config))
+            app(AppState::new(store.clone(), config).with_extensions(extensions))
                 .layer(axum::middleware::map_request(forwarded))
                 .layer(MockConnectInfo(SocketAddr::new(PROXY_ADDRESS, CLIENT_PORT)))
         }

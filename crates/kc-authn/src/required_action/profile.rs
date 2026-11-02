@@ -42,7 +42,7 @@ impl RequiredActionProvider for UpdateProfile {
 impl RequiredActionProvider for VerifyProfile {
     async fn triggered(&self, ctx: &ActionContext<'_>) -> AuthResult<bool> {
         let locked = ctx.locked().await?.attributes;
-        Ok(!is_satisfied(&user_profile(ctx, &locked), ctx.user))
+        Ok(!is_satisfied(&user_profile(ctx, &locked), ctx.user).await)
     }
 
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
@@ -50,7 +50,7 @@ impl RequiredActionProvider for VerifyProfile {
         let profile = user_profile(ctx, &locked);
         let target = ProfileTarget::Existing(ctx.user);
         let current = profile.current_values(target);
-        Ok(match profile.validate(target, &current) {
+        Ok(match profile.validate_checked(target, &current).await {
             Ok(_) => ActionOutcome::Completed,
             Err(errors) => {
                 let fields = to_update(&errors).join(EVENT_DETAIL_LIST_SEPARATOR);
@@ -83,7 +83,7 @@ async fn update(ctx: &ActionContext<'_>, form: &Form) -> AuthResult<ActionOutcom
     let profile = user_profile(ctx, &locked);
     let target = ProfileTarget::Existing(ctx.user);
     let submitted = profile_form::submitted(&profile, target, form);
-    let update = match profile.validate(target, &submitted) {
+    let update = match profile.validate_checked(target, &submitted).await {
         Ok(update) => update,
         Err(errors) => {
             let errors = errors.into_iter().map(FormError::Attribute).collect();
@@ -134,10 +134,11 @@ fn to_update(errors: &[FieldError]) -> Vec<&str> {
 }
 
 /// Whether the user's current values pass the profile's requirements and validations.
-fn is_satisfied(profile: &UserProfile<'_>, user: &User) -> bool {
+async fn is_satisfied(profile: &UserProfile<'_>, user: &User) -> bool {
     let target = ProfileTarget::Existing(user);
     profile
-        .validate(target, &profile.current_values(target))
+        .validate_checked(target, &profile.current_values(target))
+        .await
         .is_ok()
 }
 

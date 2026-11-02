@@ -6,8 +6,9 @@ WebAssembly components that the operator installs for the whole installation and
 install for themselves, at runtime, without a restart. Both kinds implement the same traits, so
 the core does not tell them apart. Decision 16 of the roadmap.
 
-Status: protocol mappers and identity provider mappers as components of the operator work
-(crate `kc-wasm`, server feature `wasm`); the other worlds and tenants' components are design.
+Status: protocol mappers, identity provider mappers and profile validators as components of
+the operator work (crate `kc-wasm`, server feature `wasm`); the other worlds and tenants'
+components are design.
 
 ## Keycloak
 
@@ -29,7 +30,7 @@ compiled-in and component providers share one registry per point.
 |--------------|-------|-------|-------|---------|
 | `ProtocolMapper` | `CustomMapper` | `protocol-mapper` | 1 | yes |
 | `IdentityProviderMapper` | `CustomIdpMapper` | `idp-mapper` | 1 | yes |
-| user profile `Validator` | `CustomValidator` | `profile-validator` | 1 | yes |
+| user profile `Validator` | `AsyncValidator` | `profile-validator` | 1 | yes |
 | `EventListenerProvider` | `EventSink`, `EventListener` | `event-sink` | 2 | yes |
 | `RealmResourceProvider` | realm routes | `wasi:http/incoming-handler` under `…/realms/{realm}/ext/{name}/` | 2 | yes |
 | `Authenticator`, `RequiredActionProvider` | flow steps, required actions | `authenticator`, `required-action` | 3, after the page renderer (M7, decision 6) | yes |
@@ -45,9 +46,24 @@ A component call is asynchronous: it yields to tokio while it runs (see Isolatio
 `CustomMapper::map` is therefore `async` and returns `Result<MappedToken, MapperError>`; the
 issuer awaits it, and a failing mapper fails the token request with `server_error`
 ("a protocol mapper failed"), logging the mapper and the cause. Built-in mappers are unchanged.
-`CustomValidator::check` is still synchronous: the user profile's rules are a pure, synchronous
-engine that imports plan with too, so validators get an asynchronous check of their own before
-those rules run, together with their world.
+The user profile's rules stay a pure, synchronous engine (imports plan with it too), so
+validators that are awaited get a check of their own before the rules run:
+
+- `AsyncValidator::check(realm, config, value)` beside the synchronous `CustomValidator`;
+  `Extensions::with_awaited_validator` and `ValidatorRegistry::with_awaited` register one.
+- `UserProfile::checked(target, changes)` asks the awaited validators about every value the
+  rules could look at: the submitted values (normalized as the rules normalize them), the
+  current values of an existing user and the default values of each attribute one of them
+  validates. Their verdicts go into a copy of the registry; `validate_checked` validates with
+  it. Without awaited validators nothing is asked and nothing copied.
+- The `custom` rule of an awaited validator reads the verdict. A value without one is refused
+  (`UnknownValidator`), so a path that did not fetch verdicts never lets a value through
+  unchecked. A profile without its realm (`UserProfile::new`) asks no awaited validator.
+- Every path that validates a profile fetches them: the admin API creating and updating users
+  (`UserRepresentation::checked` before `apply`), imports (for every user of the document,
+  before planning), the account API, registration, the update profile and verify profile
+  required actions (the latter for the stored values at each login), update e-mail, and the
+  profile review of first broker logins. Each has a test with an awaited validator.
 
 ## Components and their worlds
 
@@ -98,6 +114,12 @@ Built-in mappers (`claim_to_role`, `hardcoded_role`, `hardcoded_group`, membersh
 map them. `CustomIdpMapper::map` receives the realm of the mapper for the call context. A
 failure fails the login: `unavailable` and timeouts as `Unavailable`, everything else, an
 e-mail that is no address included, as `Misconfigured`.
+
+The world `profile-validator-component` exports `profile-validator.check-value`: it gets the call
+context, the settings, the validation's settings and one non-blank value, and answers `none`
+when the value passes or a violation (a message key the realm's texts translate, and its
+arguments) when it does not. A component that fails, traps or times out refuses the value as
+`error-invalid-value`, logging why.
 
 Components hold no state between calls: every call gets a fresh instance. What a component has
 to remember lives in its own service, called over HTTP. So every instance of the server answers

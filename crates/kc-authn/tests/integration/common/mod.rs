@@ -1,4 +1,7 @@
+use std::sync::Arc;
 use std::time::Duration;
+
+use async_trait::async_trait;
 
 use chrono::{TimeDelta, Utc};
 use kc_authn::level::Standing;
@@ -7,7 +10,7 @@ use kc_authn::{
     ActionsResult, ActionsRun, AuthResult, FlowContext, FlowEngine, FlowResult, Form, LoginRequest,
     Message, Page, RequiredActions, Run, builtin,
 };
-use kc_core::user_profile::ValidatorRegistry;
+use kc_core::user_profile::{AsyncValidator, CustomViolation, ValidatorRegistry};
 use kc_core::{default_keys, provision_tenant, requested_scopes};
 use kc_crypto::otp::{hotp, totp_step};
 use kc_crypto::{HashVerifiers, PasswordHashing, from_base32};
@@ -17,9 +20,9 @@ use kc_model::vocabulary::attribute;
 use kc_model::{
     AuthenticationFlow, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
     Client, ClientId, Credential, CredentialData, CredentialId, FlowStep, FlowStepId,
-    OtpCredential, OtpMode, Prompt, ProviderId, Quotas, Realm, RealmId, Requirement, Secret,
-    SecretHash, SessionKind, StepAction, StringMap, SubFlow, Tenant, TenantId, Timestamp, User,
-    UserId, UserSession, UserSessionId,
+    OtpCredential, OtpMode, Prompt, ProviderId, Quotas, Realm, RealmContext, RealmId, Requirement,
+    Secret, SecretHash, SessionKind, StepAction, StringMap, SubFlow, Tenant, TenantId, Timestamp,
+    User, UserId, UserSession, UserSessionId,
 };
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
@@ -95,6 +98,7 @@ pub(crate) struct Fixture {
     pub(crate) federations: Federations,
     pub(crate) verifiers: HashVerifiers,
     pub(crate) quotas: Quotas,
+    pub(crate) validators: ValidatorRegistry,
 }
 
 impl Fixture {
@@ -139,6 +143,7 @@ impl Fixture {
             federations: Federations::default(),
             verifiers: HashVerifiers::built_in(),
             quotas: Quotas::default(),
+            validators: ValidatorRegistry::new(),
         }
     }
 
@@ -214,6 +219,11 @@ impl Fixture {
         }
     }
 
+    /// The fixture whose flows check profiles with `validators`.
+    pub(crate) fn with_validators(self, validators: ValidatorRegistry) -> Self {
+        Self { validators, ..self }
+    }
+
     /// The fixture running `steps` instead of the realm's browser flow.
     pub(crate) fn with_flow(self, steps: Vec<FlowStep>) -> Self {
         Self {
@@ -266,7 +276,7 @@ impl Fixture {
             client: &self.client,
             request: &request,
             scopes: &scopes,
-            validators: &ValidatorRegistry::new(),
+            validators: &self.validators,
             federation: &self.federations,
             verifiers: &self.verifiers,
             quotas: self.quotas,
@@ -362,7 +372,7 @@ impl Fixture {
             client: &self.client,
             request: &request,
             scopes: &scopes,
-            validators: &ValidatorRegistry::new(),
+            validators: &self.validators,
             federation: &self.federations,
             verifiers: &self.verifiers,
             quotas: self.quotas,
@@ -431,4 +441,84 @@ pub(crate) fn login_message(run: &Run) -> Option<Message> {
         FlowResult::Challenge(Page::Login { message, .. }) => *message,
         other => panic!("login page expected, got {other:?}"),
     }
+}
+
+/// Names the awaited test validator.
+pub(crate) const REMOTE: &str = "remote";
+/// What the awaited test validator refuses.
+pub(crate) const BAD: &str = "bad";
+/// The message the awaited test validator refuses with.
+pub(crate) const BAD_VALUE: &str = "badValue";
+
+/// Refuses values containing [`BAD`] after yielding: an awaited validator, as components are.
+pub(crate) struct Remote;
+
+#[async_trait]
+impl AsyncValidator for Remote {
+    async fn check(
+        &self,
+        _: RealmContext,
+        _: &StringMap,
+        value: &str,
+    ) -> Result<(), CustomViolation> {
+        tokio::task::yield_now().await;
+        if value.contains(BAD) {
+            Err(CustomViolation::new(BAD_VALUE))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// The validators with [`Remote`] as [`REMOTE`].
+pub(crate) fn remote() -> ValidatorRegistry {
+    ValidatorRegistry::new().with_awaited(REMOTE.parse().unwrap(), Arc::new(Remote))
+}
+
+/// `realm` whose attribute `name` is also validated by [`REMOTE`].
+pub(crate) fn checked_remotely(realm: Realm, name: &str) -> Realm {
+    let custom = kc_model::realm::Validation::Custom {
+        validator: REMOTE.parse().unwrap(),
+        config: StringMap::new(),
+    };
+    Realm {
+        user_profile: UserProfileConfig {
+            attributes: realm
+                .user_profile
+                .attributes
+                .iter()
+                .cloned()
+                .map(|definition| {
+                    if definition.name.as_str() == name {
+                        AttributeDefinition {
+                            validations: definition
+                                .validations
+                                .iter()
+                                .cloned()
+                                .chain([custom.clone()])
+                                .collect(),
+                            ..definition
+                        }
+                    } else {
+                        definition
+                    }
+                })
+                .collect(),
+            ..realm.user_profile.clone()
+        },
+        ..realm
+    }
+}
+
+/// Whether `errors` refuse `attribute` with [`BAD_VALUE`].
+pub(crate) fn refused_remotely(errors: &[kc_authn::FormError], attribute: &str) -> bool {
+    errors.iter().any(|error| {
+        matches!(
+            error,
+            kc_authn::FormError::Attribute(error)
+                if error.attribute() == attribute
+                    && error.kind()
+                        == &kc_core::user_profile::FieldErrorKind::Custom(CustomViolation::new(BAD_VALUE))
+        )
+    })
 }
