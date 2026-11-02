@@ -332,11 +332,12 @@ async fn issue(
         confirmation: confirmation.as_ref(),
         actor: None,
     };
-    let access = ctx.issuer.access_token(&issuance)?;
+    let access = ctx.issuer.access_token(&issuance).await?;
     let id = if granted.openid() {
         Some(
             ctx.issuer
-                .id_token(&issuance, None, Some(&access.token), None)?,
+                .id_token(&issuance, None, Some(&access.token), None)
+                .await?,
         )
     } else {
         None

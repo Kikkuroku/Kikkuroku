@@ -1,0 +1,84 @@
+package kikkuroku:extension@0.1.0;
+
+interface types {
+    /// A JSON document.
+    type json = string;
+
+    /// Where a call comes from.
+    record call-context {
+        tenant: string,
+        realm: string,
+    }
+
+    /// Why a call produced no result.
+    variant failure {
+        /// The input cannot be handled; calling again with it fails the same way.
+        invalid(string),
+        /// Something the component depends on is unavailable; a later call may pass.
+        unavailable(string),
+        /// The component declines.
+        refused(string),
+    }
+}
+
+/// What every component tells about itself when it is installed.
+interface plugin {
+    use types.{json};
+
+    record metadata {
+        name: string,
+        version: string,
+        /// JSON Schema of the installation settings; secret fields are `"writeOnly": true`.
+        installation-schema: option<json>,
+        /// JSON Schema of the settings of each use, an object of string values.
+        usage-schema: option<json>,
+    }
+
+    describe: func() -> metadata;
+}
+
+/// Lines for the server's log, with the tenant and the component.
+interface log {
+    enum level {
+        trace,
+        debug,
+        info,
+        warn,
+        error,
+    }
+
+    log: func(level: level, message: string);
+}
+
+/// Contributes claims to a token.
+interface protocol-mapper {
+    use types.{call-context, failure, json};
+
+    /// A token being built: what the mappers before this one wrote.
+    record token {
+        /// A JSON object of claims.
+        claims: json,
+        /// Client ids the token is for.
+        audiences: list<string>,
+    }
+
+    record mapping {
+        context: call-context,
+        /// The installation settings, a JSON object.
+        installation: json,
+        /// The settings of this mapper.
+        settings: list<tuple<string, string>>,
+        /// What the token is about: user, client, roles, groups, session (a JSON object).
+        subject: json,
+        token: token,
+    }
+
+    /// The token with this mapper's claims; it replaces the one passed in.
+    map-claims: func(mapping: mapping) -> result<token, failure>;
+}
+
+world protocol-mapper-component {
+    import log;
+    export plugin;
+    export protocol-mapper;
+}

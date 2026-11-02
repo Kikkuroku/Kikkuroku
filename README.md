@@ -126,6 +126,12 @@ Health and Prometheus metrics are on the management port (`KC_MANAGEMENT__BIND`,
 collector with `cargo run -p kc-server --features otel` and
 `KC_TELEMETRY__OTLP_ENDPOINT=http://localhost:4317`.
 
+WebAssembly components (`docs/migration/m24-wasm-extensions.md`, WIT package in `wit/`): with
+`cargo run -p kc-server --features wasm` and `KC_COMPONENTS__DIRECTORY=/etc/kc/components`, each
+`<name>.wasm` there is an extension named `<name>` that provides the protocol mapper of that id,
+configured like compiled-in extensions in `[extensions.<name>]` (`KC_EXTENSIONS__<NAME>__<KEY>`,
+secret settings as `env:` or `file:` references).
+
 ```sh
 cargo test --workspace     # PostgreSQL tests start a container (Docker required)
 cargo clippy --workspace --all-targets --all-features -- -D warnings

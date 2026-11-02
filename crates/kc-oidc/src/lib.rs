@@ -24,9 +24,9 @@ pub mod vocabulary;
 
 pub use access::granted_roles;
 pub use claims::{
-    ClaimMapper, Claims, CustomMapper, GrantedRole, MappedToken, MapperRegistry, RoleGrant,
-    RoleMapper, RoleOwner, SubjectData, SubjectOrganization, SubjectRequest, TokenSubject,
-    allowed_origins, claim_value, coerce, with_claim,
+    ClaimMapper, Claims, CustomMapper, GrantedRole, MappedToken, MapperError, MapperRegistry,
+    RoleGrant, RoleMapper, RoleOwner, SubjectData, SubjectOrganization, SubjectRequest,
+    TokenSubject, allowed_origins, claim_value, coerce, with_claim,
 };
 pub use client_encryption::{UserInfoResponse, token_response_for, userinfo_response_for};
 pub use error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};

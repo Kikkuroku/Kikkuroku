@@ -15,8 +15,23 @@ docker buildx build --file deploy/docker/Dockerfile \
 ```
 
 Attestations (`--sbom`, `--provenance`) need a BuildKit builder that supports them, e.g.
-`docker buildx create --use --driver docker-container`. `--build-arg FEATURES="postgres otel"`
-adds server features (`otel`, `keycloak-compat`).
+`docker buildx create --use --driver docker-container`. The image has the features `postgres`
+and `wasm`; `--build-arg FEATURES="postgres wasm otel"` selects others (`otel`,
+`keycloak-compat`).
+
+WebAssembly components (`docs/migration/m24-wasm-extensions.md`) go into an image built from
+this one, or a mounted volume (a ConfigMap holds at most 1 MiB):
+
+```dockerfile
+FROM registry.example.com/kikkuroku:0.1.0
+COPY --chown=65532:65532 components/*.wasm /components/
+ENV KC_COMPONENTS__DIRECTORY=/components
+```
+
+Each `<name>.wasm` is configured in `[extensions.<name>]` or with
+`KC_EXTENSIONS__<NAME>__<KEY>` variables (keys match the component's settings ignoring case,
+`_` and `-`: `API_KEY` sets `apiKey`), secret settings as `env:` or `file:` references, e.g. to a
+mounted secret.
 
 - `kc-server` as a static binary on `gcr.io/distroless/static-debian13:nonroot`: no libc, no
   shell, user 65532.

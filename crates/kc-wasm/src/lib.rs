@@ -1,0 +1,17 @@
+//! Extensions as WebAssembly components (`wit/`, `docs/migration/m24-wasm-extensions.md`): one
+//! engine with its limits, loading components, and adapters that implement the server's
+//! extension traits with them.
+
+mod bindings;
+mod component;
+mod error;
+mod host;
+mod mapper;
+mod runtime;
+mod settings;
+mod subject;
+
+pub use self::component::Component;
+pub use self::error::{WasmError, WasmErrorKind, WasmResult};
+pub use self::mapper::ComponentMapper;
+pub use self::runtime::{Limits, Runtime};

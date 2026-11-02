@@ -51,6 +51,13 @@ impl Given {
 
 const LINE_BREAKS: [char; 2] = ['\n', '\r'];
 
+/// A secret given by value or by reference (`file:`, `env:`), resolved; errors name the
+/// reference, never a value.
+#[cfg(feature = "wasm")]
+pub(crate) fn resolve(text: String) -> Result<String, String> {
+    Given::from(text).resolved()
+}
+
 /// Deserializes a secret setting given by value or by reference (`file:`, `env:`).
 pub(super) fn secret<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where

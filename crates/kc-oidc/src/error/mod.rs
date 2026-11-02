@@ -6,6 +6,8 @@ use std::fmt;
 use kc_crypto::CryptoError;
 use kc_storage::StorageError;
 
+use crate::claims::MapperError;
+
 pub use self::reason::Reason;
 
 /// An OAuth error response (RFC 6749 section 5.2 and its extensions).
@@ -162,6 +164,14 @@ impl From<StorageError> for OAuthError {
             tracing::error!(error = %err, "storage failure");
             Reason::Internal.into()
         }
+    }
+}
+
+/// Mapper failures are logged here, naming the mapper, and reach clients without details.
+impl From<MapperError> for OAuthError {
+    fn from(err: MapperError) -> Self {
+        tracing::error!(error = %err, "protocol mapper failure");
+        Reason::MapperFailed.into()
     }
 }
 

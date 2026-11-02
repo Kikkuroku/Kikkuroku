@@ -68,3 +68,11 @@ pub(super) const AUTHENTICATION_CHANNEL_TIMEOUT_SECS: NonZeroU64 =
 pub(super) const fn authentication_channel_timeout_secs() -> NonZeroU64 {
     AUTHENTICATION_CHANNEL_TIMEOUT_SECS
 }
+pub(super) const COMPONENT_CPU_MILLIS: NonZeroU64 =
+    NonZeroU64::new(50).expect("fifty milliseconds are not zero");
+pub(super) const COMPONENT_WALL_MILLIS: NonZeroU64 =
+    NonZeroU64::new(30_000).expect("half a minute is not zero");
+pub(super) const COMPONENT_MEMORY_MIB: NonZeroU32 =
+    NonZeroU32::new(64).expect("64 MiB are not zero");
+pub(super) const COMPONENT_CONCURRENCY: NonZeroU32 =
+    NonZeroU32::new(16).expect("sixteen calls are not zero");

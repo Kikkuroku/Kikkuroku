@@ -1,0 +1,221 @@
+#![cfg(feature = "wasm")]
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{Request, StatusCode};
+use chrono::Utc;
+use http_body_util::BodyExt;
+use kc_core::{default_keys, provision_tenant};
+use kc_crypto::{UnverifiedJws, hash_secret};
+use kc_model::vocabulary::grant_type;
+use kc_model::{
+    Client, ClientAuthentication, ClientId, ClientSecret, CustomMapping, GrantType, Mapping,
+    OidcSettings, ProtocolMapper, RealmId, StoredSecret, StringMap, Tenant, TenantId, TokenTarget,
+    User, UserId, UserOrigin,
+};
+use kc_oidc::vocabulary::param;
+use kc_server::components;
+use kc_server::config::{CacheConfig, ComponentsConfig, StorageConfig};
+use kc_server::extension::configure;
+use kc_server::{AppState, Extension, OidcServices, ServerConfig, app, open_store};
+use serde_json::{Value, json};
+use tokio::fs;
+use tower::ServiceExt;
+
+const FIXTURE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../kc-wasm/tests/fixtures/test-mapper.wasm"
+);
+const COMPONENT: &str = "test-mapper";
+const TOKEN_ENDPOINT: &str = "/t/acme/realms/main/protocol/openid-connect/token";
+const TENANT: &str = "acme";
+const REALM: &str = "main";
+const CLIENT: &str = "backend";
+const SECRET: &str = "backend-secret";
+const SERVICE_ACCOUNT: &str = "service-account-backend";
+const FORM: &str = "application/x-www-form-urlencoded";
+const API_KEY: &str = "an api key";
+
+/// A directory holding the test component and a secret file, removed when dropped.
+struct Directory(PathBuf);
+
+impl Directory {
+    async fn new() -> Self {
+        let path = std::env::temp_dir().join(TenantId::generate().to_string());
+        fs::create_dir_all(&path).await.unwrap();
+        fs::copy(FIXTURE, path.join(format!("{COMPONENT}.wasm")))
+            .await
+            .unwrap();
+        fs::write(path.join("api-key"), format!("{API_KEY}\n"))
+            .await
+            .unwrap();
+        Self(path)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+
+    fn config(&self, section: Value) -> ServerConfig {
+        ServerConfig {
+            components: ComponentsConfig {
+                directory: Some(self.0.clone()),
+                ..ComponentsConfig::default()
+            },
+            extensions: BTreeMap::from([(COMPONENT.to_owned(), section)]),
+            ..ServerConfig::default()
+        }
+    }
+}
+
+impl Drop for Directory {
+    fn drop(&mut self) {
+        drop(std::fs::remove_dir_all(&self.0));
+    }
+}
+
+/// A server with the component, and the tenant `acme` whose realm `main` has a confidential
+/// client whose access tokens the component maps with `behaviour`.
+async fn server(directory: &Directory, behaviour: &str) -> Router {
+    let api_key = format!("file:{}", directory.path().join("api-key").display());
+    let config = directory.config(json!({"prefix": "acme-", "api_key": api_key}));
+    let loaded = components::load(&config.components).await.unwrap();
+    let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
+    let extensions = configure(&config, &all).unwrap();
+    let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
+        .await
+        .unwrap();
+    let now = Utc::now();
+    let tenant = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), now);
+    let realm_id = RealmId::generate();
+    let keys = default_keys(tenant.context().realm(realm_id), now)
+        .await
+        .unwrap();
+    let (tenant, realm) = provision_tenant(
+        store.as_ref(),
+        tenant,
+        realm_id,
+        REALM.parse().unwrap(),
+        keys,
+    )
+    .await
+    .unwrap();
+    let mapper = ProtocolMapper::new(
+        Mapping::Custom(CustomMapping {
+            provider: COMPONENT.parse().unwrap(),
+            config: StringMap::from([("behaviour".to_owned(), behaviour.to_owned())]),
+        }),
+        [TokenTarget::AccessToken],
+    );
+    let client = realm.defaults.client_scopes.iter().fold(
+        Client::new(
+            ClientId::generate(),
+            realm.context(),
+            CLIENT.parse().unwrap(),
+        )
+        .with_oidc(OidcSettings {
+            grant_types: [GrantType::ClientCredentials].into(),
+            ..OidcSettings::default()
+        })
+        .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
+            StoredSecret {
+                hash: hash_secret(SECRET),
+                expires_at: None,
+            },
+        ))),
+        |client, (id, binding)| client.with_scope(*id, *binding),
+    );
+    let client = Client {
+        protocol_mappers: BTreeMap::from([(COMPONENT.parse().unwrap(), mapper)]),
+        ..client
+    };
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let client = tx.clients().create(client).await.unwrap();
+    tx.users()
+        .create(
+            User::new(
+                UserId::generate(),
+                realm.context(),
+                SERVICE_ACCOUNT.parse().unwrap(),
+                now,
+            )
+            .with_origin(UserOrigin::ServiceAccount(client.id))
+            .with_attribute("team", ["red".to_owned()]),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let oidc = OidcServices::extended(&config, &extensions).unwrap();
+    app(AppState::new(store, config)
+        .with_oidc(oidc)
+        .with_extensions(extensions))
+}
+
+async fn token_request(app: &Router) -> (StatusCode, Value) {
+    let form = url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs([
+            (param::GRANT_TYPE, grant_type::CLIENT_CREDENTIALS),
+            (param::CLIENT_ID, CLIENT),
+            (param::CLIENT_SECRET, SECRET),
+        ])
+        .finish();
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post(TOKEN_ENDPOINT)
+                .header(CONTENT_TYPE, FORM)
+                .body(Body::from(form))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&body).unwrap())
+}
+
+#[tokio::test]
+async fn a_component_maps_access_tokens_with_its_settings_from_the_configuration() {
+    let directory = Directory::new().await;
+    let app = server(&directory, "claim").await;
+    let (status, body) = token_request(&app).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let token = body["access_token"].as_str().unwrap();
+    let claims: Value =
+        serde_json::from_slice(UnverifiedJws::parse(token).unwrap().untrusted_payload()).unwrap();
+    assert_eq!(claims["team"], "acme-red");
+    assert_eq!(claims["keyed"], true, "the secret came from its file");
+    assert!(
+        claims["aud"].to_string().contains("test-audience"),
+        "{claims}"
+    );
+}
+
+#[tokio::test]
+async fn a_failing_component_fails_the_token_request() {
+    let directory = Directory::new().await;
+    let app = server(&directory, "panic").await;
+    let (status, body) = token_request(&app).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+    assert_eq!(body["error"], "server_error");
+    assert_eq!(body["error_description"], "a protocol mapper failed");
+}
+
+#[tokio::test]
+async fn components_without_the_settings_they_require_stop_the_server() {
+    let directory = Directory::new().await;
+    let config = directory.config(json!({}));
+    let loaded = components::load(&config.components).await.unwrap();
+    let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
+    let refused = configure(&config, &all).unwrap_err().to_string();
+    assert!(refused.contains(COMPONENT), "{refused}");
+    assert!(refused.contains("prefix"), "{refused}");
+
+    let unreadable = directory.config(json!({"prefix": "", "apiKey": "file:/nowhere/key"}));
+    let refused = configure(&unreadable, &all).unwrap_err().to_string();
+    assert!(refused.contains("apiKey"), "{refused}");
+}

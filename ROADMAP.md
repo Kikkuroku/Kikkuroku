@@ -955,18 +955,22 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
 - [x] Design: worlds per extension point, configuration on two levels (installation settings
       through `[extensions.<name>]` / `KC_EXTENSIONS__…` for the operator, sealed in storage for
       tenants; settings per use checked against the component's schema), limits, storage, HA
-- [ ] `CustomMapper` and `CustomValidator` become `async`
-- [ ] `kc-wasm`: wasmtime engine (pooling allocator, epoch interruption, memory limits), the WIT
-      package `kikkuroku:extension` in `wit/`, compile cache by module hash; workspace
-      `rust-version` 1.97
-- [ ] Protocol mappers as components, the operator's from `extensions.directory` with their
-      `[extensions.<name>]` settings; overhead per call measured
-- [ ] Profile validators and IdP mappers as components
+- [x] `CustomMapper` becomes `async` and may fail: a failing mapper fails the token request
+      with `server_error`; built-in mappers unchanged
+- [x] `kc-wasm`: wasmtime engine (pooling allocator, epoch interruption, memory limits, slots),
+      the WIT package `kikkuroku:extension` in `wit/`, WASI without files, environment or
+      network; `rust-version` 1.97 for `kc-wasm` only, server feature `wasm` off by default
+- [x] Protocol mappers as components, the operator's from `components.directory` with their
+      `[extensions.<name>]` settings (secret ones through `env:` and `file:`); overhead per call
+      measured *(40 µs per call, p99 52 µs; m24-wasm-extensions.md)*
+- [ ] Profile validators (an asynchronous check before the profile's synchronous rules) and IdP
+      mappers as components
 - [ ] Event sinks as components; outbound HTTP through `wasi:http` with declared hosts, address
       checks and limits
 - [ ] Tenants' components: admin API (install, update, enable, remove), content-addressed module
-      storage under row-level security, sealed secret settings, limits and quotas per tenant,
-      admin events, invalidation across instances
+      storage under row-level security, compile cache by module hash, sealed secret settings,
+      settings per use checked when written, limits and quotas per tenant, admin events,
+      invalidation across instances
 - [ ] Realm routes as components (`wasi:http/incoming-handler`)
 - [ ] Authenticators and required actions as components (after M7 decision 6)
 - [ ] Guest crate for Rust, examples in Rust and JavaScript, author documentation
