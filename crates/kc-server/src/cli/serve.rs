@@ -26,22 +26,27 @@ use crate::{AppState, OidcServices, ServerConfig, app, jobs, management_app, ope
 pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxError> {
     let metrics = Metrics::install()?;
     let storage = open_storage(&config.storage, config.cache).await?;
-    bootstrap(
-        storage.store.as_ref(),
-        &config.tenancy.system_tenant,
-        &config.bootstrap,
-        Utc::now(),
-    )
-    .await?;
-    transfer::import_directory(
-        storage.store.as_ref(),
-        &config.import,
-        &extensions
-            .import_providers()
-            .with_default_limits(config.limits),
-        Utc::now(),
-    )
-    .await?;
+    let instance = InstanceId::generate();
+    Box::pin(jobs::at_startup(storage.store.clone(), instance, async {
+        bootstrap(
+            storage.store.as_ref(),
+            &config.tenancy.system_tenant,
+            &config.bootstrap,
+            Utc::now(),
+        )
+        .await?;
+        transfer::import_directory(
+            storage.store.as_ref(),
+            &config.import,
+            &extensions
+                .import_providers()
+                .with_default_limits(config.limits),
+            Utc::now(),
+        )
+        .await?;
+        Ok::<_, BoxError>(())
+    }))
+    .await??;
     let metrics = metrics.sampling(&storage);
     let trust = smtp_trust(&config).await?;
     let oidc = OidcServices::trusting(&config, &extensions, trust)?;
@@ -56,7 +61,6 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     };
     let public = TcpListener::bind(config.http.bind).await?;
     let management = TcpListener::bind(config.management.bind).await?;
-    let instance = InstanceId::generate();
     tracing::info!(
         address = %config.http.bind,
         management = %config.management.bind,

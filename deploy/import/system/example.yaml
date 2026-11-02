@@ -1,0 +1,91 @@
+# A realm to start from: a browser application, the API it calls and a background worker.
+# See deploy/README.md, "Realms as files".
+version: 1
+realm:
+  name: example
+  displayName: Example
+  enabled: true
+  tlsRequired: external
+  organizationsEnabled: false
+localization:
+  en:
+    loginTitle: Sign in to Example
+  pl:
+    loginTitle: Zaloguj się do Example
+clientScopes:
+  - name: api
+    description: Calls to the Example API on the user's behalf
+    consent:
+      display: shown
+      text: Use the Example API as you
+    scopeMappings:
+      clients:
+        example-api: [reader, editor]
+    protocolMappers:
+      audience:
+        mapping:
+          type: client_audience
+          client: example-api
+roles:
+  - name: user
+    description: Signs in to Example
+  - name: admin
+    description: Administers Example
+    composites:
+      realm: [user]
+      clients:
+        example-api: [editor]
+clients:
+  - clientId: example-web
+    name: Example
+    description: The browser application
+    rootUrl: https://app.example.com
+    oidc:
+      redirectUris: [https://app.example.com/callback]
+      postLogoutRedirectUris: [https://app.example.com/]
+    clientScopes:
+      acr: default
+      basic: default
+      email: default
+      profile: default
+      roles: default
+      web-origins: default
+      api: default
+    scopeMappings:
+      realm: [user, admin]
+  - clientId: example-api
+    name: Example API
+    description: The audience of the API's tokens and the holder of its roles; signs no one in
+    oidc:
+      grantTypes: []
+    roles:
+      - name: reader
+        description: Reads documents
+      - name: editor
+        description: Changes documents
+        composites:
+          clients:
+            example-api: [reader]
+  - clientId: example-worker
+    name: Example worker
+    description: A background job calling the API as itself
+    authentication:
+      method: private_key_jwt
+      jwksUri: https://worker.example.com/.well-known/jwks.json
+    oidc:
+      grantTypes: [client_credentials]
+    clientScopes:
+      basic: default
+      roles: default
+      api: default
+    serviceAccountRoles:
+      clients:
+        example-api: [reader]
+groups:
+  - name: admins
+    roles:
+      realm: [admin]
+  - name: editors
+    roles:
+      clients:
+        example-api: [editor]
