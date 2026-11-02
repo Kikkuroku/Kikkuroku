@@ -1,12 +1,23 @@
-//! A protocol mapper for the host's tests; its `behaviour` setting picks what it does.
+//! A protocol mapper and identity provider mapper for the host's tests; its `behaviour` setting
+//! picks what it does.
 
 use serde_json::{Map, Value, json};
 
 wit_bindgen::generate!({
+    inline: "
+        package test:mapper;
+
+        world test-mapper {
+            include kikkuroku:extension/protocol-mapper-component@0.1.0;
+            include kikkuroku:extension/idp-mapper-component@0.1.0;
+        }
+    ",
     path: "../../../../../wit",
-    world: "protocol-mapper-component",
+    world: "test:mapper/test-mapper",
+    generate_all,
 });
 
+use exports::kikkuroku::extension::idp_mapper::{self, Account, Mapping as IdentityMapping};
 use exports::kikkuroku::extension::plugin::{self, Metadata};
 use exports::kikkuroku::extension::protocol_mapper::{self, Failure, Mapping, Token};
 use kikkuroku::extension::log::{Level, log};
@@ -76,6 +87,50 @@ impl protocol_mapper::Guest for TestMapper {
             _ => claim(&mapping, setting("claim").unwrap_or("team")),
         }
     }
+}
+
+impl idp_mapper::Guest for TestMapper {
+    fn map_identity(mapping: IdentityMapping) -> Result<Account, Failure> {
+        let behaviour = mapping
+            .settings
+            .iter()
+            .find(|(key, _)| key == "behaviour")
+            .map_or("claim", |(_, value)| value.as_str());
+        match behaviour {
+            "panic" => panic!("the test mapper panics"),
+            "garbage" => Ok(Account {
+                email: Some("not an e-mail address".to_owned()),
+                ..mapping.account
+            }),
+            "fail" => Err(Failure::Unavailable("the test mapper is down".to_owned())),
+            _ => team(mapping),
+        }
+    }
+}
+
+fn parse(text: &str) -> Result<Value, Failure> {
+    serde_json::from_str(text).map_err(|error| Failure::Invalid(error.to_string()))
+}
+
+/// The account with the attribute `team`: the installation's prefix and the provider's `team`
+/// claim; the username in lower case.
+fn team(mapping: IdentityMapping) -> Result<Account, Failure> {
+    let installation = parse(&mapping.installation)?;
+    let identity = parse(&mapping.identity)?;
+    let prefix = installation["prefix"].as_str().unwrap_or_default();
+    let team = identity["claims"]["team"].as_str().unwrap_or("none");
+    let attributes = mapping
+        .account
+        .attributes
+        .into_iter()
+        .filter(|(name, _)| name != "team")
+        .chain([("team".to_owned(), vec![format!("{prefix}{team}")])])
+        .collect();
+    Ok(Account {
+        username: mapping.account.username.map(|name| name.to_lowercase()),
+        attributes,
+        ..mapping.account
+    })
 }
 
 fn claim(mapping: &Mapping, name: &str) -> Result<Token, Failure> {

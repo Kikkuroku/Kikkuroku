@@ -5,8 +5,8 @@ use wasmtime::{StoreLimits, StoreLimitsBuilder};
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
-use crate::bindings::kikkuroku::extension::log::{Host as Log, Level};
-use crate::bindings::kikkuroku::extension::types::Host as Types;
+use crate::bindings::plugin::kikkuroku::extension::log::{Host as Log, Level};
+use crate::bindings::plugin::kikkuroku::extension::types::Host as Types;
 
 /// Lines a call may write to the log.
 const LOG_LINES: u32 = 32;

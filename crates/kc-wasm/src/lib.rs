@@ -6,6 +6,7 @@ mod bindings;
 mod component;
 mod error;
 mod host;
+mod identity;
 mod mapper;
 mod runtime;
 mod settings;
@@ -13,5 +14,6 @@ mod subject;
 
 pub use self::component::Component;
 pub use self::error::{WasmError, WasmErrorKind, WasmResult};
+pub use self::identity::ComponentIdpMapper;
 pub use self::mapper::ComponentMapper;
 pub use self::runtime::{Limits, Runtime};

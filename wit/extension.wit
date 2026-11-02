@@ -4,7 +4,7 @@ interface types {
     /// A JSON document.
     type json = string;
 
-    /// Where a call comes from.
+    /// Where a call comes from: the ids of the tenant and the realm.
     record call-context {
         tenant: string,
         realm: string,
@@ -77,8 +77,52 @@ interface protocol-mapper {
     map-claims: func(mapping: mapping) -> result<token, failure>;
 }
 
+/// Shapes the local account a brokered login creates or updates.
+interface idp-mapper {
+    use types.{call-context, failure, json};
+
+    /// The account as the mappers before this one shaped it.
+    record account {
+        username: option<string>,
+        email: option<string>,
+        email-verified: bool,
+        first-name: option<string>,
+        last-name: option<string>,
+        /// Attributes mappers set; they replace the account's values.
+        attributes: list<tuple<string, list<string>>>,
+    }
+
+    record mapping {
+        context: call-context,
+        /// The installation settings, a JSON object.
+        installation: json,
+        /// The settings of this mapper.
+        settings: list<tuple<string, string>>,
+        /// What the provider said: `provider` (its alias), `subject`, `username`, `email`,
+        /// `emailVerified`, `firstName`, `lastName` and `claims` (a JSON object).
+        identity: json,
+        account: account,
+    }
+
+    /// The account with this mapper's changes; it replaces the one passed in. Roles and groups
+    /// stay with the built-in mappers.
+    map-identity: func(mapping: mapping) -> result<account, failure>;
+}
+
+/// What every component implements; the server asks it once, when it loads the component.
+world plugin-component {
+    import log;
+    export plugin;
+}
+
 world protocol-mapper-component {
     import log;
     export plugin;
     export protocol-mapper;
+}
+
+world idp-mapper-component {
+    import log;
+    export plugin;
+    export idp-mapper;
 }

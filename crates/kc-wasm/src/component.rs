@@ -5,10 +5,19 @@ use std::sync::Arc;
 
 use kc_model::StringMap;
 use serde_json::{Map, Value};
+use wasmtime::component::{Instance, InstancePre};
 use wasmtime::{Store, Trap};
 
-use crate::bindings::exports::kikkuroku::extension::protocol_mapper::{Failure, Mapping, Token};
-use crate::bindings::{ProtocolMapperComponent, ProtocolMapperComponentPre};
+use crate::bindings::idp_mapper::IdpMapperComponentIndices;
+use crate::bindings::idp_mapper::exports::kikkuroku::extension::idp_mapper::{
+    Account, Mapping as IdentityMapping,
+};
+use crate::bindings::plugin::PluginComponentIndices;
+use crate::bindings::plugin::kikkuroku::extension::types::Failure;
+use crate::bindings::protocol_mapper::ProtocolMapperComponentIndices;
+use crate::bindings::protocol_mapper::exports::kikkuroku::extension::protocol_mapper::{
+    Mapping, Token,
+};
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
 use crate::host::HostState;
 use crate::runtime::Runtime;
@@ -17,12 +26,14 @@ use crate::settings::{self, Schema};
 /// The tenant of calls made while the component is installed.
 const INSTALLING: &str = "";
 
-/// A compiled component that implements a world the server knows, with what it told about
-/// itself when it was loaded.
+/// A compiled component that implements at least one world the server knows, with what it
+/// told about itself when it was loaded.
 pub struct Component {
     name: Arc<str>,
     version: String,
-    pre: ProtocolMapperComponentPre<HostState>,
+    pre: InstancePre<HostState>,
+    claims: Option<ProtocolMapperComponentIndices>,
+    identities: Option<IdpMapperComponentIndices>,
     installation: Option<Schema>,
     usage: Option<Schema>,
 }
@@ -43,11 +54,24 @@ impl Component {
             .linker()
             .instantiate_pre(&compiled)
             .map_err(invalid)?;
-        let pre = ProtocolMapperComponentPre::new(pre).map_err(invalid)?;
+        let plugin = PluginComponentIndices::new(&pre).map_err(invalid)?;
+        let claims = ProtocolMapperComponentIndices::new(&pre);
+        let identities = IdpMapperComponentIndices::new(&pre);
+        if let (Err(claims), Err(identities)) = (&claims, &identities) {
+            return Err(WasmError::new(
+                WasmErrorKind::Invalid,
+                format!(
+                    "the component implements no extension point the server knows \
+                     (protocol mapper: {claims}; identity provider mapper: {identities})"
+                ),
+            ));
+        }
         let name: Arc<str> = Arc::from(name);
         let metadata = within(runtime, async {
             let (mut store, instance) = instance(runtime, &pre, &name, INSTALLING).await?;
-            instance
+            plugin
+                .load(&mut store, &instance)
+                .map_err(|error| trapped(&error, &store))?
                 .kikkuroku_extension_plugin()
                 .call_describe(&mut store)
                 .await
@@ -61,7 +85,19 @@ impl Component {
             name,
             version: metadata.version,
             pre,
+            claims: claims.ok(),
+            identities: identities.ok(),
         })
+    }
+
+    /// Whether the component maps claims (`protocol-mapper`).
+    pub fn maps_claims(&self) -> bool {
+        self.claims.is_some()
+    }
+
+    /// Whether the component maps brokered identities (`idp-mapper`).
+    pub fn maps_identities(&self) -> bool {
+        self.identities.is_some()
     }
 
     pub fn name(&self) -> &str {
@@ -109,11 +145,40 @@ impl Component {
         tenant: &str,
         mapping: &Mapping,
     ) -> WasmResult<Result<Token, Failure>> {
+        let indices = self
+            .claims
+            .as_ref()
+            .ok_or_else(|| absent("protocol mapper"))?;
         within(runtime, async {
             let (mut store, instance) = instance(runtime, &self.pre, &self.name, tenant).await?;
-            instance
+            indices
+                .load(&mut store, &instance)
+                .map_err(|error| trapped(&error, &store))?
                 .kikkuroku_extension_protocol_mapper()
                 .call_map_claims(&mut store, mapping)
+                .await
+                .map_err(|error| trapped(&error, &store))
+        })
+        .await
+    }
+
+    pub(crate) async fn map_identity(
+        &self,
+        runtime: &Runtime,
+        tenant: &str,
+        mapping: &IdentityMapping,
+    ) -> WasmResult<Result<Account, Failure>> {
+        let indices = self
+            .identities
+            .as_ref()
+            .ok_or_else(|| absent("identity provider mapper"))?;
+        within(runtime, async {
+            let (mut store, instance) = instance(runtime, &self.pre, &self.name, tenant).await?;
+            indices
+                .load(&mut store, &instance)
+                .map_err(|error| trapped(&error, &store))?
+                .kikkuroku_extension_idp_mapper()
+                .call_map_identity(&mut store, mapping)
                 .await
                 .map_err(|error| trapped(&error, &store))
         })
@@ -146,12 +211,20 @@ async fn within<R>(runtime: &Runtime, call: impl Future<Output = WasmResult<R>>)
     })?
 }
 
+fn absent(point: &str) -> WasmError {
+    WasmError::new(
+        WasmErrorKind::Invalid,
+        format!("the component implements no {point}"),
+    )
+}
+
+/// A store for one call and the component instantiated in it.
 async fn instance(
     runtime: &Runtime,
-    pre: &ProtocolMapperComponentPre<HostState>,
+    pre: &InstancePre<HostState>,
     name: &Arc<str>,
     tenant: &str,
-) -> WasmResult<(Store<HostState>, ProtocolMapperComponent)> {
+) -> WasmResult<(Store<HostState>, Instance)> {
     let mut store = runtime.store(HostState::new(
         Arc::clone(name),
         tenant.to_owned(),
@@ -162,6 +235,22 @@ async fn instance(
         .await
         .map_err(|error| trapped(&error, &store))?;
     Ok((store, instance))
+}
+
+/// What the component's own failure says, as an error: `unavailable` ones may pass later.
+pub(crate) fn declined(failure: &Failure) -> WasmError {
+    match failure {
+        Failure::Invalid(message) => {
+            WasmError::new(WasmErrorKind::Declined, format!("invalid: {message}"))
+        }
+        Failure::Unavailable(message) => WasmError::new(
+            WasmErrorKind::Unavailable,
+            format!("unavailable: {message}"),
+        ),
+        Failure::Refused(message) => {
+            WasmError::new(WasmErrorKind::Declined, format!("refused: {message}"))
+        }
+    }
 }
 
 /// A trap, with what the call wrote to standard error.

@@ -32,7 +32,7 @@ mod wasm {
 
     use futures::{StreamExt, TryStreamExt, stream};
     use kc_model::ProviderId;
-    use kc_wasm::{Component, ComponentMapper, Limits, Runtime};
+    use kc_wasm::{Component, ComponentIdpMapper, ComponentMapper, Limits, Runtime};
     use serde_json::Value;
     use tokio::fs;
     use tokio_stream::wrappers::ReadDirStream;
@@ -126,7 +126,8 @@ mod wasm {
         }))
     }
 
-    /// A component as an extension: it provides the protocol mapper named like it.
+    /// A component as an extension: it provides the protocol mapper and the identity provider
+    /// mapper named like it, those of the two it implements.
     struct ComponentExtension {
         runtime: Arc<Runtime>,
         component: Arc<Component>,
@@ -147,13 +148,23 @@ mod wasm {
                 &self.component.secret_settings(),
             )?;
             let id = ProviderId::parse(self.component.name()).map_err(ExtensionError::new)?;
-            let mapper = ComponentMapper::new(
-                Arc::clone(&self.runtime),
-                Arc::clone(&self.component),
-                &settings,
-            )
-            .map_err(ExtensionError::new)?;
-            Ok(extensions.with_protocol_mapper(id, Arc::new(mapper)))
+            let (runtime, component) = (&self.runtime, &self.component);
+            let extensions = if component.maps_claims() {
+                let mapper =
+                    ComponentMapper::new(Arc::clone(runtime), Arc::clone(component), &settings)
+                        .map_err(ExtensionError::new)?;
+                extensions.with_protocol_mapper(id.clone(), Arc::new(mapper))
+            } else {
+                extensions
+            };
+            Ok(if component.maps_identities() {
+                let mapper =
+                    ComponentIdpMapper::new(Arc::clone(runtime), Arc::clone(component), &settings)
+                        .map_err(ExtensionError::new)?;
+                extensions.with_idp_mapper(id, Arc::new(mapper))
+            } else {
+                extensions
+            })
         }
     }
 

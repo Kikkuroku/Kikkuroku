@@ -10,7 +10,7 @@ use async_trait::async_trait;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::{
     IdentityProvider, IdentityProviderMapper, IdpHardcodedSessionNote, IdpMapping, ProviderId,
-    StringMap, SyncMode,
+    RealmContext, RealmScoped, StringMap, SyncMode,
 };
 
 pub(crate) use self::admin::without_admin_roles;
@@ -27,8 +27,10 @@ pub trait IdpMapper {
 /// up elsewhere, and its errors fail the login.
 #[async_trait]
 pub trait CustomIdpMapper: Send + Sync {
+    /// `user` changed by the mapper of `realm` configured with `config`.
     async fn map(
         &self,
+        realm: RealmContext,
         config: &StringMap,
         user: MappedUser,
         identity: &BrokeredIdentity,
@@ -90,7 +92,11 @@ impl IdpMappers {
     ) -> BrokerResult<MappedUser> {
         match &mapper.mapping {
             IdpMapping::Custom(custom) => match self.custom.get(&custom.provider) {
-                Some(implementation) => implementation.map(&custom.config, user, identity).await,
+                Some(implementation) => {
+                    implementation
+                        .map(mapper.realm_context(), &custom.config, user, identity)
+                        .await
+                }
                 None => Ok(user),
             },
             mapping => Ok(match builtin(mapping) {
