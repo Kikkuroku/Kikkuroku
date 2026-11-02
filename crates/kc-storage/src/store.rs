@@ -8,13 +8,14 @@ use crate::repository::{
     AdminPermissionRepository, AuthenticationFlowRepository, AuthenticationSessionRepository,
     ClientInitialAccessRepository, ClientRepository, ClientScopeRepository,
     ClientSessionRepository, ComponentRepository, CredentialRepository, EventRepository,
-    FederatedIdentityRepository, GroupRepository, IdentityProviderMapperRepository,
-    IdentityProviderRepository, JobLeaseRepository, KeyRepository, LocalizationRepository,
-    LoginFailureRepository, OrganizationInvitationRepository, OrganizationRepository,
-    OutgoingEmailRepository, OutgoingEventRepository, PolicyRepository, RealmRepository,
-    RequiredActionRepository, ResourcePermissionRepository, ResourceRepository,
-    ResourceScopeRepository, RevokedTokenRepository, RoleRepository, SingleUseRepository,
-    TenantRepository, UserConsentRepository, UserRepository, UserSessionRepository,
+    ExtensionRepository, FederatedIdentityRepository, GroupRepository,
+    IdentityProviderMapperRepository, IdentityProviderRepository, JobLeaseRepository,
+    KeyRepository, LocalizationRepository, LoginFailureRepository,
+    OrganizationInvitationRepository, OrganizationRepository, OutgoingEmailRepository,
+    OutgoingEventRepository, PolicyRepository, RealmRepository, RequiredActionRepository,
+    ResourcePermissionRepository, ResourceRepository, ResourceScopeRepository,
+    RevokedTokenRepository, RoleRepository, SingleUseRepository, TenantRepository,
+    UserConsentRepository, UserRepository, UserSessionRepository,
 };
 
 #[async_trait]
@@ -47,6 +48,7 @@ pub trait TenantTransaction: Send + Sync + Debug {
     fn authentication_flows(&self) -> &dyn AuthenticationFlowRepository;
     fn required_actions(&self) -> &dyn RequiredActionRepository;
     fn components(&self) -> &dyn ComponentRepository;
+    fn extensions(&self) -> &dyn ExtensionRepository;
     fn client_initial_access(&self) -> &dyn ClientInitialAccessRepository;
     fn revoked_tokens(&self) -> &dyn RevokedTokenRepository;
     fn localizations(&self) -> &dyn LocalizationRepository;

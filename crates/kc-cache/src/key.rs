@@ -2,8 +2,8 @@ use kc_model::authz::PolicyOwner;
 use kc_model::{
     Alias, AuthenticationFlowId, ClientId, ClientIdentifier, ClientScopeId, ComponentId,
     DomainName, GroupId, IdentityProviderId, IdentityProviderMapperId, Locale, OrganizationId,
-    RealmId, RealmKeyId, RealmName, RequiredActionId, RoleContainer, RoleId, RoleName, ScopeName,
-    TenantId, TenantName, UserId, Username,
+    ProviderId, RealmId, RealmKeyId, RealmName, RequiredActionId, RoleContainer, RoleId, RoleName,
+    ScopeName, TenantId, TenantName, UserId, Username,
 };
 use kc_storage::ComponentQuery;
 
@@ -53,6 +53,8 @@ pub(crate) enum Lookup {
     RequiredActions,
     Component(ComponentId),
     Components(ComponentQuery),
+    Extension(ProviderId),
+    Extensions,
     Texts(Locale),
     Locales,
     Key(RealmKeyId),

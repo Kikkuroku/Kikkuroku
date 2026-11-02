@@ -1,0 +1,63 @@
+use async_trait::async_trait;
+use kc_model::{
+    ExtensionModule, ModuleHash, ProviderId, RealmContext, RealmExtension, RealmScoped,
+};
+use kc_storage::{ExtensionRepository, StorageResult};
+
+use crate::key::Lookup;
+use crate::transaction::CachedTenantTransaction;
+
+/// Installations are cached with their realm; modules, read only when a component is compiled,
+/// are not.
+#[async_trait]
+impl ExtensionRepository for CachedTenantTransaction {
+    async fn create(&self, extension: RealmExtension) -> StorageResult<RealmExtension> {
+        self.touch(extension.realm_context());
+        self.inner.extensions().create(extension).await
+    }
+
+    async fn get_by_name(
+        &self,
+        realm: RealmContext,
+        name: &ProviderId,
+    ) -> StorageResult<Option<RealmExtension>> {
+        self.realm_level(
+            realm,
+            Lookup::Extension(name.clone()),
+            self.inner.extensions().get_by_name(realm, name),
+        )
+        .await
+    }
+
+    async fn list(&self, realm: RealmContext) -> StorageResult<Vec<RealmExtension>> {
+        self.realm_level(
+            realm,
+            Lookup::Extensions,
+            self.inner.extensions().list(realm),
+        )
+        .await
+    }
+
+    async fn update(&self, extension: RealmExtension) -> StorageResult<RealmExtension> {
+        self.touch(extension.realm_context());
+        self.inner.extensions().update(extension).await
+    }
+
+    async fn delete(&self, realm: RealmContext, name: &ProviderId) -> StorageResult<bool> {
+        self.touch(realm);
+        self.inner.extensions().delete(realm, name).await
+    }
+
+    async fn put_module(&self, module: ExtensionModule) -> StorageResult<()> {
+        self.touch(module.realm_context());
+        self.inner.extensions().put_module(module).await
+    }
+
+    async fn get_module(
+        &self,
+        realm: RealmContext,
+        hash: &ModuleHash,
+    ) -> StorageResult<Option<ExtensionModule>> {
+        self.inner.extensions().get_module(realm, hash).await
+    }
+}
