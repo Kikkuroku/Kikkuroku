@@ -25,9 +25,20 @@ interface types {
 interface plugin {
     use types.{json};
 
+    /// The extension points of the server.
+    enum extension-point {
+        protocol-mapper,
+        idp-mapper,
+        profile-validator,
+        event-sink,
+    }
+
     record metadata {
         name: string,
         version: string,
+        /// The extension points the component implements: exactly those whose interfaces it
+        /// exports.
+        points: list<extension-point>,
         /// JSON Schema of the installation settings; secret fields are `"writeOnly": true`.
         installation-schema: option<json>,
         /// JSON Schema of the settings of each use, an object of string values.
