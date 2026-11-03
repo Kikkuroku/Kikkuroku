@@ -172,7 +172,9 @@ impl Server {
             .uri(uri)
             .header(AUTHORIZATION, format!("Bearer {}", self.token));
         let request = match body {
-            Some((media, bytes)) => request.header(CONTENT_TYPE, media.as_str()).body(Body::from(bytes)),
+            Some((media, bytes)) => request
+                .header(CONTENT_TYPE, media.as_str())
+                .body(Body::from(bytes)),
             None => request.body(Body::empty()),
         }
         .unwrap();
@@ -180,12 +182,17 @@ impl Server {
     }
 
     async fn upload(&self, bytes: Vec<u8>) -> (StatusCode, Value) {
-        self.call(Method::POST, MODULES, Some((MediaType::Wasm, bytes))).await
+        self.call(Method::POST, MODULES, Some((MediaType::Wasm, bytes)))
+            .await
     }
 
     async fn json(&self, method: Method, uri: &str, body: &Value) -> (StatusCode, Value) {
-        self.call(method, uri, Some((MediaType::Json, body.to_string().into_bytes())))
-            .await
+        self.call(
+            method,
+            uri,
+            Some((MediaType::Json, body.to_string().into_bytes())),
+        )
+        .await
     }
 
     async fn get(&self, uri: &str) -> (StatusCode, Value) {
@@ -362,7 +369,11 @@ async fn modules_that_are_no_components_or_too_large_are_refused() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["errors"][0]["field"], "module", "{body}");
     let (status, _) = server
-        .call(Method::POST, MODULES, Some((MediaType::Json, b"{}".to_vec())))
+        .call(
+            Method::POST,
+            MODULES,
+            Some((MediaType::Json, b"{}".to_vec())),
+        )
         .await;
     assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
 }
