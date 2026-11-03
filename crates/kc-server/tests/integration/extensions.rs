@@ -14,6 +14,7 @@ use kc_core::{default_keys, provision_tenant};
 use kc_crypto::hash_secret;
 use kc_federation::testkit::FakeFederation;
 use kc_federation::{FederatedUser, Lookup};
+use kc_media::MediaType;
 use kc_model::vocabulary::component;
 use kc_model::vocabulary::grant_type;
 use kc_model::{
@@ -47,7 +48,6 @@ const REALM: &str = "main";
 const CLIENT: &str = "backend";
 const SECRET: &str = "backend-secret";
 const SERVICE_ACCOUNT: &str = "service-account-backend";
-const FORM: &str = "application/x-www-form-urlencoded";
 const BEARER: &str = "Bearer ";
 const WORD_SEPARATOR: &str = " ";
 const ACCESS_TOKEN: &str = "access_token";
@@ -195,7 +195,7 @@ async fn access_token(app: &Router) -> String {
     let (status, body) = send(
         app,
         Request::post(TOKEN_ENDPOINT)
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(form))
             .unwrap(),
     )

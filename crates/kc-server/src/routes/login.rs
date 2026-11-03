@@ -22,6 +22,7 @@ use kc_crypto::{KeyRing, random_token};
 use kc_login::headless::HeadlessStep;
 use kc_login::vocabulary::{field as login_field, link};
 use kc_login::{Browser, Cookies, FormToken, Login, LoginFlow, Outcome, Posted, Step};
+use kc_media::MediaType;
 use kc_model::{
     Alias, AuthenticationSessionId, IdentityProvider, Locale, LoginVisibility, Quotas, Realm,
     Secret, StringMap, Timestamp, UserAgent,
@@ -50,7 +51,6 @@ use crate::paths::{
 use crate::state::AppState;
 
 mod content {
-    pub(super) const HTML: &str = "text/html; charset=utf-8";
     pub(super) const NO_STORE: &str = "no-store";
 }
 
@@ -910,7 +910,7 @@ pub(super) fn html(
     };
     match state.oidc().theme.render(view, audience, nonce.expose()) {
         Ok(html) => with_headers(
-            (status, [(CONTENT_TYPE, content::HTML)], html).into_response(),
+            (status, [(CONTENT_TYPE, MediaType::Html.as_str())], html).into_response(),
             framed_page_headers(&site.realm, &frame_sources(view))
                 .chain(csp::page_policy(nonce.expose(), scripts(view))),
         ),

@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use kc_broker::{BrokerError, BrokerResult, HttpClient, HttpRequest, HttpResponse};
+use kc_media::MediaType;
 use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE};
 use reqwest::redirect::Policy;
 use url::form_urlencoded::Serializer;
@@ -11,8 +12,6 @@ use crate::config::BrokeringConfig;
 use crate::outbound::{self, BodyError};
 
 const HTTPS: &str = "https";
-const JSON: &str = "application/json";
-const FORM: &str = "application/x-www-form-urlencoded";
 const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
 /// Talks to identity providers over HTTPS without following redirects, within a time and size
@@ -50,7 +49,7 @@ impl HttpClient for ProviderHttp {
             } => (
                 self.http
                     .post(url)
-                    .header(CONTENT_TYPE, FORM)
+                    .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
                     .body(Serializer::new(String::new()).extend_pairs(form).finish()),
                 authorization,
             ),
@@ -64,7 +63,7 @@ impl HttpClient for ProviderHttp {
             BrokerError::unavailable(err.to_string())
         };
         let response = outbound::traced(builder)
-            .header(ACCEPT, JSON)
+            .header(ACCEPT, MediaType::Json.as_str())
             .send()
             .await
             .map_err(|err| unavailable(&err))?;

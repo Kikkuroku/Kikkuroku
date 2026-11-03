@@ -16,6 +16,7 @@ use http_body_util::BodyExt;
 use kc_cache::{CacheConfig, CachedStore, InvalidationBus, LocalBus};
 use kc_core::{default_keys, new_key, provision_tenant, rotation};
 use kc_crypto::{UnverifiedJws, hash_secret};
+use kc_media::MediaType;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, InstanceId, JobName,
     KeyAlgorithm, OidcSettings, RealmContext, RealmId, StoredSecret, Tenant, TenantId, User,
@@ -32,7 +33,6 @@ use tower::ServiceExt;
 const PROTOCOL: &str = "/t/acme/realms/main/protocol/openid-connect";
 const CLIENT: &str = "backend";
 const SECRET: &str = "backend-secret";
-const FORM: &str = "application/x-www-form-urlencoded";
 const ATTEMPTS: u32 = 200;
 const PAUSE: Duration = Duration::from_millis(10);
 const PURGE_EVERY: Duration = Duration::from_millis(20);
@@ -120,7 +120,7 @@ async fn post_form(app: &Router, path: &str, form: String) -> Value {
     let (status, body) = send(
         app,
         Request::post(path)
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(form))
             .unwrap(),
     )

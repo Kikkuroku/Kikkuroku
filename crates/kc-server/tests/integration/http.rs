@@ -8,13 +8,13 @@ use chrono::{Duration, Utc};
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::HashVerifiers;
+use kc_media::MediaType;
 use kc_model::realm::{EventSettings, LoginEventStorage};
 use kc_model::vocabulary::admin_cli;
 use kc_model::{
     CredentialData, EventId, EventKind, LoginEvent, ProvidedSecret, Realm, RealmId, RevokedToken,
     Secret, SessionKind, Tenant, TenantId, User, UserId, UserSession, UserSessionId,
 };
-use kc_saml::vocabulary::METADATA_MEDIA_TYPE;
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{
     AdminClientConfig, BootstrapConfig, CacheConfig, StorageConfig, TenancyConfig,
@@ -125,7 +125,6 @@ const CERTS: &str = "/realms/main/protocol/openid-connect/certs";
 const MASTER: &str = "/t/system/realms/master/protocol/openid-connect";
 const ADMIN_CLIENT: &str = "automation";
 const ADMIN_SECRET: &str = "automation-secret-with-at-least-32-chars";
-const FORM: &str = "application/x-www-form-urlencoded";
 
 #[tokio::test]
 async fn bootstrap_gives_administrators_a_way_in() {
@@ -133,7 +132,7 @@ async fn bootstrap_gives_administrators_a_way_in() {
     let (status, device) = server
         .send(
             Request::post(format!("{MASTER}/auth/device"))
-                .header(CONTENT_TYPE, FORM)
+                .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
                 .body(Body::from(format!("client_id={}", admin_cli::CLIENT_ID)))
                 .unwrap(),
         )
@@ -144,7 +143,7 @@ async fn bootstrap_gives_administrators_a_way_in() {
     let (status, token) = server
         .send(
             Request::post(format!("{MASTER}/token"))
-                .header(CONTENT_TYPE, FORM)
+                .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
                 .body(Body::from(format!(
                     "grant_type=client_credentials&client_id={ADMIN_CLIENT}&client_secret={ADMIN_SECRET}"
                 )))
@@ -155,7 +154,7 @@ async fn bootstrap_gives_administrators_a_way_in() {
     let (status, _) = server
         .send(
             Request::post(format!("{MASTER}/token"))
-                .header(CONTENT_TYPE, FORM)
+                .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
                 .body(Body::from(format!(
                     "grant_type=client_credentials&client_id={ADMIN_CLIENT}&client_secret=wrong"
                 )))
@@ -216,7 +215,10 @@ async fn saml_metadata_describes_the_realm_as_identity_provider() {
         .text("/t/acme/realms/main/protocol/saml/descriptor")
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(content_type.as_deref(), Some(METADATA_MEDIA_TYPE));
+    assert_eq!(
+        content_type.as_deref(),
+        Some(MediaType::SamlMetadata.as_str())
+    );
     let document = parse(body.as_bytes(), &Limits::default()).unwrap();
     let (_, discovery) = server
         .get("/t/acme/realms/main/.well-known/openid-configuration", None)

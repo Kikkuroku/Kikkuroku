@@ -9,6 +9,7 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
 use kc_crypto::{UnverifiedJws, hash_secret};
+use kc_media::MediaType;
 use kc_model::vocabulary::{account, admin_cli, management, scope};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm,
@@ -144,7 +145,7 @@ impl Server {
             .fold(Request::post(uri), |request, host| {
                 request.header(HOST, host)
             })
-            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(form))
             .unwrap();
         let (status, body) = self.send(request).await;
@@ -155,7 +156,7 @@ impl Server {
     async fn admin_post(&self, uri: &str, token: &str, body: &Value) -> (StatusCode, Value) {
         let request = Request::post(uri)
             .header(AUTHORIZATION, format!("Bearer {token}"))
-            .header(CONTENT_TYPE, "application/json")
+            .header(CONTENT_TYPE, MediaType::Json.as_str())
             .body(Body::from(body.to_string()))
             .unwrap();
         self.send(request).await
@@ -164,7 +165,7 @@ impl Server {
     async fn admin_put(&self, uri: &str, token: &str, body: &Value) -> (StatusCode, Value) {
         let request = Request::put(uri)
             .header(AUTHORIZATION, format!("Bearer {token}"))
-            .header(CONTENT_TYPE, "application/json")
+            .header(CONTENT_TYPE, MediaType::Json.as_str())
             .body(Body::from(body.to_string()))
             .unwrap();
         self.send(request).await
@@ -173,7 +174,7 @@ impl Server {
     async fn introspect(&self, uri: &str, token: &str) -> Value {
         let form = format!("client_id={OPERATOR}&client_secret={SECRET}&token={token}");
         let request = Request::post(uri)
-            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(form))
             .unwrap();
         let (status, body) = self.send(request).await;

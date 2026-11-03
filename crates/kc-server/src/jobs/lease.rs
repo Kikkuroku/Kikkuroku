@@ -68,6 +68,40 @@ impl Leased {
         Ok(released)
     }
 
+    /// Waits until this instance holds the lease, trying every `every`, then runs `work` while
+    /// renewing the lease every `every`, and releases it once `work` ended. Fails only when the
+    /// lease cannot be taken.
+    pub async fn alone<T>(
+        &self,
+        every: Duration,
+        work: impl Future<Output = T>,
+    ) -> StorageResult<T> {
+        while !self.hold(Utc::now()).await? {
+            tokio::time::sleep(every).await;
+        }
+        let renewing = self.clone();
+        let renewal = tokio::spawn(async move {
+            IntervalStream::new(tokio::time::interval(every))
+                .skip(1)
+                .for_each(|_| {
+                    let lease = renewing.clone();
+                    async move {
+                        if let Err(err) = lease.hold(Utc::now()).await {
+                            tracing::warn!(job = %lease.job, error = %err, "cannot renew the job's lease");
+                        }
+                    }
+                })
+                .await;
+        });
+        let outcome = work.await;
+        renewal.abort();
+        renewal.await.ok();
+        if let Err(err) = self.release().await {
+            tracing::warn!(job = %self.job, error = %err, "cannot release the job's lease");
+        }
+        Ok(outcome)
+    }
+
     fn note(&self, held: bool) {
         if self.holding.swap(held, Ordering::Relaxed) != held {
             if held {
@@ -128,6 +162,7 @@ impl fmt::Debug for Leased {
 #[cfg(test)]
 mod tests {
     use kc_storage_memory::MemoryStore;
+    use tokio::sync::oneshot;
 
     use super::*;
 
@@ -165,5 +200,34 @@ mod tests {
             "taken once released"
         );
         assert!(!second.release().await.unwrap(), "not held");
+    }
+
+    #[tokio::test]
+    async fn work_alone_waits_for_the_holder_and_lets_go_once_done() {
+        const EVERY: Duration = Duration::from_millis(10);
+        let store = MemoryStore::new();
+        let (first, second) = (leased(&store), leased(&store));
+        let (started, first_started) = oneshot::channel();
+        let (finish, first_may_finish) = oneshot::channel::<()>();
+        let holding = tokio::spawn({
+            let first = first.clone();
+            async move {
+                first
+                    .alone(EVERY, async move {
+                        started.send(()).unwrap();
+                        first_may_finish.await.unwrap();
+                    })
+                    .await
+            }
+        });
+        first_started.await.unwrap();
+        let waiting = tokio::spawn(async move { second.alone(EVERY, async { "ran" }).await });
+        tokio::time::sleep(EVERY * 5).await;
+        assert!(!waiting.is_finished(), "waits while the lease is held");
+
+        finish.send(()).unwrap();
+        holding.await.unwrap().unwrap();
+        assert_eq!(waiting.await.unwrap().unwrap(), "ran");
+        assert!(first.hold(Utc::now()).await.unwrap(), "released once done");
     }
 }
