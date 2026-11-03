@@ -12,7 +12,7 @@ use crate::model::{
     RequestBody, Response, SecurityScheme,
 };
 use crate::shape;
-use crate::vocabulary::{media_type, openapi, path};
+use crate::vocabulary::{openapi, path};
 
 /// What a document says about its API as a whole.
 #[derive(Debug, Clone, Copy)]
@@ -145,7 +145,7 @@ fn described<R: Requirement>(
                         description: openapi::PROBLEM_DESCRIPTION,
                         headers: BTreeMap::new(),
                         content: BTreeMap::from([(
-                            media_type::PROBLEM_JSON,
+                            kc_media::MediaType::ProblemJson.as_str(),
                             MediaType {
                                 schema: problem.clone(),
                             },
