@@ -5,13 +5,13 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::request::Parts;
 use serde::de::DeserializeOwned;
 
+use kc_media::MediaType;
 use kc_model::Invalid;
 use kc_model::validation::Refused;
 use kc_xmlsec::Limits;
 
 use crate::error::AdminError;
 use crate::transfer::{DocumentError, DocumentFormat};
-use crate::vocabulary::media_type;
 
 /// A JSON request body; deserialization errors are field errors with the failing path.
 #[derive(Debug)]
@@ -54,12 +54,10 @@ impl<S: Send + Sync> FromRequest<S> for Xml {
     type Rejection = AdminError;
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
-        let xml = media_type(request.headers()).is_some_and(|media| {
-            [media_type::SAML_METADATA]
-                .iter()
-                .chain(&media_type::XML)
-                .any(|accepted| media.eq_ignore_ascii_case(accepted))
-        });
+        let xml = matches!(
+            media_type(request.headers()),
+            Some(MediaType::SamlMetadata | MediaType::Xml | MediaType::TextXml)
+        );
         if !xml {
             return Err(AdminError::unsupported_media_type());
         }
@@ -72,16 +70,14 @@ impl<S: Send + Sync> FromRequest<S> for Xml {
 
 /// The document format the `Content-Type` names, if any.
 fn content_format(headers: &HeaderMap) -> Option<DocumentFormat> {
-    media_type(headers).and_then(DocumentFormat::of_media_type)
+    media_type(headers).and_then(DocumentFormat::of)
 }
 
-/// The media type of the `Content-Type`, without parameters.
-fn media_type(headers: &HeaderMap) -> Option<&str> {
+fn media_type(headers: &HeaderMap) -> Option<MediaType> {
     headers
         .get(CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(media_type::PARAMETERS).next())
-        .map(str::trim)
+        .and_then(MediaType::of)
 }
 
 async fn body_bytes<S: Send + Sync>(request: Request, state: &S) -> Result<Bytes, AdminError> {

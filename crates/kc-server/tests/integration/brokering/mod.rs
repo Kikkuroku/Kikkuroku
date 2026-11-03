@@ -9,6 +9,7 @@ use http_body_util::BodyExt;
 use kc_broker::testkit::{FakeClientCheck, FakeIdp, path as fake_path};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::s256_challenge;
+use kc_media::MediaType;
 use kc_model::{
     Client, ClientId, GrantType, IdentityProvider, IdentityProviderId, IdentityProviderLink,
     LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig, OidcProviderConfig, OidcSettings,
@@ -45,7 +46,6 @@ const FULL_NAME: &str = "Max Mustermann";
 const NAME_MEMBER: &str = "name";
 /// Where the provider `corp` posts its back-channel logouts.
 const CORP_BACKCHANNEL_LOGOUT: &str = "/t/acme/realms/main/broker/corp/backchannel-logout";
-const FORM: &str = "application/x-www-form-urlencoded";
 const NOT_A_TOKEN: &str = "not-a-token";
 const OPENID: &str = "openid";
 const CORP: &str = "corp";
@@ -434,7 +434,7 @@ async fn backchannel_logout(app: &Router, token: &str) -> StatusCode {
     send(
         app,
         Request::post(CORP_BACKCHANNEL_LOGOUT)
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(form))
             .unwrap(),
     )
@@ -490,7 +490,7 @@ async fn answers_posted_by_the_browser_continue_as_queries() {
     let (status, posted, _) = send(
         &app,
         Request::post(back.path())
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(back.query().unwrap().to_owned()))
             .unwrap(),
     )

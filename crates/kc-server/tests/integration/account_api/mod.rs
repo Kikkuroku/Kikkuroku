@@ -23,6 +23,7 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, s256_challenge};
+use kc_media::MediaType;
 use kc_model::realm::{EventSettings, LoginEventStorage};
 use kc_model::vocabulary::account;
 use kc_model::{
@@ -49,8 +50,6 @@ const APP_ORIGIN: &str = "https://app.example";
 const OTHER_ORIGIN: &str = "https://evil.example";
 const PASSWORD: &str = "correct horse battery staple";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-const FORM: &str = "application/x-www-form-urlencoded";
-const JSON: &str = "application/json";
 const ACTION_ATTRIBUTE: &str = "action=\"";
 const TOKEN_VALUE: &str = "name=\"form_token\" value=\"";
 const FORM_TOKEN: &str = "form_token";
@@ -336,7 +335,7 @@ impl Server {
             .send(
                 Request::post(action.path())
                     .header(USER_AGENT, BROWSER)
-                    .header(CONTENT_TYPE, FORM)
+                    .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
                     .header(COOKIE, cookies(&page))
                     .body(Body::from(encoded(&[
                         ("username", JANE),
@@ -356,7 +355,7 @@ impl Server {
         let tokens = self
             .send(
                 Request::post(format!("{PROTOCOL}/token"))
-                    .header(CONTENT_TYPE, FORM)
+                    .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
                     .body(Body::from(encoded(&[
                         (param::GRANT_TYPE, GrantType::AuthorizationCode.as_str()),
                         (param::CLIENT_ID, client),
@@ -381,7 +380,7 @@ impl Server {
             .method(method)
             .uri(uri)
             .header(AUTHORIZATION, [BEARER, token].concat())
-            .header(CONTENT_TYPE, JSON);
+            .header(CONTENT_TYPE, MediaType::Json.as_str());
         let body = body.map_or_else(Body::empty, |body| Body::from(body.to_string()));
         self.send(request.body(body).unwrap()).await
     }
