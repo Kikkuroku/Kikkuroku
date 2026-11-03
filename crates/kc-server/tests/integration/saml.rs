@@ -8,6 +8,7 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{KeyRing, PasswordHashing, VerificationKey, base64};
+use kc_media::MediaType;
 use kc_model::{
     AttributeNameFormat, AttributeValues, Client, ClientId, Credential, CredentialData,
     CredentialId, IdpInitiatedSso, KeyAlgorithm, MapperContainer, Mapping, ProtocolMapper, Realm,
@@ -36,7 +37,6 @@ const ORIGIN: &str = "http://localhost:8080";
 const PASSWORD: &str = "correct horse battery staple";
 const PROTOCOL: &str = "urn:oasis:names:tc:SAML:2.0:protocol";
 const ASSERTION: &str = "urn:oasis:names:tc:SAML:2.0:assertion";
-const FORM: &str = "application/x-www-form-urlencoded";
 const DEFLATE_LEVEL: u8 = 6;
 const ESCAPED_SLASH: &str = "&#x2f;";
 const ESCAPED_AMPERSAND: &str = "&amp;";
@@ -212,7 +212,7 @@ async fn signed_in(app: &Router, page: &Answer) -> Answer {
     send(
         app,
         Request::post(action.path())
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header("origin", "null")
             .header("sec-fetch-site", "same-origin")
             .header(COOKIE, page.cookies.join("; "))
@@ -341,7 +341,7 @@ async fn posted_requests_get_persistent_name_ids() {
     let page = send(
         &setup.app,
         Request::post(ENDPOINT)
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(encoded(&[(
                 "SAMLRequest",
                 &base64(xml.as_bytes()),
@@ -460,7 +460,7 @@ async fn logouts_tell_saml_providers_through_the_browser() {
     let logged_out = send(
         app,
         Request::post(CONFIRM)
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header("origin", ORIGIN)
             .header(COOKIE, &jar)
             .body(Body::from(encoded(&[("confirmation", &confirmation)])))

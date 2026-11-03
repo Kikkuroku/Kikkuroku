@@ -8,6 +8,7 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::generate_secret;
+use kc_media::MediaType;
 use kc_model::{
     ClientInitialAccess, ClientInitialAccessId, InitialAccessToken, Limit, RealmId, Tenant,
     TenantId, TenantLimits,
@@ -23,7 +24,6 @@ const REALM: &str = "/t/acme/realms/main";
 const ISSUER: &str = "http://localhost:8080/t/acme/realms/main";
 const REGISTRATIONS: &str = "/clients-registrations/openid-connect";
 const DISCOVERY: &str = "/.well-known/openid-configuration";
-const JSON: &str = "application/json";
 const BEARER: &str = "Bearer ";
 const NO_STORE: &str = "no-store";
 const REDIRECT_URI: &str = "https://app.example/callback";
@@ -118,7 +118,9 @@ fn request(method: Method, uri: &str, token: Option<&str>, body: Option<String>)
         None => builder,
     };
     match body {
-        Some(body) => builder.header(CONTENT_TYPE, JSON).body(Body::from(body)),
+        Some(body) => builder
+            .header(CONTENT_TYPE, MediaType::Json.as_str())
+            .body(Body::from(body)),
         None => builder.body(Body::empty()),
     }
     .unwrap()

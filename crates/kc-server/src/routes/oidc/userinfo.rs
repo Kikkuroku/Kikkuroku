@@ -4,10 +4,10 @@ use axum::extract::State;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, HeaderValue, Method};
 use axum::response::{IntoResponse, Response};
+use kc_media::MediaType;
 use kc_model::EventKind;
 use kc_oidc::dpop::ProofTarget;
 use kc_oidc::endpoint::userinfo;
-use kc_oidc::vocabulary::media;
 use kc_oidc::{UserInfoResponse, userinfo_response_for};
 use serde_json::Value;
 
@@ -54,7 +54,10 @@ pub(crate) async fn user_info(
     .map(|(_, response)| match response {
         UserInfoResponse::Json(claims) => no_store(Json(Value::Object(claims))).into_response(),
         UserInfoResponse::Encrypted(jwe) => no_store((
-            [(CONTENT_TYPE, const { HeaderValue::from_static(media::JWT) })],
+            [(
+                CONTENT_TYPE,
+                const { HeaderValue::from_static(MediaType::Jwt.as_str()) },
+            )],
             jwe,
         ))
         .into_response(),

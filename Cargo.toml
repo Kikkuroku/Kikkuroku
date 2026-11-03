@@ -21,6 +21,7 @@ kc-federation = { path = "crates/kc-federation" }
 kc-federation-ldap = { path = "crates/kc-federation-ldap" }
 kc-i18n = { path = "crates/kc-i18n" }
 kc-core = { path = "crates/kc-core" }
+kc-media = { path = "crates/kc-media" }
 kc-model = { path = "crates/kc-model" }
 kc-oidc = { path = "crates/kc-oidc" }
 kc-openapi = { path = "crates/kc-openapi" }

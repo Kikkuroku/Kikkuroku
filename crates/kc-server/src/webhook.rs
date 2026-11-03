@@ -9,6 +9,7 @@ use axum::http::header::CONTENT_TYPE;
 use chrono::Utc;
 use kc_core::{EventSink, SinkError};
 use kc_crypto::{base64, hmac_sha256};
+use kc_media::MediaType;
 use kc_model::Event;
 use url::Url;
 
@@ -28,7 +29,6 @@ mod header {
     pub(super) const SIGNATURE: HeaderName = HeaderName::from_static("webhook-signature");
 }
 
-const JSON: &str = "application/json";
 /// Before the base64 signature: the version of the signing scheme.
 const SIGNATURE_VERSION: &str = "v1,";
 /// Between the id, the timestamp and the body that are signed.
@@ -64,7 +64,7 @@ impl WebhookSink {
         ]
         .concat();
         let response = outbound::traced(self.http.post(self.url.as_str()))
-            .header(CONTENT_TYPE, JSON)
+            .header(CONTENT_TYPE, MediaType::Json.as_str())
             .header(header::ID, id)
             .header(header::TIMESTAMP, timestamp)
             .header(header::SIGNATURE, signature)
