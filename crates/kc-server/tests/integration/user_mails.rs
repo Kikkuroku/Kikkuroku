@@ -13,6 +13,7 @@ use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tena
 use kc_crypto::{UnverifiedJws, hash_secret};
 use kc_email::Email;
 use kc_email::testkit::RecordingSender;
+use kc_media::MediaType;
 use kc_model::realm::{SmtpEncryption, SmtpSettings};
 use kc_model::vocabulary::{management, scope};
 use kc_model::{
@@ -195,7 +196,7 @@ impl Server {
         let form =
             format!("grant_type=client_credentials&client_id={AUTOMATION}&client_secret={SECRET}");
         let request = Request::post(format!("{REALM}/protocol/openid-connect/token"))
-            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(form))
             .unwrap();
         let (status, body) = self.send(request).await;
@@ -207,7 +208,7 @@ impl Server {
         let token = self.token().await;
         let request = Request::post(format!("{ADMIN}{path}"))
             .header(AUTHORIZATION, format!("Bearer {token}"))
-            .header(CONTENT_TYPE, "application/json")
+            .header(CONTENT_TYPE, MediaType::Json.as_str())
             .body(Body::from(body.to_string()))
             .unwrap();
         self.send(request).await

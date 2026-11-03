@@ -207,24 +207,10 @@ pub mod separator {
 pub mod limit;
 
 pub mod media_type {
-    pub const JSON: &str = "application/json";
-    /// RFC 9512.
-    pub const YAML: &str = "application/yaml";
-    /// Older names of YAML, still taken in requests.
-    pub const YAML_ALIASES: [&str; 3] = ["application/x-yaml", "text/yaml", "text/x-yaml"];
     /// Between the media ranges of `Accept`.
     pub const RANGES: char = ',';
     /// The parameter giving a media range's weight in `Accept`.
     pub const QUALITY: &str = "q=";
     /// The weight of a media range without one.
     pub const FULL_QUALITY: f32 = 1.0;
-    /// RFC 9457.
-    pub const PROBLEM_JSON: &str = "application/problem+json";
-    pub const SAML_METADATA: &str = kc_saml::vocabulary::METADATA_MEDIA_TYPE;
-    /// Generic XML, also taken for SAML metadata.
-    pub const XML: [&str; 2] = ["application/xml", "text/xml"];
-    /// Before the parameters of a media type, e.g. `; charset=utf-8`.
-    pub const PARAMETERS: char = ';';
-    /// A WebAssembly component.
-    pub const WASM: &str = "application/wasm";
 }

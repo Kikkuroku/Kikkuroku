@@ -18,6 +18,7 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
 use kc_crypto::hash_secret;
+use kc_media::MediaType;
 use kc_model::vocabulary::{grant_type, management, scope};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm, RealmId,
@@ -42,9 +43,6 @@ const MODULES: &str = "/t/acme/admin/v1/realms/main/extension-modules";
 const EXTENSIONS: &str = "/t/acme/admin/v1/realms/main/extensions";
 const OPERATOR: &str = "operator";
 const SECRET: &str = "operator-secret";
-const FORM: &str = "application/x-www-form-urlencoded";
-const JSON: &str = "application/json";
-const WASM: &str = "application/wasm";
 const NAME: &str = "acme-mapper";
 
 /// A server and a token of a client whose service account administers `acme/main`.
@@ -173,7 +171,7 @@ async fn token_response(
         Request::post(format!(
             "/t/{tenant}/realms/{REALM}/protocol/openid-connect/token"
         ))
-        .header(CONTENT_TYPE, FORM)
+        .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
         .body(Body::from(form))
         .unwrap(),
     )
@@ -210,14 +208,16 @@ impl Server {
         &self,
         method: Method,
         uri: &str,
-        body: Option<(&str, Vec<u8>)>,
+        body: Option<(MediaType, Vec<u8>)>,
     ) -> (StatusCode, Value) {
         let request = Request::builder()
             .method(method)
             .uri(uri)
             .header(AUTHORIZATION, format!("Bearer {}", self.token));
         let request = match body {
-            Some((media, bytes)) => request.header(CONTENT_TYPE, media).body(Body::from(bytes)),
+            Some((media, bytes)) => request
+                .header(CONTENT_TYPE, media.as_str())
+                .body(Body::from(bytes)),
             None => request.body(Body::empty()),
         }
         .unwrap();
@@ -225,12 +225,17 @@ impl Server {
     }
 
     async fn upload(&self, bytes: Vec<u8>) -> (StatusCode, Value) {
-        self.call(Method::POST, MODULES, Some((WASM, bytes))).await
+        self.call(Method::POST, MODULES, Some((MediaType::Wasm, bytes)))
+            .await
     }
 
     async fn json(&self, method: Method, uri: &str, body: &Value) -> (StatusCode, Value) {
-        self.call(method, uri, Some((JSON, body.to_string().into_bytes())))
-            .await
+        self.call(
+            method,
+            uri,
+            Some((MediaType::Json, body.to_string().into_bytes())),
+        )
+        .await
     }
 
     async fn get(&self, uri: &str) -> (StatusCode, Value) {
