@@ -12,6 +12,7 @@ use futures::future::OptionFuture;
 use kc_email::TrustAnchors;
 use kc_model::InstanceId;
 use tokio::net::TcpListener;
+use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use super::BoxError;
@@ -19,7 +20,8 @@ use crate::bootstrap::bootstrap;
 use crate::client_certificates::ClientCertificates;
 use crate::extension::Extensions;
 use crate::health::{Draining, HealthMonitor};
-use crate::telemetry::Metrics;
+use crate::jobs::FollowsInvalidations;
+use crate::telemetry::{Metrics, PoolStatistics};
 use crate::transfer;
 use crate::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_storage};
 
@@ -91,8 +93,6 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
         .invalidations
         .clone()
         .map(|cache| jobs::spawn_invalidations(cache, shutdown.clone()));
-    let followed = storage.invalidations.clone();
-    let pool = storage.pool.clone();
     let stopping = config.shutdown;
     let state = AppState::new(storage.store, config)
         .with_oidc(oidc)
@@ -108,28 +108,14 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
         Duration::from_secs(state.config().jobs.federation_sync_interval_secs.get()),
         shutdown.clone(),
     );
-    let monitor = [
-        (job::PURGE, purge.abort_handle()),
-        (job::OUTBOX, outbox.abort_handle()),
-        (job::EVENT_OUTBOX, event_outbox.abort_handle()),
-        (job::FEDERATION_SYNC, federation_sync.abort_handle()),
-    ]
-    .into_iter()
-    .chain(
-        invalidations
-            .as_ref()
-            .map(|job| (job::INVALIDATIONS, job.abort_handle())),
+    let monitor = monitor(
+        &state,
+        storage.invalidations,
+        storage.pool,
+        [&purge, &outbox, &event_outbox, &federation_sync],
+        invalidations.as_ref(),
     )
-    .fold(state.health_monitor(), |monitor, (name, job)| {
-        monitor.with_job(name, job)
-    });
-    let monitor = followed
-        .into_iter()
-        .fold(monitor, HealthMonitor::with_cache);
-    let monitor = pool
-        .into_iter()
-        .fold(monitor, HealthMonitor::with_pool)
-        .spawn(shutdown.clone());
+    .spawn(shutdown.clone());
     let drain = Duration::from_secs(stopping.timeout_secs);
     let (public, management) = tokio::join!(
         listen(public, app(state.clone()), shutdown.clone(), drain),
@@ -146,6 +132,31 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     public?;
     management?;
     Ok(())
+}
+
+/// The health monitor of the instance, watching its cache, pool and background jobs.
+fn monitor(
+    state: &AppState,
+    followed: Option<Arc<dyn FollowsInvalidations>>,
+    pool: Option<Arc<dyn PoolStatistics>>,
+    [purge, outbox, events, federation]: [&JoinHandle<()>; 4],
+    invalidations: Option<&JoinHandle<()>>,
+) -> HealthMonitor {
+    let monitor = [
+        (job::PURGE, purge),
+        (job::OUTBOX, outbox),
+        (job::EVENT_OUTBOX, events),
+        (job::FEDERATION_SYNC, federation),
+    ]
+    .into_iter()
+    .chain(invalidations.map(|job| (job::INVALIDATIONS, job)))
+    .fold(state.health_monitor(), |monitor, (name, job)| {
+        monitor.with_job(name, job.abort_handle())
+    });
+    let monitor = followed
+        .into_iter()
+        .fold(monitor, HealthMonitor::with_cache);
+    pool.into_iter().fold(monitor, HealthMonitor::with_pool)
 }
 
 /// The certificate authorities of the configured PEM file, else none besides the Mozilla
