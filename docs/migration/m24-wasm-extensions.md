@@ -156,8 +156,10 @@ Two levels, as in Keycloak:
      loads, like the server's own secrets. A section that does not match the component's
      schema stops the server, as for compiled-in extensions; errors name the failing setting,
      never its value. Without a section the settings are `{}`. `KC_…` variables are read in
-     lower case, so keys are matched to the schema's property names ignoring case, `_` and
-     `-`: `KC_EXTENSIONS__MAPPER__API_KEY` sets `apiKey`.
+     lower case and cannot spell `-`, so sections match extension names ignoring case with `_`
+     for `-` (`KC_EXTENSIONS__TEST_MAPPER__…` configures `test-mapper.wasm`), and keys are
+     matched to the schema's property names ignoring case, `_` and `-`:
+     `KC_EXTENSIONS__MAPPER__API_KEY` sets `apiKey`.
    - Tenants' components get them through the admin API, stored with the installation (see
      [Admin API](#admin-api)). Secret fields are sealed with the store's data keys
      (m3-crypto.md) and never answered back. References are not resolved: a tenant must not

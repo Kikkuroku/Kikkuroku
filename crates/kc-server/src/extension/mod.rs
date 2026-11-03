@@ -74,6 +74,9 @@ impl Error for ExtensionError {
 }
 
 mod registry;
+
+const HYPHEN: char = '-';
+const UNDERSCORE: char = '_';
 #[cfg(test)]
 mod tests;
 
@@ -93,7 +96,7 @@ pub fn configure(
             extensions
                 .iter()
                 .skip(index.saturating_add(1))
-                .any(|other| other.name() == extension.name())
+                .any(|other| names(other.name(), extension.name()))
                 .then(|| extension.name())
         })
     {
@@ -101,11 +104,11 @@ pub fn configure(
             "two extensions are named {repeated}"
         )));
     }
-    if let Some(unknown) = config
-        .extensions
-        .keys()
-        .find(|name| !extensions.iter().any(|extension| extension.name() == *name))
-    {
+    if let Some(unknown) = config.extensions.keys().find(|section| {
+        !extensions
+            .iter()
+            .any(|extension| names(section, extension.name()))
+    }) {
         return Err(ExtensionError::new(format!(
             "the configuration has a section for the unknown extension {unknown}"
         )));
@@ -115,11 +118,28 @@ pub fn configure(
         .try_fold(Extensions::default(), |configured, extension| {
             let section = config
                 .extensions
-                .get(extension.name())
-                .cloned()
-                .unwrap_or_else(|| Value::Object(Map::new()));
+                .iter()
+                .find(|(section, _)| names(section, extension.name()))
+                .map_or_else(|| Value::Object(Map::new()), |(_, section)| section.clone());
             extension
                 .register(configured, &ExtensionConfig(section))
                 .map_err(|err| err.of(extension.name()))
         })
+}
+
+/// Whether the configuration section `section` belongs to the extension `name`, ignoring case;
+/// `_` stands for `-`, which environment variables cannot spell.
+fn names(section: &str, name: &str) -> bool {
+    let canonical = |text: &str| {
+        text.chars()
+            .map(|character| {
+                if character == HYPHEN {
+                    UNDERSCORE
+                } else {
+                    character.to_ascii_lowercase()
+                }
+            })
+            .collect::<String>()
+    };
+    canonical(section) == canonical(name)
 }

@@ -105,3 +105,48 @@ fn profile_validators_join_the_built_in_ones_and_reach_imports() {
         "unregistered validators refuse every value"
     );
 }
+
+/// Refuses any section without the prefix `op-`.
+struct Prefixed(&'static str);
+
+impl Extension for Prefixed {
+    fn name(&self) -> &str {
+        self.0
+    }
+
+    fn register(
+        &self,
+        extensions: Extensions,
+        config: &ExtensionConfig,
+    ) -> Result<Extensions, ExtensionError> {
+        if config.0["prefix"] == "op-" {
+            Ok(extensions)
+        } else {
+            Err(ExtensionError::new("no prefix"))
+        }
+    }
+}
+
+fn sections(names: &[&str]) -> ServerConfig {
+    ServerConfig {
+        extensions: names
+            .iter()
+            .map(|name| ((*name).to_owned(), serde_json::json!({"prefix": "op-"})))
+            .collect(),
+        ..ServerConfig::default()
+    }
+}
+
+#[test]
+fn sections_written_as_environment_variables_find_hyphenated_extensions() {
+    let hyphenated = Prefixed("test-mapper");
+
+    assert!(configure(&sections(&["test_mapper"]), &[&hyphenated]).is_ok());
+    assert!(configure(&sections(&["Test-Mapper"]), &[&hyphenated]).is_ok());
+    assert!(configure(&sections(&[]), &[&hyphenated]).is_err());
+    assert!(configure(&sections(&["test_mapper", "other"]), &[&hyphenated]).is_err());
+    assert!(
+        configure(&sections(&[]), &[&hyphenated, &Prefixed("test_mapper")]).is_err(),
+        "two extensions of one section"
+    );
+}
