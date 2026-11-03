@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use kc_model::{ProviderId, RealmContext, Rule, StringMap};
+use kc_storage::TenantTransaction;
 
 use crate::user_profile::error::{CustomViolation, FieldErrorKind};
 
@@ -18,6 +20,21 @@ pub trait AsyncValidator: Send + Sync {
         config: &StringMap,
         value: &str,
     ) -> Result<(), CustomViolation>;
+}
+
+/// The awaited validators realms install themselves, found by name with the request's
+/// transaction.
+#[async_trait]
+pub trait RealmValidators: Send + Sync {
+    /// The validator `realm` runs as `name`; `None` when it installed none of that name, or one
+    /// that validates no values, so the values are refused. A disabled one accepts every value.
+    /// An error refuses every value it would have checked.
+    async fn validator(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: RealmContext,
+        name: &ProviderId,
+    ) -> Result<Option<Arc<dyn AsyncValidator>>, CustomViolation>;
 }
 
 /// One value an awaited validator checks with one configuration.

@@ -7,6 +7,7 @@ use kc_model::realm::{
 };
 use kc_model::vocabulary::attribute;
 use kc_model::{AttributeName, Realm, RealmContext, ScopeName, User};
+use kc_storage::TenantTransaction;
 
 use super::access::{Access, Situation};
 use super::changes::AttributeChanges;
@@ -221,9 +222,11 @@ impl<'a> UserProfile<'a> {
 
     /// This profile's validators with the verdicts of the awaited ones on every value the rules
     /// could check when validating `changes` to `target`: the submitted, current and default
-    /// values of each attribute one of them validates.
+    /// values of each attribute one of them validates. The realm's own validators are found
+    /// with `tx`.
     pub async fn checked(
         &self,
+        tx: &dyn TenantTransaction,
         target: ProfileTarget<'_>,
         changes: &AttributeChanges,
     ) -> ValidatorRegistry {
@@ -268,17 +271,18 @@ impl<'a> UserProfile<'a> {
                     .collect::<Vec<_>>()
             })
             .collect();
-        Box::pin(self.validators.with_verdicts(realm, checks)).await
+        Box::pin(self.validators.with_verdicts(tx, realm, checks)).await
     }
 
     /// [`Self::validate`] with the verdicts of the awaited validators fetched first
     /// ([`Self::checked`]).
     pub async fn validate_checked(
         &self,
+        tx: &dyn TenantTransaction,
         target: ProfileTarget<'_>,
         changes: &AttributeChanges,
     ) -> Result<ProfileUpdate, Vec<FieldError>> {
-        let validators = Box::pin(self.checked(target, changes)).await;
+        let validators = Box::pin(self.checked(tx, target, changes)).await;
         let profile: UserProfile<'_> = *self;
         profile
             .with_validators(&validators)

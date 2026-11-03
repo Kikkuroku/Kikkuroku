@@ -22,8 +22,8 @@ use kc_model::vocabulary::grant_type;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, CustomMapping, Event, EventId, EventKind,
     GrantType, LoginEvent, Mapping, OidcSettings, OutgoingEvent, OutgoingEventId, ProtocolMapper,
-    Realm, RealmId, StoredSecret, StringMap, Tenant, TenantContext, TenantId, TokenTarget, User,
-    UserId, UserOrigin, Violation,
+    Realm, RealmId, StoredSecret, StringMap, Tenant, TenantId, TokenTarget, User, UserId,
+    UserOrigin, Violation,
 };
 use kc_oidc::vocabulary::param;
 use kc_server::components;
@@ -36,7 +36,7 @@ use tokio::fs;
 use tokio::net::TcpListener;
 use tower::ServiceExt;
 
-const FIXTURE: &str = concat!(
+pub(crate) const FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../kc-wasm/tests/fixtures/test-mapper.wasm"
 );
@@ -237,6 +237,19 @@ async fn a_component_checks_profile_values_of_realms_naming_it() {
     let loaded = components::load(&config.components).await.unwrap();
     let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
     let validators = configure(&config, &all).unwrap().validators();
+    let store = open_store(&StorageConfig::Memory, None).await.unwrap();
+    let system = store.begin_system().await.unwrap();
+    let tenant = system
+        .tenants()
+        .create(Tenant::new(
+            TenantId::generate(),
+            TENANT.parse().unwrap(),
+            Utc::now(),
+        ))
+        .await
+        .unwrap();
+    system.commit().await.unwrap();
+    let tx = store.begin(tenant.context()).await.unwrap();
     let realm = Realm {
         user_profile: UserProfileConfig {
             attributes: [
@@ -252,7 +265,7 @@ async fn a_component_checks_profile_values_of_realms_naming_it() {
         },
         ..Realm::new(
             RealmId::generate(),
-            TenantContext::new(TenantId::generate()),
+            tenant.context(),
             "main".parse().unwrap(),
         )
     };
@@ -270,12 +283,12 @@ async fn a_component_checks_profile_values_of_realms_naming_it() {
     };
     assert!(
         profile
-            .validate_checked(target, &changes("jane"))
+            .validate_checked(tx.as_ref(), target, &changes("jane"))
             .await
             .is_ok()
     );
     let refused = profile
-        .validate_checked(target, &changes("superadmin"))
+        .validate_checked(tx.as_ref(), target, &changes("superadmin"))
         .await
         .unwrap_err();
     assert_eq!(refused[0].key(), "error-forbidden-word", "{refused:?}");
@@ -380,10 +393,11 @@ async fn a_component_receives_the_outbox_s_events_over_http() {
     let round = job.round().await.unwrap();
     assert_eq!(round.delivered, 1, "{round:?}");
     let received = hook.received.lock().unwrap().clone();
-    let [payload] = received.as_slice() else {
-        panic!("one delivery was expected, got {received:?}");
-    };
-    let payload: Value = serde_json::from_str(payload).unwrap();
+    assert_eq!(received.len(), 1, "{received:?}");
+    let payload: Value = received
+        .first()
+        .map(|payload| serde_json::from_str(payload).unwrap())
+        .unwrap_or_default();
     assert_eq!(payload["type"], "login");
     assert_eq!(payload["tenantId"], tenant.id.to_string());
     assert_eq!(payload["event"]["id"], event.id().to_string());

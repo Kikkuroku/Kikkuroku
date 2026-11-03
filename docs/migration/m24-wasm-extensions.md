@@ -307,7 +307,25 @@ it unset, uploads are refused.
   disabled installation, or one whose component maps no claims, maps nothing, as a mapper of an
   unknown provider does. A component that fails, or one whose module cannot be read or
   compiled, fails the token request with `server_error`.
-- Identity provider mappers, profile validators and event sinks of realms follow.
+- **Identity provider mappers:** the same for a realm's identity provider mapper:
+  `IdpMappers::map` takes the login's transaction and asks `RealmIdpMappers`. A missing or
+  disabled installation, or one that maps no identities, changes nothing; a failure fails the
+  login like an operator's component.
+- **Profile validators:** `UserProfile::checked` and `validate_checked` take the request's
+  transaction; `ValidatorRegistry` asks `RealmValidators` for the validators it does not have,
+  before the profile's rules run, on every path that validates a profile (registration,
+  required actions, brokered first logins, the account and admin APIs, realm imports). A
+  missing installation, or one that validates no values, refuses the values like an unknown
+  validator; a disabled one accepts every value, as a disabled installation runs nothing; one
+  that cannot be had (its module or settings no longer run) refuses them and logs why.
+- **Event sinks:** a realm names its installation among its event listeners like the
+  `webhook` sink. Recording an event queues it for every enabled installation the realm names
+  (`RealmSinks::installed`, within the request's transaction, without compiling anything);
+  the event outbox resolves the sink when it delivers, in a read-only transaction of its own
+  that ends before the delivery, so no transaction waits on the component's HTTP. An event of
+  an installation since disabled or removed, or one that receives no events, is given up; a
+  storage failure while resolving is retried. Its outbound requests never reach private
+  networks, whatever `components.private_networks` says.
 
 Keycloak has no counterpart: providers are jars the operator deploys, and the admin API only
 configures them (`/admin/realms/{realm}/components`).

@@ -128,7 +128,29 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::mapper::{IdpMappers, MapperPhase};
+    use kc_model::{ProviderId, RealmContext, RealmScoped, StringMap};
+
+    use crate::error::BrokerResult;
+    use crate::mapper::{CustomIdpMapper, IdpMappers, MapperPhase, RealmIdpMappers};
+
+    /// A transaction, which built-in mappers never use.
+    async fn tx() -> Box<dyn kc_storage::TenantTransaction> {
+        use kc_storage::Store;
+
+        let store = kc_storage_memory::MemoryStore::new();
+        let system = store.begin_system().await.unwrap();
+        let tenant = system
+            .tenants()
+            .create(kc_model::Tenant::new(
+                TenantId::generate(),
+                "acme".parse().unwrap(),
+                chrono::Utc::now(),
+            ))
+            .await
+            .unwrap();
+        system.commit().await.unwrap();
+        store.begin(tenant.context()).await.unwrap()
+    }
 
     fn identity() -> BrokeredIdentity {
         let Value::Object(claims) = json!({
@@ -221,6 +243,7 @@ mod tests {
         let identity = identity();
         let mapped = IdpMappers::default()
             .map(
+                tx().await.as_ref(),
                 &provider,
                 &mappers,
                 MapperPhase::Import,
@@ -316,6 +339,7 @@ mod tests {
 
         let mapped = IdpMappers::default()
             .map(
+                tx().await.as_ref(),
                 &provider,
                 &mappers,
                 MapperPhase::Import,
@@ -344,6 +368,7 @@ mod tests {
         let map = async |mapper: IdentityProviderMapper| {
             IdpMappers::default()
                 .map(
+                    tx().await.as_ref(),
                     &provider,
                     [&mapper],
                     MapperPhase::Import,
@@ -379,6 +404,7 @@ mod tests {
         let update = async |provider: &IdentityProvider| {
             IdpMappers::default()
                 .map(
+                    tx().await.as_ref(),
                     provider,
                     &mappers,
                     MapperPhase::Update,
@@ -406,5 +432,98 @@ mod tests {
         );
         assert!(!mapped.email_verified);
         assert!(!MappedUser::from_identity(&identity, false).email_verified);
+    }
+
+    /// Sets `team` to its configured value.
+    struct Team;
+
+    #[async_trait::async_trait]
+    impl CustomIdpMapper for Team {
+        async fn map(
+            &self,
+            _: RealmContext,
+            config: &StringMap,
+            user: MappedUser,
+            _: &BrokeredIdentity,
+        ) -> BrokerResult<MappedUser> {
+            let team = config.get(TEAM).cloned().unwrap_or_default();
+            Ok(MappedUser {
+                attributes: user
+                    .attributes
+                    .into_iter()
+                    .chain([(TEAM.to_owned(), vec![team])])
+                    .collect(),
+                ..user
+            })
+        }
+    }
+
+    const TEAM: &str = "team";
+
+    /// What one realm installed: `team`; `broken` cannot be had.
+    struct Installed(RealmContext);
+
+    #[async_trait::async_trait]
+    impl RealmIdpMappers for Installed {
+        async fn mapper(
+            &self,
+            _: &dyn kc_storage::TenantTransaction,
+            realm: RealmContext,
+            name: &ProviderId,
+        ) -> BrokerResult<Option<std::sync::Arc<dyn CustomIdpMapper>>> {
+            match name.as_str() {
+                _ if realm != self.0 => Ok(None),
+                TEAM => Ok(Some(std::sync::Arc::new(Team))),
+                "broken" => Err(crate::BrokerError::unavailable("broken")),
+                _ => Ok(None),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn realms_run_the_mappers_they_install() {
+        let provider = provider();
+        let identity = identity();
+        let custom = |name: &str| {
+            mapper(
+                &provider,
+                IdpMapping::Custom(kc_model::CustomMapping {
+                    provider: name.parse().unwrap(),
+                    config: StringMap::from([(TEAM.to_owned(), "red".to_owned())]),
+                }),
+            )
+        };
+        let mapped = |realm: RealmContext, name: &str| {
+            let (provider, identity, mapper) = (&provider, &identity, custom(name));
+            async move {
+                IdpMappers::default()
+                    .with_realms(std::sync::Arc::new(Installed(realm)))
+                    .map(
+                        tx().await.as_ref(),
+                        provider,
+                        [&mapper],
+                        MapperPhase::Import,
+                        MappedUser::default(),
+                        identity,
+                    )
+                    .await
+            }
+        };
+        let realm = provider.realm_context();
+
+        let installed = mapped(realm, TEAM).await.unwrap();
+        assert_eq!(installed.attributes[TEAM], ["red"]);
+        let elsewhere = mapped(realm.tenant().realm(RealmId::generate()), TEAM)
+            .await
+            .unwrap();
+        assert!(elsewhere.attributes.is_empty(), "another realm's mapper");
+        assert!(
+            mapped(realm, "unknown")
+                .await
+                .unwrap()
+                .attributes
+                .is_empty()
+        );
+        assert!(mapped(realm, "broken").await.is_err());
     }
 }

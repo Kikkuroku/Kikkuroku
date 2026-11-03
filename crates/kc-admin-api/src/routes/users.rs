@@ -305,6 +305,7 @@ async fn create(
     let unlocked = BTreeSet::new();
     let validators = body
         .checked(
+            request.tx.as_ref(),
             target,
             &request.realm,
             (request.state.validators(), &unlocked),
@@ -366,6 +367,7 @@ async fn update(
     let target = ProfileTarget::Existing(&existing);
     let validators = body
         .checked(
+            request.tx.as_ref(),
             target,
             &request.realm,
             (request.state.validators(), &locked),

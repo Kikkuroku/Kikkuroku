@@ -13,7 +13,7 @@ use kc_authn::{
     FlowResult, Form, LoginRequest, Message, Notification, Page, Redirect, RequiredActions, Run,
     requested_action_shown, requested_action_status,
 };
-use kc_broker::{Broker, broker_session, first_login, post_login};
+use kc_broker::{Broker, RealmIdpMappers, broker_session, first_login, post_login};
 use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{Dispatch, EventPublisher, requested_scopes};
 use kc_crypto::{HashVerifiers, hash_secret, random_token, verify_secret};
@@ -434,6 +434,15 @@ impl LoginService {
     #[must_use]
     pub fn with_broker(self, broker: Broker) -> Self {
         Self { broker, ..self }
+    }
+
+    /// The service also running the identity provider mappers realms install.
+    #[must_use]
+    pub fn with_realm_idp_mappers(self, realms: Arc<dyn RealmIdpMappers>) -> Self {
+        Self {
+            broker: self.broker.with_realm_mappers(realms),
+            ..self
+        }
     }
 
     #[must_use]

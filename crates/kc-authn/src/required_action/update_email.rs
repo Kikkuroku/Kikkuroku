@@ -114,7 +114,7 @@ pub async fn changed_email(
         .with_locked(locked);
     let changes = AttributeChanges::new().with(attribute::EMAIL, [address]);
     let update = match profile
-        .validate_checked(ProfileTarget::Existing(user), &changes)
+        .validate_checked(tx, ProfileTarget::Existing(user), &changes)
         .await
     {
         Ok(update) => update,

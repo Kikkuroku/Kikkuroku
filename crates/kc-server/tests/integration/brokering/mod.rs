@@ -16,6 +16,7 @@ use kc_model::{
     RealmContext, RealmId, Secret, Tenant, TenantId, TokenParameters, UserClaims,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
+use kc_server::components::RealmProviders;
 use kc_server::config::{BrokeringConfig, CacheConfig, StorageConfig};
 use kc_server::{AppState, Extensions, OidcServices, ServerConfig, app, open_store};
 use kc_storage::TenantTransaction;
@@ -157,6 +158,17 @@ async fn server_configured(
     config: ServerConfig,
     extensions: Extensions,
 ) -> (Router, AppState) {
+    server_with_realm_components(idp, setup, config, extensions, RealmProviders::default()).await
+}
+
+/// Like [`server_configured`], running the components realms install with `realms`.
+async fn server_with_realm_components(
+    idp: &FakeIdp,
+    setup: impl AsyncFnOnce(&dyn TenantTransaction, &Realm),
+    config: ServerConfig,
+    extensions: Extensions,
+    realms: RealmProviders,
+) -> (Router, AppState) {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -205,6 +217,7 @@ async fn server_configured(
     let oidc = OidcServices::extended(&config, &extensions).unwrap();
     let state = AppState::new(store, config)
         .with_oidc(oidc)
+        .with_realm_components(realms)
         .with_extensions(extensions);
     (app(state.clone()), state)
 }

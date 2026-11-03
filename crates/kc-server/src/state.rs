@@ -7,6 +7,7 @@ use kc_broker::{
     Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, SamlConnector,
     with_first_login_steps, with_link_action,
 };
+use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{EventListener, EventPublisher, EventSink, LoggingListener};
 use kc_email::{
     EmailRenderer, EmailTemplates, SenderSource, SmtpSenders, TrustAnchors, UnavailableTemplates,
@@ -290,7 +291,7 @@ impl AppState {
     }
 
     /// The state with its event listeners rebuilt and handed to the login service, and the
-    /// realms' own protocol mappers in its registry.
+    /// providers realms install in its registries.
     fn wired(self) -> Self {
         let email = EmailEventListener::new(Arc::clone(&self.oidc.emails), self.outbox.clone());
         let counter = EventCounter::new(self.config.telemetry.clone());
@@ -302,23 +303,26 @@ impl AppState {
             EventPublisher::default().with_listener_everywhere(Arc::new(counter)),
             |events, (id, listener)| events.with_listener(built_in_id(id), listener),
         );
-        let events = self.extensions.events(
-            self.oidc
-                .webhook
-                .clone()
-                .into_iter()
-                .fold(with_listeners, |events, webhook| {
-                    events.with_sink(built_in_id(WEBHOOK_SINK), webhook)
-                }),
+        let events = self.realms.events(
+            self.extensions.events(
+                self.oidc
+                    .webhook
+                    .clone()
+                    .into_iter()
+                    .fold(with_listeners, |events, webhook| {
+                        events.with_sink(built_in_id(WEBHOOK_SINK), webhook)
+                    }),
+            ),
         );
         let oidc = OidcServices {
             mappers: self.realms.protocol_mappers(self.oidc.mappers.clone()),
-            login: self
-                .oidc
-                .login
-                .clone()
-                .with_events(events.clone())
-                .with_validators(self.extensions.validators()),
+            login: self.realms.login(
+                self.oidc
+                    .login
+                    .clone()
+                    .with_events(events.clone())
+                    .with_validators(self.validators()),
+            ),
             ..OidcServices::clone(&self.oidc)
         };
         Self {
@@ -340,6 +344,11 @@ impl AppState {
 
     pub(crate) fn realm_components(&self) -> Arc<dyn RealmComponents> {
         self.realms.admin()
+    }
+
+    /// The profile validators: the extensions' and those realms install.
+    pub(crate) fn validators(&self) -> ValidatorRegistry {
+        self.realms.validators(self.extensions.validators())
     }
 
     #[must_use]

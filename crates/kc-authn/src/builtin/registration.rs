@@ -252,7 +252,11 @@ async fn registered(ctx: &StepContext<'_>, form: &Form) -> Result<ProfileUpdate,
     let profile = registration_profile(ctx);
     let target = new_user(ctx);
     profile
-        .validate_checked(target, &profile_form::submitted(&profile, target, form))
+        .validate_checked(
+            ctx.tx,
+            target,
+            &profile_form::submitted(&profile, target, form),
+        )
         .await
 }
 

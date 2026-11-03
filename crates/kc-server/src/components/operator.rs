@@ -176,7 +176,7 @@ impl Extension for ComponentExtension {
 
 /// An event sink a component implements: it receives events as webhooks do. Answers that
 /// may pass later are retried, the others given up.
-struct ComponentEvents(ComponentSink);
+pub(super) struct ComponentEvents(pub(super) ComponentSink);
 
 #[async_trait]
 impl EventSink for ComponentEvents {

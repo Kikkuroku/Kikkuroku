@@ -4,11 +4,13 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures::{StreamExt, TryStreamExt, stream};
-use kc_model::{AdminEvent, Event, LoginEvent, OutgoingEvent, OutgoingEventId, ProviderId, Realm};
+use kc_model::{
+    AdminEvent, Event, LoginEvent, OutgoingEvent, OutgoingEventId, ProviderId, Realm, RealmContext,
+};
 use kc_storage::{StorageResult, TenantTransaction};
 use tokio::sync::Notify;
 
-use crate::event_sink::EventSink;
+use crate::event_sink::{EventSink, RealmSinks, SinkError};
 
 /// Receives events after the transaction that produced them committed.
 #[async_trait]
@@ -67,6 +69,7 @@ pub struct EventPublisher {
     everywhere: Vec<Arc<dyn EventListener>>,
     sinks: BTreeMap<ProviderId, Arc<dyn EventSink>>,
     sinks_everywhere: BTreeSet<ProviderId>,
+    realms: Option<Arc<dyn RealmSinks>>,
     queued: Arc<Notify>,
 }
 
@@ -107,9 +110,38 @@ impl EventPublisher {
         }
     }
 
-    /// The sink of `id`, which events queued for `id` go to.
+    /// The sinks realms install, which they name among their listeners like the server's.
+    #[must_use]
+    pub fn with_realm_sinks(self, realms: Arc<dyn RealmSinks>) -> Self {
+        Self {
+            realms: Some(realms),
+            ..self
+        }
+    }
+
+    /// The server's sink of `id`, which events queued for `id` go to.
     pub fn sink(&self, id: &ProviderId) -> Option<Arc<dyn EventSink>> {
         self.sinks.get(id).cloned()
+    }
+
+    /// The sink events of `realm` queued for `id` go to: the server's, else the realm's own,
+    /// found with `tx`.
+    pub async fn sink_of(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: RealmContext,
+        id: &ProviderId,
+    ) -> Result<Option<Arc<dyn EventSink>>, SinkError> {
+        match (self.sink(id), &self.realms) {
+            (Some(sink), _) => Ok(Some(sink)),
+            (None, Some(realms)) => realms.sink(tx, realm, id).await,
+            (None, None) => Ok(None),
+        }
+    }
+
+    /// Whether events of realms naming `id` go to a sink only realms install.
+    fn may_be_realm_sink(&self, id: &ProviderId) -> bool {
+        self.realms.is_some() && !self.sinks.contains_key(id) && !self.listeners.contains_key(id)
     }
 
     /// Completes once a dispatch of queued events was sent since the last completion.
@@ -169,7 +201,7 @@ impl EventPublisher {
         listeners: Vec<Arc<dyn EventListener>>,
         event: Event,
     ) -> StorageResult<Dispatch> {
-        let sinks = self.sinks_of(realm);
+        let sinks = self.sinks_of(tx, realm).await?;
         let queued: Vec<OutgoingEvent> = sinks
             .into_iter()
             .map(|sink| {
@@ -208,18 +240,36 @@ impl EventPublisher {
             .collect()
     }
 
-    fn sinks_of(&self, realm: &Realm) -> BTreeSet<ProviderId> {
-        self.sinks_everywhere
+    /// The server's sinks of every realm and those `realm` names: the server's, then the
+    /// enabled installations of the realm.
+    async fn sinks_of(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: &Realm,
+    ) -> StorageResult<BTreeSet<ProviderId>> {
+        let named = &realm.events.listeners;
+        let installed: Vec<ProviderId> = match &self.realms {
+            Some(realms) => {
+                stream::iter(named.iter().filter(|id| self.may_be_realm_sink(id)))
+                    .map(Ok)
+                    .try_filter_map(|id| async move {
+                        Ok(realms
+                            .installed(tx, realm.context(), id)
+                            .await?
+                            .then(|| id.clone()))
+                    })
+                    .try_collect()
+                    .await?
+            }
+            None => Vec::new(),
+        };
+        Ok(self
+            .sinks_everywhere
             .iter()
-            .chain(
-                realm
-                    .events
-                    .listeners
-                    .iter()
-                    .filter(|id| self.sinks.contains_key(*id)),
-            )
+            .chain(named.iter().filter(|id| self.sinks.contains_key(*id)))
             .cloned()
-            .collect()
+            .chain(installed)
+            .collect())
     }
 }
 
@@ -230,6 +280,7 @@ impl fmt::Debug for EventPublisher {
             .field("everywhere", &self.everywhere.len())
             .field("sinks", &self.sinks.keys().collect::<Vec<_>>())
             .field("sinks_everywhere", &self.sinks_everywhere)
+            .field("realms", &self.realms.is_some())
             .finish_non_exhaustive()
     }
 }
