@@ -10,6 +10,7 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
 use kc_crypto::{fingerprint, hash_secret};
+use kc_media::MediaType;
 use kc_model::vocabulary::{grant_type, management, scope};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, RealmId,
@@ -34,9 +35,6 @@ const TENANT: &str = "acme";
 const REALM: &str = "main";
 const OPERATOR: &str = "operator";
 const SECRET: &str = "operator-secret";
-const FORM: &str = "application/x-www-form-urlencoded";
-const JSON: &str = "application/json";
-const WASM: &str = "application/wasm";
 const NAME: &str = "acme-mapper";
 const API_KEY: &str = "an api key of acme";
 
@@ -143,7 +141,7 @@ async fn server(configure_components: impl FnOnce(ComponentsConfig) -> Component
     let (status, body) = send(
         &app,
         Request::post(TOKEN_ENDPOINT)
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(form))
             .unwrap(),
     )
@@ -167,14 +165,14 @@ impl Server {
         &self,
         method: Method,
         uri: &str,
-        body: Option<(&str, Vec<u8>)>,
+        body: Option<(MediaType, Vec<u8>)>,
     ) -> (StatusCode, Value) {
         let request = Request::builder()
             .method(method)
             .uri(uri)
             .header(AUTHORIZATION, format!("Bearer {}", self.token));
         let request = match body {
-            Some((media, bytes)) => request.header(CONTENT_TYPE, media).body(Body::from(bytes)),
+            Some((media, bytes)) => request.header(CONTENT_TYPE, media.as_str()).body(Body::from(bytes)),
             None => request.body(Body::empty()),
         }
         .unwrap();
@@ -182,11 +180,11 @@ impl Server {
     }
 
     async fn upload(&self, bytes: Vec<u8>) -> (StatusCode, Value) {
-        self.call(Method::POST, MODULES, Some((WASM, bytes))).await
+        self.call(Method::POST, MODULES, Some((MediaType::Wasm, bytes))).await
     }
 
     async fn json(&self, method: Method, uri: &str, body: &Value) -> (StatusCode, Value) {
-        self.call(method, uri, Some((JSON, body.to_string().into_bytes())))
+        self.call(method, uri, Some((MediaType::Json, body.to_string().into_bytes())))
             .await
     }
 
@@ -364,7 +362,7 @@ async fn modules_that_are_no_components_or_too_large_are_refused() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["errors"][0]["field"], "module", "{body}");
     let (status, _) = server
-        .call(Method::POST, MODULES, Some((JSON, b"{}".to_vec())))
+        .call(Method::POST, MODULES, Some((MediaType::Json, b"{}".to_vec())))
         .await;
     assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
 }
