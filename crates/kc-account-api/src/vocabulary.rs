@@ -47,11 +47,6 @@ pub mod openapi {
     pub const STEP_UP: &str = "x-step-up";
 }
 
-pub mod media_type {
-    /// RFC 9457.
-    pub const PROBLEM_JSON: &str = "application/problem+json";
-}
-
 /// CORS (Fetch standard): browsers call the API from the origins of the token's client.
 pub mod cors {
     pub const ALLOWED_METHODS: &str = "GET, PUT, POST, DELETE";

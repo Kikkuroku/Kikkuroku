@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kc-media.workspace = true
 axum.workspace = true
 schemars.workspace = true
 serde.workspace = true

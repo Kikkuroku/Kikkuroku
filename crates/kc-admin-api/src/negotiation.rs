@@ -39,7 +39,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Accepted {
 fn preferred<'a>(ranges: impl Iterator<Item = &'a str>) -> DocumentFormat {
     ranges
         .filter_map(|range| {
-            let mut parts = range.split(media_type::PARAMETERS);
+            let mut parts = range.split(kc_media::PARAMETERS);
             let format = DocumentFormat::of_media_type(parts.next()?)?;
             let quality = parts
                 .find_map(|parameter| parameter.trim().strip_prefix(media_type::QUALITY))

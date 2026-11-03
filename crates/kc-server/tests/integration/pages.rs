@@ -6,10 +6,10 @@ use axum::body::Body;
 use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, Request, StatusCode};
 use http_body_util::BodyExt;
+use kc_media::MediaType;
 use tower::ServiceExt;
 use url::Url;
 
-pub(crate) const FORM: &str = "application/x-www-form-urlencoded";
 const ACTION_ATTRIBUTE: &str = "action=\"";
 const TOKEN_VALUE: &str = "name=\"form_token\" value=\"";
 const FORM_TOKEN: &str = "form_token";
@@ -88,7 +88,7 @@ pub(crate) fn get(path: &str, cookies: &[String]) -> Request<Body> {
 /// `page`'s form posted with `pairs`, as its browser posts it.
 pub(crate) fn submit(page: &Page, pairs: &[(&str, &str)], cookies: &[String]) -> Request<Body> {
     Request::post(page.form_action())
-        .header(CONTENT_TYPE, FORM)
+        .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
         .header(ORIGIN, OPAQUE_ORIGIN)
         .header(SEC_FETCH_SITE, SAME_ORIGIN)
         .header(COOKIE, cookies.join(COOKIE_SEPARATOR))

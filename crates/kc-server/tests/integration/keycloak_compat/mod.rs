@@ -11,6 +11,7 @@ use http_body_util::BodyExt;
 use std::sync::Arc;
 
 use kc_crypto::HashVerifiers;
+use kc_media::MediaType;
 use kc_model::{CredentialData, GrantType, ProvidedSecret, Realm, SecretHash, Tenant};
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{AdminClientConfig, BootstrapConfig, StorageConfig};
@@ -24,7 +25,6 @@ const SECRET: &str = "automation-secret-with-at-least-32-chars";
 const REALM: &str = "/t/system/realms/master/protocol/openid-connect";
 const KEYCLOAK: &str = "/t/system/admin/realms/master";
 const NATIVE: &str = "/t/system/admin/v1/realms/master";
-const FORM: &str = "application/x-www-form-urlencoded";
 
 struct Server {
     app: Router,
@@ -65,7 +65,7 @@ impl Server {
         let token = Self::send_on(
             &app,
             Request::post(format!("{REALM}/token"))
-                .header(CONTENT_TYPE, FORM)
+                .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
                 .body(Body::from(format!(
                     "grant_type=client_credentials&client_id={CLIENT}&client_secret={SECRET}"
                 )))
@@ -89,7 +89,7 @@ impl Server {
         Self::send_on(
             &self.app,
             Request::post(format!("{REALM}/token"))
-                .header(CONTENT_TYPE, FORM)
+                .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
                 .body(Body::from(format!(
                     "grant_type=client_credentials&client_id={client_id}&client_secret={secret}"
                 )))
@@ -134,7 +134,7 @@ impl Server {
             .method(method)
             .uri(path)
             .header(AUTHORIZATION, format!("Bearer {}", self.token))
-            .header(CONTENT_TYPE, "application/json")
+            .header(CONTENT_TYPE, MediaType::Json.as_str())
             .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
             .unwrap();
         Self::send_on(&self.app, request).await
@@ -649,7 +649,7 @@ async fn keycloak_clients_manage_clients_and_read_admin_events() {
     let token = Server::send_on(
         &server.app,
         Request::post(format!("{REALM}/token"))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(format!(
                 "grant_type=client_credentials&client_id=svc&client_secret={secret}"
             )))
@@ -992,7 +992,7 @@ async fn keycloak_realm_exports_are_imported() {
     let token = Server::send_on(
         &server.app,
         Request::post("/t/system/realms/imported/protocol/openid-connect/token")
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(format!(
                 "grant_type=client_credentials&client_id=backend&client_secret={secret}"
             )))

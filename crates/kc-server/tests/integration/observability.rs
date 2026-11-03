@@ -6,6 +6,7 @@ use axum::http::{Method, Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
+use kc_media::MediaType;
 use kc_model::{RealmId, Tenant, TenantId};
 use kc_server::config::{CacheConfig, ManagementConfig, StorageConfig};
 use kc_server::extension::Extensions;
@@ -18,7 +19,6 @@ use tower::ServiceExt;
 const CERTS: &str = "/t/acme/realms/main/protocol/openid-connect/certs";
 const CERTS_ROUTE: &str = "/t/{tenant}/realms/{realm}/protocol/openid-connect/certs";
 const TOKEN: &str = "/t/acme/realms/main/protocol/openid-connect/token";
-const FORM: &str = "application/x-www-form-urlencoded";
 
 const HEALTH: &str = "/health";
 const LIVE: &str = "/health/live";
@@ -235,7 +235,7 @@ async fn metrics_endpoint_renders_the_prometheus_text_format() {
     assert!(
         metrics
             .content_type
-            .is_some_and(|value| value.starts_with("text/plain; version=0.0.4"))
+            .is_some_and(|value| value == MediaType::PrometheusText.as_str())
     );
     assert!(
         metrics
@@ -312,7 +312,7 @@ async fn token_endpoint_calls_count_as_login_events() {
     let request = Request::builder()
         .method(Method::POST)
         .uri(TOKEN)
-        .header(CONTENT_TYPE, FORM)
+        .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
         .body(Body::from("grant_type=client_credentials&client_id=nobody"))
         .unwrap();
     assert!(call(&server.public, request).await.status.is_client_error());
