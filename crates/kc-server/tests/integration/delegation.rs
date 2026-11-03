@@ -12,6 +12,7 @@ use http_body_util::BodyExt;
 use kc_authn::vocabulary::field;
 use kc_core::{default_keys, provision_tenant, service_account};
 use kc_crypto::{PasswordHashing, UnverifiedJws, hash_secret, s256_challenge};
+use kc_media::MediaType;
 use kc_model::authz::{AdminPermission, Grant, Policy, PolicyRule, Targets, UserAccess};
 use kc_model::vocabulary::{claim, scope};
 use kc_model::{
@@ -35,7 +36,6 @@ const REDIRECT_URI: &str = "https://app.example/cb";
 const PASSWORD: &str = "correct horse battery staple";
 const SECRET: &str = "a client secret of at least thirty-two characters";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-const FORM: &str = "application/x-www-form-urlencoded";
 const ACTION_ATTRIBUTE: &str = "action=\"";
 const TOKEN_VALUE: &str = "name=\"form_token\" value=\"";
 const FORM_TOKEN: &str = "form_token";
@@ -266,7 +266,7 @@ async fn post_form(
     send(
         app,
         Request::post(form_action(&page.body))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header("origin", "null")
             .header("sec-fetch-site", "same-origin")
             .header(COOKIE, jar.join("; "))
@@ -342,7 +342,7 @@ async fn token(app: &Router, client: &str, fields: &[(&str, &str)]) -> Response 
     send(
         app,
         Request::post(format!("{PROTOCOL}/token"))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(encoded(
                 &credentials
                     .iter()

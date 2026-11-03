@@ -1,11 +1,10 @@
 use axum::http::{Method, StatusCode};
 use kc_crypto::fingerprint;
+use kc_media::MediaType;
 use kc_server::config::{ComponentsConfig, RealmComponentsConfig};
 use serde_json::json;
 
-use super::{
-    EXTENSIONS, JSON, MODULES, NAME, enabled, extension, fixture, installation, module, server,
-};
+use super::{EXTENSIONS, MODULES, NAME, enabled, extension, fixture, installation, module, server};
 
 const API_KEY: &str = "an api key of acme";
 
@@ -162,7 +161,11 @@ async fn modules_that_are_no_components_or_too_large_are_refused() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["errors"][0]["field"], "module", "{body}");
     let (status, _) = server
-        .call(Method::POST, MODULES, Some((JSON, b"{}".to_vec())))
+        .call(
+            Method::POST,
+            MODULES,
+            Some((MediaType::Json, b"{}".to_vec())),
+        )
         .await;
     assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
 }

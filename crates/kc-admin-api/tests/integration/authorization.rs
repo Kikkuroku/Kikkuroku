@@ -1,6 +1,7 @@
 use crate::common::{ADMIN_REALM, Harness, REALM, SYSTEM, TENANT, admin_path};
 use axum::http::header::WWW_AUTHENTICATE;
 use axum::http::{Method, StatusCode};
+use kc_media::MediaType;
 use kc_model::vocabulary::management::role;
 use serde_json::json;
 
@@ -11,7 +12,10 @@ async fn requests_without_a_valid_token_are_unauthenticated() {
     assert_eq!(missing.status, StatusCode::UNAUTHORIZED);
     assert_eq!(missing.kind(), "unauthenticated");
     assert_eq!(missing.headers[WWW_AUTHENTICATE], "Bearer");
-    assert_eq!(missing.headers["content-type"], "application/problem+json");
+    assert_eq!(
+        missing.headers["content-type"],
+        MediaType::ProblemJson.as_str()
+    );
 
     let garbage = harness.get(&admin_path(""), "not-a-jwt").await;
     assert_eq!(garbage.status, StatusCode::UNAUTHORIZED);

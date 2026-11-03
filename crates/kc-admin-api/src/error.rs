@@ -8,6 +8,7 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use kc_core::PasswordChangeError;
 use kc_crypto::CryptoError;
+use kc_media::MediaType;
 use kc_model::{FieldPath, Invalid, Refusals, Refused, Violation};
 use kc_oidc::{OAuthError, OAuthErrorKind};
 use kc_storage::{ErrorKind, StorageError};
@@ -15,7 +16,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::auth::Denied;
-use crate::vocabulary::media_type;
 
 /// Problem `type` of every response: the HTTP status says it all (RFC 9457 section 4.2.1).
 const PROBLEM_TYPE: &str = "about:blank";
@@ -337,7 +337,7 @@ impl IntoResponse for AdminError {
         .into_response();
         let content_type = (
             CONTENT_TYPE,
-            const { HeaderValue::from_static(media_type::PROBLEM_JSON) },
+            const { HeaderValue::from_static(MediaType::ProblemJson.as_str()) },
         );
         match self
             .0
