@@ -1,6 +1,7 @@
 use axum::http::{Method, StatusCode};
 use chrono::Utc;
 use kc_crypto::{SigningKey, base64, generate_key};
+use kc_media::MediaType;
 use kc_model::vocabulary::management;
 use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, TenantContext, TenantId};
 use serde_json::json;
@@ -8,7 +9,6 @@ use serde_json::json;
 use crate::common::{Harness, REALM, Response, TENANT, admin_path};
 
 const ENTITY: &str = "https://sp.example/metadata";
-const SAML_METADATA: &str = "application/samlmetadata+xml";
 
 fn certificate() -> String {
     let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
@@ -56,7 +56,7 @@ async fn service_provider_metadata_describes_a_client_to_create() {
     let described = describe(
         &harness,
         &admin,
-        SAML_METADATA,
+        MediaType::SamlMetadata.as_str(),
         &metadata(&certificate, "HTTP-POST"),
     )
     .await;
@@ -108,14 +108,20 @@ async fn only_metadata_the_realm_can_serve_is_described() {
     let artifact_only = describe(
         &harness,
         &admin,
-        SAML_METADATA,
+        MediaType::SamlMetadata.as_str(),
         &metadata(&certificate, "HTTP-Artifact"),
     )
     .await;
     assert_eq!(artifact_only.status, StatusCode::BAD_REQUEST);
-    let entity = describe(&harness, &admin, SAML_METADATA, "<!DOCTYPE x><x/>").await;
+    let entity = describe(
+        &harness,
+        &admin,
+        MediaType::SamlMetadata.as_str(),
+        "<!DOCTYPE x><x/>",
+    )
+    .await;
     assert_eq!(entity.status, StatusCode::BAD_REQUEST);
-    let json = describe(&harness, &admin, "application/json", "{}").await;
+    let json = describe(&harness, &admin, MediaType::Json.as_str(), "{}").await;
     assert_eq!(json.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
 
     let viewer = harness
@@ -124,7 +130,7 @@ async fn only_metadata_the_realm_can_serve_is_described() {
     let forbidden = describe(
         &harness,
         &viewer,
-        SAML_METADATA,
+        MediaType::SamlMetadata.as_str(),
         &metadata(&certificate, "HTTP-POST"),
     )
     .await;

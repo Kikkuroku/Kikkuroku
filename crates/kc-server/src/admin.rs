@@ -6,8 +6,8 @@ use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Html;
 use axum::routing::{MethodRouter, get};
-use kc_admin_api::vocabulary::media_type;
 use kc_admin_api::{AdminState, Tenancy};
+use kc_media::MediaType;
 use kc_model::{DomainName, RealmName, Tenant, TenantAddress, TenantName};
 use serde::Serialize;
 use serde_json::Value;
@@ -114,7 +114,9 @@ pub(crate) fn served_document(
     document: Result<String, serde_json::Error>,
 ) -> MethodRouter<AppState> {
     match document {
-        Ok(document) => get(move || async move { ([(CONTENT_TYPE, media_type::JSON)], document) }),
+        Ok(document) => {
+            get(move || async move { ([(CONTENT_TYPE, MediaType::Json.as_str())], document) })
+        }
         Err(err) => {
             tracing::error!(error = %err, "the OpenAPI document could not be written");
             get(|| async { StatusCode::INTERNAL_SERVER_ERROR })
@@ -162,7 +164,7 @@ pub(crate) fn docs(state: &AppState) -> Router<AppState> {
         )
         .route(
             paths::DOCUMENT_SCHEMA,
-            get(move || async move { ([(CONTENT_TYPE, media_type::JSON)], schema) }),
+            get(move || async move { ([(CONTENT_TYPE, MediaType::Json.as_str())], schema) }),
         );
     if config.admin.swagger_ui {
         let page = kc_admin_api::swagger_ui(paths::OPENAPI);
