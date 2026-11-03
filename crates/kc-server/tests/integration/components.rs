@@ -380,10 +380,11 @@ async fn a_component_receives_the_outbox_s_events_over_http() {
     let round = job.round().await.unwrap();
     assert_eq!(round.delivered, 1, "{round:?}");
     let received = hook.received.lock().unwrap().clone();
-    let [payload] = received.as_slice() else {
-        panic!("one delivery was expected, got {received:?}");
-    };
-    let payload: Value = serde_json::from_str(payload).unwrap();
+    assert_eq!(received.len(), 1, "{received:?}");
+    let payload: Value = received
+        .first()
+        .map(|payload| serde_json::from_str(payload).unwrap())
+        .unwrap_or_default();
     assert_eq!(payload["type"], "login");
     assert_eq!(payload["tenantId"], tenant.id.to_string());
     assert_eq!(payload["event"]["id"], event.id().to_string());
