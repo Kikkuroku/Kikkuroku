@@ -185,7 +185,8 @@ are the pool's size: calls beyond them wait.
 | Memory per instance | 16 MiB | 64 MiB |
 | Size of a component | 8 MiB | 64 MiB |
 | Concurrent calls | 8 per instance | 16 per instance |
-| Components per tenant | 20 (`limits.extensions`) | — |
+| Components per tenant | unlimited (`limits.extensions`) | — |
+| Module bytes stored per tenant | unlimited (`limits.extension_module_bytes`) | — |
 | Outbound requests per call, answer size, time per request | 4, 1 MiB, 5 s | 8, 1 MiB, 10 s |
 
 The operator's are the defaults of `components.cpu_millis` (for every world for now),
@@ -196,8 +197,14 @@ most concurrency × memory (1 GiB by default), which pods are sized for. The ten
 defaults of `components.realms.module_max_bytes`, `components.realms.cpu_millis` (for every
 world for now), `components.realms.wall_millis`, `components.realms.memory_mib` and
 `components.realms.concurrency`, which bounds compilations of uploaded modules too; their
-outbound requests take the operator's limits. Limits per tenant, and the number of components,
-will be tenant limits and quotas (m21-ha.md).
+outbound requests take the operator's limits. The number of components and the bytes of their
+stored modules are tenant quotas (m21-ha.md): like the other quotas they are unlimited unless the
+server's `limits` or the tenant's own set them, for instance `limits.extensions = 20` and
+`limits.extension_module_bytes = 167772160` (20 modules of the 8 MiB `module_max_bytes`).
+Installing a component past `extensions`, or uploading a module the realm does not store yet past
+`extension_module_bytes`, answers `409` with `error-quota-reached`; a re-upload of a stored module
+takes no more bytes, and unused modules deleted by the upload no longer count. Every stored
+module counts, installed or waiting for its installation.
 
 - A call that runs past its CPU budget traps; one that waits past its wall time is cancelled.
   Both become the trait's error, never a panic. Mappers and validators fail closed: the token

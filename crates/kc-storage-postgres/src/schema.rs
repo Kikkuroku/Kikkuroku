@@ -277,6 +277,7 @@ pub(crate) enum Function {
     PgIsInRecovery,
     Strpos,
     ConvertTo,
+    OctetLength,
 }
 
 /// Columns PostgreSQL keeps for every row.

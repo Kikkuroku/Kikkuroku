@@ -2,12 +2,14 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::common::{Harness, REALM, Response, TENANT, admin_path};
+use crate::quotas::{assert_quota_reached, limit_acme};
 use async_trait::async_trait;
 use axum::http::{Method, StatusCode};
 use kc_admin_api::components::{ComponentDescription, InspectedComponent, RealmComponents};
 use kc_admin_api::vocabulary::media_type;
 use kc_crypto::fingerprint;
-use kc_model::{ModuleHash, ProviderId};
+use kc_model::vocabulary::management;
+use kc_model::{Limit, ModuleHash, ProviderId, TenantLimits};
 use kc_storage::{AdminEventQuery, Page};
 use serde_json::{Value, json};
 
@@ -21,6 +23,7 @@ const NAME: &str = "greeter";
 const ENDPOINT: &str = "endpoint";
 const API_KEY: &str = "apiKey";
 const SECRET: &str = "s3cret-api-key";
+const OTHER_TENANT: &str = "globex";
 
 struct Components;
 
@@ -79,19 +82,33 @@ async fn harness() -> Harness {
     Harness::configured(|state| state.with_components(Arc::new(Components))).await
 }
 
+/// Components with the server's default `limits`.
+async fn limited(limits: TenantLimits) -> Harness {
+    Harness::configured(|state| {
+        state
+            .with_components(Arc::new(Components))
+            .with_default_limits(limits)
+    })
+    .await
+}
+
 fn module(seed: &str) -> Vec<u8> {
     [MAGIC, seed.as_bytes()].concat()
 }
 
 async fn upload_as(harness: &Harness, admin: &str, media: &str, bytes: Vec<u8>) -> Response {
+    upload_to(harness, &admin_path(MODULES), admin, media, bytes).await
+}
+
+async fn upload_to(
+    harness: &Harness,
+    path: &str,
+    admin: &str,
+    media: &str,
+    bytes: Vec<u8>,
+) -> Response {
     harness
-        .exchange_as(
-            Method::POST,
-            &admin_path(MODULES),
-            Some(admin),
-            Some((media, bytes)),
-            &[],
-        )
+        .exchange_as(Method::POST, path, Some(admin), Some((media, bytes)), &[])
         .await
 }
 
@@ -424,4 +441,119 @@ async fn admin_events_never_hold_secret_settings() {
         .collect();
     assert!(representations.contains("https://api.example.com"));
     assert!(!representations.contains(SECRET));
+}
+
+fn minimal_settings() -> Value {
+    json!({ENDPOINT: "https://api.example.com", API_KEY: SECRET})
+}
+
+fn named_installation(name: &str, module: &str) -> Value {
+    json!({"name": name, "module": module, "settings": minimal_settings()})
+}
+
+#[tokio::test]
+async fn installations_and_stored_modules_stop_at_the_tenant_s_quotas() {
+    let first = module("first");
+    let second = module("second");
+    let limit = u64::try_from(first.len() + second.len()).unwrap();
+    let harness = limited(TenantLimits {
+        extensions: Some(Limit::At(1)),
+        extension_module_bytes: Some(Limit::At(limit)),
+        ..TenantLimits::default()
+    })
+    .await;
+    let admin = harness.admin().await;
+
+    let first_hash = uploaded(&harness, &admin, first.clone()).await;
+    let second_hash = uploaded(&harness, &admin, second).await;
+    assert_quota_reached(&upload(&harness, &admin, module("third")).await);
+    assert_eq!(
+        uploaded(&harness, &admin, first).await,
+        first_hash,
+        "a module the realm stores already takes no more bytes"
+    );
+
+    let extensions = admin_path(EXTENSIONS);
+    let installed = harness
+        .post(&extensions, &admin, named_installation(NAME, &first_hash))
+        .await;
+    assert_eq!(installed.status, StatusCode::CREATED, "{}", installed.body);
+    assert_quota_reached(
+        &harness
+            .post(
+                &extensions,
+                &admin,
+                named_installation("other", &second_hash),
+            )
+            .await,
+    );
+
+    limit_acme(
+        &harness,
+        json!({"extensions": 2, "extensionModuleBytes": "unlimited"}),
+    )
+    .await;
+    let third = upload(&harness, &admin, module("third")).await;
+    assert_eq!(third.status, StatusCode::CREATED, "raised: {}", third.body);
+    let other = harness
+        .post(
+            &extensions,
+            &admin,
+            named_installation("other", &second_hash),
+        )
+        .await;
+    assert_eq!(other.status, StatusCode::CREATED, "raised: {}", other.body);
+}
+
+#[tokio::test]
+async fn one_tenant_s_components_do_not_count_against_another_s() {
+    let harness = limited(TenantLimits {
+        extensions: Some(Limit::At(1)),
+        extension_module_bytes: Some(Limit::At(u64::try_from(LIMIT).unwrap())),
+        ..TenantLimits::default()
+    })
+    .await;
+    let admin = harness.admin().await;
+    let hash = uploaded(&harness, &admin, module("acme")).await;
+    let installed = harness
+        .post(
+            &admin_path(EXTENSIONS),
+            &admin,
+            named_installation(NAME, &hash),
+        )
+        .await;
+    assert_eq!(installed.status, StatusCode::CREATED, "{}", installed.body);
+    assert_quota_reached(
+        &harness
+            .post(
+                &admin_path(EXTENSIONS),
+                &admin,
+                named_installation("other", &hash),
+            )
+            .await,
+    );
+
+    harness.tenant(OTHER_TENANT, REALM).await;
+    let other_admin = harness
+        .token(OTHER_TENANT, REALM, &[management::role::REALM_ADMIN])
+        .await;
+    let realm = format!("/t/{OTHER_TENANT}/admin/v1/realms/{REALM}");
+    let uploaded = upload_to(
+        &harness,
+        &format!("{realm}{MODULES}"),
+        &other_admin,
+        media_type::WASM,
+        module("globex"),
+    )
+    .await;
+    assert_eq!(uploaded.status, StatusCode::CREATED, "{}", uploaded.body);
+    let other_hash = uploaded.body["hash"].as_str().unwrap().to_owned();
+    let other = harness
+        .post(
+            &format!("{realm}{EXTENSIONS}"),
+            &other_admin,
+            named_installation(NAME, &other_hash),
+        )
+        .await;
+    assert_eq!(other.status, StatusCode::CREATED, "{}", other.body);
 }

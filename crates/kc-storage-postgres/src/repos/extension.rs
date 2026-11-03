@@ -4,17 +4,17 @@ use kc_model::{
     RealmExtension, Timestamp,
 };
 use kc_storage::{ExtensionRepository, StorageError, StorageResult};
-use sea_query::{Expr, ExprTrait, Order, Query};
+use sea_query::{Expr, ExprTrait, Func, Order, Query, SelectStatement};
 use sqlx::PgConnection;
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
 use crate::rows::{affected, id, json, parsed, touched, uuid, value};
-use crate::schema::{ExtensionModules, Extensions};
+use crate::schema::{Derived, ExtensionModules, Extensions, Function};
 use crate::sealing::{JsonColumn, SecretColumn};
 use crate::sql::{
-    Fields, Run, by_id, byte_order, col, delete, insert, insert_new, json as to_json, scope_fields,
-    scoped, select, update,
+    Fields, Run, by_id, byte_order, col, count, delete, insert, insert_new, json as to_json,
+    scope_fields, scoped, select, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 
@@ -99,6 +99,22 @@ fn unused(scope: Scope) -> sea_query::Condition {
     scoped::<ExtensionModules>(scope).add(col(ExtensionModules::Hash).not_in_subquery(running))
 }
 
+/// The total length of the modules of `scope`, as `result`.
+fn total_bytes(scope: Scope) -> SelectStatement {
+    Query::select()
+        .expr_as(
+            Func::coalesce([
+                Func::sum(Func::cust(Function::OctetLength).arg(col(ExtensionModules::Bytes)))
+                    .into(),
+                Expr::val(0_i64),
+            ]),
+            Derived::Result,
+        )
+        .from(ExtensionModules::Table)
+        .cond_where(scoped::<ExtensionModules>(scope))
+        .to_owned()
+}
+
 /// Deletes the modules of `scope` no installation runs.
 async fn pruned(conn: &mut PgConnection, scope: Scope) -> OpResult<()> {
     delete::<ExtensionModules>(unused(scope)).run(conn).await?;
@@ -150,6 +166,12 @@ impl ExtensionRepository for PgTenantTransaction {
             extension,
         )
         .await
+    }
+
+    async fn count(&self, realm: RealmContext) -> StorageResult<u64> {
+        let scope = self.scope(realm, KIND)?;
+        self.count_rows(KIND, count::<Extensions>(scoped::<Extensions>(scope)))
+            .await
     }
 
     async fn update(&self, extension: RealmExtension) -> StorageResult<RealmExtension> {
@@ -217,6 +239,11 @@ impl ExtensionRepository for PgTenantTransaction {
             module,
         )
         .await
+    }
+
+    async fn module_bytes(&self, realm: RealmContext) -> StorageResult<u64> {
+        let scope = self.scope(realm, MODULE)?;
+        self.count_rows(MODULE, total_bytes(scope)).await
     }
 
     async fn delete_unused_modules(

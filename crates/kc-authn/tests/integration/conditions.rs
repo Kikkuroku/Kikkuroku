@@ -52,7 +52,7 @@ async fn try_asks_for_otp(
     steps: Vec<FlowStep>,
 ) -> AuthResult<bool> {
     let f = f.clone().with_flow(steps);
-    let run = f.try_run(session, None, Some(f.sso(user))).await?;
+    let run = Box::pin(f.try_run(session, None, Some(f.sso(user)))).await?;
     Ok(asks_for_otp(&run))
 }
 
