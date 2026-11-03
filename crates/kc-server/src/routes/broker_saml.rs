@@ -7,10 +7,11 @@ use axum::response::{IntoResponse, Response};
 use kc_authn::Message;
 use kc_broker::{SamlConnector, endpoint_url};
 use kc_login::{Login, Logout};
+use kc_media::MediaType;
 use kc_model::{Alias, SamlBinding};
 use kc_oidc::Params;
 use kc_oidc::authorize::AuthorizationResponse;
-use kc_saml::vocabulary::{METADATA_MEDIA_TYPE, parameter};
+use kc_saml::vocabulary::parameter;
 use kc_saml::{Received, SamlMessage, SamlResult};
 use kc_xmlsec::serialize;
 
@@ -50,7 +51,7 @@ pub(crate) async fn descriptor(
         ApiError::internal()
     })?;
     Ok((
-        [(CONTENT_TYPE, METADATA_MEDIA_TYPE)],
+        [(CONTENT_TYPE, MediaType::SamlMetadata.as_str())],
         serialize(&descriptor),
     )
         .into_response())

@@ -10,6 +10,7 @@ publish.workspace = true
 testkit = ["dep:axum", "dep:http-body-util", "dep:tower"]
 
 [dependencies]
+kc-media.workspace = true
 async-trait.workspace = true
 axum = { workspace = true, optional = true }
 chrono.workspace = true

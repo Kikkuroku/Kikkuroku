@@ -234,6 +234,9 @@ and `start --import-realm` for the files in `data/import`, skipping realms that 
   documents' entities over the blueprint's (`overwrite`). Realms that exist are skipped by default, so restarts change
   nothing; with `import.existing = "converge"` they are converged to their documents on every
   start: overwritten and pruned. The tenants must exist; the first failure stops the start.
+  Instances starting together import one after the other (the `startup` lease,
+  m21-ha.md). `deploy/import/system/example.yaml` is a document to start from, imported and
+  converged by a test.
 - The `kc_admin_api::transfer` functions `import_into`, `import_new` and `export_realm` perform
   imports and exports for the endpoints and the command line alike. Command line and startup
   imports record no admin events, as no admin acts.

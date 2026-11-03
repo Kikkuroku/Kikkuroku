@@ -6,7 +6,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::error::Category;
 
-use crate::vocabulary::{extension, media_type};
+use kc_media::MediaType;
+
+use crate::vocabulary::extension;
 
 /// Root of the field paths `serde_path_to_error` reports.
 const ROOT_PATH: &str = ".";
@@ -88,25 +90,23 @@ impl DocumentFormat {
             })
     }
 
-    /// The format a media type's essence (without parameters) names, if any.
-    pub fn of_media_type(essence: &str) -> Option<Self> {
-        let essence = essence.trim();
-        let named = |name: &str| essence.eq_ignore_ascii_case(name);
-        if named(media_type::JSON) {
-            Some(Self::Json)
-        } else if named(media_type::YAML)
-            || media_type::YAML_ALIASES.iter().any(|alias| named(alias))
-        {
-            Some(Self::Yaml)
-        } else {
-            None
+    pub const fn of(media: MediaType) -> Option<Self> {
+        match media {
+            MediaType::Json => Some(Self::Json),
+            MediaType::Yaml => Some(Self::Yaml),
+            _ => None,
         }
+    }
+
+    /// The format a `Content-Type` value names, if any.
+    pub fn of_media_type(value: &str) -> Option<Self> {
+        MediaType::of(value).and_then(Self::of)
     }
 
     pub const fn media_type(self) -> &'static str {
         match self {
-            Self::Json => media_type::JSON,
-            Self::Yaml => media_type::YAML,
+            Self::Json => MediaType::Json.as_str(),
+            Self::Yaml => MediaType::Yaml.as_str(),
         }
     }
 
