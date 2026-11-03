@@ -33,10 +33,13 @@ pub async fn extensions(store: &dyn Store) {
         .put_module(module(&first, b"\0asm-1"))
         .await
         .unwrap();
-    extensions
-        .put_module(module(&first, b"\0asm-1"))
-        .await
-        .expect("storing a module twice keeps the first");
+    assert!(
+        extensions
+            .put_module(module(&first, b"\0asm-1"))
+            .await
+            .is_ok(),
+        "storing a module twice keeps the first"
+    );
     assert_eq!(
         extensions
             .get_module(f.realm, &first)
