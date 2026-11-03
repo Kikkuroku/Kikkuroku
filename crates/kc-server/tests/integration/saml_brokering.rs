@@ -10,6 +10,7 @@ use chrono::{SecondsFormat, Utc};
 use http_body_util::BodyExt;
 use kc_core::{RealmBlueprint, create_realm, default_keys, provision_tenant};
 use kc_crypto::{DecryptionKey, KeyRing, PasswordHashing, base64, s256_challenge};
+use kc_media::MediaType;
 use kc_model::{
     AssertionCipher, AssertionEncryption, AttributeName, AttributeNameFormat, AttributeValues,
     Client, ClientId, Credential, CredentialData, CredentialId, GrantType, IdentityProvider,
@@ -41,7 +42,6 @@ const ALIAS: &str = "upstream";
 const REDIRECT_URI: &str = "https://app.example/cb";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const PASSWORD: &str = "correct horse battery staple";
-const FORM: &str = "application/x-www-form-urlencoded";
 const ESCAPED_SLASH: &str = "&#x2f;";
 const ESCAPED_AMPERSAND: &str = "&amp;";
 const SAML_RESPONSE: &str = "SAMLResponse";
@@ -368,7 +368,7 @@ async fn post(app: &Router, path: &str, fields: &[(String, String)], cookies: &[
     send(
         app,
         Request::post(path)
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header(COOKIE, cookies.join("; "))
             .body(Body::from(encoded(
                 fields
@@ -387,7 +387,7 @@ async fn signed_in(app: &Router, page: &Answer) -> Answer {
     send(
         app,
         Request::post(action.path())
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header("origin", "null")
             .header("sec-fetch-site", "same-origin")
             .header(COOKIE, page.cookies.join("; "))
@@ -493,7 +493,7 @@ async fn logouts_end_the_session_at_the_saml_provider() {
     let confirmed = send(
         &app,
         Request::post([MAIN, CONFIRM].concat())
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header("origin", ORIGIN)
             .header(COOKIE, jar.join("; "))
             .body(Body::from(encoded([(
@@ -597,7 +597,7 @@ async fn logged_out_at(app: &Router, realm: &str, cookies: &[String]) -> Answer 
     send(
         app,
         Request::post([realm, CONFIRM].concat())
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header("origin", ORIGIN)
             .header(COOKIE, cookies.join("; "))
             .body(Body::from(encoded([(

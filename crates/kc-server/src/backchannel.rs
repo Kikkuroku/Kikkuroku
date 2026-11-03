@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures::{StreamExt, stream};
+use kc_media::MediaType;
 use kc_oidc::grant::ciba::{ClientNotifier, Ping};
 use kc_oidc::logout::{BackchannelNotifier, BackchannelOutcome};
 use kc_oidc::vocabulary::param;
@@ -13,8 +14,6 @@ use url::{Url, form_urlencoded};
 
 use crate::config::BackchannelLogoutConfig;
 use crate::outbound::{self, HTTPS};
-
-const FORM: &str = "application/x-www-form-urlencoded";
 
 /// Every retry waits this many times longer than the one before.
 const BACKOFF_FACTOR: u32 = 2;
@@ -104,7 +103,9 @@ impl BackchannelNotifier for HttpBackchannelNotifier {
             .append_pair(param::LOGOUT_TOKEN, logout_token)
             .finish();
         self.deliver(url, |request| {
-            request.header(CONTENT_TYPE, FORM).body(body.clone())
+            request
+                .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
+                .body(body.clone())
         })
         .await
     }

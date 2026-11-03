@@ -16,6 +16,7 @@ use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, s256_challenge};
 use kc_email::Email;
 use kc_email::testkit::RecordingSender;
+use kc_media::MediaType;
 use kc_model::realm::{EventSettings, LoginSettings, SmtpEncryption, SmtpSettings};
 use kc_model::vocabulary::authenticator::{self, config};
 use kc_model::vocabulary::flow;
@@ -39,7 +40,6 @@ const REDIRECT_URI: &str = "https://app.example/cb";
 const PASSWORD: &str = "correct horse battery staple";
 const NEW_PASSWORD: &str = "Brand-New-Secret-99";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-const FORM: &str = "application/x-www-form-urlencoded";
 const JANE: &str = "jane@example.com";
 /// Rounds of waiting for e-mails sent in the background.
 struct Server {
@@ -385,7 +385,7 @@ impl Server {
             .finish();
         self.send(
             Request::post(uri)
-                .header(CONTENT_TYPE, FORM)
+                .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
                 .header(COOKIE, jar.header())
                 .body(Body::from(body))
                 .unwrap(),
