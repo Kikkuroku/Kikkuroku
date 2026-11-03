@@ -8,12 +8,13 @@ use kc_admin_api::transfer::{
     DocumentFormat, ExportOptions, ImportPolicy, ImportReport, ImportStrategy, Pruning,
     RealmDocument, Run, Secrets, TenantDocument, Users,
 };
+use kc_model::InstanceId;
 use serde::Serialize;
 
 use super::{BoxError, print, write_out};
 use crate::bootstrap::bootstrap;
 use crate::transfer::{self, Existing, ImportMode, ImportProviders, Outcome};
-use crate::{ServerConfig, open_storage};
+use crate::{ServerConfig, jobs, open_storage};
 
 #[derive(Debug, Args)]
 pub(super) struct ImportArgs {
@@ -151,13 +152,17 @@ pub(super) async fn import(
     providers: &ImportProviders,
 ) -> Result<(), BoxError> {
     let storage = open_storage(&config.storage, config.cache).await?;
-    bootstrap(
-        storage.store.as_ref(),
-        &config.tenancy.system_tenant,
-        &config.bootstrap,
-        Utc::now(),
-    )
-    .await?;
+    Box::pin(jobs::at_startup(
+        storage.store.clone(),
+        InstanceId::generate(),
+        bootstrap(
+            storage.store.as_ref(),
+            &config.tenancy.system_tenant,
+            &config.bootstrap,
+            Utc::now(),
+        ),
+    ))
+    .await??;
     let store = storage.store.as_ref();
     let Some(tenant) = &args.tenant else {
         let document: TenantDocument = transfer::read_document(&args.file).await?;

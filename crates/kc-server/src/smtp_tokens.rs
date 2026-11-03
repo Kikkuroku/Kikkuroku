@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use kc_email::{EmailError, EmailErrorKind, EmailResult, Renewal, SmtpTokens};
+use kc_media::MediaType;
 use kc_model::Secret;
 use kc_model::realm::SmtpTokenGrant;
 use kc_model::vocabulary::grant_type;
@@ -17,9 +18,6 @@ use url::form_urlencoded::Serializer;
 
 use crate::config::SmtpTokensConfig;
 use crate::outbound::{self, BodyError, HTTPS};
-
-const JSON: &str = "application/json";
-const FORM: &str = "application/x-www-form-urlencoded";
 
 /// How long a token without `expires_in` is used.
 const UNSTATED_LIFETIME: Duration = Duration::from_secs(60);
@@ -93,8 +91,8 @@ impl HttpSmtpTokens {
             return Err(EmailError::new(EmailErrorKind::Configuration, NOT_HTTPS));
         }
         let response = outbound::traced(self.http.post(url.clone()))
-            .header(ACCEPT, JSON)
-            .header(CONTENT_TYPE, FORM)
+            .header(ACCEPT, MediaType::Json.as_str())
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(form(grant))
             .send()
             .await

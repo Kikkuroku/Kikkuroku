@@ -117,8 +117,9 @@ cargo run -p kc-server -- import --file acme.json --strategy overwrite
 # their JSON Schema, for editors ("$schema" in a document) and validators; generated, not
 # committed, and also served next to the OpenAPI document
 cargo run -q -p kc-server -- schema > realm-document.schema.json
-# at startup: <directory>/<tenant>/*.json, existing realms skipped or converged
-KC_IMPORT__DIRECTORY=/etc/kc/realms KC_IMPORT__EXISTING=converge cargo run -p kc-server
+# at startup: <directory>/<tenant>/*.json, existing realms skipped or converged; an example
+# realm to start from is deploy/import/system/example.yaml
+KC_IMPORT__DIRECTORY=deploy/import KC_IMPORT__EXISTING=converge cargo run -p kc-server
 ```
 
 Health and Prometheus metrics are on the management port (`KC_MANAGEMENT__BIND`, default 9000):

@@ -6,8 +6,8 @@ use crate::quotas::{assert_quota_reached, limit_acme};
 use async_trait::async_trait;
 use axum::http::{Method, StatusCode};
 use kc_admin_api::components::{ComponentDescription, InspectedComponent, RealmComponents};
-use kc_admin_api::vocabulary::media_type;
 use kc_crypto::fingerprint;
+use kc_media::MediaType;
 use kc_model::vocabulary::management;
 use kc_model::{Limit, ModuleHash, ProviderId, TenantLimits};
 use kc_storage::{AdminEventQuery, Page};
@@ -96,7 +96,7 @@ fn module(seed: &str) -> Vec<u8> {
     [MAGIC, seed.as_bytes()].concat()
 }
 
-async fn upload_as(harness: &Harness, admin: &str, media: &str, bytes: Vec<u8>) -> Response {
+async fn upload_as(harness: &Harness, admin: &str, media: MediaType, bytes: Vec<u8>) -> Response {
     upload_to(harness, &admin_path(MODULES), admin, media, bytes).await
 }
 
@@ -104,16 +104,22 @@ async fn upload_to(
     harness: &Harness,
     path: &str,
     admin: &str,
-    media: &str,
+    media: MediaType,
     bytes: Vec<u8>,
 ) -> Response {
     harness
-        .exchange_as(Method::POST, path, Some(admin), Some((media, bytes)), &[])
+        .exchange_as(
+            Method::POST,
+            path,
+            Some(admin),
+            Some((media.as_str(), bytes)),
+            &[],
+        )
         .await
 }
 
 async fn upload(harness: &Harness, admin: &str, bytes: Vec<u8>) -> Response {
-    upload_as(harness, admin, media_type::WASM, bytes).await
+    upload_as(harness, admin, MediaType::Wasm, bytes).await
 }
 
 /// The hash of `bytes`, uploaded.
@@ -175,7 +181,7 @@ async fn uploads_must_be_components_within_the_limit() {
     let harness = harness().await;
     let admin = harness.admin().await;
 
-    let not_wasm = upload_as(&harness, &admin, media_type::JSON, module("greeter")).await;
+    let not_wasm = upload_as(&harness, &admin, MediaType::Json, module("greeter")).await;
     assert_eq!(not_wasm.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
     let too_large = upload(&harness, &admin, vec![0; LIMIT + 1]).await;
     assert_eq!(too_large.status, StatusCode::BAD_REQUEST);
@@ -542,7 +548,7 @@ async fn one_tenant_s_components_do_not_count_against_another_s() {
         &harness,
         &format!("{realm}{MODULES}"),
         &other_admin,
-        media_type::WASM,
+        MediaType::Wasm,
         module("globex"),
     )
     .await;

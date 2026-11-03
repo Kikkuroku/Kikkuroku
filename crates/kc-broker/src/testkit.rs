@@ -31,6 +31,7 @@ use kc_crypto::{
     Jwk, JwkSet, JwsHeader, SigningKey, UnverifiedJws, from_base64, generate_key, random_token,
     s256_challenge, sign, token_hash,
 };
+use kc_media::MediaType;
 use kc_model::vocabulary::{claim, grant_type};
 use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, Secret, TenantContext, TenantId};
 use kc_oidc::client_auth::JwksResolver;
@@ -63,7 +64,6 @@ pub const SUBJECT_PARAM: &str = "fake_subject";
 /// Ends the access tokens the fake provider issues for refresh tokens, after the subject.
 pub const REFRESHED_SUFFIX: &str = ".refreshed";
 
-const FORM: &str = "application/x-www-form-urlencoded";
 const CODE_TYPE: &str = "code+jwt";
 const REFRESH_TYPE: &str = "refresh+jwt";
 const ACCESS_TOKEN_PREFIX: &str = "at.";
@@ -365,7 +365,7 @@ impl HttpClient for InProcess {
                     Request::builder().method(Method::POST).uri(target),
                     authorization.as_ref(),
                 )
-                .header(CONTENT_TYPE, FORM),
+                .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str()),
                 Body::from(
                     form_urlencoded::Serializer::new(String::new())
                         .extend_pairs(form)
