@@ -7,9 +7,10 @@ use axum::http::header::CONTENT_TYPE;
 use axum::response::{IntoResponse, Response};
 use kc_authn::Message;
 use kc_login::{Login, Logout};
+use kc_media::MediaType;
 use kc_model::Alias;
 use kc_oidc::logout::LoggedOut;
-use kc_saml::vocabulary::{METADATA_MEDIA_TYPE, parameter};
+use kc_saml::vocabulary::parameter;
 use kc_saml::{IdentityProvider, Received, SamlMessage, SamlResult};
 use kc_xmlsec::{Limits, serialize};
 use url::form_urlencoded;
@@ -159,7 +160,7 @@ pub(crate) async fn descriptor(
         keys: &keys,
     };
     Ok((
-        [(CONTENT_TYPE, METADATA_MEDIA_TYPE)],
+        [(CONTENT_TYPE, MediaType::SamlMetadata.as_str())],
         serialize(&idp.descriptor()),
     ))
 }

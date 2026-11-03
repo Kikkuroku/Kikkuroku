@@ -15,6 +15,7 @@ use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, UnverifiedJws, hash_secret, s256_challenge};
 use kc_login::vocabulary::field;
+use kc_media::MediaType;
 use kc_model::vocabulary::{action_status, required_action, separator};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, Credential, CredentialData, CredentialId,
@@ -67,7 +68,6 @@ const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const OPENID: &str = "openid";
 /// The token response member holding the ID token.
 const ID_TOKEN_MEMBER: &str = "id_token";
-const FORM: &str = "application/x-www-form-urlencoded";
 const USERNAME_FIELD: &str = "username";
 const PASSWORD_FIELD: &str = "password";
 const PASSWORD: &str = "correct horse battery staple";
@@ -363,7 +363,7 @@ impl Browser {
     async fn post(&mut self, server: &Server, target: &str, fields: &[(&str, &str)]) -> Response {
         let path = target.split(QUERY_START).next().unwrap_or(target);
         let request = Request::post(target)
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header(ORIGIN, server.base.origin().ascii_serialization())
             .header(COOKIE, self.cookie(path))
             .body(Body::from(encoded(fields)))
