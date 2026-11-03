@@ -133,6 +133,17 @@ fn json_of(reply: &Reply) -> Value {
     serde_json::from_str(&reply.body).unwrap()
 }
 
+/// The check `name` of a health answer.
+fn check_of(reply: &Reply, name: &str) -> Value {
+    json_of(reply)["checks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|check| check["name"] == name)
+        .cloned()
+        .unwrap_or_default()
+}
+
 #[tokio::test]
 async fn management_listener_serves_health() {
     let server = server(ServerConfig::default()).await;
@@ -149,6 +160,8 @@ async fn management_listener_serves_health() {
             json_of(&ready),
             json!({"status": "UP", "checks": [
                 {"name": "storage", "status": "UP", "gate": "readiness"},
+                {"name": "clock", "status": "UP", "gate": "readiness"},
+                {"name": "event-outbox", "status": "UP", "gate": "report"},
                 {"name": "serving", "status": "UP", "gate": "readiness"},
             ]}),
             "{path}"
@@ -171,7 +184,7 @@ async fn readiness_fails_while_draining_and_with_a_failing_check() {
     let draining = get(&server.management, READY).await;
     assert_eq!(draining.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(
-        json_of(&draining)["checks"][1],
+        check_of(&draining, "serving"),
         json!({"name": "serving", "status": "DOWN", "gate": "readiness", "reason": "shutting down"})
     );
     assert_eq!(get(&server.management, LIVE).await.status, StatusCode::OK);
@@ -183,7 +196,7 @@ async fn readiness_fails_while_draining_and_with_a_failing_check() {
     assert_eq!(ready.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(json_of(&ready)["status"], "DOWN");
     assert_eq!(
-        json_of(&ready)["checks"][1],
+        check_of(&ready, DIRECTORY),
         json!({"name": DIRECTORY, "status": "DOWN", "gate": "readiness", "reason": DIRECTORY_DOWN})
     );
 }
