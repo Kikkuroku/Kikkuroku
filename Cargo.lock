@@ -1890,6 +1890,7 @@ dependencies = [
  "kc-core",
  "kc-crypto",
  "kc-federation",
+ "kc-media",
  "kc-model",
  "kc-oidc",
  "kc-openapi",
@@ -1921,6 +1922,7 @@ dependencies = [
  "kc-core",
  "kc-crypto",
  "kc-federation",
+ "kc-media",
  "kc-model",
  "kc-oidc",
  "kc-openapi",
@@ -1951,6 +1953,7 @@ dependencies = [
  "futures",
  "kc-admin-api",
  "kc-crypto",
+ "kc-media",
  "kc-model",
  "serde",
  "serde_json",
@@ -2006,6 +2009,7 @@ dependencies = [
  "kc-core",
  "kc-crypto",
  "kc-federation",
+ "kc-media",
  "kc-model",
  "kc-oidc",
  "kc-saml",
@@ -2172,6 +2176,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "kc-media"
+version = "0.1.0"
+
+[[package]]
 name = "kc-model"
 version = "0.1.0"
 dependencies = [
@@ -2216,6 +2224,7 @@ name = "kc-openapi"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "kc-media",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -2260,6 +2269,7 @@ dependencies = [
  "kc-federation",
  "kc-federation-ldap",
  "kc-login",
+ "kc-media",
  "kc-model",
  "kc-oidc",
  "kc-openapi",

@@ -8,10 +8,10 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tower::ServiceExt;
 
+use kc_media::MediaType;
+
 use crate::error::CompatError;
 use crate::vocabulary::{MAX_BODY_BYTES, NATIVE_PAGE_SIZE, QUERY_START, SEPARATOR, param, segment};
-
-const JSON: &str = "application/json";
 
 /// The native admin API of the tenant or realm a Keycloak-style request addresses, called in
 /// process with the caller's credentials.
@@ -141,7 +141,10 @@ impl Native {
                 Request::builder().method(method).uri(uri),
                 |builder, (name, value)| builder.header(name, value),
             )
-            .header(CONTENT_TYPE, const { HeaderValue::from_static(JSON) });
+            .header(
+                CONTENT_TYPE,
+                const { HeaderValue::from_static(MediaType::Json.as_str()) },
+            );
         let request = version
             .into_iter()
             .fold(request, |builder, version| {
