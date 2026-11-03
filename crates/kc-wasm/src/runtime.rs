@@ -13,6 +13,7 @@ use crate::bindings::event_sink::kikkuroku::extension::http;
 use crate::bindings::plugin::PluginComponent;
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
 use crate::host::HostState;
+use crate::observer::{CallObserver, Unobserved};
 use crate::outbound::{self, HttpLimits};
 
 /// How often the engine's epoch advances: the unit of a call's CPU budget.
@@ -60,10 +61,16 @@ pub struct Runtime {
     client: reqwest::Client,
     limits: Limits,
     slots: Arc<Semaphore>,
+    observer: Arc<dyn CallObserver>,
 }
 
 impl Runtime {
     pub fn new(limits: Limits) -> WasmResult<Arc<Self>> {
+        Self::observed(limits, Arc::new(Unobserved))
+    }
+
+    /// A runtime telling `observer` about every call of its components.
+    pub fn observed(limits: Limits, observer: Arc<dyn CallObserver>) -> WasmResult<Arc<Self>> {
         let engine = Engine::new(&config(limits)).map_err(host)?;
         let mut linker = Linker::new(&engine);
         wasmtime_wasi::p2::add_to_linker_async(&mut linker).map_err(host)?;
@@ -88,7 +95,12 @@ impl Runtime {
             slots: Arc::new(Semaphore::new(
                 usize::try_from(limits.concurrency).unwrap_or(usize::MAX),
             )),
+            observer,
         }))
+    }
+
+    pub(crate) fn observer(&self) -> &dyn CallObserver {
+        self.observer.as_ref()
     }
 
     pub fn limits(&self) -> Limits {

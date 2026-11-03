@@ -8,6 +8,7 @@
 
 mod identity;
 mod mapper;
+mod observer;
 mod sink;
 mod support;
 mod validator;

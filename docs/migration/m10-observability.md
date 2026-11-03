@@ -73,6 +73,8 @@ drained by an upkeep job every 5 s. Duration histograms (`*_seconds`) use the bu
 | `kc_password_hashes` (gauge) | `state` = `running`/`waiting` | — (the Argon2 provider's `cpuCores` semaphore is not measured, see m3-crypto.md) |
 | `kc_password_hashes_max` (gauge) | — | — |
 | `kc_requests_limited_total` | `class` = `realm`/`admin` | — (no rate limits, see m21-ha.md) |
+| `kc_component_calls_total` | `point`, `origin` = `operator`/`realm`, `outcome`, `component` (realms' only with `realm_labels`), realm labels | — (no WebAssembly components, see m24-wasm-extensions.md) |
+| `kc_component_call_duration_seconds` | `point`, `origin` | — |
 
 Label rules — bounded cardinality, no identifiers:
 

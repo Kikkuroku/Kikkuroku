@@ -13,10 +13,12 @@ use kc_login::LoginService;
 use kc_oidc::{MapperRegistry, RealmMappers};
 
 #[cfg(not(feature = "wasm"))]
-use crate::config::ComponentsConfig;
+use crate::ServerConfig;
 #[cfg(not(feature = "wasm"))]
 use crate::extension::{Extension, ExtensionError, Extensions};
 
+#[cfg(feature = "wasm")]
+mod observed;
 #[cfg(feature = "wasm")]
 mod operator;
 #[cfg(feature = "wasm")]
@@ -109,8 +111,8 @@ impl fmt::Debug for RealmProviders {
 
 /// The components realms install: none unless `components.realms.enabled`.
 #[cfg(not(feature = "wasm"))]
-pub fn realms(config: &ComponentsConfig, _: &Extensions) -> Result<RealmProviders, ExtensionError> {
-    if config.realms.enabled {
+pub fn realms(config: &ServerConfig, _: &Extensions) -> Result<RealmProviders, ExtensionError> {
+    if config.components.realms.enabled {
         Err(ExtensionError::new(REALMS_NOT_BUILT_IN))
     } else {
         Ok(RealmProviders::default())
@@ -120,9 +122,9 @@ pub fn realms(config: &ComponentsConfig, _: &Extensions) -> Result<RealmProvider
 /// The components of the configured directory, compiled; none without a directory.
 #[cfg(not(feature = "wasm"))]
 pub fn load(
-    config: &ComponentsConfig,
+    config: &ServerConfig,
 ) -> std::future::Ready<Result<Vec<Box<dyn Extension>>, ExtensionError>> {
-    std::future::ready(match config.directory {
+    std::future::ready(match config.components.directory {
         Some(_) => Err(ExtensionError::new(NOT_BUILT_IN)),
         None => Ok(Vec::new()),
     })

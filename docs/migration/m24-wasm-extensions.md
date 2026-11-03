@@ -215,8 +215,15 @@ will be tenant limits and quotas (m21-ha.md).
   the operator's components that call services of its own network; tenants' components never
   get it. A refused request is `refused` (the component's failure is permanent); one the
   receiver did not answer is `unavailable`.
-- Guest output (`log`) is rate-limited per component; metrics count calls, traps, timeouts and
-  CPU per tenant and component.
+- Guest output (`log`) goes to the server's log with the component's name and the tenant.
+- Every call is counted when it ends, the component's own failures and unusable answers
+  included: `kc_component_calls_total{point, origin, outcome}` (`outcome` is `success` or the
+  failure: `declined`, `unavailable`, `trapped`, `timed_out`, `answer`, `host`, ...) and
+  `kc_component_call_duration_seconds{point, origin}`. `origin` is `operator` or `realm`.
+  Operator components are labelled with their name. Realms' components, which tenants name,
+  get `component`, `tenant_id` and `realm_id` only with `telemetry.realm_labels`, the switch
+  for every per-realm label, so tenants cannot grow the label set on their own. The runtime
+  reports calls through `kc_wasm::CallObserver`.
 
 ## Storage, instances and HA
 

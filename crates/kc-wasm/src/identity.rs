@@ -1,5 +1,6 @@
 use std::fmt;
 use std::sync::Arc;
+use std::time::Instant;
 
 use async_trait::async_trait;
 use kc_broker::{BrokerError, BrokerResult, BrokeredIdentity, CustomIdpMapper, MappedUser};
@@ -11,6 +12,7 @@ use crate::bindings::idp_mapper::exports::kikkuroku::extension::idp_mapper::{Acc
 use crate::bindings::plugin::kikkuroku::extension::types::CallContext;
 use crate::component::{Component, declined};
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
+use crate::point::ExtensionPoint;
 use crate::runtime::Runtime;
 
 /// An identity provider mapper a component implements, run with its installation settings. It
@@ -72,13 +74,21 @@ impl CustomIdpMapper for ComponentIdpMapper {
                     .collect(),
             },
         };
-        let answer = self
+        let started = Instant::now();
+        let applied = self
             .component
             .map_identity(&self.runtime, &tenant, &mapping)
             .await
-            .map_err(failed)?;
-        let account = answer.map_err(|failure| failed(declined(&failure)))?;
-        applied(user, account).map_err(failed)
+            .and_then(|answer| answer.map_err(|failure| declined(&failure)))
+            .and_then(|account| applied(user, account));
+        self.component.report(
+            &self.runtime,
+            (&tenant, &mapping.context.realm),
+            ExtensionPoint::IdpMapper,
+            started,
+            &applied,
+        );
+        applied.map_err(failed)
     }
 }
 

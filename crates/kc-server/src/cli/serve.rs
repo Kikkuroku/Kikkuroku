@@ -25,7 +25,7 @@ use crate::transfer::{self, ImportProviders};
 use crate::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_storage};
 
 pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxError> {
-    let realm_components = components::realms(&config.components, &extensions)?;
+    let realm_components = components::realms(&config, &extensions)?;
     let metrics = Metrics::install()?;
     let storage = open_storage(&config.storage, config.cache).await?;
     bootstrap(

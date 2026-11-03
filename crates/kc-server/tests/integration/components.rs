@@ -93,7 +93,7 @@ impl Drop for Directory {
 async fn server(directory: &Directory, behaviour: &str) -> Router {
     let api_key = format!("file:{}", directory.path().join("api-key").display());
     let config = directory.config(json!({"prefix": "acme-", "api_key": api_key}));
-    let loaded = components::load(&config.components).await.unwrap();
+    let loaded = components::load(&config).await.unwrap();
     let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
     let extensions = configure(&config, &all).unwrap();
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
@@ -219,7 +219,7 @@ async fn a_failing_component_fails_the_token_request() {
 async fn components_without_the_settings_they_require_stop_the_server() {
     let directory = Directory::new().await;
     let config = directory.config(json!({}));
-    let loaded = components::load(&config.components).await.unwrap();
+    let loaded = components::load(&config).await.unwrap();
     let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
     let refused = configure(&config, &all).unwrap_err().to_string();
     assert!(refused.contains(COMPONENT), "{refused}");
@@ -234,7 +234,7 @@ async fn components_without_the_settings_they_require_stop_the_server() {
 async fn a_component_checks_profile_values_of_realms_naming_it() {
     let directory = Directory::new().await;
     let config = directory.config(json!({"prefix": "unused"}));
-    let loaded = components::load(&config.components).await.unwrap();
+    let loaded = components::load(&config).await.unwrap();
     let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
     let validators = configure(&config, &all).unwrap().validators();
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
@@ -339,7 +339,7 @@ async fn a_component_receives_the_outbox_s_events_over_http() {
         },
         ..configured
     };
-    let loaded = components::load(&config.components).await.unwrap();
+    let loaded = components::load(&config).await.unwrap();
     let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
     let extensions = configure(&config, &all).unwrap();
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
