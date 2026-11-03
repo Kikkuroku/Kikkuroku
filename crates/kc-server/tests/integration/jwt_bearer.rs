@@ -7,6 +7,7 @@ use http_body_util::BodyExt;
 use kc_broker::testkit::{FakeClientCheck, FakeIdp};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{DecryptionKey, EncryptedJwe, JwkSet, generate_key, hash_secret};
+use kc_media::MediaType;
 use kc_model::vocabulary::{claim, scope};
 use kc_model::{
     AssertionGrantSettings, AssertionGrants, Client, ClientAuthentication, ClientEncryption,
@@ -15,7 +16,7 @@ use kc_model::{
     KeyManagementAlgorithm, OidcProviderConfig, OidcSettings, ProviderClientAuthentication,
     RealmId, RealmKeyId, Secret, StoredSecret, Tenant, TenantId, User, UserId,
 };
-use kc_oidc::vocabulary::{grant_assertion, media, param, scheme, separator};
+use kc_oidc::vocabulary::{grant_assertion, param, scheme, separator};
 use kc_server::config::{BrokeringConfig, CacheConfig, StorageConfig};
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
 use serde_json::Value;
@@ -32,7 +33,6 @@ const DISCOVERY: &str = "/.well-known/openid-configuration";
 const TOKEN: &str = "/token";
 const INTROSPECT: &str = "/token/introspect";
 const USERINFO: &str = "/userinfo";
-const FORM: &str = "application/x-www-form-urlencoded";
 const CLIENT_ID: &str = "backend";
 const CLIENT_SECRET: &str = "backend-secret";
 const PROVIDER: &str = "corp";
@@ -168,7 +168,7 @@ fn posted(path: &str, params: &[(&str, &str)]) -> Request<Body> {
         )
         .finish();
     Request::post([PROTOCOL, path].concat())
-        .header(CONTENT_TYPE, FORM)
+        .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
         .body(Body::from(body))
         .unwrap()
 }
@@ -313,7 +313,7 @@ async fn id_tokens_and_user_info_are_encrypted_for_clients_asking_for_it() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.headers()[CONTENT_TYPE], media::JWT);
+    assert_eq!(response.headers()[CONTENT_TYPE], MediaType::Jwt.as_str());
     let body = response.into_body().collect().await.unwrap().to_bytes();
     let claims: Value =
         serde_json::from_str(&decrypted(&key, std::str::from_utf8(&body).unwrap())).unwrap();
