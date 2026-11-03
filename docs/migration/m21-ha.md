@@ -132,6 +132,47 @@ out through brute-force protection. Every hop a trusted proxy makes the leftmost
 no header leaves the proxy itself; more than 32 trusted hops leave the client unknown. Ports and
 quoted, bracketed IPv6 addresses (`for="[2001:db8::7]:4711"`) are read.
 
+## Health and probes
+
+Keycloak's `/health/ready` (Quarkus SmallRye Health) pings the database on every probe. Here a
+background monitor (`health.interval_secs`, default 5 s) runs every check, each within 5 s, and
+publishes one report; the probes only read it, so a crowd of kubelets and load balancers never
+reaches the database and a slow database never makes a probe time out.
+
+Every check reports `UP`, `DEGRADED` or `DOWN` and whether it gates readiness. Only faults of this
+instance gate readiness, because the load balancer can route around them:
+
+- **storage**: the instance reaches the storage;
+- **serving**: the instance is not draining; read on every probe, so `SIGTERM` takes the instance
+  out of rotation at once rather than at the next round;
+- **extension checks** (`with_health_check`);
+- **clock**: the instance's clock against the shared clock (port `DatabaseClock`, evaluated
+  against the midpoint of two local readings); a skew beyond `health.max_clock_skew_millis`
+  (default 2000) is `DOWN`, since the other instances would reject the tokens it issues.
+
+A problem of one tenant never gates readiness: it would take every instance out of the load
+balancer at once. Report-only checks are `DEGRADED` and leave the instance in rotation:
+
+- **cache**: reads bypass the cache because invalidations are not heard (the cache stays correct
+  but every read goes to the storage);
+- **storage-pool**: at least `health.pool_saturation_percent` (default 90) of the connections are
+  in use;
+- **job:<name>**: a background job (purge, outbox, event outbox, federation sync, invalidations)
+  ended while the instance is not shutting down.
+
+| Endpoint | `503` when |
+|---|---|
+| `/health/live` | the monitor stopped reporting for 3 intervals and a timeout; never because of a dependency, so an outage causes no restart storm |
+| `/health/started` | never: answering means the instance started |
+| `/health/ready` | a gating check is `DOWN`, the instance drains, or the monitor has not reported yet |
+| `/health` | as `/health/ready`, with the whole report |
+
+The management port says why a check fails; with `management.health_on_public_port` the public
+port answers the statuses and check names only.
+
+Not done yet: the storage contract has no `clock` yet, so the clock check is not wired in
+`serve`; the event outbox does not publish its rounds to the monitor.
+
 ## Instances that stop
 
 Keycloak keeps logins in progress only in memory, in its distributed `authenticationSessions`

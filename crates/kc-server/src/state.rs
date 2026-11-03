@@ -1,5 +1,6 @@
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
 
 use kc_authn::{FlowEngine, HumanChecks, RequiredActions, builtin};
 use kc_broker::{
@@ -30,7 +31,7 @@ use crate::config::{BrokeringConfig, ServerConfig};
 use crate::email_events::{EMAIL_LISTENER, EmailEventListener};
 use crate::error::ApiError;
 use crate::extension::Extensions;
-use crate::health::{Draining, Readiness};
+use crate::health::{Draining, HealthBoard, HealthMonitor};
 use crate::hosts::SystemHosts;
 use crate::jobs::OutboxWaker;
 use crate::jwks::HttpJwks;
@@ -84,6 +85,7 @@ pub struct AppState {
     outbox: OutboxWaker,
     events: EventPublisher,
     draining: Draining,
+    health: HealthBoard,
     limiter: Arc<RequestLimiter>,
 }
 
@@ -262,6 +264,7 @@ impl AppState {
             outbox: OutboxWaker::default(),
             events: EventPublisher::default(),
             draining: Draining::default(),
+            health: HealthBoard::default(),
             limiter: Arc::new(RequestLimiter::default()),
         }
         .wired()
@@ -375,12 +378,24 @@ impl AppState {
         &self.limiter
     }
 
-    pub(crate) fn readiness(&self) -> Readiness<'_> {
-        Readiness {
-            store: self.shared_store(),
-            checks: self.extensions.health_checks(),
-            draining: &self.draining,
-        }
+    /// The latest report of the health monitor.
+    pub fn health(&self) -> &HealthBoard {
+        &self.health
+    }
+
+    pub(crate) fn health_interval(&self) -> Duration {
+        Duration::from_secs(self.config.health.interval_secs.get())
+    }
+
+    /// A monitor of the storage and the extensions' checks, publishing to [`Self::health`];
+    /// add the cache, pool and jobs of the instance before spawning it.
+    pub fn health_monitor(&self) -> HealthMonitor {
+        HealthMonitor::new(
+            self.shared_store(),
+            self.health.clone(),
+            self.config.health.clone(),
+        )
+        .with_checks(self.extensions.health_checks().to_vec())
     }
 
     /// The issuer identifier of `realm`.

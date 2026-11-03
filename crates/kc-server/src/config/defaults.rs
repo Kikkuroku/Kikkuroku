@@ -68,3 +68,22 @@ pub(super) const AUTHENTICATION_CHANNEL_TIMEOUT_SECS: NonZeroU64 =
 pub(super) const fn authentication_channel_timeout_secs() -> NonZeroU64 {
     AUTHENTICATION_CHANNEL_TIMEOUT_SECS
 }
+
+const fn nonzero_u64(value: u64) -> NonZeroU64 {
+    match NonZeroU64::new(value) {
+        Some(value) => value,
+        None => NonZeroU64::MIN,
+    }
+}
+
+const fn nonzero_u32(value: u32) -> NonZeroU32 {
+    match NonZeroU32::new(value) {
+        Some(value) => value,
+        None => NonZeroU32::MIN,
+    }
+}
+
+pub(super) const HEALTH_INTERVAL_SECS: NonZeroU64 = nonzero_u64(5);
+pub(super) const MAX_CLOCK_SKEW_MILLIS: NonZeroU64 = nonzero_u64(2_000);
+pub(super) const POOL_SATURATION_PERCENT: NonZeroU32 = nonzero_u32(90);
+pub(super) const OUTBOX_LAG_SECS: NonZeroU64 = nonzero_u64(300);

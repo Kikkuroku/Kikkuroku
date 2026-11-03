@@ -1,5 +1,6 @@
 mod administration;
 mod defaults;
+mod health;
 mod jobs;
 mod listeners;
 mod outbound;
@@ -26,6 +27,7 @@ use serde::{Deserialize, Serialize};
 pub use self::administration::{
     AccountConfig, AdminClientConfig, AdminConfig, BootstrapConfig, ExistingRealms, ImportConfig,
 };
+pub use self::health::HealthConfig;
 pub use self::jobs::{JobsConfig, OutboxConfig};
 pub use self::listeners::{
     CertificateHeader, ClientCertificateConfig, ForwardedHeader, HttpConfig, ManagementConfig,
@@ -76,6 +78,7 @@ pub struct ServerConfig {
     pub cache: Option<CacheConfig>,
     pub bootstrap: BootstrapConfig,
     pub jobs: JobsConfig,
+    pub health: HealthConfig,
     pub log: LogConfig,
     pub telemetry: TelemetryConfig,
     /// Fetching of clients' `jwks_uri`; `None` accepts inline JWK Sets only.
@@ -173,6 +176,7 @@ impl Default for ServerConfig {
             cache: Some(CacheConfig::default()),
             bootstrap: BootstrapConfig::default(),
             jobs: JobsConfig::default(),
+            health: HealthConfig::default(),
             log: LogConfig::default(),
             telemetry: TelemetryConfig::default(),
             client_jwks: Some(ClientJwksConfig::default()),

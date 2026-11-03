@@ -18,10 +18,19 @@ use super::BoxError;
 use crate::bootstrap::bootstrap;
 use crate::client_certificates::ClientCertificates;
 use crate::extension::Extensions;
-use crate::health::Draining;
+use crate::health::{Draining, HealthMonitor};
 use crate::telemetry::Metrics;
 use crate::transfer;
 use crate::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_storage};
+
+/// Names of the background jobs in health reports.
+mod job {
+    pub(super) const PURGE: &str = "purge";
+    pub(super) const OUTBOX: &str = "outbox";
+    pub(super) const EVENT_OUTBOX: &str = "event-outbox";
+    pub(super) const FEDERATION_SYNC: &str = "federation-sync";
+    pub(super) const INVALIDATIONS: &str = "invalidations";
+}
 
 pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxError> {
     let metrics = Metrics::install()?;
@@ -82,6 +91,8 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
         .invalidations
         .clone()
         .map(|cache| jobs::spawn_invalidations(cache, shutdown.clone()));
+    let followed = storage.invalidations.clone();
+    let pool = storage.pool.clone();
     let stopping = config.shutdown;
     let state = AppState::new(storage.store, config)
         .with_oidc(oidc)
@@ -97,6 +108,28 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
         Duration::from_secs(state.config().jobs.federation_sync_interval_secs.get()),
         shutdown.clone(),
     );
+    let monitor = [
+        (job::PURGE, purge.abort_handle()),
+        (job::OUTBOX, outbox.abort_handle()),
+        (job::EVENT_OUTBOX, event_outbox.abort_handle()),
+        (job::FEDERATION_SYNC, federation_sync.abort_handle()),
+    ]
+    .into_iter()
+    .chain(
+        invalidations
+            .as_ref()
+            .map(|job| (job::INVALIDATIONS, job.abort_handle())),
+    )
+    .fold(state.health_monitor(), |monitor, (name, job)| {
+        monitor.with_job(name, job)
+    });
+    let monitor = followed
+        .into_iter()
+        .fold(monitor, HealthMonitor::with_cache);
+    let monitor = pool
+        .into_iter()
+        .fold(monitor, HealthMonitor::with_pool)
+        .spawn(shutdown.clone());
     let drain = Duration::from_secs(stopping.timeout_secs);
     let (public, management) = tokio::join!(
         listen(public, app(state.clone()), shutdown.clone(), drain),
@@ -107,6 +140,7 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     outbox.await?;
     event_outbox.await?;
     federation_sync.await?;
+    monitor.await?;
     OptionFuture::from(invalidations).await.transpose()?;
     signals.await?;
     public?;

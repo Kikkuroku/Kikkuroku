@@ -5,6 +5,7 @@ use axum::http::header::CONTENT_TYPE;
 use axum::response::IntoResponse;
 use axum::routing::get;
 
+use crate::health::Reasons;
 use crate::paths;
 use crate::routes;
 use crate::state::AppState;
@@ -33,7 +34,7 @@ impl FromRef<ManagementState> for Metrics {
 
 /// Routes of the management listener: health and metrics.
 pub fn management_app(app: AppState, metrics: Metrics) -> Router {
-    routes::health()
+    routes::health(Reasons::Shown)
         .route(paths::METRICS, get(render))
         .with_state(ManagementState { app, metrics })
 }
