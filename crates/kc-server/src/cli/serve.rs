@@ -25,7 +25,6 @@ use crate::telemetry::{Metrics, PoolStatistics};
 use crate::transfer;
 use crate::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_storage};
 
-/// Names of the background jobs in health reports.
 mod job {
     pub(super) const PURGE: &str = "purge";
     pub(super) const OUTBOX: &str = "outbox";

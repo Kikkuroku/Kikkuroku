@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use kc_cache::Coherence;
@@ -8,6 +8,7 @@ use tokio::task::AbortHandle;
 
 use super::HealthCheck;
 use super::report::{CheckReport, Gate};
+use super::rounds::Round;
 use super::vocabulary;
 use crate::jobs::FollowsInvalidations;
 use crate::telemetry::PoolStatistics;
@@ -65,6 +66,33 @@ pub(super) fn pool(pool: &dyn PoolStatistics, threshold: u32) -> CheckReport {
     }
 }
 
+/// Degraded when events waited longer than `max_lag`, or no round ended for `stalled_after`.
+pub(super) fn event_outbox(
+    latest: Option<Round>,
+    now: tokio::time::Instant,
+    max_lag: Duration,
+    stalled_after: Duration,
+) -> CheckReport {
+    let seconds = |duration: Duration| format!("{}{}", duration.as_secs(), vocabulary::SECONDS);
+    match latest {
+        Some(round) if round.lag > max_lag => CheckReport::degraded(
+            vocabulary::EVENT_OUTBOX,
+            format!("{} {}", vocabulary::EVENTS_WAITING, seconds(round.lag)),
+        ),
+        Some(round) if now.saturating_duration_since(round.ended) > stalled_after => {
+            CheckReport::degraded(
+                vocabulary::EVENT_OUTBOX,
+                format!(
+                    "{} {}",
+                    vocabulary::NO_ROUND,
+                    seconds(now.saturating_duration_since(round.ended))
+                ),
+            )
+        }
+        _ => CheckReport::up(vocabulary::EVENT_OUTBOX, Gate::Report),
+    }
+}
+
 /// Degraded when a background job ended while the instance is not shutting down.
 pub(super) fn job(name: &str, handle: &AbortHandle, stopping: bool) -> CheckReport {
     let check = [vocabulary::JOB_PREFIX, name].concat();
@@ -72,5 +100,39 @@ pub(super) fn job(name: &str, handle: &AbortHandle, stopping: bool) -> CheckRepo
         CheckReport::degraded(&check, vocabulary::STOPPED.to_owned())
     } else {
         CheckReport::up(&check, Gate::Report)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::health::Status;
+
+    const MAX_LAG: Duration = Duration::from_secs(300);
+    const STALLED_AFTER: Duration = Duration::from_secs(30);
+
+    fn status(latest: Option<Round>, now: tokio::time::Instant) -> Status {
+        event_outbox(latest, now, MAX_LAG, STALLED_AFTER).status()
+    }
+
+    #[test]
+    fn the_event_outbox_degrades_when_events_wait_or_rounds_stop() {
+        let now = tokio::time::Instant::now();
+        let round = |lag: Duration, ago: Duration| Round {
+            ended: now.checked_sub(ago).unwrap_or(now),
+            lag,
+        };
+        let second = Duration::from_secs(1);
+
+        assert_eq!(status(None, now), Status::Up, "no round yet");
+        assert_eq!(status(Some(round(second, second)), now), Status::Up);
+        assert_eq!(
+            status(Some(round(MAX_LAG + second, second)), now),
+            Status::Degraded
+        );
+        assert_eq!(
+            status(Some(round(second, STALLED_AFTER + second)), now),
+            Status::Degraded
+        );
     }
 }

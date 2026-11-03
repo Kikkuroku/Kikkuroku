@@ -87,6 +87,7 @@ macro_rules! conformance_tests {
             concurrent_writers_conflict,
             job_leases,
             concurrent_lease_takers_conflict,
+            storage_clock,
             realm_crud_and_cascade,
             clients,
             client_scopes,

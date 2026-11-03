@@ -8,6 +8,7 @@ mod checks;
 mod clock;
 mod monitor;
 mod report;
+mod rounds;
 mod vocabulary;
 
 use std::sync::Arc;
@@ -16,9 +17,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use async_trait::async_trait;
 
 pub use self::board::{HealthBoard, stalled};
-pub use self::clock::{ClockSkew, DatabaseClock};
+pub use self::clock::{ClockSkew, DatabaseClock, StorageClock};
 pub use self::monitor::HealthMonitor;
 pub use self::report::{CheckReport, Gate, HealthReport, Status};
+pub use self::rounds::{Round, Rounds};
 
 /// A dependency the instance needs to answer requests, e.g. its storage or a directory.
 #[async_trait]

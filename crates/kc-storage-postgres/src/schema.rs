@@ -272,6 +272,7 @@ pub(crate) enum Function {
     SetConfig,
     PgNotify,
     PgIsInRecovery,
+    ClockTimestamp,
     Strpos,
     ConvertTo,
 }

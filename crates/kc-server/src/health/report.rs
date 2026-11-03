@@ -17,7 +17,6 @@ pub enum Gate {
     Report,
 }
 
-/// What one check found.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CheckReport {
     name: String,
@@ -28,7 +27,6 @@ pub struct CheckReport {
 }
 
 impl CheckReport {
-    /// Up on success, else down for the reason given.
     pub(crate) fn of(name: &str, gate: Gate, outcome: Result<(), String>) -> Self {
         match outcome {
             Ok(()) => Self::up(name, gate),
@@ -110,7 +108,6 @@ impl HealthReport {
         Self { status, checks }
     }
 
-    /// The report with `check` added.
     #[must_use]
     pub fn with(self, check: CheckReport) -> Self {
         Self::of(self.checks.into_iter().chain([check]).collect())

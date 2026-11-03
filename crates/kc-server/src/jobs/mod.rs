@@ -104,7 +104,6 @@ pub trait FollowsInvalidations: Send + Sync {
 
     fn redeliver(&self) -> BoxFuture<'static, ()>;
 
-    /// Whether reads may trust the cache right now.
     fn coherence(&self) -> Coherence;
 }
 

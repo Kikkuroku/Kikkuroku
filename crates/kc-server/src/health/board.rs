@@ -5,6 +5,7 @@ use arc_swap::ArcSwapOption;
 use tokio::time::Instant;
 
 use super::report::HealthReport;
+use super::rounds::Rounds;
 
 /// Rounds the monitor may miss before liveness fails.
 const STALL_ROUNDS: u32 = 3;
@@ -14,6 +15,7 @@ const STALL_ROUNDS: u32 = 3;
 pub struct HealthBoard {
     latest: Arc<ArcSwapOption<Posted>>,
     since: Instant,
+    event_outbox: Rounds,
 }
 
 #[derive(Debug)]
@@ -27,6 +29,7 @@ impl Default for HealthBoard {
         Self {
             latest: Arc::default(),
             since: Instant::now(),
+            event_outbox: Rounds::default(),
         }
     }
 }
@@ -42,6 +45,10 @@ impl HealthBoard {
             .load()
             .as_ref()
             .map(|posted| posted.report.clone())
+    }
+
+    pub fn event_outbox(&self) -> &Rounds {
+        &self.event_outbox
     }
 
     /// When the board last changed: the latest report, else its creation.

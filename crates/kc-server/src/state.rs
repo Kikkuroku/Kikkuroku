@@ -31,7 +31,7 @@ use crate::config::{BrokeringConfig, ServerConfig};
 use crate::email_events::{EMAIL_LISTENER, EmailEventListener};
 use crate::error::ApiError;
 use crate::extension::Extensions;
-use crate::health::{Draining, HealthBoard, HealthMonitor};
+use crate::health::{ClockSkew, Draining, HealthBoard, HealthMonitor, StorageClock};
 use crate::hosts::SystemHosts;
 use crate::jobs::OutboxWaker;
 use crate::jwks::HttpJwks;
@@ -378,7 +378,6 @@ impl AppState {
         &self.limiter
     }
 
-    /// The latest report of the health monitor.
     pub fn health(&self) -> &HealthBoard {
         &self.health
     }
@@ -396,6 +395,13 @@ impl AppState {
             self.config.health.clone(),
         )
         .with_checks(self.extensions.health_checks().to_vec())
+        .with_clock(ClockSkew::new(
+            Arc::new(StorageClock(self.shared_store())),
+            Duration::from_millis(self.config.health.max_clock_skew_millis.get()),
+        ))
+        .with_event_outbox(Duration::from_secs(
+            self.config.jobs.events.interval_secs.get(),
+        ))
     }
 
     /// The issuer identifier of `realm`.

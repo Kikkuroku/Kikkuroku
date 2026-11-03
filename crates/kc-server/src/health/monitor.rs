@@ -20,6 +20,8 @@ use crate::telemetry::PoolStatistics;
 
 /// The longest a check may take before it counts as failed.
 pub(super) const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
+/// Rounds of a job that may pass without one ending before it counts as stalled.
+const STALLED_ROUNDS: u32 = 3;
 
 /// Probes the instance every interval and publishes the report to a [`HealthBoard`].
 pub struct HealthMonitor {
@@ -29,6 +31,7 @@ pub struct HealthMonitor {
     cache: Option<Arc<dyn FollowsInvalidations>>,
     pool: Option<Arc<dyn PoolStatistics>>,
     jobs: Vec<(&'static str, AbortHandle)>,
+    event_rounds_every: Option<Duration>,
     board: HealthBoard,
     config: HealthConfig,
 }
@@ -52,8 +55,18 @@ impl HealthMonitor {
             cache: None,
             pool: None,
             jobs: Vec::new(),
+            event_rounds_every: None,
             board,
             config,
+        }
+    }
+
+    /// Watches the event outbox job, which ends a round at least every `every`.
+    #[must_use]
+    pub fn with_event_outbox(self, every: Duration) -> Self {
+        Self {
+            event_rounds_every: Some(every),
+            ..self
         }
     }
 
@@ -100,13 +113,11 @@ impl HealthMonitor {
         Duration::from_secs(self.config.interval_secs.get())
     }
 
-    /// Probes once and publishes the report.
     pub async fn round(&self, stopping: bool) {
         let report = self.probe(stopping).await;
         self.board.publish(report, Instant::now());
     }
 
-    /// Probes every interval until `shutdown` is cancelled.
     pub fn spawn(self, shutdown: CancellationToken) -> JoinHandle<()> {
         tokio::spawn(async move {
             let mut ticks = tokio::time::interval(self.interval());
@@ -160,7 +171,15 @@ impl HealthMonitor {
                     self.jobs
                         .iter()
                         .map(|(name, job)| checks::job(name, job, stopping)),
-                );
+                )
+                .chain(self.event_rounds_every.map(|every| {
+                    checks::event_outbox(
+                        self.board.event_outbox().latest(),
+                        tokio::time::Instant::now(),
+                        Duration::from_secs(self.config.outbox_lag_secs.get()),
+                        every.saturating_mul(STALLED_ROUNDS),
+                    )
+                }));
         HealthReport::of(gating.into_iter().chain(clock).chain(reported).collect())
     }
 }

@@ -8,11 +8,13 @@ use kc_core::{EventPublisher, SinkError};
 use kc_model::{OutgoingEvent, ProviderId, RealmScoped, Tenant, Timestamp};
 use kc_storage::{Page, StorageResult, Store};
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 use tokio_stream::wrappers::IntervalStream;
 use tokio_util::sync::CancellationToken;
 
 use super::claims::{claiming, retry_at, taken};
 use crate::config::OutboxConfig;
+use crate::health::{Round, Rounds};
 use crate::state::AppState;
 use crate::telemetry::{self, DeliveryOutcome};
 
@@ -25,6 +27,7 @@ pub struct EventOutboxJob {
     store: Arc<dyn Store>,
     events: EventPublisher,
     config: OutboxConfig,
+    rounds: Rounds,
 }
 
 /// What a round did with the events it took.
@@ -46,6 +49,7 @@ impl EventOutboxJob {
             store: state.shared_store(),
             events: state.events().clone(),
             config: state.config().jobs.events.clone(),
+            rounds: state.health().event_outbox().clone(),
         }
     }
 
@@ -88,7 +92,12 @@ impl EventOutboxJob {
                 total.and(round)
             })
             .await;
-        telemetry::event_outbox_lag(round.lag(now));
+        let lag = round.lag(now);
+        telemetry::event_outbox_lag(lag);
+        self.rounds.record(Round {
+            ended: Instant::now(),
+            lag,
+        });
         Ok(round)
     }
 

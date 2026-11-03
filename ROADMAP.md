@@ -880,11 +880,10 @@ Needs: M10; ideally M7–M13 in place.
       Keycloak's multi-cluster v1 and v2 against one primary with a synchronous standby in
       another site; connections that lead to a standby are refused, so a stale address after a
       failover delays an instance instead of failing its writes)*
-- [ ] Health monitor: probes read a report published by a background monitor; only instance
-      faults (storage, draining, extension checks, clock skew) gate readiness, cache bypass, pool
-      saturation, stopped jobs and event outbox lag are reported as degraded; liveness fails
-      only when the monitor stalls *(monitor, board, endpoints, cache, pool and job checks done;
-      open: `SystemTransaction::clock` in the storage contract and the event outbox's lag)*
+- [x] Health monitor: probes read a report published by a background monitor; only instance
+      faults (storage, draining, extension checks, clock skew against the storage's clock) gate
+      readiness; cache bypass, pool saturation, stopped jobs and event outbox lag are reported
+      as degraded; liveness fails only when the monitor stalls; the public port gets no reasons
 
 ### M22 — Hardening & release 1.0
 

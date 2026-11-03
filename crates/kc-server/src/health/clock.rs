@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta, Utc};
+use kc_model::SaturatingTime;
+use kc_storage::Store;
 
 use super::report::{CheckReport, Gate};
 use super::vocabulary;
@@ -13,6 +15,21 @@ use super::vocabulary;
 pub trait DatabaseClock: Send + Sync {
     /// Fails with why the clock could not be read.
     async fn now(&self) -> Result<DateTime<Utc>, String>;
+}
+
+/// The clock of the storage every instance shares.
+#[derive(Debug)]
+pub struct StorageClock(pub Arc<dyn Store>);
+
+#[async_trait]
+impl DatabaseClock for StorageClock {
+    async fn now(&self) -> Result<DateTime<Utc>, String> {
+        let unavailable = |_| vocabulary::UNAVAILABLE.to_owned();
+        let sys = self.0.begin_system().await.map_err(unavailable)?;
+        let now = sys.clock().await.map_err(unavailable)?;
+        sys.rollback().await.map_err(unavailable)?;
+        Ok(now)
+    }
 }
 
 /// The instance's clock against the shared one; tokens other instances verify depend on it.
@@ -34,7 +51,6 @@ impl ClockSkew {
         Self { shared, max }
     }
 
-    /// Reads the shared clock between two readings of the local one.
     pub async fn check(&self) -> CheckReport {
         let before = Utc::now();
         let shared = self.shared.now().await;
@@ -54,7 +70,7 @@ fn evaluate(
     shared: DateTime<Utc>,
     max: Duration,
 ) -> Result<(), String> {
-    let local = before + (after - before) / 2;
+    let local = before.saturating_add((after - before) / 2);
     let skew = (shared - local).abs();
     let allowed = TimeDelta::from_std(max).unwrap_or(TimeDelta::MAX);
     if skew > allowed {
