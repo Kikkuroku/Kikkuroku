@@ -381,7 +381,12 @@ impl Exchange<'_> {
         if !requested.is_empty() {
             let (_, available) = ctx
                 .registry
-                .map_claims(mappers.iter().copied(), TokenTarget::AccessToken, &loaded)
+                .map_claims(
+                    ctx.tx,
+                    mappers.iter().copied(),
+                    TokenTarget::AccessToken,
+                    &loaded,
+                )
                 .await?
                 .into_parts();
             let missing: Vec<String> = requested.difference(&available).cloned().collect();
@@ -407,6 +412,7 @@ impl Exchange<'_> {
         let access = ctx
             .issuer
             .access_token(&Issuance {
+                tx: ctx.tx,
                 realm: ctx.realm,
                 subject: &subject,
                 scopes: self.granted,
@@ -431,6 +437,7 @@ impl Exchange<'_> {
             .issuer
             .id_token(
                 &Issuance {
+                    tx: ctx.tx,
                     realm: ctx.realm,
                     subject: &subject,
                     scopes: self.granted,

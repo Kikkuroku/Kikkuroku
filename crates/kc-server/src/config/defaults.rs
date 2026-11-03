@@ -88,5 +88,7 @@ pub(super) const REALM_COMPONENT_WALL_MILLIS: NonZeroU64 =
     NonZeroU64::new(5_000).expect("five seconds are not zero");
 pub(super) const REALM_COMPONENT_MEMORY_MIB: NonZeroU32 =
     NonZeroU32::new(16).expect("16 MiB are not zero");
+pub(super) const REALM_COMPONENT_COMPILED_MODULES: NonZeroU64 =
+    NonZeroU64::new(64).expect("64 modules are not zero");
 pub(super) const REALM_COMPONENT_CONCURRENCY: NonZeroU32 =
     NonZeroU32::new(8).expect("eight calls are not zero");

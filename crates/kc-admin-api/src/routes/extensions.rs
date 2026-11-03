@@ -133,7 +133,7 @@ async fn inspected<P>(
     let component = request
         .state
         .components()
-        .inspect(module.bytes.clone())
+        .inspect(hash, module.bytes.clone())
         .await
         .map_err(|reason| refused(at(), &reason))?;
     Ok((module, component))
@@ -152,7 +152,7 @@ async fn upload(
     let component = request
         .state
         .components()
-        .inspect(bytes.clone())
+        .inspect(&hash, bytes.clone())
         .await
         .map_err(|reason| refused(FieldPath::member(field::MODULE), &reason))?;
     let size = bytes.len();

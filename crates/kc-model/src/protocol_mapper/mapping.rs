@@ -229,7 +229,8 @@ impl Mapping {
     }
 }
 
-/// Evaluated by the mapper registered as `provider`; ignored when none is.
+/// Evaluated by the mapper the server provides as `provider`, else by the realm's enabled
+/// component installed under that name; ignored when neither is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CustomMapping {
     pub provider: ProviderId,

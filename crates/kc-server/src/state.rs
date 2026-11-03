@@ -1,7 +1,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use kc_admin_api::components::{NoRealmComponents, RealmComponents};
+use kc_admin_api::components::RealmComponents;
 use kc_authn::{FlowEngine, HumanChecks, RequiredActions, builtin};
 use kc_broker::{
     Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, SamlConnector,
@@ -27,6 +27,7 @@ use kc_theme::{PageRenderer, Theme, UnavailableTheme};
 use crate::authentication_channel::HttpAuthenticationChannel;
 use crate::backchannel::HttpBackchannelNotifier;
 use crate::client_certificates::ClientCertificates;
+use crate::components::RealmProviders;
 use crate::config::{BrokeringConfig, ServerConfig};
 use crate::email_events::{EMAIL_LISTENER, EmailEventListener};
 use crate::error::ApiError;
@@ -82,7 +83,7 @@ pub struct AppState {
     config: Arc<ServerConfig>,
     oidc: Arc<OidcServices>,
     extensions: Arc<Extensions>,
-    realm_components: Arc<dyn RealmComponents>,
+    realms: RealmProviders,
     outbox: OutboxWaker,
     events: EventPublisher,
     draining: Draining,
@@ -261,7 +262,7 @@ impl AppState {
             config: Arc::new(config),
             oidc: Arc::new(OidcServices::default()),
             extensions: Arc::new(Extensions::default()),
-            realm_components: Arc::new(NoRealmComponents),
+            realms: RealmProviders::default(),
             outbox: OutboxWaker::default(),
             events: EventPublisher::default(),
             draining: Draining::default(),
@@ -288,7 +289,8 @@ impl AppState {
         &self.events
     }
 
-    /// The state with its event listeners rebuilt and handed to the login service.
+    /// The state with its event listeners rebuilt and handed to the login service, and the
+    /// realms' own protocol mappers in its registry.
     fn wired(self) -> Self {
         let email = EmailEventListener::new(Arc::clone(&self.oidc.emails), self.outbox.clone());
         let counter = EventCounter::new(self.config.telemetry.clone());
@@ -310,6 +312,7 @@ impl AppState {
                 }),
         );
         let oidc = OidcServices {
+            mappers: self.realms.protocol_mappers(self.oidc.mappers.clone()),
             login: self
                 .oidc
                 .login
@@ -329,17 +332,14 @@ impl AppState {
         &self.extensions
     }
 
-    /// The state running the components realms install with `components`.
+    /// The state running the components realms install with `realms`.
     #[must_use]
-    pub fn with_realm_components(self, components: Arc<dyn RealmComponents>) -> Self {
-        Self {
-            realm_components: components,
-            ..self
-        }
+    pub fn with_realm_components(self, realms: RealmProviders) -> Self {
+        Self { realms, ..self }.wired()
     }
 
     pub(crate) fn realm_components(&self) -> Arc<dyn RealmComponents> {
-        Arc::clone(&self.realm_components)
+        self.realms.admin()
     }
 
     #[must_use]

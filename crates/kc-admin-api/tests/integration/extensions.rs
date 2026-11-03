@@ -7,7 +7,7 @@ use axum::http::{Method, StatusCode};
 use kc_admin_api::components::{ComponentDescription, InspectedComponent, RealmComponents};
 use kc_admin_api::vocabulary::media_type;
 use kc_crypto::fingerprint;
-use kc_model::ProviderId;
+use kc_model::{ModuleHash, ProviderId};
 use kc_storage::{AdminEventQuery, Page};
 use serde_json::{Value, json};
 
@@ -34,7 +34,11 @@ impl RealmComponents for Components {
         name.as_str() == SERVER_PROVIDER
     }
 
-    async fn inspect(&self, bytes: Vec<u8>) -> Result<Arc<dyn InspectedComponent>, String> {
+    async fn inspect(
+        &self,
+        _: &ModuleHash,
+        bytes: Vec<u8>,
+    ) -> Result<Arc<dyn InspectedComponent>, String> {
         bytes
             .starts_with(MAGIC)
             .then(|| Arc::new(Greeter) as Arc<dyn InspectedComponent>)
