@@ -5,9 +5,9 @@
 use kc_model::{
     AdminPermissionId, Alias, ClientId, ClientIdentifier, ClientScopeId, CredentialId, GroupId,
     GroupName, IdentityProviderId, IdentityProviderMapperId, MapperName, OrganizationId,
-    PermissionName, PolicyId, PolicyName, RealmId, ResourceId, ResourceName, ResourcePermissionId,
-    ResourceScopeId, ResourceScopeName, RoleContainer, RoleId, RoleName, ScopeName, UserId,
-    Username,
+    PermissionName, PolicyId, PolicyName, ProviderId, RealmExtensionId, RealmId, ResourceId,
+    ResourceName, ResourcePermissionId, ResourceScopeId, ResourceScopeName, RoleContainer, RoleId,
+    RoleName, ScopeName, UserId, Username,
 };
 
 use crate::vocabulary::derivation;
@@ -103,6 +103,10 @@ pub(super) fn identity_provider_mapper(
 
 pub(super) fn organization(realm: RealmId, alias: &Alias) -> OrganizationId {
     OrganizationId::derived(realm, &named(derivation::ORGANIZATION, alias.as_str()))
+}
+
+pub(super) fn extension(realm: RealmId, name: &ProviderId) -> RealmExtensionId {
+    RealmExtensionId::derived(realm, &named(derivation::EXTENSION, name.as_str()))
 }
 
 fn named(namespace: &str, key: &str) -> String {

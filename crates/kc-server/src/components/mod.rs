@@ -16,6 +16,7 @@ use kc_oidc::{MapperRegistry, RealmMappers};
 use crate::config::ComponentsConfig;
 #[cfg(not(feature = "wasm"))]
 use crate::extension::{Extension, ExtensionError, Extensions};
+use crate::transfer::ImportProviders;
 
 #[cfg(feature = "wasm")]
 mod operator;
@@ -87,6 +88,16 @@ impl RealmProviders {
         match &self.points {
             Some(points) => registry.with_realms(Arc::clone(points) as Arc<dyn RealmValidators>),
             None => registry,
+        }
+    }
+
+    /// `providers`, also compiling the modules of realms' components and asking the profile
+    /// validators realms install.
+    pub fn imports(&self, providers: ImportProviders) -> ImportProviders {
+        ImportProviders {
+            validators: self.validators(providers.validators),
+            components: self.admin(),
+            ..providers
         }
     }
 

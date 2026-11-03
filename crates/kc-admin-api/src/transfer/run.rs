@@ -2,6 +2,7 @@
 //! endpoints and the server's command line.
 
 use std::collections::BTreeSet;
+use std::fmt;
 
 use futures::{StreamExt, stream};
 use kc_broker::Presets;
@@ -14,12 +15,14 @@ use kc_storage::TenantTransaction;
 
 use super::ImportReport;
 use super::apply::{Target, apply};
+use super::components::install;
 use super::document::RealmDocument;
 use super::export::{Contents, ExportOptions, export};
 use super::plan::{
     ImportPolicy, ImportStrategy, Plan, Pruning, Step, imported_target, plan, representation,
 };
 use super::snapshot::Snapshot;
+use crate::components::RealmComponents;
 use crate::error::AdminError;
 use crate::quota::admit;
 use crate::vocabulary::document as member;
@@ -44,7 +47,7 @@ pub struct Imported {
 }
 
 /// How an import is performed besides what it imports.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct ImportRun<'a> {
     pub run: Run,
     pub hashing: PasswordHashing,
@@ -57,10 +60,23 @@ pub struct ImportRun<'a> {
     /// What the tenant may hold; what the import creates beyond them is refused, on dry runs
     /// too.
     pub quotas: Quotas,
+    /// What compiles the modules of the document's WebAssembly components.
+    pub components: &'a dyn RealmComponents,
     pub now: Timestamp,
 }
 
-/// Writes what `document` holds into `realm` within `tx`.
+impl fmt::Debug for ImportRun<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct(stringify!(ImportRun))
+            .field(stringify!(run), &self.run)
+            .field(stringify!(quotas), &self.quotas)
+            .field(stringify!(now), &self.now)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Writes what `document` holds into `realm` within `tx`: its WebAssembly components first, so
+/// that the realm's validators among them check the users' profiles.
 pub async fn import_into(
     tx: &dyn TenantTransaction,
     realm: Realm,
@@ -68,6 +84,7 @@ pub async fn import_into(
     policy: ImportPolicy,
     run: ImportRun<'_>,
 ) -> Result<Imported, AdminError> {
+    let installed = Box::pin(install(tx, realm.context(), document, policy, run)).await?;
     let snapshot = Snapshot::load(tx, realm, document).await?;
     let validators = checked_users(tx, &snapshot.realm, document, run.validators, run.now).await;
     let planned = plan(
@@ -79,7 +96,15 @@ pub async fn import_into(
         run.verifiers,
         run.now,
     )?;
-    performed(tx, planned, run).await
+    let imported = performed(tx, planned, run).await?;
+    Ok(Imported {
+        report: ImportReport {
+            entries: installed.entries.followed_by(imported.report.entries),
+            ..imported.report
+        },
+        changed: imported.changed || (run.run == Run::Write && installed.writes),
+        ..imported
+    })
 }
 
 /// `validators` with the verdicts of their awaited ones on the profiles of `document`'s users,

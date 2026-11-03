@@ -21,7 +21,7 @@ use crate::components;
 use crate::extension::Extensions;
 use crate::health::Draining;
 use crate::telemetry::Metrics;
-use crate::transfer::{self, ImportProviders};
+use crate::transfer;
 use crate::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_storage};
 
 pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxError> {
@@ -40,11 +40,9 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
         transfer::import_directory(
             storage.store.as_ref(),
             &config.import,
-            &ImportProviders {
-                validators: realm_components.validators(extensions.validators()),
-                ..extensions.import_providers()
-            }
-            .with_default_limits(config.limits),
+            &realm_components
+                .imports(extensions.import_providers())
+                .with_default_limits(config.limits),
             Utc::now(),
         )
         .await?;

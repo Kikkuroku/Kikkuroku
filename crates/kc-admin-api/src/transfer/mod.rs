@@ -4,6 +4,7 @@
 
 mod apply;
 mod batch;
+mod components;
 mod document;
 mod export;
 mod format;
@@ -21,13 +22,13 @@ pub use self::batch::USERS_PER_IMPORT;
 pub(crate) use self::batch::{tenant_within_one_import, within_one_import};
 pub use self::document::{
     AuthorizationDocument, ClientAuthenticationDocument, ClientDocument, ClientScopeDocument,
-    FederatedIdentityDocument, FormatVersion, GrantDocument, GroupDocument, GroupTargetsDocument,
-    HashedPassword, HashedSecret, IdentityProviderDocument, IdpMapperDocument, MapperDocument,
-    MembershipDocument, OrganizationDocument, OrganizationDomainDocument, PasswordDocument,
-    PermissionDocument, PlainPassword, PolicyDocument, ProtectsDocument,
-    ProviderAuthenticationDocument, RealmDocument, ResourceDocument, ResourcePermissionDocument,
-    ResourceScopeDocument, RoleDocument, RoleRef, RoleRefs, RuleDocument, SecretDocument,
-    SelectionDocument, TenantDocument, UserDocument,
+    ExtensionModuleDocument, FederatedIdentityDocument, FormatVersion, GrantDocument,
+    GroupDocument, GroupTargetsDocument, HashedPassword, HashedSecret, IdentityProviderDocument,
+    IdpMapperDocument, MapperDocument, MembershipDocument, ModuleBytes, OrganizationDocument,
+    OrganizationDomainDocument, PasswordDocument, PermissionDocument, PlainPassword,
+    PolicyDocument, ProtectsDocument, ProviderAuthenticationDocument, RealmDocument,
+    ResourceDocument, ResourcePermissionDocument, ResourceScopeDocument, RoleDocument, RoleRef,
+    RoleRefs, RuleDocument, SecretDocument, SelectionDocument, TenantDocument, UserDocument,
 };
 pub use self::export::{
     Contents, DanglingReference, ExportOptions, Secrets, ServerContents, UserContents,

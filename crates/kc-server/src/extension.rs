@@ -20,8 +20,8 @@ use kc_core::{EventListener, EventPublisher, EventSink};
 use kc_crypto::{HashVerifier, HashVerifiers};
 use kc_federation::{Federations, UserFederation};
 use kc_federation_ldap::{LdapMappers, LdapUserFederation, MapperKind};
+use kc_model::ProviderId;
 use kc_model::vocabulary::component;
-use kc_model::{ProviderId, TenantLimits};
 use kc_oidc::{CustomMapper, MapperRegistry};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
@@ -446,7 +446,7 @@ impl Extensions {
             presets: self.presets(),
             validators: self.validators(),
             verifiers: self.password_verifiers(),
-            default_limits: TenantLimits::default(),
+            ..ImportProviders::default()
         }
     }
 

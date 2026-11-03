@@ -163,3 +163,7 @@ pub const SERVER_PROVIDER: &str = "the server provides a provider of this name";
 pub const SECRET_NOT_TEXT: &str = "a secret setting is text";
 /// Why a module is refused.
 pub const UNKNOWN_MODULE: &str = "no module of this hash was uploaded to the realm";
+/// Why an imported component is refused.
+pub const MISSING_MODULE: &str = "neither the document nor the realm holds a module of this hash";
+/// Why an imported module is refused.
+pub const HASH_MISMATCH: &str = "not the SHA-256 of the module's bytes";

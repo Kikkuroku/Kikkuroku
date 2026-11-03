@@ -40,6 +40,8 @@ fn contents() -> Contents {
         idp_mappers: Vec::new(),
         localization: Vec::new(),
         servers: BTreeMap::new(),
+        extensions: Vec::new(),
+        modules: Vec::new(),
     }
 }
 
