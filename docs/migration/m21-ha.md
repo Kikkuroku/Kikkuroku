@@ -34,6 +34,7 @@ and every instance starts every job:
 
 | Job | Instances that run it | How |
 |-----|----------------------|-----|
+| Bootstrap and startup import | one at a time, once per start | the `startup` lease, held while the work runs (below) |
 | Purge of expired sessions, codes, revocations, initial access tokens, old events | one at a time | a job lease (below) |
 | E-mail and event outboxes | all | each instance claims a batch of entries before delivering them; concurrent instances take different batches (below), so an entry goes out once |
 | User federation syncs | one per provider and period | a single-use entry per provider and mode that lives for the period |
@@ -47,6 +48,18 @@ round; one that stops without releasing it is replaced once the lease expired, a
 three rounds. A round longer than three rounds may overlap with the next holder's; purging is
 idempotent. Instance clocks are compared through the leases, so they are expected to be in
 sync (NTP), within far less than a round.
+
+The bootstrap (system tenant, `master` realm, initial administrator) and the startup import run
+before an instance serves, and `kc-server import` bootstraps too. Instances starting together,
+as a new release with several replicas does, would create the same tenant, realms and users in
+concurrent transactions; all but one commit would fail as conflicts and stop their instances.
+Each start therefore waits until it holds the `startup` lease, trying every 5 seconds, and
+renews it every 5 seconds while it bootstraps and imports. It releases the lease when done, and
+the next instance then finds the tenant and realms and skips or converges them. An instance that
+stops while holding the lease is replaced once it expired, after 15 seconds. Keycloak does the
+same under its database lock (`DBLockProvider.Namespace.KEYCLOAK_BOOT`, a row of
+`DATABASECHANGELOGLOCK`): it creates the master realm, imports `--import-realm` and creates the
+temporary admin in one transaction while holding it.
 
 An outbox round claims a batch in one transaction: it finds the due entries, updates each with
 its attempt and next retry, and commits before delivering. On PostgreSQL the due entries are

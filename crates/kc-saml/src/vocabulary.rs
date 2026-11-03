@@ -8,8 +8,6 @@ pub const PROTOCOL_NAMESPACE: &str = "urn:oasis:names:tc:SAML:2.0:protocol";
 pub const ASSERTION_NAMESPACE: &str = "urn:oasis:names:tc:SAML:2.0:assertion";
 /// The only SAML version messages may have.
 pub const VERSION: &str = "2.0";
-/// The media type of SAML metadata documents.
-pub const METADATA_MEDIA_TYPE: &str = "application/samlmetadata+xml";
 
 /// Elements and attributes of SAML metadata.
 pub(crate) mod md {
