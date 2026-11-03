@@ -17,6 +17,7 @@ use kc_core::user_profile::{
 };
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{UnverifiedJws, hash_secret};
+use kc_media::MediaType;
 use kc_model::realm::{AttributeDefinition, UserProfileConfig, Validation};
 use kc_model::vocabulary::grant_type;
 use kc_model::{
@@ -47,7 +48,6 @@ const REALM: &str = "main";
 const CLIENT: &str = "backend";
 const SECRET: &str = "backend-secret";
 const SERVICE_ACCOUNT: &str = "service-account-backend";
-const FORM: &str = "application/x-www-form-urlencoded";
 const API_KEY: &str = "an api key";
 
 /// A directory holding the test component and a secret file, removed when dropped.
@@ -177,7 +177,7 @@ async fn token_request(app: &Router) -> (StatusCode, Value) {
         .clone()
         .oneshot(
             Request::post(TOKEN_ENDPOINT)
-                .header(CONTENT_TYPE, FORM)
+                .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
                 .body(Body::from(form))
                 .unwrap(),
         )
