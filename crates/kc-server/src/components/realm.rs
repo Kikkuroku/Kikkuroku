@@ -14,16 +14,17 @@ use kc_model::{ModuleHash, ProviderId, RealmContext, RealmExtension, StringMap};
 use kc_oidc::{CustomMapper, MapperError, RealmMappers};
 use kc_storage::{StorageResult, TenantTransaction};
 use kc_wasm::{
-    Component, ComponentIdpMapper, ComponentMapper, ComponentSink, ComponentValidator, HttpLimits,
-    Limits, Runtime,
+    Component, ComponentIdpMapper, ComponentMapper, ComponentRoute, ComponentSink,
+    ComponentValidator, HttpLimits, Limits, Runtime,
 };
 use moka::future::Cache;
 use serde_json::Value;
 use tokio::sync::Semaphore;
 
+use super::answering::{ComponentRoutes, failure};
 use super::observed::Observed;
 use super::operator::{ComponentEvents, limits};
-use super::{MIB, RealmProviders};
+use super::{MIB, RealmProviders, RealmRoutes, RouteFailure, RouteHandler};
 use crate::ServerConfig;
 use crate::email_events::EMAIL_LISTENER;
 use crate::extension::{ExtensionError, Extensions};
@@ -345,6 +346,31 @@ impl RealmSinks for Realms {
         ComponentSink::new(Arc::clone(&self.runtime), component, &settings)
             .map(|sink| Some(Arc::new(ComponentEvents(sink)) as Arc<dyn EventSink>))
             .map_err(SinkError::permanent)
+    }
+}
+
+#[async_trait]
+impl RealmRoutes for Realms {
+    async fn routes(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: RealmContext,
+        name: &ProviderId,
+    ) -> Result<Option<Arc<dyn RouteHandler>>, RouteFailure> {
+        let Some((component, settings)) = self
+            .installed(tx, realm, name)
+            .await
+            .map_err(|error| match error {
+                Unresolved::Storage(reason) => RouteFailure::Unavailable(reason),
+                Unresolved::Module(reason) => RouteFailure::Failed(reason),
+            })?
+            .filter(|(component, _)| component.answers_requests())
+        else {
+            return Ok(None);
+        };
+        ComponentRoute::new(Arc::clone(&self.runtime), component, &settings)
+            .map(|route| Some(Arc::new(ComponentRoutes(route)) as Arc<dyn RouteHandler>))
+            .map_err(|error| failure(&error))
     }
 }
 

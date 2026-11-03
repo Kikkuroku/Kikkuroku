@@ -189,6 +189,27 @@ async fn token_request(app: &Router) -> (StatusCode, Value) {
 }
 
 #[tokio::test]
+async fn the_operator_s_component_answers_below_its_name_in_every_realm() {
+    let directory = Directory::new().await;
+    let app = server(&directory, "claim").await;
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/t/{TENANT}/realms/{REALM}/ext/{COMPONENT}/hello"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let answer: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(answer["prefix"], "acme-");
+}
+
+#[tokio::test]
 async fn a_component_maps_access_tokens_with_its_settings_from_the_configuration() {
     let directory = Directory::new().await;
     let app = server(&directory, "claim").await;

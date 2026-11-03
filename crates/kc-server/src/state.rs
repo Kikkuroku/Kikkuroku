@@ -346,6 +346,10 @@ impl AppState {
         self.realms.admin()
     }
 
+    pub(crate) fn realm_providers(&self) -> &RealmProviders {
+        &self.realms
+    }
+
     /// The profile validators: the extensions' and those realms install.
     pub(crate) fn validators(&self) -> ValidatorRegistry {
         self.realms.validators(self.extensions.validators())

@@ -10,7 +10,9 @@ use kc_broker::RealmIdpMappers;
 use kc_core::user_profile::{RealmValidators, ValidatorRegistry};
 use kc_core::{EventPublisher, RealmSinks};
 use kc_login::LoginService;
+use kc_model::{ProviderId, RealmContext};
 use kc_oidc::{MapperRegistry, RealmMappers};
+use kc_storage::TenantTransaction;
 
 #[cfg(not(feature = "wasm"))]
 use crate::ServerConfig;
@@ -18,16 +20,20 @@ use crate::ServerConfig;
 use crate::extension::{Extension, ExtensionError, Extensions};
 
 #[cfg(feature = "wasm")]
+mod answering;
+#[cfg(feature = "wasm")]
 mod observed;
 #[cfg(feature = "wasm")]
 mod operator;
 #[cfg(feature = "wasm")]
 mod realm;
+mod routes;
 
 #[cfg(feature = "wasm")]
 pub use self::operator::load;
 #[cfg(feature = "wasm")]
 pub use self::realm::realms;
+pub use self::routes::{RealmRoutes, RouteFailure, RouteHandler, RouteRequest, RouteResponse};
 
 #[cfg(feature = "wasm")]
 const MIB: usize = 1 << 20;
@@ -40,9 +46,12 @@ const REALMS_NOT_BUILT_IN: &str =
     "components.realms.enabled is set, but this server was built without the `wasm` feature";
 
 /// Every extension point the components realms install run at.
-trait RealmPoints: RealmMappers + RealmIdpMappers + RealmValidators + RealmSinks {}
+trait RealmPoints: RealmMappers + RealmIdpMappers + RealmValidators + RealmSinks + RealmRoutes {}
 
-impl<T: RealmMappers + RealmIdpMappers + RealmValidators + RealmSinks> RealmPoints for T {}
+impl<T: RealmMappers + RealmIdpMappers + RealmValidators + RealmSinks + RealmRoutes> RealmPoints
+    for T
+{
+}
 
 /// The components realms install, as the admin API and the server's registries reach them; by
 /// default none.
@@ -89,6 +98,18 @@ impl RealmProviders {
         match &self.points {
             Some(points) => registry.with_realms(Arc::clone(points) as Arc<dyn RealmValidators>),
             None => registry,
+        }
+    }
+
+    pub async fn routes(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: RealmContext,
+        name: &ProviderId,
+    ) -> Result<Option<Arc<dyn RouteHandler>>, RouteFailure> {
+        match &self.points {
+            Some(points) => points.routes(tx, realm, name).await,
+            None => Ok(None),
         }
     }
 

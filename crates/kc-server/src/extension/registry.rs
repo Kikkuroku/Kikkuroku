@@ -1,7 +1,3 @@
-//! Compiled-in extensions: what they add to the server's registries, their routes under each
-//! realm, and their configuration sections.
-
-use std::error::Error;
 use std::fmt;
 use std::sync::Arc;
 
@@ -23,79 +19,13 @@ use kc_federation_ldap::{LdapMappers, LdapUserFederation, MapperKind};
 use kc_model::vocabulary::component;
 use kc_model::{ProviderId, TenantLimits};
 use kc_oidc::{CustomMapper, MapperRegistry};
-use serde::de::DeserializeOwned;
-use serde_json::{Map, Value};
 
-use crate::config::ServerConfig;
+use crate::components::RouteHandler;
 use crate::health::HealthCheck;
 use crate::paths::{EXTENSIONS, realm_route};
 use crate::state::AppState;
 use crate::telemetry::passwords::MeasuredVerifier;
 use crate::transfer::ImportProviders;
-
-/// A compiled-in extension of the server.
-pub trait Extension: Send + Sync {
-    /// Names the extension and its configuration section: `[extensions.<name>]` in the file,
-    /// `KC_EXTENSIONS__<NAME>__<KEY>` in the environment.
-    fn name(&self) -> &str;
-
-    /// `extensions` with what this extension provides, as its configuration section says.
-    fn register(
-        &self,
-        extensions: Extensions,
-        config: &ExtensionConfig,
-    ) -> Result<Extensions, ExtensionError>;
-}
-
-/// An extension's configuration section; empty when the configuration has none.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExtensionConfig(Value);
-
-impl ExtensionConfig {
-    /// The section read as `T`.
-    pub fn parse<T: DeserializeOwned>(&self) -> Result<T, ExtensionError> {
-        serde_json::from_value(self.0.clone()).map_err(ExtensionError::new)
-    }
-}
-
-/// An extension could not be set up.
-#[derive(Debug)]
-pub struct ExtensionError {
-    /// The extension, once known.
-    extension: Option<String>,
-    source: Box<dyn Error + Send + Sync>,
-}
-
-impl ExtensionError {
-    pub fn new(source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
-        Self {
-            extension: None,
-            source: source.into(),
-        }
-    }
-
-    fn of(self, extension: &str) -> Self {
-        Self {
-            extension: Some(extension.to_owned()),
-            ..self
-        }
-    }
-}
-
-impl fmt::Display for ExtensionError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.extension {
-            Some(extension) => write!(f, "extension {extension}: {}", self.source),
-            None => self.source.fmt(f),
-        }
-    }
-}
-
-impl Error for ExtensionError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        Some(self.source.as_ref())
-    }
-}
 
 /// What extensions add to the server. A provider registered under the id of a built-in one
 /// replaces it.
@@ -117,6 +47,7 @@ pub struct Extensions {
     password_verifiers: Vec<Arc<dyn HashVerifier>>,
     authorizer: Option<Arc<dyn AdminAuthorizer>>,
     routes: Vec<(String, MethodRouter<AppState>)>,
+    component_routes: Vec<(ProviderId, Arc<dyn RouteHandler>)>,
     health_checks: Vec<(ProviderId, Arc<dyn HealthCheck>)>,
 }
 
@@ -418,6 +349,7 @@ impl Extensions {
             .chain(provider_ids_of(&self.user_federations))
             .chain(provider_ids_of(&self.ldap_mappers))
             .chain(provider_ids_of(&self.health_checks))
+            .chain(provider_ids_of(&self.component_routes))
             .collect()
     }
 
@@ -472,6 +404,23 @@ impl Extensions {
         self.authorizer.clone()
     }
 
+    /// Routes of a component every realm serves below `…/realms/{realm}/ext/{id}`.
+    #[must_use]
+    pub fn with_component_routes(self, id: ProviderId, routes: Arc<dyn RouteHandler>) -> Self {
+        Self {
+            component_routes: with(self.component_routes, id, routes),
+            ..self
+        }
+    }
+
+    pub(crate) fn component_routes(&self, id: &ProviderId) -> Option<Arc<dyn RouteHandler>> {
+        self.component_routes
+            .iter()
+            .rev()
+            .find(|(registered, _)| registered == id)
+            .map(|(_, routes)| Arc::clone(routes))
+    }
+
     pub(crate) fn realm_routes(&self) -> Router<AppState> {
         self.routes
             .iter()
@@ -493,6 +442,7 @@ impl fmt::Debug for Extensions {
             .field("awaited_validators", &ids(&self.awaited_validators))
             .field("human_checks", &ids(&self.human_checks))
             .field("health_checks", &ids(&self.health_checks))
+            .field("component_routes", &ids(&self.component_routes))
             .field(
                 "routes",
                 &self.routes.iter().map(|(path, _)| path).collect::<Vec<_>>(),
@@ -519,155 +469,4 @@ fn provider_ids_of<T>(entries: &[(ProviderId, T)]) -> impl Iterator<Item = Provi
 
 fn with<T>(entries: Vec<(ProviderId, T)>, id: ProviderId, entry: T) -> Vec<(ProviderId, T)> {
     entries.into_iter().chain([(id, entry)]).collect()
-}
-
-/// What `extensions` add, each set up from its section of `config`; a section naming no
-/// extension is refused, so that misspelt names do not go unnoticed, and so are two extensions
-/// of one name.
-pub fn configure(
-    config: &ServerConfig,
-    extensions: &[&dyn Extension],
-) -> Result<Extensions, ExtensionError> {
-    if let Some(repeated) = extensions
-        .iter()
-        .enumerate()
-        .find_map(|(index, extension)| {
-            extensions
-                .iter()
-                .skip(index.saturating_add(1))
-                .any(|other| other.name() == extension.name())
-                .then(|| extension.name())
-        })
-    {
-        return Err(ExtensionError::new(format!(
-            "two extensions are named {repeated}"
-        )));
-    }
-    if let Some(unknown) = config
-        .extensions
-        .keys()
-        .find(|name| !extensions.iter().any(|extension| extension.name() == *name))
-    {
-        return Err(ExtensionError::new(format!(
-            "the configuration has a section for the unknown extension {unknown}"
-        )));
-    }
-    extensions
-        .iter()
-        .try_fold(Extensions::default(), |configured, extension| {
-            let section = config
-                .extensions
-                .get(extension.name())
-                .cloned()
-                .unwrap_or_else(|| Value::Object(Map::new()));
-            extension
-                .register(configured, &ExtensionConfig(section))
-                .map_err(|err| err.of(extension.name()))
-        })
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    use async_trait::async_trait;
-    use chrono::Utc;
-    use kc_model::{AdminEvent, EventId, EventKind, LoginEvent, Realm, RealmId, Tenant, TenantId};
-    use kc_storage::Store;
-    use kc_storage_memory::MemoryStore;
-
-    use super::*;
-
-    const LISTENER: &str = "counting";
-    const TENANT: &str = "acme";
-    const REALM: &str = "main";
-
-    #[derive(Default)]
-    struct Counting(AtomicUsize);
-
-    #[async_trait]
-    impl EventListener for Counting {
-        async fn on_login_event(&self, _: &LoginEvent) {
-            self.0.fetch_add(1, Ordering::SeqCst);
-        }
-
-        async fn on_admin_event(&self, _: &AdminEvent) {}
-    }
-
-    #[tokio::test]
-    async fn realms_send_their_events_to_the_listeners_they_name() {
-        let counting = Arc::new(Counting::default());
-        let id = ProviderId::parse(LISTENER).unwrap();
-        let extensions = Extensions::default().with_event_listener(id.clone(), counting.clone());
-        let store = MemoryStore::new();
-        let system = store.begin_system().await.unwrap();
-        let tenant = system
-            .tenants()
-            .create(Tenant::new(
-                TenantId::generate(),
-                TENANT.parse().unwrap(),
-                Utc::now(),
-            ))
-            .await
-            .unwrap()
-            .context();
-        system.commit().await.unwrap();
-        let tx = store.begin(tenant).await.unwrap();
-        let realm = Realm::new(RealmId::generate(), tenant, REALM.parse().unwrap());
-        let listening = Realm {
-            events: kc_model::realm::EventSettings {
-                listeners: [id].into(),
-                ..realm.events.clone()
-            },
-            ..realm.clone()
-        };
-        for realm in [&listening, &realm] {
-            let event = LoginEvent::new(
-                EventId::generate(),
-                realm.context(),
-                EventKind::Login,
-                Utc::now(),
-            );
-            extensions
-                .events(EventPublisher::default())
-                .record_login(tx.as_ref(), realm, event)
-                .await
-                .unwrap()
-                .send()
-                .await;
-        }
-        assert_eq!(counting.0.load(Ordering::SeqCst), 1);
-    }
-
-    const VALIDATOR: &str = "anything-goes";
-    const VALUE: &str = "value";
-
-    struct Accepting;
-
-    impl CustomValidator for Accepting {
-        fn check(
-            &self,
-            _: &kc_model::StringMap,
-            _: &str,
-        ) -> Result<(), kc_core::user_profile::CustomViolation> {
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn profile_validators_join_the_built_in_ones_and_reach_imports() {
-        let id = ProviderId::parse(VALIDATOR).unwrap();
-        let validation = kc_model::realm::Validation::Custom {
-            validator: id.clone(),
-            config: kc_model::StringMap::new(),
-        };
-        let accepts = |registry: &ValidatorRegistry| registry.rule(&validation).keeps(VALUE);
-        let extensions = Extensions::default().with_profile_validator(id, Arc::new(Accepting));
-        assert!(accepts(&extensions.validators()));
-        assert!(accepts(&extensions.import_providers().validators));
-        assert!(
-            !accepts(&Extensions::default().validators()),
-            "unregistered validators refuse every value"
-        );
-    }
 }

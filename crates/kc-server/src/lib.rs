@@ -279,6 +279,7 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
                 .options(cors::preflight),
         )
         .merge(state.extensions().realm_routes())
+        .merge(routes::component_routes())
         .route_layer(from_fn_with_state(
             (state.clone(), RequestClass::Realm),
             limits::limit_requests,

@@ -31,6 +31,7 @@ interface plugin {
         idp-mapper,
         profile-validator,
         event-sink,
+        route,
     }
 
     record metadata {
@@ -194,6 +195,34 @@ interface event-sink {
     deliver: func(delivery: delivery) -> result<_, failure>;
 }
 
+/// Answers HTTP requests below `…/realms/{realm}/ext/{name}` of the realms it serves.
+interface route {
+    use types.{call-context, failure, json};
+
+    record request {
+        context: call-context,
+        /// The installation settings, a JSON object.
+        installation: json,
+        method: string,
+        /// Below the component's prefix, starting with `/`.
+        path: string,
+        query: option<string>,
+        headers: list<tuple<string, string>>,
+        body: list<u8>,
+        /// The user and client of the request's access token, a JSON object, when it carries a
+        /// valid one of the realm.
+        subject: option<json>,
+    }
+
+    record response {
+        status: u16,
+        headers: list<tuple<string, string>>,
+        body: list<u8>,
+    }
+
+    handle: func(request: request) -> result<response, failure>;
+}
+
 /// What every component implements; the server asks it once, when it loads the component.
 world plugin-component {
     import log;
@@ -223,4 +252,11 @@ world event-sink-component {
     import http;
     export plugin;
     export event-sink;
+}
+
+world route-component {
+    import log;
+    import http;
+    export plugin;
+    export route;
 }
