@@ -7,7 +7,7 @@ use axum::http::{Method, StatusCode};
 use kc_admin_api::components::{ComponentDescription, InspectedComponent, RealmComponents};
 use kc_admin_api::vocabulary::media_type;
 use kc_crypto::fingerprint;
-use kc_model::{ModuleHash, ProviderId};
+use kc_model::{ModuleHash, ProviderId, StringMap};
 use kc_storage::{AdminEventQuery, Page};
 use serde_json::{Value, json};
 
@@ -21,6 +21,10 @@ const NAME: &str = "greeter";
 const ENDPOINT: &str = "endpoint";
 const API_KEY: &str = "apiKey";
 const SECRET: &str = "s3cret-api-key";
+const CLAIM: &str = "claim";
+const VERSATILE: &str = "versatile";
+const PROTOCOL_MAPPER: &str = "protocol-mapper";
+const EVERY_POINT: [&str; 3] = [PROTOCOL_MAPPER, "idp-mapper", "profile-validator"];
 
 struct Components;
 
@@ -39,25 +43,34 @@ impl RealmComponents for Components {
         _: &ModuleHash,
         bytes: Vec<u8>,
     ) -> Result<Arc<dyn InspectedComponent>, String> {
+        let versatile = bytes.ends_with(VERSATILE.as_bytes());
         bytes
             .starts_with(MAGIC)
-            .then(|| Arc::new(Greeter) as Arc<dyn InspectedComponent>)
+            .then(|| Arc::new(Greeter { versatile }) as Arc<dyn InspectedComponent>)
             .ok_or_else(|| NOT_A_COMPONENT.to_owned())
     }
 }
 
-/// Takes an endpoint and a secret API key.
-struct Greeter;
+/// Takes an endpoint and a secret API key, and a claim for each use; maps claims, and when
+/// versatile also identities and validates values.
+struct Greeter {
+    versatile: bool,
+}
 
 impl InspectedComponent for Greeter {
     fn description(&self) -> ComponentDescription {
         ComponentDescription {
             name: NAME.to_owned(),
             version: "1.0.0".to_owned(),
-            points: vec!["protocol-mapper".to_owned()],
+            points: if self.versatile {
+                EVERY_POINT.map(str::to_owned).to_vec()
+            } else {
+                vec![PROTOCOL_MAPPER.to_owned()]
+            },
             hosts: vec!["api.example.com".to_owned()],
             installation_schema: Some(json!({"required": [ENDPOINT, API_KEY]})),
-            usage_schema: None,
+            usage_schema: Some(json!({"properties": {CLAIM: {"type": "string"}},
+                                      "additionalProperties": false})),
             secret_settings: BTreeSet::from([API_KEY.to_owned()]),
         }
     }
@@ -72,6 +85,14 @@ impl InspectedComponent for Greeter {
             .all(|name| settings[name].is_string())
             .then_some(())
             .ok_or_else(|| "endpoint and apiKey are required".to_owned())
+    }
+
+    fn check_usage(&self, settings: &StringMap) -> Result<(), String> {
+        settings
+            .keys()
+            .all(|name| name == CLAIM)
+            .then_some(())
+            .ok_or_else(|| "only claim is a setting".to_owned())
     }
 }
 
@@ -424,4 +445,120 @@ async fn admin_events_never_hold_secret_settings() {
         .collect();
     assert!(representations.contains("https://api.example.com"));
     assert!(!representations.contains(SECRET));
+}
+
+/// The fields `response` refuses; none when the write was accepted.
+fn refusals(response: &Response) -> Vec<String> {
+    if response.status.is_success() {
+        Vec::new()
+    } else {
+        assert_eq!(
+            response.status,
+            StatusCode::BAD_REQUEST,
+            "{}",
+            response.body
+        );
+        response.fields()
+    }
+}
+
+async fn installed(harness: &Harness, admin: &str, name: &str, seed: &str) {
+    let hash = uploaded(harness, admin, module(seed)).await;
+    let settings = json!({ENDPOINT: "https://api.example.com", API_KEY: SECRET});
+    let body = json!({"name": name, "module": hash, "settings": settings});
+    let created = harness.post(&admin_path(EXTENSIONS), admin, body).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+}
+
+/// The fields a client's protocol mapper, an identity provider mapper and the user profile
+/// naming `provider` with `config` are refused at; `label` tells apart what each call creates.
+async fn written(
+    harness: &Harness,
+    admin: &str,
+    label: &str,
+    provider: &str,
+    config: &Value,
+) -> [Vec<String>; 3] {
+    let client = crate::common::created_id(
+        harness,
+        admin,
+        "/clients",
+        json!({"clientId": label, "oidc": {"redirectUris": ["https://app.example.com/cb"]}}),
+    )
+    .await;
+    let identity_provider = crate::common::created_id(
+        harness,
+        admin,
+        "/identity-providers",
+        json!({"alias": label,
+               "config": {"type": "oidc", "issuer": "https://idp.example.com",
+                          "clientId": "keycloak-rs",
+                          "clientAuthentication": {"method": "private_key_jwt",
+                                                   "algorithm": "RS256"}}}),
+    )
+    .await;
+    let mapping = json!({"type": "custom", "provider": provider, "config": config});
+    let mapper = harness
+        .put(
+            &admin_path(&format!("/clients/{client}/protocol-mappers/{label}")),
+            admin,
+            json!({"mapping": mapping}),
+        )
+        .await;
+    let idp_mapper = harness
+        .post(
+            &admin_path(&format!("/identity-providers/{identity_provider}/mappers")),
+            admin,
+            json!({"name": label, "mapping": mapping}),
+        )
+        .await;
+    let profile = harness
+        .put(
+            &admin_path("/settings/user-profile"),
+            admin,
+            json!({"attributes": [
+                {"name": "username"},
+                {"name": "email"},
+                {"name": "nickname",
+                 "validations": [{"type": "custom", "validator": provider, "config": config}]},
+            ]}),
+        )
+        .await;
+    [&mapper, &idp_mapper, &profile].map(refusals)
+}
+
+#[tokio::test]
+async fn uses_of_an_installation_are_checked_against_its_component() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    installed(&harness, &admin, VERSATILE, VERSATILE).await;
+    installed(&harness, &admin, NAME, NAME).await;
+    let good = json!({CLAIM: "tier"});
+    let accepted: [Vec<String>; 3] = Default::default();
+
+    let checked = written(&harness, &admin, "good", VERSATILE, &good).await;
+    assert_eq!(checked, accepted);
+    let bad = json!({CLAIM: "tier", "other": "x"});
+    let bad_config = written(&harness, &admin, "bad", VERSATILE, &bad).await;
+    assert_eq!(
+        bad_config,
+        [
+            vec!["mapping.config".to_owned()],
+            vec!["mapping.config".to_owned()],
+            vec!["attributes[2].validations[0].config".to_owned()],
+        ]
+    );
+    let missing_point = written(&harness, &admin, "narrow", NAME, &good).await;
+    assert_eq!(
+        missing_point,
+        [
+            Vec::new(),
+            vec!["mapping.provider".to_owned()],
+            vec!["attributes[2].validations[0].validator".to_owned()],
+        ]
+    );
+    let unknown = written(&harness, &admin, "unknown", "unknown", &bad).await;
+    assert_eq!(unknown, accepted);
+    let server = written(&harness, &admin, "server", SERVER_PROVIDER, &bad).await;
+    assert_eq!(server, accepted);
 }
