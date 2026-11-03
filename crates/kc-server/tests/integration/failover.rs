@@ -25,7 +25,8 @@ use serde_json::Value;
 use url::Url;
 
 use crate::common::complete_profile;
-use crate::pages::{FORM, Page, encoded, get, send, submit};
+use crate::pages::{Page, encoded, get, send, submit};
+use kc_media::MediaType;
 
 const PROTOCOL: &str = "/t/acme/realms/main/protocol/openid-connect";
 const CLIENT: &str = "spa";
@@ -132,7 +133,7 @@ fn authorization() -> String {
 
 fn token_request(pairs: &[(&str, &str)]) -> Request<Body> {
     Request::post(format!("{PROTOCOL}/token"))
-        .header(CONTENT_TYPE, FORM)
+        .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
         .body(Body::from(encoded(
             &[&[(param::CLIENT_ID, CLIENT)], pairs].concat(),
         )))

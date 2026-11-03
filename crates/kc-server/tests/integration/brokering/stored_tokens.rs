@@ -8,6 +8,7 @@ use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::http::{Request, StatusCode};
 use kc_broker::testkit::FakeIdp;
 use kc_crypto::{hash_secret, s256_challenge};
+use kc_media::MediaType;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, IdentityProvider,
     OidcSettings, StoredSecret,
@@ -17,7 +18,7 @@ use serde_json::Value;
 use url::Url;
 
 use super::{
-    CORP, FORM, OPENID, PROTOCOL, REDIRECT_URI, VERIFIER, cookies, location, returned_from, send,
+    CORP, OPENID, PROTOCOL, REDIRECT_URI, VERIFIER, cookies, location, returned_from, send,
     server_with, upstream,
 };
 
@@ -36,7 +37,7 @@ async fn post(app: &Router, path: &str, pairs: &[(&str, &str)]) -> (StatusCode, 
     let (status, headers, body) = send(
         app,
         Request::post(path)
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(form(pairs)))
             .unwrap(),
     )

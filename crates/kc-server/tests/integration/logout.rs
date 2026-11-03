@@ -16,6 +16,7 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, UnverifiedJws, s256_challenge};
+use kc_media::MediaType;
 use kc_model::{
     BackchannelLogout, Client, ClientId, Credential, CredentialData, CredentialId, GrantType,
     OidcSettings, RealmId, Tenant, TenantId, User, UserId,
@@ -40,7 +41,6 @@ const FRONTCHANNEL_URL: &str = "https://web.example/frontchannel-logout";
 const STATE: &str = "af0ifjsldkj";
 const PASSWORD: &str = "correct horse battery staple";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-const FORM: &str = "application/x-www-form-urlencoded";
 const ACTION_ATTRIBUTE: &str = "action=\"";
 const TOKEN_VALUE: &str = "name=\"form_token\" value=\"";
 const FORM_TOKEN: &str = "form_token";
@@ -205,7 +205,7 @@ async fn sign_in(app: &Router) -> SignedIn {
     let answered = send(
         app,
         Request::post(form_action(&page.body))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header(COOKIE, cookies(&page).join("; "))
             .body(Body::from(answer(
                 &page.body,
@@ -224,7 +224,7 @@ async fn sign_in(app: &Router) -> SignedIn {
     let tokens = send(
         app,
         Request::post(format!("{PROTOCOL}/token"))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(encoded(&[
                 (param::GRANT_TYPE, GrantType::AuthorizationCode.as_str()),
                 (param::CLIENT_ID, "spa"),
@@ -263,7 +263,7 @@ async fn refresh(app: &Router, browser: &SignedIn) -> StatusCode {
     send(
         app,
         Request::post(format!("{PROTOCOL}/token"))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(encoded(&[
                 (param::GRANT_TYPE, GrantType::RefreshToken.as_str()),
                 (param::CLIENT_ID, "spa"),
@@ -348,7 +348,7 @@ async fn logout_without_a_hint_asks_for_confirmation() {
         .expect("the page has a confirmation form");
     let confirm = |origin: &str| {
         Request::post(CONFIRM)
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header("origin", origin)
             .header(COOKIE, &browser.cookies)
             .body(Body::from(encoded(&[("confirmation", confirmation)])))
@@ -497,7 +497,7 @@ async fn log_out_with(app: &Router, refresh_token: &str) -> Response {
     send(
         app,
         Request::post(format!("{PROTOCOL}/logout"))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header(ORIGIN_HEADER, APP_ORIGIN)
             .body(Body::from(encoded(&[
                 (param::CLIENT_ID, "spa"),
