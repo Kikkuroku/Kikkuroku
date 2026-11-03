@@ -2765,6 +2765,7 @@ dependencies = [
  "jsonschema",
  "kc-broker",
  "kc-core",
+ "kc-media",
  "kc-model",
  "kc-oidc",
  "reqwest",

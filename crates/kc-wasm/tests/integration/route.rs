@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use axum::http::header::ACCEPT;
+use kc_media::MediaType;
 use kc_model::{RealmId, TenantContext, TenantId};
 use kc_wasm::{ComponentRoute, RouteRequest, Runtime, WasmErrorKind};
 use serde_json::{Value, json};
@@ -20,7 +22,10 @@ fn request(method: &str, path: &str, body: &[u8], subject: Option<Value>) -> Rou
         method: method.to_owned(),
         path: path.to_owned(),
         query: Some("lang=pl".to_owned()),
-        headers: vec![("accept".to_owned(), "application/json".to_owned())],
+        headers: vec![(
+            ACCEPT.as_str().to_owned(),
+            MediaType::Json.as_str().to_owned(),
+        )],
         body: body.to_vec(),
         subject,
     }
