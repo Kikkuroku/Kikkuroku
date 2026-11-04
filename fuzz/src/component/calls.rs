@@ -188,7 +188,7 @@ async fn validated(adapters: &Adapters, settings: &StringMap, value: &str) {
         .check(adapters.realm, settings, value)
         .await;
     match checked {
-        Ok(()) => assert!(value.is_empty()),
+        Ok(()) => assert_eq!(value, ""),
         Err(violation) => {
             assert_eq!(violation.message, value);
             assert_eq!(
