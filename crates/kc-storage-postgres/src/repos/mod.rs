@@ -8,6 +8,7 @@ mod consent;
 mod credential;
 mod ephemeral;
 mod event;
+mod extension;
 mod federated_identity;
 mod group;
 mod identity_provider;
@@ -36,6 +37,7 @@ pub(crate) fn secret_columns() -> Vec<Box<dyn SecretColumn>> {
         realm::secret_columns(),
         identity_provider::secret_columns(),
         component::secret_columns(),
+        extension::secret_columns(),
         credential::secret_columns(),
         key::secret_columns(),
         federated_identity::secret_columns(),

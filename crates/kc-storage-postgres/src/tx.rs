@@ -6,7 +6,7 @@ use kc_storage::{
     Access, AdminPermissionRepository, AuthenticationFlowRepository,
     AuthenticationSessionRepository, ClientInitialAccessRepository, ClientRepository,
     ClientScopeRepository, ClientSessionRepository, ComponentRepository, CredentialRepository,
-    EventRepository, FederatedIdentityRepository, GroupRepository,
+    EventRepository, ExtensionRepository, FederatedIdentityRepository, GroupRepository,
     IdentityProviderMapperRepository, IdentityProviderRepository, JobLeaseRepository,
     KeyRepository, LocalizationRepository, LoginFailureRepository,
     OrganizationInvitationRepository, OrganizationRepository, OutgoingEmailRepository,
@@ -217,6 +217,10 @@ impl TenantTransaction for PgTenantTransaction {
     }
 
     fn components(&self) -> &dyn ComponentRepository {
+        self
+    }
+
+    fn extensions(&self) -> &dyn ExtensionRepository {
         self
     }
 

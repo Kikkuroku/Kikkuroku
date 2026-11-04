@@ -21,6 +21,7 @@ mod clients;
 mod components;
 mod ephemeral;
 mod events;
+mod extensions;
 mod flows;
 mod groups;
 mod jobs;
@@ -54,6 +55,7 @@ pub use self::clients::*;
 pub use self::components::*;
 pub use self::ephemeral::*;
 pub use self::events::*;
+pub use self::extensions::*;
 pub use self::flows::*;
 pub use self::groups::*;
 pub use self::jobs::*;
@@ -109,6 +111,7 @@ macro_rules! conformance_tests {
             authentication_flows,
             required_actions,
             components,
+            extensions,
             user_profile_round_trips,
             acr_mappings_round_trip,
             localized_texts,

@@ -7,13 +7,14 @@ use kc_storage::{
     AdminPermissionRepository, AuthenticationFlowRepository, AuthenticationSessionRepository,
     ClientInitialAccessRepository, ClientRepository, ClientScopeRepository,
     ClientSessionRepository, ComponentRepository, CredentialRepository, EventRepository,
-    FederatedIdentityRepository, GroupRepository, IdentityProviderMapperRepository,
-    IdentityProviderRepository, KeyRepository, LocalizationRepository, LoginFailureRepository,
-    OrganizationInvitationRepository, OrganizationRepository, OutgoingEmailRepository,
-    OutgoingEventRepository, PolicyRepository, RealmRepository, RequiredActionRepository,
-    ResourcePermissionRepository, ResourceRepository, ResourceScopeRepository,
-    RevokedTokenRepository, RoleRepository, SingleUseRepository, StorageError, StorageResult,
-    TenantTransaction, UserConsentRepository, UserRepository, UserSessionRepository,
+    ExtensionRepository, FederatedIdentityRepository, GroupRepository,
+    IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
+    LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
+    OrganizationRepository, OutgoingEmailRepository, OutgoingEventRepository, PolicyRepository,
+    RealmRepository, RequiredActionRepository, ResourcePermissionRepository, ResourceRepository,
+    ResourceScopeRepository, RevokedTokenRepository, RoleRepository, SingleUseRepository,
+    StorageError, StorageResult, TenantTransaction, UserConsentRepository, UserRepository,
+    UserSessionRepository,
 };
 
 use crate::atomic::transition;
@@ -169,6 +170,10 @@ impl TenantTransaction for MemoryTenantTransaction {
     }
 
     fn components(&self) -> &dyn ComponentRepository {
+        self
+    }
+
+    fn extensions(&self) -> &dyn ExtensionRepository {
         self
     }
 

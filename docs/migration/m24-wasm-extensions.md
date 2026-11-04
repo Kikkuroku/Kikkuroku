@@ -225,12 +225,20 @@ proposals; they will be configurable server-wide and per tenant, like the other 
   Every instance compiles them at startup; one that does not load, or whose settings do not
   match, stops the start. Built without the feature `wasm`, a server with
   `components.directory` set refuses to start.
-- **Tenants' components**: modules are stored once by their SHA-256 (`extension_modules`), and
-  each installation (`extensions`: tenant, name, module hash, enabled, settings, version) points
-  to one. Rows are tenant data under row-level security. Installing, updating, enabling and
-  removing are transactional writes with admin events, published on the invalidation bus like
-  every other change (m2-cache.md), so every instance stops using the old module at once. An
-  update is one write of the module hash, so no instance ever runs half of it.
+- **Tenants' components** are installed in a realm, not in the whole tenant: the realm's
+  mappers, validators and sinks name them, its administrators manage them, and they reuse what
+  every realm entity has (row-level security, the realm's cache and its invalidations, cascade
+  on realm deletion). The tenant's limits and quotas count all of its realms. A module is
+  stored once per realm under its SHA-256 (`ExtensionModule`, table `extension_modules`; the
+  hash is base64url like `fingerprint`), and each installation (`RealmExtension`, table
+  `extensions`: name unique in the realm, module hash, enabled, settings, created and updated)
+  points to one of its realm; a module no installation of its realm runs is deleted in the same
+  operation that stops the last one running it. Settings keep plain values and secrets apart,
+  the secrets sealed with the tenant's data keys and resealed when keys rotate. Installing,
+  updating, enabling and removing are transactional writes that touch the realm, so the
+  invalidation bus drops the installation from every instance's cache (m2-cache.md); module
+  bytes, read only to compile, bypass the cache. An update is one write of the module hash, so
+  no instance ever runs half of it.
 - Compiling is CPU-heavy and runs in `spawn_blocking`, once per instance and module hash, kept
   in a bounded cache. A component is compiled when it is installed, so a broken one is refused
   then, and again on each instance at first use. Modules are compiled from their bytes:

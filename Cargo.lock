@@ -2675,6 +2675,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "kc-model",
+ "serde_json",
  "tokio",
  "url",
  "zeroize",
