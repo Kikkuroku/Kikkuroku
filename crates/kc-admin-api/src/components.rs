@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use kc_model::ProviderId;
+use kc_model::{ModuleHash, ProviderId};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
@@ -49,8 +49,13 @@ pub trait RealmComponents: Send + Sync {
     /// cannot take.
     fn provides(&self, name: &ProviderId) -> bool;
 
-    /// `bytes` compiled and described, or why the server does not run them.
-    async fn inspect(&self, bytes: Vec<u8>) -> Result<Arc<dyn InspectedComponent>, String>;
+    /// The module `hash` (`bytes`, which hash to it) compiled and described, or why the server
+    /// does not run it.
+    async fn inspect(
+        &self,
+        hash: &ModuleHash,
+        bytes: Vec<u8>,
+    ) -> Result<Arc<dyn InspectedComponent>, String>;
 }
 
 /// What the admin API uses unless the server runs components of realms: every inspection is
@@ -68,7 +73,11 @@ impl RealmComponents for NoRealmComponents {
         false
     }
 
-    async fn inspect(&self, _: Vec<u8>) -> Result<Arc<dyn InspectedComponent>, String> {
+    async fn inspect(
+        &self,
+        _: &ModuleHash,
+        _: Vec<u8>,
+    ) -> Result<Arc<dyn InspectedComponent>, String> {
         Err(DISABLED.to_owned())
     }
 }

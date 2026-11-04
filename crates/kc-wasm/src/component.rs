@@ -35,9 +35,15 @@ use crate::settings::{self, Schema};
 const INSTALLING: &str = "";
 
 /// A compiled component that implements at least one world the server knows, with what it
-/// told about itself when it was loaded.
+/// told about itself when it was loaded. Clones share the compiled code; each may go by
+/// another name.
+#[derive(Clone)]
 pub struct Component {
     name: Arc<str>,
+    loaded: Arc<Loaded>,
+}
+
+struct Loaded {
     declared_name: String,
     version: String,
     pre: InstancePre<HostState>,
@@ -96,49 +102,60 @@ impl Component {
         matching(&declared, exports)?;
         let schema = |text: Option<String>| text.as_deref().map(Schema::parse).transpose();
         Ok(Self {
-            installation: schema(metadata.installation_schema)?,
-            usage: schema(metadata.usage_schema)?,
             name,
-            declared_name: metadata.name,
-            version: metadata.version,
-            pre,
-            claims: claims.ok(),
-            identities: identities.ok(),
-            values: values.ok(),
-            events: events.ok(),
-            hosts: metadata.hosts.into(),
-            points: declared,
+            loaded: Arc::new(Loaded {
+                installation: schema(metadata.installation_schema)?,
+                usage: schema(metadata.usage_schema)?,
+                declared_name: metadata.name,
+                version: metadata.version,
+                pre,
+                claims: claims.ok(),
+                identities: identities.ok(),
+                values: values.ok(),
+                events: events.ok(),
+                hosts: metadata.hosts.into(),
+                points: declared,
+            }),
         })
+    }
+
+    /// The component under `name`, sharing its compiled code.
+    #[must_use]
+    pub fn named(&self, name: &str) -> Self {
+        Self {
+            name: Arc::from(name),
+            loaded: Arc::clone(&self.loaded),
+        }
     }
 
     /// The extension points the component declared, and exports.
     pub fn points(&self) -> &BTreeSet<ExtensionPoint> {
-        &self.points
+        &self.loaded.points
     }
 
     /// Whether the component maps claims (`protocol-mapper`).
     pub fn maps_claims(&self) -> bool {
-        self.claims.is_some()
+        self.loaded.claims.is_some()
     }
 
     /// Whether the component maps brokered identities (`idp-mapper`).
     pub fn maps_identities(&self) -> bool {
-        self.identities.is_some()
+        self.loaded.identities.is_some()
     }
 
     /// Whether the component checks values of the user profile (`profile-validator`).
     pub fn validates_values(&self) -> bool {
-        self.values.is_some()
+        self.loaded.values.is_some()
     }
 
     /// Whether the component receives events (`event-sink`).
     pub fn delivers_events(&self) -> bool {
-        self.events.is_some()
+        self.loaded.events.is_some()
     }
 
     /// The hosts the component declared it sends HTTP requests to.
     pub fn hosts(&self) -> &[String] {
-        &self.hosts
+        &self.loaded.hosts
     }
 
     pub fn name(&self) -> &str {
@@ -146,27 +163,28 @@ impl Component {
     }
 
     pub fn version(&self) -> &str {
-        &self.version
+        &self.loaded.version
     }
 
     /// The name the component gives itself.
     pub fn declared_name(&self) -> &str {
-        &self.declared_name
+        &self.loaded.declared_name
     }
 
     /// The JSON Schema of its installation settings, as it declared it.
     pub fn installation_schema(&self) -> Option<&Value> {
-        self.installation.as_ref().map(Schema::document)
+        self.loaded.installation.as_ref().map(Schema::document)
     }
 
     /// The JSON Schema of the settings of each use, as it declared it.
     pub fn usage_schema(&self) -> Option<&Value> {
-        self.usage.as_ref().map(Schema::document)
+        self.loaded.usage.as_ref().map(Schema::document)
     }
 
     /// The installation settings the component marks secret.
     pub fn secret_settings(&self) -> BTreeSet<String> {
-        self.installation
+        self.loaded
+            .installation
             .as_ref()
             .map(|schema| schema.secrets().clone())
             .unwrap_or_default()
@@ -175,7 +193,7 @@ impl Component {
     /// `settings` with their keys spelt as the component's installation schema names them,
     /// matched ignoring case, `_` and `-`, as environment variables are read in lower case.
     pub fn installation_settings(&self, settings: Value) -> Value {
-        match &self.installation {
+        match &self.loaded.installation {
             Some(schema) => schema.named(settings),
             None => settings,
         }
@@ -183,7 +201,7 @@ impl Component {
 
     /// Whether `settings` are installation settings the component takes.
     pub fn check_installation(&self, settings: &Value) -> WasmResult<()> {
-        settings::check(self.installation.as_ref(), settings)
+        settings::check(self.loaded.installation.as_ref(), settings)
     }
 
     /// Whether `settings` are settings of one use the component takes.
@@ -192,7 +210,7 @@ impl Component {
             .iter()
             .map(|(key, value)| (key.clone(), Value::String(value.clone())))
             .collect();
-        settings::check(self.usage.as_ref(), &Value::Object(object))
+        settings::check(self.loaded.usage.as_ref(), &Value::Object(object))
     }
 
     pub(crate) async fn map_claims(
@@ -202,12 +220,13 @@ impl Component {
         mapping: &Mapping,
     ) -> WasmResult<Result<Token, Failure>> {
         let indices = self
+            .loaded
             .claims
             .as_ref()
             .ok_or_else(|| absent("protocol mapper"))?;
         within(runtime, async {
             let (mut store, instance) =
-                instance(runtime, &self.pre, &self.name, tenant, None).await?;
+                instance(runtime, &self.loaded.pre, &self.name, tenant, None).await?;
             indices
                 .load(&mut store, &instance)
                 .map_err(|error| trapped(&error, &store))?
@@ -226,12 +245,13 @@ impl Component {
         check: &ValueCheck,
     ) -> WasmResult<Result<Option<Violation>, Failure>> {
         let indices = self
+            .loaded
             .values
             .as_ref()
             .ok_or_else(|| absent("profile validator"))?;
         within(runtime, async {
             let (mut store, instance) =
-                instance(runtime, &self.pre, &self.name, tenant, None).await?;
+                instance(runtime, &self.loaded.pre, &self.name, tenant, None).await?;
             indices
                 .load(&mut store, &instance)
                 .map_err(|error| trapped(&error, &store))?
@@ -249,15 +269,19 @@ impl Component {
         tenant: &str,
         delivery: &Delivery,
     ) -> WasmResult<Result<(), Failure>> {
-        let indices = self.events.as_ref().ok_or_else(|| absent("event sink"))?;
+        let indices = self
+            .loaded
+            .events
+            .as_ref()
+            .ok_or_else(|| absent("event sink"))?;
         let calls = Calls::new(
             runtime.client().clone(),
-            Arc::clone(&self.hosts),
+            Arc::clone(&self.loaded.hosts),
             runtime.limits().http,
         );
         within(runtime, async {
             let (mut store, instance) =
-                instance(runtime, &self.pre, &self.name, tenant, Some(calls)).await?;
+                instance(runtime, &self.loaded.pre, &self.name, tenant, Some(calls)).await?;
             indices
                 .load(&mut store, &instance)
                 .map_err(|error| trapped(&error, &store))?
@@ -276,12 +300,13 @@ impl Component {
         mapping: &IdentityMapping,
     ) -> WasmResult<Result<Account, Failure>> {
         let indices = self
+            .loaded
             .identities
             .as_ref()
             .ok_or_else(|| absent("identity provider mapper"))?;
         within(runtime, async {
             let (mut store, instance) =
-                instance(runtime, &self.pre, &self.name, tenant, None).await?;
+                instance(runtime, &self.loaded.pre, &self.name, tenant, None).await?;
             indices
                 .load(&mut store, &instance)
                 .map_err(|error| trapped(&error, &store))?
@@ -298,7 +323,7 @@ impl fmt::Debug for Component {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Component")
             .field("name", &self.name)
-            .field("version", &self.version)
+            .field("version", &self.loaded.version)
             .finish_non_exhaustive()
     }
 }

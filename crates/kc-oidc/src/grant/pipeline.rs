@@ -156,6 +156,7 @@ impl SessionTokens<'_> {
         .await?;
         let confirmation = ctx.confirmation();
         let issuance = Issuance {
+            tx: ctx.tx,
             realm: ctx.realm,
             subject: &subject,
             scopes: self.scopes,

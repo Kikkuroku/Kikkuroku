@@ -301,6 +301,7 @@ impl Decided {
             .issuer
             .requesting_party_token(
                 &Issuance {
+                    tx: ctx.tx,
                     realm: ctx.realm,
                     subject: &subject,
                     scopes: &granted,

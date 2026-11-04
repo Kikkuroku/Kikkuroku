@@ -243,14 +243,19 @@ will be tenant limits and quotas (m21-ha.md).
   invalidation bus drops the installation from every instance's cache (m2-cache.md); module
   bytes, read only to compile, bypass the cache. An update is one write of the module hash, so
   no instance ever runs half of it.
-- Compiling is CPU-heavy and runs in `spawn_blocking`, once per instance and module hash, kept
-  in a bounded cache. A component is compiled when it is installed, so a broken one is refused
-  then, and again on each instance at first use. Modules are compiled from their bytes:
-  wasmtime's `Component::deserialize` of precompiled code is `unsafe`, which the workspace
-  forbids.
-- Lookups by provider id are tenant-aware: a tenant's components are found under its own names,
-  never under the id of a built-in or operator provider, so a tenant cannot replace what other
-  tenants use.
+- Compiling is CPU-heavy and runs in `spawn_blocking`, once per instance and module hash,
+  whichever realms install the module. Compiled modules stay in a cache of
+  `components.realms.compiled_modules` entries (64), the least recently used dropped first;
+  requests needing a module being compiled wait for that compilation instead of starting their
+  own. Each installation runs the shared compiled code under its own name, which its guest log
+  lines carry. Because the cache is shared by every tenant, the bytes are checked against their
+  hash before they compile: a module stored under another hash never runs. A component is
+  compiled when it is uploaded, so a broken one is refused then, and again on each instance at
+  first use. Modules are compiled from their bytes: wasmtime's `Component::deserialize` of
+  precompiled code is `unsafe`, which the workspace forbids.
+- Lookups by provider id are tenant-aware: a realm's components are found under its own names
+  with the request's transaction, after the server's providers, so a realm can neither replace
+  what others use nor reach another realm's or tenant's installations.
 
 ## Admin API
 
@@ -286,9 +291,23 @@ it unset, uploads are refused.
 - **Admin events** record uploads (`extension-modules/{hash}`) and installations
   (`extensions/{name}`) with their representations, which hold no secret.
 - **HA:** modules and installations live in the store; every instance compiles what it needs
-  from the stored bytes, so a request may reach any instance. An installation never names a
+  from the stored bytes, so a request may reach any instance. A change to an installation
+  reaches every instance through the invalidation bus; compiled modules are named by their
+  content and never go stale. An installation never names a
   missing module (a foreign key in PostgreSQL, a check in memory): when an install races the
   deletion of an abandoned module, the write that loses is refused and can be retried.
+
+### Running them
+
+- **Protocol mappers:** a realm's mapper whose provider is the name of one of its installations
+  runs that installation's component, with its installation settings (secrets included) and the
+  mapper's settings, like an operator's component. `MapperRegistry::map_claims` takes the
+  request's transaction and asks `RealmMappers` (implemented by the server's runtime) for names
+  the server does not provide; the installation is read through the realm's cache. A missing or
+  disabled installation, or one whose component maps no claims, maps nothing, as a mapper of an
+  unknown provider does. A component that fails, or one whose module cannot be read or
+  compiled, fails the token request with `server_error`.
+- Identity provider mappers, profile validators and event sinks of realms follow.
 
 Keycloak has no counterpart: providers are jars the operator deploys, and the admin API only
 configures them (`/admin/realms/{realm}/components`).

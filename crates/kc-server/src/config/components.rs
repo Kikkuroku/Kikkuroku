@@ -52,6 +52,8 @@ pub struct RealmComponentsConfig {
     /// Calls of realms' components, and compilations of their modules, running at once on an
     /// instance; more wait.
     pub concurrency: NonZeroU32,
+    /// Compiled modules an instance keeps, the least recently used dropped first.
+    pub compiled_modules: NonZeroU64,
 }
 
 impl Default for RealmComponentsConfig {
@@ -63,6 +65,7 @@ impl Default for RealmComponentsConfig {
             wall_millis: defaults::REALM_COMPONENT_WALL_MILLIS,
             memory_mib: defaults::REALM_COMPONENT_MEMORY_MIB,
             concurrency: defaults::REALM_COMPONENT_CONCURRENCY,
+            compiled_modules: defaults::REALM_COMPONENT_COMPILED_MODULES,
         }
     }
 }

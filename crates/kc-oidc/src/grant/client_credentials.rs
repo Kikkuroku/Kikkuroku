@@ -56,6 +56,7 @@ impl Grant for ClientCredentialsGrant {
         let access = ctx
             .issuer
             .access_token(&Issuance {
+                tx: ctx.tx,
                 realm: ctx.realm,
                 subject: &subject,
                 scopes: &scopes,

@@ -15,6 +15,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::binding::Confirmation;
+use kc_storage::TenantTransaction;
+
 use crate::claims::{Claims, MapperRegistry, TokenSubject};
 use crate::delegation::Delegate;
 use crate::error::{OAuthError, OAuthResult, Reason};
@@ -37,6 +39,8 @@ pub struct Issuer<'a> {
 /// What a set of tokens is issued for.
 #[derive(Debug, Clone, Copy)]
 pub struct Issuance<'a> {
+    /// Reads the realm's own mappers.
+    pub tx: &'a dyn TenantTransaction,
     pub realm: &'a Realm,
     pub subject: &'a TokenSubject,
     pub scopes: &'a GrantedScopes,
@@ -155,7 +159,12 @@ impl Issuer<'_> {
         };
         let (claims, audiences) = issuance
             .registry
-            .map_claims(issuance.mappers.iter().copied(), target, subject)
+            .map_claims(
+                issuance.tx,
+                issuance.mappers.iter().copied(),
+                target,
+                subject,
+            )
             .await?
             .into_parts();
         let delegate = delegate(issuance);
@@ -219,6 +228,7 @@ impl Issuer<'_> {
         let (claims, _) = issuance
             .registry
             .map_claims(
+                issuance.tx,
                 issuance.mappers.iter().copied(),
                 TokenTarget::IdToken,
                 subject,
