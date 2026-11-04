@@ -99,6 +99,9 @@ harness panics only when an oracle is violated:
 | `xml` | XML (seeds: signed and encrypted SAML documents) | a parsed document canonicalizes to a document that parses and canonicalizes to the same text; no element verifies or decrypts with keys nothing was signed or encrypted for |
 | `saml_binding` | HTTP-Redirect query or HTTP-POST message field (seeds: authentication and logout requests, a response) | reading requests does not panic; nothing verifies with a key it was not signed with, asserts a user for a provider signing with such a key (an RSA key of ours decrypting encrypted assertions), or passes as that provider's logout request |
 | `saml_metadata` | service provider metadata | metadata the import takes gives an assertion consumer and certificates that parse |
+| `component_schema` | a settings schema a component declares | parsing and checks never panic; errors of checks name no value of the settings; secret settings are among the properties; matching keys to properties loosely keeps every setting |
+| `component_calls` | JSON naming what the `echo` component (`crates/kc-wasm/tests/guests/echo`) answers at every extension point | the host takes exactly the valid answers, as answered: claims that are an object, e-mail addresses, statuses in 100–599, at most 64 headers, bodies within the limit; a request to a host the component declared that is not public never leaves the host |
+| `component_load` | a component (seeds: `echo` and `mismatched`) | loading fails, or gives a component that implements exactly the points it declared, at least one; `describe` runs under the engine's limits |
 
 Seeds live in `fuzz/seeds/<target>/` and are committed; the working corpus (`fuzz/corpus/`),
 crashes (`fuzz/artifacts/`) and coverage are git-ignored.
@@ -119,6 +122,10 @@ On stable the harnesses still build and run, without coverage guidance:
 cargo test --manifest-path fuzz/Cargo.toml        # seeds, mutated seeds and random input
 cargo clippy --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings
 ```
+
+The component targets share one engine with a single instance slot. `component_load` compiles
+every input, so its stable run takes 16 cases. Its seeds link to the test fixtures, which
+`crates/kc-wasm/tests/guests/build.sh` rebuilds.
 
 A new parser gets a target: a harness function in `fuzz/src/`, a binary in
 `fuzz/fuzz_targets/` with its `[[bin]]` entry, seeds in `fuzz/seeds/<target>/`, and an entry in

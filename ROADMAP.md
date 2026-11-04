@@ -996,7 +996,8 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
 - [ ] Authenticators and required actions as components (after M7 decision 6)
 - [x] Guest crate for Rust, examples in Rust and JavaScript, author documentation
 - [ ] Tenants' components in tenant documents (export/import)
-- [ ] Fuzzing of the host boundary; threat model entry (M22)
+- [x] Fuzzing of the host boundary; threat model entry (M22) *(`component_schema`,
+      `component_calls` and `component_load` targets; `docs/threat-model.md`)*
 
 ## Not ported
 

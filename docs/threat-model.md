@@ -47,16 +47,16 @@ Into the component go:
 
 | Threat | Mitigation | Shown by |
 |---|---|---|
-| Escaping the sandbox | <ul><li>wasmtime with Cranelift; host code without `unsafe` (`unsafe_code = "forbid"`).</li><li>WASI without files, environment, sockets or name lookups.</li><li>The server's interfaces are the only ones linked; a component importing anything else is refused when loaded.</li></ul> | `kc-wasm` tests |
+| Escaping the sandbox | <ul><li>wasmtime with Cranelift; host code without `unsafe` (`unsafe_code = "forbid"`).</li><li>WASI without files, environment, sockets or name lookups.</li><li>The server's interfaces are the only ones linked; a component importing anything else is refused when loaded.</li></ul> | `kc-wasm` tests; `component_load` fuzz target |
 | CPU exhaustion | <ul><li>A CPU budget per call in epoch ticks; the call yields to tokio at every tick.</li><li>A wall time around the whole call, and slots bounding concurrent calls.</li><li>The host's own work on an answer is linear in its size: claims are replaced in one step, headers are bounded, and settings schemas match regular expressions with the linear-time `regex` engine (no lookaround or backreferences).</li></ul> | `kc-wasm` tests (`loop`); `settings` tests (a backtracking pattern over 100,000 characters) |
 | Memory exhaustion | <ul><li>A memory limit per instance; growing past it traps.</li><li>The pooling allocator is sized to concurrency × memory, with instances and tables bounded per component.</li><li>A settings schema is at most 64 KiB, with at most 32 regular expressions of 64 KiB each, compiled and while matching.</li></ul> | `kc-wasm` tests (`allocate`); `settings` tests |
 | Costly compilation | <ul><li>Modules are size-limited (8 MiB for realms by default).</li><li>Compiling runs on the blocking pool, bounded by `components.realms.concurrency`.</li><li>Compiled modules are cached by SHA-256 hash.</li></ul> | admin API tests |
-| Crashing the host with an answer | <ul><li>Answers are data, checked before use: statuses in 100–599, bodies within the HTTP limit.</li><li>At most 64 headers in a route answer and in an outbound request.</li><li>Header names and values must be valid; claims must be a JSON object; e-mail addresses are parsed.</li><li>The server builds header maps with `try_append`, so the limit of `http`'s header map is an error, not a panic.</li></ul> | `route` and `outbound` tests; `routes::components` tests (40,000 header names) |
-| Requests into private networks (SSRF) | <ul><li>Only hosts declared in `describe`: at most 64, of a DNS name's length.</li><li>`https` only; no redirects, no proxy.</li><li>The resolver hands out public addresses only, and the client connects to the address that was checked.</li><li>IPv6 addresses must be global unicast (`2000::/3`) outside protocol assignments (Teredo included) and documentation.</li><li>NAT64 (`64:ff9b::/96`) and 6to4 (`2002::/16`) addresses count by the IPv4 address they embed.</li></ul> | `outbound` tests, with a property test of every IPv4 address in its IPv6 forms; `kc-wasm` and server route tests |
-| Settings schemas reaching out | <ul><li>`$ref` and `$schema` outside the schema are not resolved, whatever features the `jsonschema` crate is built with: a schema reads no file and sends no request.</li></ul> | `settings` tests |
+| Crashing the host with an answer | <ul><li>Answers are data, checked before use: statuses in 100–599, bodies within the HTTP limit.</li><li>At most 64 headers in a route answer and in an outbound request.</li><li>Header names and values must be valid; claims must be a JSON object; e-mail addresses are parsed.</li><li>The server builds header maps with `try_append`, so the limit of `http`'s header map is an error, not a panic.</li></ul> | `route` and `outbound` tests; `routes::components` tests (40,000 header names); `component_calls` fuzz target |
+| Requests into private networks (SSRF) | <ul><li>Only hosts declared in `describe`: at most 64, of a DNS name's length.</li><li>`https` only; no redirects, no proxy.</li><li>The resolver hands out public addresses only, and the client connects to the address that was checked.</li><li>IPv6 addresses must be global unicast (`2000::/3`) outside protocol assignments (Teredo included) and documentation.</li><li>NAT64 (`64:ff9b::/96`) and 6to4 (`2002::/16`) addresses count by the IPv4 address they embed.</li></ul> | `outbound` tests, with a property test of every IPv4 address in its IPv6 forms; `kc-wasm` and server route tests; `component_calls` fuzz target |
+| Settings schemas reaching out | <ul><li>`$ref` and `$schema` outside the schema are not resolved, whatever features the `jsonschema` crate is built with: a schema reads no file and sends no request.</li></ul> | `settings` tests; `component_schema` fuzz target |
 | Taking over the server's origin | <ul><li>Route answers keep only headers about the body, caching, redirects, challenges, CORS without credentials, and `x-` headers.</li><li>Every answer gets `Content-Security-Policy: sandbox; default-src 'none'` and `X-Content-Type-Options: nosniff`.</li><li>Requests reach the component without `Cookie` or `Authorization`, with the token's subject instead.</li></ul> | `routes::components` tests; server route tests |
 | Forged or flooding logs | <ul><li>At most 32 log lines per call, each cut at 1,024 characters with control characters escaped.</li><li>Failure messages, trap causes and standard error (4 KiB) are cut and escaped the same way.</li><li>Names and versions are one line of at most 128 characters.</li></ul> | `text` and `described` tests |
-| Leaking secret settings | <ul><li>Secret settings are write-only in the admin API and sealed at rest.</li><li>Errors of settings checks name paths, never values.</li></ul> | `settings` tests; admin API tests |
+| Leaking secret settings | <ul><li>Secret settings are write-only in the admin API and sealed at rest.</li><li>Errors of settings checks name paths, never values.</li></ul> | `settings` tests; admin API tests; `component_schema` fuzz target |
 | Crossing tenants | <ul><li>Every call has a store of its own, with its tenant.</li><li>Installations are found with the request's transaction, under row-level security.</li><li>Modules are stored per realm by hash; compiled code is shared only between identical modules.</li><li>Realms' metric labels appear only with `telemetry.realm_labels`.</li></ul> | storage conformance suite; server tests |
 | Forging tokens | <ul><li>Mappers cannot set reserved claims (`iss`, `aud`, `exp` and the others in `RESERVED_CLAIMS`).</li><li>ID tokens and userinfo keep the user's own `sub`; an access token's `sub` comes from the realm's mappers.</li><li>A component shapes only its realm's tokens, which are signed with its realm's keys.</li></ul> | `token::claims` tests |
 
@@ -84,6 +84,16 @@ component could send.
   no limit on the number or size of compiled patterns.
 - **Log lines and failure messages were written as received:** whole lines could be forged in the
   plain log format, and each of 32 lines could be as large as the component's memory.
+
+### Fuzzing
+
+Three fuzz targets cover the boundary ([testing](testing.md#fuzzing)):
+
+- **`component_schema`** reads settings schemas.
+- **`component_calls`** has a component answer whatever the fuzzer chooses, at every extension
+  point, and checks that the host takes exactly the valid answers. It also checks that no
+  request reaches an address the server does not reach.
+- **`component_load`** loads arbitrary and mutated modules.
 
 ### Open
 

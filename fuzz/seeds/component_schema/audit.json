@@ -1,0 +1,1 @@
+{"type":"object","properties":{"url":{"type":"string","pattern":"^https://"},"token":{"type":"string","writeOnly":true}},"required":["url","token"]}

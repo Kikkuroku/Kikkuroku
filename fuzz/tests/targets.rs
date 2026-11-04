@@ -7,7 +7,7 @@ use proptest::prelude::*;
 
 type Harness = fn(&[u8]);
 
-const HARNESSES: [(&str, Harness); 12] = [
+const HARNESSES: [(&str, Harness); 15] = [
     ("jws", kc_fuzz::jws),
     ("form", kc_fuzz::form),
     ("claim_path", kc_fuzz::claim_path),
@@ -20,6 +20,9 @@ const HARNESSES: [(&str, Harness); 12] = [
     ("xml", kc_fuzz::xml),
     ("saml_binding", kc_fuzz::saml_binding),
     ("saml_metadata", kc_fuzz::saml_metadata),
+    ("component_schema", kc_fuzz::component_schema),
+    ("component_calls", kc_fuzz::component_calls),
+    ("component_load", kc_fuzz::component_load),
 ];
 
 fn seeds(target: &str) -> Vec<Vec<u8>> {
@@ -133,5 +136,29 @@ proptest! {
     #[test]
     fn saml_metadata(data in input("saml_metadata")) {
         kc_fuzz::saml_metadata(&data);
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    #[test]
+    fn component_schema(data in input("component_schema")) {
+        kc_fuzz::component_schema(&data);
+    }
+
+    #[test]
+    fn component_calls(data in input("component_calls")) {
+        kc_fuzz::component_calls(&data);
+    }
+}
+
+proptest! {
+    // Every mutated module compiles anew.
+    #![proptest_config(ProptestConfig::with_cases(16))]
+
+    #[test]
+    fn component_load(data in input("component_load")) {
+        kc_fuzz::component_load(&data);
     }
 }

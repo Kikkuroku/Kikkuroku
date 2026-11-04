@@ -225,7 +225,8 @@ will be tenant limits and quotas (m21-ha.md).
   receiver did not answer is `unavailable`.
 - Guest output (`log`) goes to the server's log with the component's name and the tenant.
   Failure messages, trap causes and standard error are cut and escaped like log lines.
-- The threat model of components: [threat-model.md](../threat-model.md#webassembly-components).
+- The threat model of components and the fuzz targets of the host boundary (`component_schema`,
+  `component_calls`, `component_load`): [threat-model.md](../threat-model.md#webassembly-components).
 - Every call is counted when it ends, the component's own failures and unusable answers
   included: `kc_component_calls_total{point, origin, outcome}` (`outcome` is `success` or the
   failure: `declined`, `unavailable`, `trapped`, `timed_out`, `answer`, `host`, ...) and
