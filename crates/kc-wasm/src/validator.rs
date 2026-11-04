@@ -1,5 +1,6 @@
 use std::fmt;
 use std::sync::Arc;
+use std::time::Instant;
 
 use async_trait::async_trait;
 use kc_core::user_profile::{AsyncValidator, CustomViolation};
@@ -10,6 +11,7 @@ use crate::bindings::plugin::kikkuroku::extension::types::CallContext;
 use crate::bindings::profile_validator::exports::kikkuroku::extension::profile_validator::ValueCheck;
 use crate::component::{Component, declined};
 use crate::error::WasmResult;
+use crate::point::ExtensionPoint;
 use crate::runtime::Runtime;
 
 /// A profile validator a component implements, run with its installation settings. A call that
@@ -65,16 +67,24 @@ impl AsyncValidator for ComponentValidator {
                 .collect(),
             value: value.to_owned(),
         };
-        match self
+        let started = Instant::now();
+        let checked = self
             .component
             .check_value(&self.runtime, &tenant, &check)
             .await
-        {
-            Ok(Ok(None)) => Ok(()),
-            Ok(Ok(Some(violation))) => {
+            .and_then(|answer| answer.map_err(|failure| declined(&failure)));
+        self.component.report(
+            &self.runtime,
+            (&tenant, &check.context.realm),
+            ExtensionPoint::ProfileValidator,
+            started,
+            &checked,
+        );
+        match checked {
+            Ok(None) => Ok(()),
+            Ok(Some(violation)) => {
                 Err(CustomViolation::new(violation.message).with_parameters(violation.parameters))
             }
-            Ok(Err(failure)) => Err(self.refused(&declined(&failure))),
             Err(error) => Err(self.refused(&error)),
         }
     }

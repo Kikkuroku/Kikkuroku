@@ -23,6 +23,21 @@ pub enum WasmErrorKind {
     Host,
 }
 
+impl WasmErrorKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Invalid => "invalid",
+            Self::Settings => "settings",
+            Self::Trapped => "trapped",
+            Self::TimedOut => "timed_out",
+            Self::Answer => "answer",
+            Self::Declined => "declined",
+            Self::Unavailable => "unavailable",
+            Self::Host => "host",
+        }
+    }
+}
+
 /// Why a component could not be loaded or called.
 #[derive(Debug)]
 pub struct WasmError {

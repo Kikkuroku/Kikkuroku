@@ -1,5 +1,6 @@
 use std::fmt;
 use std::sync::Arc;
+use std::time::Instant;
 
 use async_trait::async_trait;
 use kc_model::StringMap;
@@ -12,6 +13,7 @@ use crate::bindings::protocol_mapper::exports::kikkuroku::extension::protocol_ma
 };
 use crate::component::{Component, declined};
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
+use crate::point::ExtensionPoint;
 use crate::runtime::Runtime;
 use crate::subject;
 
@@ -67,12 +69,20 @@ impl CustomMapper for ComponentMapper {
                 audiences: audiences.into_iter().collect(),
             },
         };
-        let answer = self
+        let started = Instant::now();
+        let mapped = self
             .component
             .map_claims(&self.runtime, &tenant, &mapping)
             .await
-            .map_err(MapperError::new)?;
-        mapped(answer).map_err(MapperError::new)
+            .and_then(mapped);
+        self.component.report(
+            &self.runtime,
+            (&tenant, &mapping.context.realm),
+            ExtensionPoint::ProtocolMapper,
+            started,
+            &mapped,
+        );
+        mapped.map_err(MapperError::new)
     }
 }
 

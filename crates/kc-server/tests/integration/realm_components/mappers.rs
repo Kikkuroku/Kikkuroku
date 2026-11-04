@@ -16,6 +16,7 @@ use kc_model::{
 };
 use kc_server::config::StorageConfig;
 use kc_server::open_store;
+use kc_server::telemetry::Metrics;
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
 use serde_json::{Value, json};
@@ -145,6 +146,7 @@ async fn a_failing_realm_component_fails_the_token_request() {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
     let realm = provision(store.as_ref(), TENANT).await;
     backend(store.as_ref(), &realm, "fail").await;
+    let metrics = Metrics::install().unwrap();
     let admin = administered(instance(Arc::clone(&store), config(enabled))).await;
     admin.install(&json!({"prefix": "acme-"})).await;
 
@@ -153,6 +155,20 @@ async fn a_failing_realm_component_fails_the_token_request() {
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
     assert_eq!(body["error"], "server_error");
     assert_eq!(body["error_description"], "a protocol mapper failed");
+    let exposition = metrics.render();
+    assert!(
+        exposition.lines().any(|line| {
+            line.starts_with("kc_component_calls_total")
+                && [
+                    r#"origin="realm""#,
+                    r#"point="protocol-mapper""#,
+                    r#"outcome="unavailable""#,
+                ]
+                .iter()
+                .all(|label| line.contains(label))
+        }),
+        "the failed call is counted"
+    );
 }
 
 #[tokio::test]

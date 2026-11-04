@@ -91,7 +91,7 @@ async fn run(
     if let Some(concurrency) = config.password_hashing.concurrency {
         kc_core::limit_password_work(concurrency);
     }
-    let configured = match components::load(&config.components).await {
+    let configured = match components::load(&config).await {
         Ok(components) => {
             let all: Vec<&dyn Extension> = extensions
                 .iter()

@@ -72,7 +72,7 @@ fn config(configure_components: impl FnOnce(ComponentsConfig) -> ComponentsConfi
 /// says.
 fn state(store: Arc<dyn Store>, config: ServerConfig) -> AppState {
     let extensions = configure(&config, &[]).unwrap();
-    let realms = components::realms(&config.components, &extensions).unwrap();
+    let realms = components::realms(&config, &extensions).unwrap();
     AppState::new(store, config)
         .with_realm_components(realms)
         .with_extensions(extensions)

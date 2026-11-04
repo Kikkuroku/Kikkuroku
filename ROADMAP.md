@@ -987,6 +987,9 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
 - [x] Identity provider mappers, profile validators and event sinks of tenants' components:
       found with the request's transaction (sinks queued without compiling and resolved by the
       event outbox in a transaction of their own)
+- [x] Calls of components counted by extension point, origin and outcome
+      (`kc_component_calls_total`, `kc_component_call_duration_seconds`; realms' components
+      named only with `telemetry.realm_labels`)
 - [x] Tenants' components: settings per use checked when written (protocol mappers, identity
       provider mappers and profile validations naming an installation, through the admin API)
 - [x] Tenants' components: quotas per tenant (installations, stored module bytes)

@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
+use std::time::Instant;
 
 use kc_model::StringMap;
 use serde_json::{Map, Value};
@@ -26,6 +27,7 @@ use crate::bindings::protocol_mapper::exports::kikkuroku::extension::protocol_ma
 };
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
 use crate::host::HostState;
+use crate::observer::Call;
 use crate::outbound::Calls;
 use crate::point::ExtensionPoint;
 use crate::runtime::Runtime;
@@ -117,6 +119,24 @@ impl Component {
                 points: declared,
             }),
         })
+    }
+
+    pub(crate) fn report<T>(
+        &self,
+        runtime: &Runtime,
+        (tenant, realm): (&str, &str),
+        point: ExtensionPoint,
+        started: Instant,
+        result: &WasmResult<T>,
+    ) {
+        runtime.observer().called(&Call {
+            component: &self.name,
+            tenant,
+            realm,
+            point,
+            failure: result.as_ref().err().map(WasmError::kind),
+            elapsed: started.elapsed(),
+        });
     }
 
     /// The component under `name`, sharing its compiled code.

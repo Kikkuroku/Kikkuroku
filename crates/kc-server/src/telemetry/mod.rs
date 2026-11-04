@@ -1,6 +1,8 @@
 //! Metrics, request tracing and the hooks handlers call to count domain events. Metric labels
 //! have bounded values: never tenant, realm, client or user identifiers.
 
+#[cfg(feature = "wasm")]
+mod components;
 mod events;
 pub(crate) mod http;
 mod names;
@@ -21,6 +23,8 @@ use metrics::Label;
 use serde::Serialize;
 use serde_json::Value;
 
+#[cfg(feature = "wasm")]
+pub(crate) use self::components::{ComponentCall, ComponentOrigin, component_call};
 pub(crate) use self::events::EventCounter;
 use self::names::{label, metric, value};
 pub use self::prometheus::{CacheStatistics, Metrics, PoolStatistics};
