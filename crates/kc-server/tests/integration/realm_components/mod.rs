@@ -5,6 +5,7 @@ mod admin;
 mod mappers;
 mod routes;
 mod sinks;
+mod transfer;
 mod usage;
 mod validators;
 

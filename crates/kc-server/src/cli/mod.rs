@@ -118,8 +118,8 @@ async fn run_command(
     match command {
         Command::Serve => Box::pin(serve(config, extensions)).await,
         Command::Import(args) => {
-            let providers = extensions
-                .import_providers()
+            let providers = components::realms(&config, &extensions)?
+                .imports(extensions.import_providers())
                 .with_default_limits(config.limits);
             Box::pin(import(config, args, &providers)).await
         }

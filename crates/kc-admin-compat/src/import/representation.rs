@@ -240,6 +240,7 @@ impl KcRealmImport {
             version: FormatVersion::V1,
             realm,
             localization: BTreeMap::new(),
+            extensions: Vec::new(),
             client_scopes,
             roles,
             clients,
@@ -249,6 +250,7 @@ impl KcRealmImport {
             organizations: Vec::new(),
             policies: Vec::new(),
             permissions: Vec::new(),
+            extension_modules: Vec::new(),
         })
     }
 }

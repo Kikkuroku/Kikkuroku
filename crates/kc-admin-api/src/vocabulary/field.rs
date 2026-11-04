@@ -167,3 +167,7 @@ pub const UNKNOWN_MODULE: &str = "no module of this hash was uploaded to the rea
 pub const UNSUPPORTED_POINT: &str =
     "the component of this installation does not implement this use";
 pub const VALIDATOR: &str = "validator";
+/// Why an imported component is refused.
+pub const MISSING_MODULE: &str = "neither the document nor the realm holds a module of this hash";
+/// Why an imported module is refused.
+pub const HASH_MISMATCH: &str = "not the SHA-256 of the module's bytes";

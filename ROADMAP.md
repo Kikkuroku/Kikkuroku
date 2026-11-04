@@ -1000,7 +1000,7 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
       the server's security headers dropped, answers sandboxed by CSP
 - [ ] Authenticators and required actions as components (after M7 decision 6)
 - [ ] Guest crate for Rust, examples in Rust and JavaScript, author documentation
-- [ ] Tenants' components in tenant documents (export/import)
+- [x] Tenants' components in tenant documents (export/import)
 - [ ] Fuzzing of the host boundary; threat model entry (M22)
 
 ## Not ported

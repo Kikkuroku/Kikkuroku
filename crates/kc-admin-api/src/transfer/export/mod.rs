@@ -3,6 +3,7 @@
 
 mod authorization;
 mod contents;
+mod extensions;
 mod keys;
 
 use std::borrow::Cow;
@@ -30,7 +31,8 @@ pub enum Users {
 }
 
 /// Whether an export shows secrets: client secrets and passwords hashed, the secrets the realm
-/// authenticates to identity providers with in plain text.
+/// authenticates to identity providers with and the secret settings of its components in plain
+/// text.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Secrets {
     #[default]
@@ -151,6 +153,7 @@ pub fn export(
             .iter()
             .map(|texts| (texts.locale.clone(), texts.texts.clone()))
             .collect(),
+        extensions: extensions::installations(contents, options.secrets),
         client_scopes,
         roles,
         clients,
@@ -174,6 +177,7 @@ pub fn export(
                 .collect(),
             |permission| permission.name.clone(),
         ),
+        extension_modules: extensions::modules(contents),
     })
 }
 

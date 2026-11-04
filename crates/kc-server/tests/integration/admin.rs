@@ -334,6 +334,7 @@ async fn the_openapi_document_and_swagger_ui_are_served_when_configured() {
         admin: AdminConfig {
             openapi: true,
             swagger_ui: false,
+            ..AdminConfig::default()
         },
         ..config
     })
@@ -367,6 +368,7 @@ async fn the_openapi_document_and_swagger_ui_are_served_when_configured() {
             admin: AdminConfig {
                 openapi: false,
                 swagger_ui: true,
+                ..AdminConfig::default()
             },
             ..config
         },

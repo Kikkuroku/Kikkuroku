@@ -381,6 +381,13 @@ it unset, uploads are refused.
 Keycloak has no counterpart: providers are jars the operator deploys, and the admin API only
 configures them (`/admin/realms/{realm}/components`).
 
+### Export and import
+
+Realm and tenant documents carry the installations (`extensions`) and the modules they run
+(`extensionModules`, base64), so a tenant moves between installations with its components; the
+hash of every imported module is computed again from its bytes, and the module is compiled and
+its settings checked as on upload (m9-export-import.md, WebAssembly components).
+
 ## Toolchain
 
 - wasmtime 46 and later run WASI 0.3 and the component model's async functions by default
@@ -418,5 +425,3 @@ component's work and the settings checks. A refresh costs the server 2.97 ms of 
 - Whether the token and event payloads stay JSON or become WIT records once the worlds settle.
 - Fuel (a deterministic instruction budget, as Shopify Functions use) besides epochs; fuel costs
   CPU on every call.
-- Tenants' components in tenant documents (export/import, m9-export-import.md): the module bytes
-  or only its hash and a source.

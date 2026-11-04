@@ -49,7 +49,7 @@ pub(super) struct ExportArgs {
     #[arg(long)]
     users: bool,
     /// Include the hashes of client secrets and, with users, of passwords, and the secrets of
-    /// identity providers in plain text.
+    /// identity providers and the secret settings of components in plain text.
     #[arg(long)]
     secrets: bool,
     /// Where to write the document; standard output without it.

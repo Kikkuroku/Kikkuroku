@@ -190,6 +190,7 @@ pub mod derivation {
     pub const RESOURCE: &str = "imported-resource";
     pub const SERVER_POLICY: &str = "imported-server-policy";
     pub const RESOURCE_PERMISSION: &str = "imported-resource-permission";
+    pub const EXTENSION: &str = "imported-extension";
 }
 
 /// Entity tags of `ETag` and `If-Match` (RFC 9110 section 8.8.3).

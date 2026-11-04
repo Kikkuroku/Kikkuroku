@@ -18,6 +18,7 @@ use kc_storage::TenantTransaction;
 use crate::ServerConfig;
 #[cfg(not(feature = "wasm"))]
 use crate::extension::{Extension, ExtensionError, Extensions};
+use crate::transfer::ImportProviders;
 
 #[cfg(feature = "wasm")]
 mod answering;
@@ -110,6 +111,16 @@ impl RealmProviders {
         match &self.points {
             Some(points) => points.routes(tx, realm, name).await,
             None => Ok(None),
+        }
+    }
+
+    /// `providers`, also compiling the modules of realms' components and asking the profile
+    /// validators realms install.
+    pub fn imports(&self, providers: ImportProviders) -> ImportProviders {
+        ImportProviders {
+            validators: self.validators(providers.validators),
+            components: self.admin(),
+            ..providers
         }
     }
 
