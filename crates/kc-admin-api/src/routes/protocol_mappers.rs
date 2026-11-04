@@ -1,6 +1,6 @@
 use axum::Json;
 use axum::http::StatusCode;
-use kc_model::{AdminResource, FieldPath, MapperName, MappingReference};
+use kc_model::{AdminResource, CustomMapping, FieldPath, MapperName, Mapping, MappingReference};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -10,8 +10,9 @@ use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::ProtocolMapperRepresentation;
 use crate::request::{AdminRequest, Change};
+use crate::usage::{ComponentUse, check_uses};
 use crate::version::{Precondition, Versioned};
-use crate::vocabulary::{capture, field, segment};
+use crate::vocabulary::{capture, document, field, point, segment};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct MapperPath {
@@ -120,6 +121,19 @@ async fn put<O: MapperOwner>(
     if let Some(reference) = mapper.mapping.reference() {
         let at = FieldPath::member(reference_member(reference));
         request.known(vec![(at, reference.into())]).await?;
+    }
+    if let Mapping::Custom(CustomMapping { provider, config }) = &mapper.mapping {
+        let at = FieldPath::member(document::MAPPING);
+        check_uses(
+            &request,
+            [ComponentUse::new(
+                point::PROTOCOL_MAPPER,
+                provider,
+                config,
+                at,
+            )],
+        )
+        .await?;
     }
     let outcome = if owner.protocol_mappers().contains_key(&name) {
         Outcome::Replaced

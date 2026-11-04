@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use kc_model::{ModuleHash, ProviderId};
+use kc_model::{ModuleHash, ProviderId, StringMap};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
@@ -37,6 +37,10 @@ pub trait InspectedComponent: Send + Sync {
     /// Whether `settings` are installation settings it takes; why not, naming paths, never
     /// values.
     fn check_installation(&self, settings: &Value) -> Result<(), String>;
+
+    /// Whether `settings` are settings of one use it takes; why not, naming paths, never
+    /// values.
+    fn check_usage(&self, settings: &StringMap) -> Result<(), String>;
 }
 
 /// The server's WebAssembly runtime as the admin API uses it for the components realms install.

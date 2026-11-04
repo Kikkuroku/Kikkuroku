@@ -64,6 +64,7 @@ pub use self::user_profile::{
 pub use self::webauthn::{WebAuthnPolicyRepresentation, WebAuthnSettingsRepresentation};
 use crate::auth::AdminActor;
 use crate::error::AdminError;
+use crate::usage::ComponentUse;
 
 /// A group of realm settings with its own endpoint below `settings/`.
 pub trait SettingsGroup: Serialize + DeserializeOwned + Send + 'static {
@@ -85,5 +86,10 @@ pub trait SettingsGroup: Serialize + DeserializeOwned + Send + 'static {
     ) -> impl Future<Output = Result<(), AdminError>> + Send {
         let _ = (tx, realm, actor);
         std::future::ready(Ok(()))
+    }
+
+    /// The providers the group names for a use, which a realm's components may be.
+    fn component_uses(&self) -> Vec<ComponentUse<'_>> {
+        Vec::new()
     }
 }
