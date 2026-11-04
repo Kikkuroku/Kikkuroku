@@ -33,6 +33,7 @@ Code stays free of these explanations; this is where they live.
 | M19 — SAML 2.0 | [m19-saml.md](m19-saml.md) |
 | M20 — Authorization Services | [m20-authorization.md](m20-authorization.md) |
 | M23 — Keycloak compatibility profile | [m23-keycloak-compat.md](m23-keycloak-compat.md) |
+| M24 — extensions as WebAssembly components | [m24-wasm-extensions.md](m24-wasm-extensions.md) |
 
 Ground rules for every stage:
 
