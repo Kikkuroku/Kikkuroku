@@ -165,8 +165,8 @@ Two levels, as in Keycloak:
      (m3-crypto.md) and never answered back. References are not resolved: a tenant must not
      read the server's environment or files.
 2. **Settings per use**: the string maps a protocol mapper, IdP mapper or validator already
-   carries. Each call checks them against the component's schema; the admin API will check
-   them when they are written, with tenants' components.
+   carries. Each call checks them against the component's schema; for tenants' components
+   the admin API also checks them when they are written (see [Admin API](#admin-api)).
 
 A component never sees the process environment: its WASI environment is empty. What it may know
 of the server (public URL, tenant, realm) comes with each call.
@@ -187,7 +187,8 @@ are the pool's size: calls beyond them wait.
 | Memory per instance | 16 MiB | 64 MiB |
 | Size of a component | 8 MiB | 64 MiB |
 | Concurrent calls | 8 per instance | 16 per instance |
-| Components per tenant | 20 (`limits.extensions`) | — |
+| Components per tenant | unlimited (`limits.extensions`) | — |
+| Module bytes stored per tenant | unlimited (`limits.extension_module_bytes`) | — |
 | Outbound requests per call, answer size, time per request | 4, 1 MiB, 5 s | 8, 1 MiB, 10 s |
 
 The operator's are the defaults of `components.cpu_millis` (for every world for now),
@@ -198,8 +199,14 @@ most concurrency × memory (1 GiB by default), which pods are sized for. The ten
 defaults of `components.realms.module_max_bytes`, `components.realms.cpu_millis` (for every
 world for now), `components.realms.wall_millis`, `components.realms.memory_mib` and
 `components.realms.concurrency`, which bounds compilations of uploaded modules too; their
-outbound requests take the operator's limits. Limits per tenant, and the number of components,
-will be tenant limits and quotas (m21-ha.md).
+outbound requests take the operator's limits. The number of components and the bytes of their
+stored modules are tenant quotas (m21-ha.md): like the other quotas they are unlimited unless the
+server's `limits` or the tenant's own set them, for instance `limits.extensions = 20` and
+`limits.extension_module_bytes = 167772160` (20 modules of the 8 MiB `module_max_bytes`).
+Installing a component past `extensions`, or uploading a module the realm does not store yet past
+`extension_module_bytes`, answers `409` with `error-quota-reached`; a re-upload of a stored module
+takes no more bytes, and unused modules deleted by the upload no longer count. Every stored
+module counts, installed or waiting for its installation.
 
 - A call that runs past its CPU budget traps; one that waits past its wall time is cancelled.
   Both become the trait's error, never a panic. Mappers and validators fail closed: the token
@@ -297,6 +304,16 @@ it unset, uploads are refused.
   text; they are stored sealed and never answered: `secretSettings` names the ones that hold a
   value, a write leaving one out keeps it and `null` removes it. A representation read can be
   written back unchanged.
+- **Uses:** a client's or client scope's protocol mapper, an identity provider mapper and a
+  custom validation of the user profile that name one of the realm's installations (a name the
+  server does not provide) are checked when written: the installation's component must
+  implement the matching point (`protocol-mapper`, `idp-mapper`, `profile-validator`), else the
+  write is refused at `mapping.provider` or `…validations[i].validator`, and the use's settings
+  must pass the component's usage schema, else it is refused at `mapping.config` or
+  `…validations[i].config`. The component is compiled once per module, as for an upload. A
+  disabled installation is checked too; providers the server has and unknown names are not, as
+  before. Realm imports do not check them yet, and changing an installation does not recheck
+  the uses naming it; each call still checks them.
 - **Admin events** record uploads (`extension-modules/{hash}`) and installations
   (`extensions/{name}`) with their representations, which hold no secret.
 - **HA:** modules and installations live in the store; every instance compiles what it needs

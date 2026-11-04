@@ -88,7 +88,7 @@ the instance needs a restart afterwards.
 | fails over while its address still leads to a standby (a cached DNS answer, as after an Aurora or RDS failover, or a replica's address configured by mistake) | a new connection that leads to a standby (`pg_is_in_recovery()`) is closed, and the pool connects again, for at most `acquire_timeout_secs`, until the address leads to the primary; until then work fails as `Unavailable` and readiness fails, rather than reads going on while every write fails. A server cannot turn from primary into standby without a restart, which ends its connections, so connections are checked when they open only |
 | refuses writes as the primary (`default_transaction_read_only`, a managed service whose disk is full: `25006`) | the write fails as `Unavailable`, reads go on; connecting again would reach the same server, so connections stay. They live at most `max_lifetime_secs` (default 1800) |
 | runs out of connections or resources, or a statement passes `statement_timeout` | `Unavailable` |
-| does not answer (partition, frozen) | a request waits for a connection at most `acquire_timeout_secs` (default 5), then fails as `Unavailable`; the invalidation listener notices the silence through heartbeats within 35 s, reconnects and flushes the cache |
+| does not answer (partition, frozen) | a request waits for a connection at most `acquire_timeout_secs` (default 5), then fails as `Unavailable`; the invalidation listener notices the silence through heartbeats within 35 s; reads bypass the cache until it reconnects and flushes it |
 
 Every API answers `Unavailable` with `503` and `Retry-After: 5` (`1` after a conflict):
 `temporarily_unavailable` on the protocol endpoints, `unavailable` problem details on the
@@ -131,6 +131,50 @@ proxy: counting every client of a proxy as one would let one of them lock the ot
 out through brute-force protection. Every hop a trusted proxy makes the leftmost hop the client;
 no header leaves the proxy itself; more than 32 trusted hops leave the client unknown. Ports and
 quoted, bracketed IPv6 addresses (`for="[2001:db8::7]:4711"`) are read.
+
+## Health and probes
+
+Keycloak's `/health/ready` (Quarkus SmallRye Health) pings the database on every probe. Here a
+background monitor (`health.interval_secs`, default 5 s) runs every check, each within 5 s, and
+publishes one report; the probes only read it, so a crowd of kubelets and load balancers never
+reaches the database and a slow database never makes a probe time out.
+
+Every check reports `UP`, `DEGRADED` or `DOWN` and whether it gates readiness. Only faults of this
+instance gate readiness, because the load balancer can route around them:
+
+- **storage**: the instance reaches the storage;
+- **serving**: the instance is not draining; read on every probe, so `SIGTERM` takes the instance
+  out of rotation at once rather than at the next round;
+- **extension checks** (`with_health_check`);
+- **clock**: the instance's clock against the storage's (`SystemTransaction::clock`: PostgreSQL's
+  `clock_timestamp()`, the process clock for the memory store), compared with the midpoint of
+  two local readings; a skew beyond `health.max_clock_skew_millis` (default 2000) is `DOWN`,
+  since the other instances would reject the tokens it issues and it would take or keep job
+  leases at the wrong times.
+
+A problem of one tenant never gates readiness: it would take every instance out of the load
+balancer at once. Report-only checks are `DEGRADED` and leave the instance in rotation:
+
+- **cache**: reads bypass the cache because invalidations are not heard (the cache stays correct
+  but every read goes to the storage);
+- **storage-pool**: at least `health.pool_saturation_percent` (default 90) of the connections are
+  in use;
+- **job:<name>**: a background job (purge, outbox, event outbox, federation sync, invalidations)
+  ended while the instance is not shutting down;
+- **event-outbox**: the oldest event waited longer than `health.outbox_lag_secs` (default 300) at
+  the end of this instance's last delivery round, or no round ended for three intervals of
+  `jobs.events.interval_secs` (sinks that hang, a job stuck in a round). Every instance delivers,
+  so each reports what it sees.
+
+| Endpoint | `503` when |
+|---|---|
+| `/health/live` | the monitor stopped reporting for 3 intervals and a timeout; never because of a dependency, so an outage causes no restart storm |
+| `/health/started` | never: answering means the instance started |
+| `/health/ready` | a gating check is `DOWN`, the instance drains, or the monitor has not reported yet |
+| `/health` | as `/health/ready`, with the whole report |
+
+The management port says why a check fails; with `management.health_on_public_port` the public
+port answers the statuses and check names only.
 
 ## Instances that stop
 
@@ -186,8 +230,9 @@ their readiness, and one PostgreSQL primary with a synchronous standby in anothe
 - **Invalidation across sites:** `LISTEN/NOTIFY` on the primary reaches the listeners of every
   site after the commit, in one round trip; nothing polls and no request waits for other sites.
   Lost notifications are covered as within one site ([m2-cache.md](m2-cache.md#several-instances)):
-  pending scopes are sent again, a listener that reconnects (also to a new primary) flushes its
-  cache, and the time to live bounds the rest.
+  pending scopes are sent again, reads bypass the cache while the listener is not connected, a
+  listener that reconnects (also to a new primary) flushes its cache, and the time to live
+  bounds the rest.
 - **Latency.** Each statement is a round trip to the primary, so the instances of the site
   without the primary pay the inter-site round trip for each. Requests answered from the cache
   (client credentials, introspection, UMA decisions) send none; a refresh sends 9 and a login
@@ -255,14 +300,16 @@ Keycloak has no quotas; its `Max Clients` registration policy caps only the clie
 that dynamic registration may create. Here operators cap what a whole tenant holds.
 
 - **What counts:** realms; clients across the tenant's realms, the realms' built-in clients
-  included; users across its realms, service accounts not counted.
+  included; users across its realms, service accounts not counted; installed components
+  (`extensions`) and the bytes of stored component modules (`extension_module_bytes`) across
+  its realms (m24-wasm-extensions.md).
 - **Where the quota comes from:** the tenant's own `limits` (`{"realms": 5, "clients": 200,
   "users": 10000}`, each also `"unlimited"`), else the server's `limits.realms`,
   `limits.clients` and `limits.users` (`KC_LIMITS__USERS=10000`), else none. Like the request
   rates, a change applies with the tenant's next request on every instance.
 - **Checked wherever something is created:**
-  - admin API: creating a realm, a client or a user answers `409` with the code
-    `error-quota-reached`;
+  - admin API: creating a realm, a client, a user or a component installation, or uploading a
+    module the realm does not store yet, answers `409` with the code `error-quota-reached`;
   - imports: a new realm counts against the realm quota, and the clients and users an import
     would create count before anything is written, on dry runs too. Imports of whole tenants and
     the command line's imports use the tenant's limits and the server's defaults;

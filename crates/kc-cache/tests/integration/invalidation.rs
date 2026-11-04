@@ -5,10 +5,14 @@ use std::time::Duration;
 use async_trait::async_trait;
 use chrono::{TimeZone, Utc};
 use futures::stream::{self, BoxStream, StreamExt};
-use kc_cache::{BusError, CacheConfig, CachedStore, Invalidation, InvalidationBus, LocalBus};
+use kc_cache::{
+    BusError, BusNotice, CacheConfig, CachedStore, Invalidation, InvalidationBus, LocalBus,
+};
 use kc_model::{Realm, RealmContext, RealmId, Tenant, TenantId, Timestamp, User, UserId};
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
+use tokio::sync::mpsc;
+use tokio_stream::wrappers::UnboundedReceiverStream;
 
 const ATTEMPTS: u32 = 100;
 const PAUSE: Duration = Duration::from_millis(10);
@@ -126,6 +130,7 @@ async fn a_full_invalidation_flushes_every_entry() {
     let storage = MemoryStore::new();
     let store = CachedStore::with_bus(storage.clone(), config(), Arc::new(bus.clone()));
     tokio::spawn(store.apply_invalidations());
+    assert!(eventually(&true, || async { store.coherence().is_following() }).await);
     let realm = seed(&store).await;
     assert_eq!(display_name(&store, realm).await, None);
 
@@ -151,7 +156,7 @@ impl InvalidationBus for RecordingBus {
         Ok(())
     }
 
-    fn subscribe(&self) -> BoxStream<'static, Invalidation> {
+    fn subscribe(&self) -> BoxStream<'static, BusNotice> {
         stream::empty().boxed()
     }
 }
@@ -224,7 +229,7 @@ impl InvalidationBus for FlakyBus {
         self.published.publish(invalidations).await
     }
 
-    fn subscribe(&self) -> BoxStream<'static, Invalidation> {
+    fn subscribe(&self) -> BoxStream<'static, BusNotice> {
         stream::empty().boxed()
     }
 }
@@ -260,4 +265,57 @@ async fn a_started_instance_announces_everything() {
     store.announce_start();
     store.redeliver().await;
     assert_eq!(bus.take(), [vec![Invalidation::All]]);
+}
+
+/// A bus whose one subscription hears what the test sends.
+#[derive(Debug)]
+struct ControlledBus(Mutex<Option<mpsc::UnboundedReceiver<BusNotice>>>);
+
+#[async_trait]
+impl InvalidationBus for ControlledBus {
+    async fn publish(&self, _: &[Invalidation]) -> Result<(), BusError> {
+        Ok(())
+    }
+
+    fn subscribe(&self) -> BoxStream<'static, BusNotice> {
+        self.0.lock().unwrap().take().map_or_else(
+            || stream::empty().boxed(),
+            |received| UnboundedReceiverStream::new(received).boxed(),
+        )
+    }
+}
+
+#[tokio::test]
+async fn reads_bypass_the_cache_while_the_bus_is_not_heard() {
+    let (notices, received) = mpsc::unbounded_channel();
+    let storage = MemoryStore::new();
+    let bus = ControlledBus(Mutex::new(Some(received)));
+    let store = CachedStore::with_bus(storage.clone(), config(), Arc::new(bus));
+    let realm = seed(&store).await;
+    let following = || async { store.coherence().is_following() };
+    let named = |name: &str| Some(name.to_owned());
+
+    let applying = tokio::spawn(store.apply_invalidations());
+    assert!(!following().await, "until the bus is heard");
+    rename(&storage, realm, "Before").await;
+    assert_eq!(display_name(&store, realm).await, named("Before"));
+
+    notices
+        .send(BusNotice::Invalidated(Invalidation::All))
+        .unwrap();
+    assert!(eventually(&true, following).await);
+    assert_eq!(display_name(&store, realm).await, named("Before"));
+    rename(&storage, realm, "Missed").await;
+    assert_eq!(display_name(&store, realm).await, named("Before"), "cached");
+
+    notices.send(BusNotice::Lost).unwrap();
+    assert!(eventually(&named("Missed"), || display_name(&store, realm)).await);
+
+    notices
+        .send(BusNotice::Invalidated(Invalidation::All))
+        .unwrap();
+    assert!(eventually(&true, following).await);
+    drop(notices);
+    applying.await.unwrap();
+    assert!(!following().await, "once the subscription ended");
 }

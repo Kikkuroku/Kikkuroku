@@ -2,12 +2,14 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::common::{Harness, REALM, Response, TENANT, admin_path};
+use crate::quotas::{assert_quota_reached, limit_acme};
 use async_trait::async_trait;
 use axum::http::{Method, StatusCode};
 use kc_admin_api::components::{ComponentDescription, InspectedComponent, RealmComponents};
 use kc_crypto::fingerprint;
 use kc_media::MediaType;
-use kc_model::{ModuleHash, ProviderId};
+use kc_model::vocabulary::management;
+use kc_model::{Limit, ModuleHash, ProviderId, StringMap, TenantLimits};
 use kc_storage::{AdminEventQuery, Page};
 use serde_json::{Value, json};
 
@@ -21,6 +23,11 @@ const NAME: &str = "greeter";
 const ENDPOINT: &str = "endpoint";
 const API_KEY: &str = "apiKey";
 const SECRET: &str = "s3cret-api-key";
+const CLAIM: &str = "claim";
+const VERSATILE: &str = "versatile";
+const PROTOCOL_MAPPER: &str = "protocol-mapper";
+const EVERY_POINT: [&str; 3] = [PROTOCOL_MAPPER, "idp-mapper", "profile-validator"];
+const OTHER_TENANT: &str = "globex";
 
 struct Components;
 
@@ -39,25 +46,34 @@ impl RealmComponents for Components {
         _: &ModuleHash,
         bytes: Vec<u8>,
     ) -> Result<Arc<dyn InspectedComponent>, String> {
+        let versatile = bytes.ends_with(VERSATILE.as_bytes());
         bytes
             .starts_with(MAGIC)
-            .then(|| Arc::new(Greeter) as Arc<dyn InspectedComponent>)
+            .then(|| Arc::new(Greeter { versatile }) as Arc<dyn InspectedComponent>)
             .ok_or_else(|| NOT_A_COMPONENT.to_owned())
     }
 }
 
-/// Takes an endpoint and a secret API key.
-struct Greeter;
+/// Takes an endpoint and a secret API key, and a claim for each use; maps claims, and when
+/// versatile also identities and validates values.
+struct Greeter {
+    versatile: bool,
+}
 
 impl InspectedComponent for Greeter {
     fn description(&self) -> ComponentDescription {
         ComponentDescription {
             name: NAME.to_owned(),
             version: "1.0.0".to_owned(),
-            points: vec!["protocol-mapper".to_owned()],
+            points: if self.versatile {
+                EVERY_POINT.map(str::to_owned).to_vec()
+            } else {
+                vec![PROTOCOL_MAPPER.to_owned()]
+            },
             hosts: vec!["api.example.com".to_owned()],
             installation_schema: Some(json!({"required": [ENDPOINT, API_KEY]})),
-            usage_schema: None,
+            usage_schema: Some(json!({"properties": {CLAIM: {"type": "string"}},
+                                      "additionalProperties": false})),
             secret_settings: BTreeSet::from([API_KEY.to_owned()]),
         }
     }
@@ -73,10 +89,28 @@ impl InspectedComponent for Greeter {
             .then_some(())
             .ok_or_else(|| "endpoint and apiKey are required".to_owned())
     }
+
+    fn check_usage(&self, settings: &StringMap) -> Result<(), String> {
+        settings
+            .keys()
+            .all(|name| name == CLAIM)
+            .then_some(())
+            .ok_or_else(|| "only claim is a setting".to_owned())
+    }
 }
 
 async fn harness() -> Harness {
     Harness::configured(|state| state.with_components(Arc::new(Components))).await
+}
+
+/// Components with the server's default `limits`.
+async fn limited(limits: TenantLimits) -> Harness {
+    Harness::configured(|state| {
+        state
+            .with_components(Arc::new(Components))
+            .with_default_limits(limits)
+    })
+    .await
 }
 
 fn module(seed: &str) -> Vec<u8> {
@@ -84,10 +118,20 @@ fn module(seed: &str) -> Vec<u8> {
 }
 
 async fn upload_as(harness: &Harness, admin: &str, media: MediaType, bytes: Vec<u8>) -> Response {
+    upload_to(harness, &admin_path(MODULES), admin, media, bytes).await
+}
+
+async fn upload_to(
+    harness: &Harness,
+    path: &str,
+    admin: &str,
+    media: MediaType,
+    bytes: Vec<u8>,
+) -> Response {
     harness
         .exchange_as(
             Method::POST,
-            &admin_path(MODULES),
+            path,
             Some(admin),
             Some((media.as_str(), bytes)),
             &[],
@@ -424,4 +468,235 @@ async fn admin_events_never_hold_secret_settings() {
         .collect();
     assert!(representations.contains("https://api.example.com"));
     assert!(!representations.contains(SECRET));
+}
+
+/// The fields `response` refuses; none when the write was accepted.
+fn refusals(response: &Response) -> Vec<String> {
+    if response.status.is_success() {
+        Vec::new()
+    } else {
+        assert_eq!(
+            response.status,
+            StatusCode::BAD_REQUEST,
+            "{}",
+            response.body
+        );
+        response.fields()
+    }
+}
+
+async fn installed(harness: &Harness, admin: &str, name: &str, seed: &str) {
+    let hash = uploaded(harness, admin, module(seed)).await;
+    let settings = json!({ENDPOINT: "https://api.example.com", API_KEY: SECRET});
+    let body = json!({"name": name, "module": hash, "settings": settings});
+    let created = harness.post(&admin_path(EXTENSIONS), admin, body).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+}
+
+/// The fields a client's protocol mapper, an identity provider mapper and the user profile
+/// naming `provider` with `config` are refused at; `label` tells apart what each call creates.
+async fn written(
+    harness: &Harness,
+    admin: &str,
+    label: &str,
+    provider: &str,
+    config: &Value,
+) -> [Vec<String>; 3] {
+    let client = crate::common::created_id(
+        harness,
+        admin,
+        "/clients",
+        json!({"clientId": label, "oidc": {"redirectUris": ["https://app.example.com/cb"]}}),
+    )
+    .await;
+    let identity_provider = crate::common::created_id(
+        harness,
+        admin,
+        "/identity-providers",
+        json!({"alias": label,
+               "config": {"type": "oidc", "issuer": "https://idp.example.com",
+                          "clientId": "keycloak-rs",
+                          "clientAuthentication": {"method": "private_key_jwt",
+                                                   "algorithm": "RS256"}}}),
+    )
+    .await;
+    let mapping = json!({"type": "custom", "provider": provider, "config": config});
+    let mapper = harness
+        .put(
+            &admin_path(&format!("/clients/{client}/protocol-mappers/{label}")),
+            admin,
+            json!({"mapping": mapping}),
+        )
+        .await;
+    let idp_mapper = harness
+        .post(
+            &admin_path(&format!("/identity-providers/{identity_provider}/mappers")),
+            admin,
+            json!({"name": label, "mapping": mapping}),
+        )
+        .await;
+    let profile = harness
+        .put(
+            &admin_path("/settings/user-profile"),
+            admin,
+            json!({"attributes": [
+                {"name": "username"},
+                {"name": "email"},
+                {"name": "nickname",
+                 "validations": [{"type": "custom", "validator": provider, "config": config}]},
+            ]}),
+        )
+        .await;
+    [&mapper, &idp_mapper, &profile].map(refusals)
+}
+
+#[tokio::test]
+async fn uses_of_an_installation_are_checked_against_its_component() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    installed(&harness, &admin, VERSATILE, VERSATILE).await;
+    installed(&harness, &admin, NAME, NAME).await;
+    let good = json!({CLAIM: "tier"});
+    let accepted: [Vec<String>; 3] = Default::default();
+
+    let checked = written(&harness, &admin, "good", VERSATILE, &good).await;
+    assert_eq!(checked, accepted);
+    let bad = json!({CLAIM: "tier", "other": "x"});
+    let bad_config = written(&harness, &admin, "bad", VERSATILE, &bad).await;
+    assert_eq!(
+        bad_config,
+        [
+            vec!["mapping.config".to_owned()],
+            vec!["mapping.config".to_owned()],
+            vec!["attributes[2].validations[0].config".to_owned()],
+        ]
+    );
+    let missing_point = written(&harness, &admin, "narrow", NAME, &good).await;
+    assert_eq!(
+        missing_point,
+        [
+            Vec::new(),
+            vec!["mapping.provider".to_owned()],
+            vec!["attributes[2].validations[0].validator".to_owned()],
+        ]
+    );
+    let unknown = written(&harness, &admin, "unknown", "unknown", &bad).await;
+    assert_eq!(unknown, accepted);
+    let server = written(&harness, &admin, "server", SERVER_PROVIDER, &bad).await;
+    assert_eq!(server, accepted);
+}
+
+fn minimal_settings() -> Value {
+    json!({ENDPOINT: "https://api.example.com", API_KEY: SECRET})
+}
+
+fn named_installation(name: &str, module: &str) -> Value {
+    json!({"name": name, "module": module, "settings": minimal_settings()})
+}
+
+#[tokio::test]
+async fn installations_and_stored_modules_stop_at_the_tenant_s_quotas() {
+    let first = module("first");
+    let second = module("second");
+    let limit = u64::try_from(first.len() + second.len()).unwrap();
+    let harness = limited(TenantLimits {
+        extensions: Some(Limit::At(1)),
+        extension_module_bytes: Some(Limit::At(limit)),
+        ..TenantLimits::default()
+    })
+    .await;
+    let admin = harness.admin().await;
+
+    let first_hash = uploaded(&harness, &admin, first.clone()).await;
+    let second_hash = uploaded(&harness, &admin, second).await;
+    assert_quota_reached(&upload(&harness, &admin, module("third")).await);
+    assert_eq!(
+        uploaded(&harness, &admin, first).await,
+        first_hash,
+        "a module the realm stores already takes no more bytes"
+    );
+
+    let extensions = admin_path(EXTENSIONS);
+    let installed = harness
+        .post(&extensions, &admin, named_installation(NAME, &first_hash))
+        .await;
+    assert_eq!(installed.status, StatusCode::CREATED, "{}", installed.body);
+    assert_quota_reached(
+        &harness
+            .post(
+                &extensions,
+                &admin,
+                named_installation("other", &second_hash),
+            )
+            .await,
+    );
+
+    limit_acme(
+        &harness,
+        json!({"extensions": 2, "extensionModuleBytes": "unlimited"}),
+    )
+    .await;
+    let third = upload(&harness, &admin, module("third")).await;
+    assert_eq!(third.status, StatusCode::CREATED, "raised: {}", third.body);
+    let other = harness
+        .post(
+            &extensions,
+            &admin,
+            named_installation("other", &second_hash),
+        )
+        .await;
+    assert_eq!(other.status, StatusCode::CREATED, "raised: {}", other.body);
+}
+
+#[tokio::test]
+async fn one_tenant_s_components_do_not_count_against_another_s() {
+    let harness = limited(TenantLimits {
+        extensions: Some(Limit::At(1)),
+        extension_module_bytes: Some(Limit::At(u64::try_from(LIMIT).unwrap())),
+        ..TenantLimits::default()
+    })
+    .await;
+    let admin = harness.admin().await;
+    let hash = uploaded(&harness, &admin, module("acme")).await;
+    let installed = harness
+        .post(
+            &admin_path(EXTENSIONS),
+            &admin,
+            named_installation(NAME, &hash),
+        )
+        .await;
+    assert_eq!(installed.status, StatusCode::CREATED, "{}", installed.body);
+    assert_quota_reached(
+        &harness
+            .post(
+                &admin_path(EXTENSIONS),
+                &admin,
+                named_installation("other", &hash),
+            )
+            .await,
+    );
+
+    harness.tenant(OTHER_TENANT, REALM).await;
+    let other_admin = harness
+        .token(OTHER_TENANT, REALM, &[management::role::REALM_ADMIN])
+        .await;
+    let realm = format!("/t/{OTHER_TENANT}/admin/v1/realms/{REALM}");
+    let uploaded = upload_to(
+        &harness,
+        &format!("{realm}{MODULES}"),
+        &other_admin,
+        MediaType::Wasm,
+        module("globex"),
+    )
+    .await;
+    assert_eq!(uploaded.status, StatusCode::CREATED, "{}", uploaded.body);
+    let other_hash = uploaded.body["hash"].as_str().unwrap().to_owned();
+    let other = harness
+        .post(
+            &format!("{realm}{EXTENSIONS}"),
+            &other_admin,
+            named_installation(NAME, &other_hash),
+        )
+        .await;
+    assert_eq!(other.status, StatusCode::CREATED, "{}", other.body);
 }
