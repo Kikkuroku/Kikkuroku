@@ -389,6 +389,11 @@ configures them (`/admin/realms/{realm}/components`).
   `crates/kc-wasm/tests/fixtures/examples` (`sdk/rust/build-examples.sh`) and run by the host's
   tests. Writing components: `docs/extensions.md`. Other languages use their own component
   tooling against `wit/`.
+- JavaScript goes through jco (`sdk/js`, pinned in `package.json`) with its QuickJS backend: a
+  1.4 MiB component that maps a token within realms' default limits (10 ms of CPU, 16 MiB). The
+  default StarlingMonkey backend makes 12 MiB, over `components.realms.module_max_bytes`, and
+  imports `wasi:http` unless its HTTP features are disabled; the server links only WASI 0.2's
+  other interfaces, so such a component is refused when it is loaded.
 
 ## Measured
 

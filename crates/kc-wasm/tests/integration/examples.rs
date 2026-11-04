@@ -1,6 +1,7 @@
 //! The examples of the guest crate (`sdk/rust/examples`), as the server runs them.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use kc_broker::{BrokeredIdentity, CustomIdpMapper, MappedUser};
 use kc_core::user_profile::{AsyncValidator, CustomViolation};
@@ -174,4 +175,32 @@ async fn whoami_answers_who_calls() {
     assert_eq!(status(request("GET", "/", None)).await, 401);
     assert_eq!(status(request("POST", "/", None)).await, 405);
     assert_eq!(status(request("GET", "/elsewhere", None)).await, 404);
+}
+
+/// The JavaScript example, built by `sdk/js/build.sh`, within the limits of
+/// realms' components by default.
+#[tokio::test]
+async fn the_javascript_attribute_claim_maps_like_the_rust_one() {
+    let runtime = Runtime::new(Limits {
+        cpu: Duration::from_millis(10),
+        memory: 16 << 20,
+        ..limits()
+    })
+    .unwrap();
+    let component = example(&runtime, "js_attribute_claim").await;
+    assert!(component.maps_claims());
+    let mapper =
+        ComponentMapper::new(Arc::clone(&runtime), component, &json!({"prefix": "acme-"})).unwrap();
+
+    let token = mapper
+        .map(
+            &settings(&[("attribute", "team"), ("claim", "department")]),
+            MappedToken::default().with_value("sub", Value::from("alice")),
+            &subject(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(token.claims()["department"], "acme-red");
+    assert_eq!(token.claims()["sub"], "alice");
 }
