@@ -80,6 +80,11 @@ impl CustomViolation {
         }
     }
 
+    /// The value is refused without saying why, e.g. because the validator could not decide.
+    pub fn invalid_value() -> Self {
+        Self::new(message::INVALID_VALUE)
+    }
+
     #[must_use]
     pub fn with_parameters(self, parameters: impl IntoIterator<Item = String>) -> Self {
         Self {

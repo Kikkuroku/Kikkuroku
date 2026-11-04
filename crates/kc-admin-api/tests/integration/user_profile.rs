@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
 use crate::common::{Harness, REALM, TENANT, admin_path, created_id};
+use async_trait::async_trait;
 use axum::http::StatusCode;
-use kc_core::user_profile::{CustomValidator, CustomViolation, ValidatorRegistry};
-use kc_model::{ProviderId, StringMap};
+use kc_core::user_profile::{AsyncValidator, CustomValidator, CustomViolation, ValidatorRegistry};
+use kc_model::{ProviderId, RealmContext, StringMap};
 use serde_json::{Value, json};
 
 fn names(attributes: &Value) -> Vec<&str> {
@@ -327,4 +328,106 @@ async fn custom_validators_of_the_state_check_user_attributes() {
         )
         .await;
     assert_eq!(even.status, StatusCode::CREATED, "{}", even.body);
+}
+
+const NO_X: &str = "noX";
+const REMOTE: &str = "remote-check";
+
+/// Refuses values containing `x`, after yielding: an awaited validator.
+struct Remote;
+
+#[async_trait]
+impl AsyncValidator for Remote {
+    async fn check(
+        &self,
+        _: RealmContext,
+        _: &StringMap,
+        value: &str,
+    ) -> Result<(), CustomViolation> {
+        tokio::task::yield_now().await;
+        if value.contains('x') {
+            Err(CustomViolation::new(NO_X))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[tokio::test]
+async fn awaited_validators_check_users_created_updated_and_imported() {
+    let validators =
+        ValidatorRegistry::new().with_awaited(ProviderId::parse(REMOTE).unwrap(), Arc::new(Remote));
+    let harness = Harness::configured(|state| state.with_validators(validators)).await;
+    let admin = harness.admin().await;
+    let path = admin_path("/settings/user-profile");
+    let current = harness.get(&path, &admin).await;
+    let attributes: Vec<Value> = current.body["attributes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .cloned()
+        .chain([json!({
+            "name": CODE,
+            "validations": [{"type": "custom", "validator": REMOTE}],
+        })])
+        .collect();
+    let configured = harness
+        .put(
+            &path,
+            &admin,
+            json!({"attributes": attributes, "groups": current.body["groups"]}),
+        )
+        .await;
+    assert_eq!(configured.status, StatusCode::OK, "{}", configured.body);
+
+    let refused = harness
+        .post(
+            &admin_path("/users"),
+            &admin,
+            json!({"username": "jane", "attributes": {CODE: ["xyz"]}}),
+        )
+        .await;
+    assert_eq!(refused.fields(), ["attributes.code"]);
+    assert_eq!(refused.body["errors"][0]["code"], NO_X);
+    let created = harness
+        .post(
+            &admin_path("/users"),
+            &admin,
+            json!({"username": "jane", "attributes": {CODE: ["abc"]}}),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+
+    let user = admin_path(&format!("/users/{}", created.body["id"].as_str().unwrap()));
+    let read = harness.get(&user, &admin).await;
+    let updated = harness
+        .put_if(
+            &user,
+            &admin,
+            json!({"username": "jane", "attributes": {CODE: ["max"]}}),
+            read.etag().unwrap(),
+        )
+        .await;
+    assert_eq!(updated.fields(), ["attributes.code"], "{}", updated.body);
+
+    let imported = |code: &str| {
+        json!({
+            "version": 1,
+            "realm": {"name": REALM},
+            "users": [{"username": "joe", "attributes": {CODE: [code]}}],
+        })
+    };
+    let refused = harness
+        .post(&admin_path("/imports"), &admin, imported("xyz"))
+        .await;
+    assert_eq!(
+        refused.fields(),
+        ["users[0].attributes.code"],
+        "{}",
+        refused.body
+    );
+    let accepted = harness
+        .post(&admin_path("/imports"), &admin, imported("abc"))
+        .await;
+    assert_eq!(accepted.status, StatusCode::OK, "{}", accepted.body);
 }

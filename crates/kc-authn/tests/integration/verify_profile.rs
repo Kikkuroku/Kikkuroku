@@ -1,4 +1,4 @@
-use crate::common::{EMAIL, FIRST_NAME, Fixture, LAST_NAME};
+use crate::common::{EMAIL, FIRST_NAME, Fixture, LAST_NAME, checked_remotely, remote};
 use chrono::Utc;
 use kc_authn::level::Standing;
 use kc_authn::vocabulary::event_detail;
@@ -186,4 +186,27 @@ async fn attributes_of_a_scope_are_required_only_when_the_login_requests_it() {
         panic!("the completed profile ends the actions, got {completed:?}");
     };
     assert_eq!(user.attribute(PHONE), Some(NUMBER));
+}
+
+#[tokio::test]
+async fn stored_values_awaited_validators_refuse_are_completed_before_the_login_ends() {
+    let f = Fixture::new(|realm| checked_remotely(realm, attribute::LAST_NAME))
+        .await
+        .with_validators(remote());
+    let user = f.user(false).await;
+    assert!(
+        matches!(
+            f.actions(f.session(&[]), user.clone(), None).await,
+            ActionsResult::Done { .. }
+        ),
+        "a profile the validator accepts passes"
+    );
+    let user = f
+        .save(User {
+            last_name: Some("Abadi".to_owned()),
+            ..user
+        })
+        .await;
+    let shown = f.actions(f.session(&[]), user, None).await;
+    assert!(profile_page(&shown).is_some(), "{shown:?}");
 }

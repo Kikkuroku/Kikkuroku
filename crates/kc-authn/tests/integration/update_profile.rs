@@ -1,4 +1,4 @@
-use crate::common::Fixture;
+use crate::common::{Fixture, checked_remotely, refused_remotely, remote};
 use chrono::Utc;
 use kc_authn::level::Standing;
 use kc_authn::vocabulary::event_detail;
@@ -272,4 +272,38 @@ async fn profile_pages_carry_input_kinds_options_and_groups() {
         .expect("the e-mail field");
     assert_eq!(email.input, kc_authn::FieldInput::default());
     assert_eq!(email.group, None);
+}
+
+#[tokio::test]
+async fn awaited_validators_check_the_completed_profile() {
+    let f = Fixture::new(|realm| checked_remotely(realm, attribute::LAST_NAME))
+        .await
+        .with_validators(remote());
+    let user = jane(&f).await;
+    let (session, _, _) = shown(run(&f, updating(&f), &user, None).await);
+    let (session, _, errors) = shown(
+        run(
+            &f,
+            session,
+            &user,
+            Some(profile(OLD_EMAIL, FIRST_NAME, "Abadi")),
+        )
+        .await,
+    );
+    assert!(
+        refused_remotely(&errors, attribute::LAST_NAME),
+        "{errors:?}"
+    );
+    let done = run(
+        &f,
+        session,
+        &user,
+        Some(profile(OLD_EMAIL, FIRST_NAME, LAST_NAME)),
+    )
+    .await;
+    assert!(
+        matches!(done.result, ActionsResult::Done { .. }),
+        "{:?}",
+        done.result
+    );
 }

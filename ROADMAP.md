@@ -965,8 +965,9 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
       measured *(40 µs per call, p99 52 µs; m24-wasm-extensions.md)*
 - [x] IdP mappers as components: the account's profile and attributes; roles and groups stay
       with built-in mappers. One component may implement several extension points
-- [ ] Profile validators as components (an asynchronous check before the profile's synchronous
-      rules)
+- [x] Profile validators as components: awaited validators give verdicts before the profile's
+      synchronous rules run, on every path that validates a profile; values without one are
+      refused
 - [ ] Event sinks as components; outbound HTTP through `wasi:http` with declared hosts, address
       checks and limits
 - [ ] Tenants' components: admin API (install, update, enable, remove), content-addressed module

@@ -1,5 +1,5 @@
-//! A protocol mapper and identity provider mapper for the host's tests; its `behaviour` setting
-//! picks what it does.
+//! A protocol mapper, identity provider mapper and profile validator for the host's tests; its
+//! `behaviour` setting picks what it does.
 
 use serde_json::{Map, Value, json};
 
@@ -10,6 +10,7 @@ wit_bindgen::generate!({
         world test-mapper {
             include kikkuroku:extension/protocol-mapper-component@0.1.0;
             include kikkuroku:extension/idp-mapper-component@0.1.0;
+            include kikkuroku:extension/profile-validator-component@0.1.0;
         }
     ",
     path: "../../../../../wit",
@@ -19,6 +20,7 @@ wit_bindgen::generate!({
 
 use exports::kikkuroku::extension::idp_mapper::{self, Account, Mapping as IdentityMapping};
 use exports::kikkuroku::extension::plugin::{self, Metadata};
+use exports::kikkuroku::extension::profile_validator::{self, ValueCheck, Violation};
 use exports::kikkuroku::extension::protocol_mapper::{self, Failure, Mapping, Token};
 use kikkuroku::extension::log::{Level, log};
 
@@ -48,7 +50,8 @@ impl plugin::Guest for TestMapper {
                         "behaviour": {
                             "enum": ["claim", "loop", "allocate", "panic", "garbage", "fail"]
                         },
-                        "claim": {"type": "string"}
+                        "claim": {"type": "string"},
+                        "forbidden": {"type": "string"}
                     },
                     "additionalProperties": false
                 })
@@ -104,6 +107,30 @@ impl idp_mapper::Guest for TestMapper {
             }),
             "fail" => Err(Failure::Unavailable("the test mapper is down".to_owned())),
             _ => team(mapping),
+        }
+    }
+}
+
+impl profile_validator::Guest for TestMapper {
+    /// Refuses values containing the word of the `forbidden` setting.
+    fn check_value(check: ValueCheck) -> Result<Option<Violation>, Failure> {
+        let setting = |name: &str| {
+            check
+                .settings
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.clone())
+        };
+        match setting("behaviour").as_deref() {
+            Some("panic") => panic!("the test validator panics"),
+            Some("fail") => Err(Failure::Unavailable("the test validator is down".to_owned())),
+            _ => {
+                let forbidden = setting("forbidden").unwrap_or_else(|| "forbidden".to_owned());
+                Ok(check.value.contains(&forbidden).then(|| Violation {
+                    message: "error-forbidden-word".to_owned(),
+                    parameters: vec![forbidden],
+                }))
+            }
         }
     }
 }

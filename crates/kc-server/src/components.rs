@@ -32,7 +32,9 @@ mod wasm {
 
     use futures::{StreamExt, TryStreamExt, stream};
     use kc_model::ProviderId;
-    use kc_wasm::{Component, ComponentIdpMapper, ComponentMapper, Limits, Runtime};
+    use kc_wasm::{
+        Component, ComponentIdpMapper, ComponentMapper, ComponentValidator, Limits, Runtime,
+    };
     use serde_json::Value;
     use tokio::fs;
     use tokio_stream::wrappers::ReadDirStream;
@@ -126,8 +128,8 @@ mod wasm {
         }))
     }
 
-    /// A component as an extension: it provides the protocol mapper and the identity provider
-    /// mapper named like it, those of the two it implements.
+    /// A component as an extension: it provides the protocol mapper, identity provider mapper
+    /// and profile validator named like it, those of them it implements.
     struct ComponentExtension {
         runtime: Arc<Runtime>,
         component: Arc<Component>,
@@ -157,11 +159,19 @@ mod wasm {
             } else {
                 extensions
             };
-            Ok(if component.maps_identities() {
+            let extensions = if component.maps_identities() {
                 let mapper =
                     ComponentIdpMapper::new(Arc::clone(runtime), Arc::clone(component), &settings)
                         .map_err(ExtensionError::new)?;
-                extensions.with_idp_mapper(id, Arc::new(mapper))
+                extensions.with_idp_mapper(id.clone(), Arc::new(mapper))
+            } else {
+                extensions
+            };
+            Ok(if component.validates_values() {
+                let validator =
+                    ComponentValidator::new(Arc::clone(runtime), Arc::clone(component), &settings)
+                        .map_err(ExtensionError::new)?;
+                extensions.with_awaited_validator(id, Arc::new(validator))
             } else {
                 extensions
             })

@@ -11,9 +11,11 @@ mod mapper;
 mod runtime;
 mod settings;
 mod subject;
+mod validator;
 
 pub use self::component::Component;
 pub use self::error::{WasmError, WasmErrorKind, WasmResult};
 pub use self::identity::ComponentIdpMapper;
 pub use self::mapper::ComponentMapper;
 pub use self::runtime::{Limits, Runtime};
+pub use self::validator::ComponentValidator;

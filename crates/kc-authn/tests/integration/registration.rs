@@ -1,6 +1,6 @@
 use std::num::NonZeroU32;
 
-use crate::common::Fixture;
+use crate::common::{BAD_VALUE, Fixture, checked_remotely, remote};
 use kc_authn::vocabulary::{field, message};
 use kc_authn::{FlowResult, Form, FormError, Message, Page, Run};
 use kc_core::{FieldErrorKind, PolicyViolation};
@@ -310,5 +310,46 @@ async fn registrations_need_the_terms_accepted_when_the_flow_asks() {
         matches!(&registered.result, FlowResult::Authenticated(user) if user.username.as_str() == JOHN),
         "{:?}",
         registered.result
+    );
+}
+
+#[tokio::test]
+async fn awaited_validators_check_the_registration_form() {
+    let f = registration(|realm| checked_remotely(realm, attribute::LAST_NAME))
+        .await
+        .with_validators(remote());
+    let shown = f.run(f.session(&[]), None, None).await;
+    let refused = f
+        .run(
+            shown.session,
+            Some(form(&[
+                (attribute::USERNAME, "john"),
+                (attribute::EMAIL, "john@example.com"),
+                (attribute::FIRST_NAME, "John"),
+                (attribute::LAST_NAME, "Abadi"),
+                (field::PASSWORD, PASSWORD),
+                (field::PASSWORD_CONFIRM, PASSWORD),
+            ])),
+            None,
+        )
+        .await;
+    assert!(
+        problems(&refused)
+            .iter()
+            .any(|(field, problem)| field == attribute::LAST_NAME && problem.contains(BAD_VALUE)),
+        "{:?}",
+        problems(&refused)
+    );
+    let done = f
+        .run(
+            refused.session,
+            Some(john("john", "john@example.com", PASSWORD, PASSWORD)),
+            None,
+        )
+        .await;
+    assert!(
+        matches!(done.result, FlowResult::Authenticated(_)),
+        "{:?}",
+        done.result
     );
 }
