@@ -1,0 +1,2 @@
+cargo:rerun-if-changed=build.rs
+cargo:rustc-env=DEBUG_OUTPUT_DIR=/home/andrzej/Documents/keycloak-rs/sdk/rust/target/debug/build/wit-bindgen-rust-macro-aa39923c50bcb365/out

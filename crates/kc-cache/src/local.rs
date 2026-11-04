@@ -5,7 +5,7 @@ use futures::stream::{self, BoxStream, StreamExt};
 use tokio::sync::broadcast;
 use tokio_stream::wrappers::BroadcastStream;
 
-use crate::bus::{BusError, Invalidation, InvalidationBus};
+use crate::bus::{BusError, BusNotice, Invalidation, InvalidationBus};
 
 /// Invalidations a subscription may fall behind by before it gets [`Invalidation::All`]
 /// instead of them.
@@ -41,12 +41,13 @@ impl InvalidationBus for LocalBus {
         Ok(())
     }
 
-    fn subscribe(&self) -> BoxStream<'static, Invalidation> {
+    fn subscribe(&self) -> BoxStream<'static, BusNotice> {
         stream::once(future::ready(Invalidation::All))
             .chain(
                 BroadcastStream::new(self.sender.subscribe())
                     .map(|received| received.unwrap_or(Invalidation::All)),
             )
+            .map(BusNotice::Invalidated)
             .boxed()
     }
 }
@@ -65,7 +66,7 @@ mod tests {
         bus.publish(&[realm]).await.unwrap();
         assert_eq!(
             received.take(2).collect::<Vec<_>>().await,
-            [Invalidation::All, realm]
+            [Invalidation::All, realm].map(BusNotice::Invalidated)
         );
     }
 
@@ -77,7 +78,7 @@ mod tests {
         bus.publish(&vec![tenant; CAPACITY + 1]).await.unwrap();
         assert_eq!(
             received.take(3).collect::<Vec<_>>().await,
-            [Invalidation::All, Invalidation::All, tenant]
+            [Invalidation::All, Invalidation::All, tenant].map(BusNotice::Invalidated)
         );
     }
 }
