@@ -9,14 +9,15 @@ use futures::{StreamExt, TryStreamExt, stream};
 use kc_core::{EventSink, SinkError};
 use kc_model::{Event, ProviderId};
 use kc_wasm::{
-    Component, ComponentIdpMapper, ComponentMapper, ComponentSink, ComponentValidator, HttpLimits,
-    Limits, Runtime, WasmErrorKind,
+    Component, ComponentIdpMapper, ComponentMapper, ComponentRoute, ComponentSink,
+    ComponentValidator, HttpLimits, Limits, Runtime, WasmErrorKind,
 };
 use serde_json::Value;
 use tokio::fs;
 use tokio_stream::wrappers::ReadDirStream;
 
 use super::MIB;
+use super::answering::ComponentRoutes;
 use super::observed::Observed;
 use crate::ServerConfig;
 use crate::config::{ComponentsConfig, resolve_reference};
@@ -172,10 +173,17 @@ impl Extension for ComponentExtension {
         } else {
             extensions
         };
-        Ok(if component.delivers_events() {
+        let extensions = if component.delivers_events() {
             let sink = ComponentSink::new(Arc::clone(runtime), Arc::clone(component), &settings)
                 .map_err(ExtensionError::new)?;
-            extensions.with_event_sink(id, Arc::new(ComponentEvents(sink)))
+            extensions.with_event_sink(id.clone(), Arc::new(ComponentEvents(sink)))
+        } else {
+            extensions
+        };
+        Ok(if component.answers_requests() {
+            let routes = ComponentRoute::new(Arc::clone(runtime), Arc::clone(component), &settings)
+                .map_err(ExtensionError::new)?;
+            extensions.with_component_routes(id, Arc::new(ComponentRoutes(routes)))
         } else {
             extensions
         })

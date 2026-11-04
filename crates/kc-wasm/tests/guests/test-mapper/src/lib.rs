@@ -1,5 +1,5 @@
-//! A protocol mapper, identity provider mapper, profile validator and event sink for the host's
-//! tests; its `behaviour` setting picks what it does.
+//! A protocol mapper, identity provider mapper, profile validator, event sink and routes for
+//! the host's tests; its `behaviour` setting, or the route's path, picks what it does.
 
 use serde_json::{Map, Value, json};
 
@@ -12,6 +12,7 @@ wit_bindgen::generate!({
             include kikkuroku:extension/idp-mapper-component@0.1.0;
             include kikkuroku:extension/profile-validator-component@0.1.0;
             include kikkuroku:extension/event-sink-component@0.1.0;
+            include kikkuroku:extension/route-component@0.1.0;
         }
     ",
     path: "../../../../../wit",
@@ -24,6 +25,9 @@ use exports::kikkuroku::extension::idp_mapper::{self, Account, Mapping as Identi
 use exports::kikkuroku::extension::plugin::{self, ExtensionPoint, Metadata};
 use exports::kikkuroku::extension::profile_validator::{self, ValueCheck, Violation};
 use exports::kikkuroku::extension::protocol_mapper::{self, Failure, Mapping, Token};
+use exports::kikkuroku::extension::route::{
+    self, Request as RouteRequest, Response as RouteResponse,
+};
 use kikkuroku::extension::http::{HttpError, Request, send};
 use kikkuroku::extension::log::{Level, log};
 
@@ -67,6 +71,7 @@ impl plugin::Guest for TestMapper {
                 ExtensionPoint::IdpMapper,
                 ExtensionPoint::ProfileValidator,
                 ExtensionPoint::EventSink,
+                ExtensionPoint::Route,
             ],
         }
     }
@@ -179,6 +184,82 @@ impl event_sink::Guest for TestMapper {
             500.. | 429 => Err(Failure::Unavailable(format!("answered {}", response.status))),
             status => Err(Failure::Refused(format!("answered {status}"))),
         }
+    }
+}
+
+impl route::Guest for TestMapper {
+    fn handle(request: RouteRequest) -> Result<RouteResponse, Failure> {
+        let installation = parse(&request.installation)?;
+        match request.path.as_str() {
+            "/hello" => {
+                let subject = request.subject.as_deref().map(parse).transpose()?;
+                Ok(json_response(
+                    200,
+                    &json!({
+                        "prefix": installation["prefix"],
+                        "realm": request.context.realm,
+                        "user": subject.map(|subject| subject["username"].clone()),
+                        "query": request.query,
+                    }),
+                ))
+            }
+            "/echo" => Ok(json_response(
+                201,
+                &json!({
+                    "method": request.method,
+                    "body": String::from_utf8_lossy(&request.body),
+                    "headers": request
+                        .headers
+                        .iter()
+                        .map(|(name, _)| name.as_str())
+                        .collect::<Vec<_>>(),
+                }),
+            )),
+            "/cookie" => Ok(RouteResponse {
+                status: 200,
+                headers: vec![
+                    ("set-cookie".to_owned(), "KC_SESSION=taken; Path=/".to_owned()),
+                    ("content-security-policy".to_owned(), "default-src *".to_owned()),
+                    ("x-component".to_owned(), "kept".to_owned()),
+                    ("content-type".to_owned(), "text/html".to_owned()),
+                ],
+                body: b"<script>document.cookie</script>".to_vec(),
+            }),
+            "/http" => {
+                let url = installation["url"].as_str().unwrap_or("https://api.example.com/");
+                let sent = send(&Request {
+                    method: "GET".to_owned(),
+                    url: url.to_owned(),
+                    headers: Vec::new(),
+                    body: Vec::new(),
+                });
+                Ok(json_response(
+                    200,
+                    &json!({"sent": format!("{sent:?}")}),
+                ))
+            }
+            "/big" => Ok(RouteResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: vec![b'x'; 2 << 20],
+            }),
+            "/status" => Ok(RouteResponse {
+                status: 42,
+                headers: Vec::new(),
+                body: Vec::new(),
+            }),
+            "/fail" => Err(Failure::Unavailable("the route is down".to_owned())),
+            "/panic" => panic!("the route panics"),
+            _ => Ok(json_response(404, &json!({"error": "no such route"}))),
+        }
+    }
+}
+
+fn json_response(status: u16, body: &Value) -> RouteResponse {
+    RouteResponse {
+        status,
+        headers: vec![("content-type".to_owned(), "application/json".to_owned())],
+        body: body.to_string().into_bytes(),
     }
 }
 

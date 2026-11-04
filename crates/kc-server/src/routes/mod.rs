@@ -1,5 +1,8 @@
 pub(crate) mod broker_saml;
 pub(crate) mod ciba;
+mod components;
+
+pub(crate) use self::components::routes as component_routes;
 mod cookies;
 pub(crate) mod cors;
 mod csp;

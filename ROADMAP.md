@@ -994,7 +994,10 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
       provider mappers and profile validations naming an installation, through the admin API)
 - [x] Tenants' components: quotas per tenant (installations, stored module bytes)
 - [ ] Tenants' components: limits per tenant
-- [ ] Realm routes as components (`wasi:http/incoming-handler`)
+- [x] Realm routes as components (world `route-component`, the server's own request and
+      response records): the operator's and realms' components answer at
+      `…/realms/{realm}/ext/{name}`, with the token's subject; credentials withheld, cookies and
+      the server's security headers dropped, answers sandboxed by CSP
 - [ ] Authenticators and required actions as components (after M7 decision 6)
 - [ ] Guest crate for Rust, examples in Rust and JavaScript, author documentation
 - [ ] Tenants' components in tenant documents (export/import)
