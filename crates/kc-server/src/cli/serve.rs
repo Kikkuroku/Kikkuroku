@@ -12,6 +12,7 @@ use futures::future::OptionFuture;
 use kc_email::TrustAnchors;
 use kc_model::InstanceId;
 use tokio::net::TcpListener;
+use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use super::BoxError;
@@ -19,10 +20,19 @@ use crate::bootstrap::bootstrap;
 use crate::client_certificates::ClientCertificates;
 use crate::components;
 use crate::extension::Extensions;
-use crate::health::Draining;
-use crate::telemetry::Metrics;
+use crate::health::{Draining, HealthMonitor};
+use crate::jobs::FollowsInvalidations;
+use crate::telemetry::{Metrics, PoolStatistics};
 use crate::transfer::{self, ImportProviders};
 use crate::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_storage};
+
+mod job {
+    pub(super) const PURGE: &str = "purge";
+    pub(super) const OUTBOX: &str = "outbox";
+    pub(super) const EVENT_OUTBOX: &str = "event-outbox";
+    pub(super) const FEDERATION_SYNC: &str = "federation-sync";
+    pub(super) const INVALIDATIONS: &str = "invalidations";
+}
 
 pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxError> {
     let realm_components = components::realms(&config.components, &extensions)?;
@@ -102,6 +112,14 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
         Duration::from_secs(state.config().jobs.federation_sync_interval_secs.get()),
         shutdown.clone(),
     );
+    let monitor = monitor(
+        &state,
+        storage.invalidations,
+        storage.pool,
+        [&purge, &outbox, &event_outbox, &federation_sync],
+        invalidations.as_ref(),
+    )
+    .spawn(shutdown.clone());
     let drain = Duration::from_secs(stopping.timeout_secs);
     let (public, management) = tokio::join!(
         listen(public, app(state.clone()), shutdown.clone(), drain),
@@ -112,11 +130,37 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     outbox.await?;
     event_outbox.await?;
     federation_sync.await?;
+    monitor.await?;
     OptionFuture::from(invalidations).await.transpose()?;
     signals.await?;
     public?;
     management?;
     Ok(())
+}
+
+/// The health monitor of the instance, watching its cache, pool and background jobs.
+fn monitor(
+    state: &AppState,
+    followed: Option<Arc<dyn FollowsInvalidations>>,
+    pool: Option<Arc<dyn PoolStatistics>>,
+    [purge, outbox, events, federation]: [&JoinHandle<()>; 4],
+    invalidations: Option<&JoinHandle<()>>,
+) -> HealthMonitor {
+    let monitor = [
+        (job::PURGE, purge),
+        (job::OUTBOX, outbox),
+        (job::EVENT_OUTBOX, events),
+        (job::FEDERATION_SYNC, federation),
+    ]
+    .into_iter()
+    .chain(invalidations.map(|job| (job::INVALIDATIONS, job)))
+    .fold(state.health_monitor(), |monitor, (name, job)| {
+        monitor.with_job(name, job.abort_handle())
+    });
+    let monitor = followed
+        .into_iter()
+        .fold(monitor, HealthMonitor::with_cache);
+    pool.into_iter().fold(monitor, HealthMonitor::with_pool)
 }
 
 /// The certificate authorities of the configured PEM file, else none besides the Mozilla

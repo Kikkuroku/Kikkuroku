@@ -1,18 +1,25 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use axum::Router;
 use axum::body::Body;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{Method, Request, StatusCode};
 use chrono::Utc;
+use futures::StreamExt;
+use futures::stream::BoxStream;
 use http_body_util::BodyExt;
+use kc_cache::{BusError, BusNotice, CachedStore, Invalidation, InvalidationBus};
 use kc_core::{default_keys, provision_tenant};
 use kc_media::MediaType;
 use kc_model::{RealmId, Tenant, TenantId};
 use kc_server::config::{CacheConfig, ManagementConfig, StorageConfig};
 use kc_server::extension::Extensions;
 use kc_server::health::HealthCheck;
+use kc_server::jobs::FollowsInvalidations;
 use kc_server::telemetry::Metrics;
 use kc_server::{AppState, ServerConfig, app, management_app, open_storage};
+use kc_storage_memory::MemoryStore;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -74,6 +81,7 @@ async fn served(config: ServerConfig, extensions: Extensions) -> Server {
     .unwrap();
     let metrics = Metrics::install().unwrap().sampling(&storage);
     let state = AppState::new(storage.store, config).with_extensions(extensions);
+    state.health_monitor().round(false).await;
     Server {
         public: app(state.clone()),
         management: management_app(state.clone(), metrics),
@@ -125,22 +133,36 @@ fn json_of(reply: &Reply) -> Value {
     serde_json::from_str(&reply.body).unwrap()
 }
 
+/// The check `name` of a health answer.
+fn check_of(reply: &Reply, name: &str) -> Value {
+    json_of(reply)["checks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|check| check["name"] == name)
+        .cloned()
+        .unwrap_or_default()
+}
+
 #[tokio::test]
 async fn management_listener_serves_health() {
     let server = server(ServerConfig::default()).await;
-    for path in [LIVE, STARTED] {
-        let reply = get(&server.management, path).await;
-        assert_eq!(reply.status, StatusCode::OK, "{path}");
-        assert_eq!(json_of(&reply), json!({"status": "UP"}), "{path}");
-    }
+    let started = get(&server.management, STARTED).await;
+    assert_eq!(started.status, StatusCode::OK);
+    assert_eq!(json_of(&started), json!({"status": "UP"}));
+    let live = get(&server.management, LIVE).await;
+    assert_eq!(live.status, StatusCode::OK);
+    assert_eq!(json_of(&live)["status"], "UP");
     for path in [READY, HEALTH] {
         let ready = get(&server.management, path).await;
         assert_eq!(ready.status, StatusCode::OK, "{path}");
         assert_eq!(
             json_of(&ready),
             json!({"status": "UP", "checks": [
-                {"name": "storage", "status": "UP"},
-                {"name": "serving", "status": "UP"},
+                {"name": "storage", "status": "UP", "gate": "readiness"},
+                {"name": "clock", "status": "UP", "gate": "readiness"},
+                {"name": "event-outbox", "status": "UP", "gate": "report"},
+                {"name": "serving", "status": "UP", "gate": "readiness"},
             ]}),
             "{path}"
         );
@@ -162,8 +184,8 @@ async fn readiness_fails_while_draining_and_with_a_failing_check() {
     let draining = get(&server.management, READY).await;
     assert_eq!(draining.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(
-        json_of(&draining)["checks"][1],
-        json!({"name": "serving", "status": "DOWN", "reason": "shutting down"})
+        check_of(&draining, "serving"),
+        json!({"name": "serving", "status": "DOWN", "gate": "readiness", "reason": "shutting down"})
     );
     assert_eq!(get(&server.management, LIVE).await.status, StatusCode::OK);
 
@@ -174,9 +196,71 @@ async fn readiness_fails_while_draining_and_with_a_failing_check() {
     assert_eq!(ready.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(json_of(&ready)["status"], "DOWN");
     assert_eq!(
-        json_of(&ready)["checks"][1],
-        json!({"name": DIRECTORY, "status": "DOWN", "reason": DIRECTORY_DOWN})
+        check_of(&ready, DIRECTORY),
+        json!({"name": DIRECTORY, "status": "DOWN", "gate": "readiness", "reason": DIRECTORY_DOWN})
     );
+}
+
+#[tokio::test]
+async fn readiness_waits_for_the_first_report() {
+    let storage = open_storage(&StorageConfig::Memory, None).await.unwrap();
+    let state = AppState::new(storage.store, ServerConfig::default());
+    let management = management_app(state.clone(), Metrics::install().unwrap());
+    assert_eq!(
+        get(&management, READY).await.status,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert_eq!(get(&management, LIVE).await.status, StatusCode::OK);
+    state.health_monitor().round(false).await;
+    assert_eq!(get(&management, READY).await.status, StatusCode::OK);
+}
+
+/// A bus that is never heard: its subscription stays pending.
+#[derive(Debug)]
+struct Silent;
+
+#[async_trait]
+impl InvalidationBus for Silent {
+    async fn publish(&self, _: &[Invalidation]) -> Result<(), BusError> {
+        Ok(())
+    }
+
+    fn subscribe(&self) -> BoxStream<'static, BusNotice> {
+        futures::stream::pending().boxed()
+    }
+}
+
+#[tokio::test]
+async fn an_unheard_cache_degrades_without_failing_readiness() {
+    let cache = Arc::new(CachedStore::with_bus(
+        MemoryStore::new(),
+        kc_cache::CacheConfig::default(),
+        Arc::new(Silent),
+    ));
+    let following = tokio::spawn(cache.apply_invalidations());
+    let state = AppState::new(cache.clone(), ServerConfig::default());
+    let followed: Arc<dyn FollowsInvalidations> = cache;
+    state
+        .health_monitor()
+        .with_cache(followed)
+        .round(false)
+        .await;
+    let management = management_app(state, Metrics::install().unwrap());
+    let ready = get(&management, READY).await;
+    assert_eq!(ready.status, StatusCode::OK);
+    let report = json_of(&get(&management, HEALTH).await);
+    assert_eq!(report["status"], "DEGRADED");
+    let cache_check = report["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|check| check["name"] == "cache")
+        .cloned()
+        .unwrap();
+    assert_eq!(cache_check["status"], "DEGRADED");
+    assert_eq!(cache_check["gate"], "report");
+    assert!(cache_check["reason"].is_string());
+    following.abort();
 }
 
 const REQUEST_ID: &str = "x-request-id";
@@ -223,6 +307,24 @@ async fn health_can_stay_on_the_public_port() {
     assert_eq!(
         get(&server.public, "/health/ready").await.status,
         StatusCode::OK
+    );
+    server.state.draining().start();
+    let draining = get(&server.public, READY).await;
+    assert_eq!(draining.status, StatusCode::SERVICE_UNAVAILABLE);
+    let public = json_of(&draining);
+    assert!(
+        public["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|check| check.get("reason").is_none())
+    );
+    assert!(
+        json_of(&get(&server.management, READY).await)["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|check| check.get("reason").is_some())
     );
 }
 

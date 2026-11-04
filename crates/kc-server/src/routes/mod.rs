@@ -20,34 +20,61 @@ use kc_crypto::JwkSet;
 
 use crate::context::RealmRequest;
 use crate::error::ApiError;
-use crate::health::{HealthReport, Status};
+use crate::health::{self, HealthReport, Reasons, Status};
 use crate::paths;
 use crate::state::AppState;
 
 /// Liveness, startup and readiness, for any router whose state contains the [`AppState`].
-pub(crate) fn health<S>() -> Router<S>
+pub(crate) fn health<S>(reasons: Reasons) -> Router<S>
 where
     S: Clone + Send + Sync + 'static,
     AppState: FromRef<S>,
 {
     Router::new()
-        .route(paths::HEALTH, get(ready))
-        .route(paths::HEALTH_LIVE, get(up))
-        .route(paths::HEALTH_STARTED, get(up))
-        .route(paths::HEALTH_READY, get(ready))
+        .route(
+            paths::HEALTH,
+            get(move |State(state): State<AppState>| async move { ready(&state, reasons) }),
+        )
+        .route(
+            paths::HEALTH_LIVE,
+            get(move |State(state): State<AppState>| async move { live(&state, reasons) }),
+        )
+        .route(paths::HEALTH_STARTED, get(started))
+        .route(
+            paths::HEALTH_READY,
+            get(move |State(state): State<AppState>| async move { ready(&state, reasons) }),
+        )
 }
 
-/// Answering at all means the instance lives and started: it serves only once started.
-pub(crate) async fn up() -> Json<HealthReport> {
-    Json(HealthReport::UP)
+/// Answering at all means the instance started: it serves only once started.
+async fn started() -> Json<HealthReport> {
+    Json(HealthReport::of(Vec::new()))
 }
 
-/// Every readiness check; `503` unless all pass.
-pub(crate) async fn ready(State(state): State<AppState>) -> (StatusCode, Json<HealthReport>) {
-    let report = state.readiness().report().await;
-    let status = match report.status {
-        Status::Up => StatusCode::OK,
-        Status::Down => StatusCode::SERVICE_UNAVAILABLE,
+/// `503` only when the health monitor stopped reporting, never because of a dependency.
+fn live(state: &AppState, reasons: Reasons) -> (StatusCode, Json<HealthReport>) {
+    answer(
+        reasons.apply(health::liveness(state.health(), state.health_interval())),
+        |report| report.status() != Status::Down,
+    )
+}
+
+/// The monitor's latest report and whether the instance drains; `503` unless ready.
+fn ready(state: &AppState, reasons: Reasons) -> (StatusCode, Json<HealthReport>) {
+    answer(
+        reasons.apply(health::readiness(state.health(), state.draining())),
+        HealthReport::ready,
+    )
+}
+
+fn answer(
+    report: HealthReport,
+    passes: impl Fn(&HealthReport) -> bool,
+) -> (StatusCode, Json<HealthReport>) {
+    let status = if passes(&report) {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
     };
     (status, Json(report))
 }

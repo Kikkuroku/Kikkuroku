@@ -1,7 +1,7 @@
 use std::fmt;
 
 use async_trait::async_trait;
-use kc_model::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantId};
+use kc_model::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantId, Timestamp};
 use kc_storage::{
     Access, AdminPermissionRepository, AuthenticationFlowRepository,
     AuthenticationSessionRepository, ClientInitialAccessRepository, ClientRepository,
@@ -16,14 +16,15 @@ use kc_storage::{
     SystemTransaction, TenantRepository, TenantTransaction, UserConsentRepository, UserRepository,
     UserSessionRepository,
 };
-use sea_query::{Condition, SelectStatement};
+use sea_query::{Condition, Func, Query, SelectStatement};
 use sqlx::PgConnection;
+use sqlx::Row;
 use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
 use crate::error::OpResult;
 use crate::rows::{affected, count};
-use crate::schema::Table;
+use crate::schema::{Function, Table};
 use crate::session::Session;
 use crate::sql::{Run, delete};
 
@@ -314,6 +315,18 @@ impl SystemTransaction for PgSystemTransaction {
 
     fn job_leases(&self) -> &dyn JobLeaseRepository {
         self
+    }
+
+    async fn clock(&self) -> StorageResult<Timestamp> {
+        self.session
+            .read(EntityKind::Tenant, async |conn| {
+                Ok(Query::select()
+                    .expr(Func::cust(Function::ClockTimestamp))
+                    .fetch_one(conn)
+                    .await?
+                    .try_get(0)?)
+            })
+            .await
     }
 
     async fn commit(self: Box<Self>) -> StorageResult<()> {
