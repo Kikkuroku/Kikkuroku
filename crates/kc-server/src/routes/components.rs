@@ -81,6 +81,7 @@ struct Subject<'a> {
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route(&realm_route(&[EXTENSIONS, EXTENSION]), any(answer))
+        .route(&realm_route(&[EXTENSIONS, EXTENSION, ROOT]), any(answer))
         .route(&realm_route(&[EXTENSIONS, EXTENSION, REST]), any(answer))
 }
 
