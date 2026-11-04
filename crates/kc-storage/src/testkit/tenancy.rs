@@ -47,6 +47,8 @@ pub async fn tenant_crud(store: &dyn Store) {
         realms: Some(Limit::At(3)),
         clients: Some(Limit::Unlimited),
         users: Some(Limit::At(u64::MAX)),
+        extensions: Some(Limit::At(20)),
+        extension_module_bytes: Some(Limit::Unlimited),
     };
     assert_eq!(acme.limits, TenantLimits::default());
     let renamed = tenants

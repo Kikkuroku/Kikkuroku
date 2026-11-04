@@ -4,6 +4,7 @@
 mod admin;
 mod mappers;
 mod sinks;
+mod usage;
 mod validators;
 
 use std::collections::BTreeSet;

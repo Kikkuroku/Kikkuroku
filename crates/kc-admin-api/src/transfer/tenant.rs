@@ -128,7 +128,7 @@ pub async fn import_tenant(
         tenant,
     };
     let (tenant, admin) = provision(store, provisioning).await?;
-    match filled(store, &tenant, &admin, document, import).await {
+    match Box::pin(filled(store, &tenant, &admin, document, import)).await {
         Ok(realms) => {
             let report = TenantImportReport {
                 tenant: TenantRepresentation::from(&tenant),

@@ -65,6 +65,7 @@ async fn quotas_count_across_the_tenant_s_realms() {
         realms: Some(2),
         clients: Some(built_in + 2),
         users: Some(3),
+        ..Quotas::default()
     };
     assert_eq!(
         counted(tx.as_ref(), quotas, Quota::Realms).await,

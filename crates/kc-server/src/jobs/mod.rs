@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use chrono::{TimeDelta, Utc};
 use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt, TryStreamExt, stream};
-use kc_cache::CachedStore;
+use kc_cache::{CachedStore, Coherence};
 use kc_model::{InstanceId, JobName, Realm, SaturatingTime, Tenant, Timestamp};
 use kc_storage::{Page, StorageResult, Store, TenantTransaction};
 use tokio::task::JoinHandle;
@@ -103,6 +103,8 @@ pub trait FollowsInvalidations: Send + Sync {
     fn announce_start(&self);
 
     fn redeliver(&self) -> BoxFuture<'static, ()>;
+
+    fn coherence(&self) -> Coherence;
 }
 
 impl<S: Store> FollowsInvalidations for CachedStore<S> {
@@ -116,6 +118,10 @@ impl<S: Store> FollowsInvalidations for CachedStore<S> {
 
     fn redeliver(&self) -> BoxFuture<'static, ()> {
         CachedStore::redeliver(self).boxed()
+    }
+
+    fn coherence(&self) -> Coherence {
+        CachedStore::coherence(self)
     }
 }
 

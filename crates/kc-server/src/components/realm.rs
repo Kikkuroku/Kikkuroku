@@ -377,6 +377,12 @@ impl InspectedComponent for Inspected {
             .check_installation(settings)
             .map_err(|error| error.to_string())
     }
+
+    fn check_usage(&self, settings: &StringMap) -> Result<(), String> {
+        self.0
+            .check_usage(settings)
+            .map_err(|error| error.to_string())
+    }
 }
 
 #[cfg(test)]

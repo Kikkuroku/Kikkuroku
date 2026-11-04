@@ -1,5 +1,5 @@
 //! What a tenant may use: how many requests each instance serves it, and how many realms,
-//! clients and users it may hold.
+//! clients, users and components it may hold.
 
 use std::num::NonZeroU32;
 
@@ -72,6 +72,12 @@ pub struct TenantLimits {
     /// Users it may hold across its realms, service accounts not counted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub users: Option<Limit<u64>>,
+    /// Components installed across its realms.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extensions: Option<Limit<u64>>,
+    /// Bytes of the component modules stored across its realms.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extension_module_bytes: Option<Limit<u64>>,
 }
 
 impl TenantLimits {
@@ -89,6 +95,10 @@ impl TenantLimits {
             realms: self.realms.or(defaults.realms),
             clients: self.clients.or(defaults.clients),
             users: self.users.or(defaults.users),
+            extensions: self.extensions.or(defaults.extensions),
+            extension_module_bytes: self
+                .extension_module_bytes
+                .or(defaults.extension_module_bytes),
         }
     }
 
@@ -103,16 +113,21 @@ impl TenantLimits {
             realms: at_most(self.realms),
             clients: at_most(self.clients),
             users: at_most(self.users),
+            extensions: at_most(self.extensions),
+            extension_module_bytes: at_most(self.extension_module_bytes),
         }
     }
 }
 
-/// How many realms, clients and users a tenant may hold at most; `None` is unlimited.
+/// How many realms, clients, users and components a tenant may hold at most; `None` is
+/// unlimited.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Quotas {
     pub realms: Option<u64>,
     pub clients: Option<u64>,
     pub users: Option<u64>,
+    pub extensions: Option<u64>,
+    pub extension_module_bytes: Option<u64>,
 }
 
 /// What a quota counts.
@@ -122,6 +137,10 @@ pub enum Quota {
     Clients,
     /// Users, service accounts not counted.
     Users,
+    /// Installed components.
+    Extensions,
+    /// Bytes of the stored component modules.
+    ExtensionModuleBytes,
 }
 
 impl Quotas {
@@ -132,6 +151,8 @@ impl Quotas {
             Quota::Realms => self.realms,
             Quota::Clients => self.clients,
             Quota::Users => self.users,
+            Quota::Extensions => self.extensions,
+            Quota::ExtensionModuleBytes => self.extension_module_bytes,
         }
     }
 }
@@ -190,8 +211,8 @@ mod tests {
             own.over(defaults).quotas(),
             Quotas {
                 realms: Some(3),
-                clients: None,
                 users: Some(5),
+                ..Quotas::default()
             }
         );
     }
