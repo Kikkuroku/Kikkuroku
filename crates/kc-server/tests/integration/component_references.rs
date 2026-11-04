@@ -29,16 +29,20 @@ const PASSWORD: &str = "pull-secret";
 const TOKEN: &str = "registry-token";
 const MANIFEST: &str = "application/vnd.oci.image.manifest.v1+json";
 
+/// Bytes the registry serves.
+type Blob = Arc<[u8]>;
+/// The `Authorization` of each token request, in order.
+type TokenRequests = Arc<Mutex<Vec<Option<String>>>>;
+
 /// What the registry serves and how it behaves.
 #[derive(Clone)]
 struct Registry {
-    component: Arc<Vec<u8>>,
-    manifest: Arc<Vec<u8>>,
+    component: Blob,
+    manifest: Blob,
     address: SocketAddr,
     /// Answers `503` to this many requests for the manifest first.
     failures: Arc<Mutex<u32>>,
-    /// The `Authorization` of each token request.
-    token_requests: Arc<Mutex<Vec<Option<String>>>>,
+    token_requests: TokenRequests,
 }
 
 fn manifest(component: &[u8], layer_type: &str) -> Vec<u8> {
@@ -79,11 +83,7 @@ async fn manifests(State(registry): State<Registry>, headers: HeaderMap) -> Resp
     if failing {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
-    (
-        [(CONTENT_TYPE, MANIFEST)],
-        registry.manifest.as_ref().clone(),
-    )
-        .into_response()
+    ([(CONTENT_TYPE, MANIFEST)], registry.manifest.to_vec()).into_response()
 }
 
 async fn token(State(registry): State<Registry>, headers: HeaderMap) -> Response {
@@ -127,15 +127,15 @@ async fn blobs(
 }
 
 async fn storage(State(registry): State<Registry>) -> Vec<u8> {
-    registry.component.as_ref().clone()
+    registry.component.to_vec()
 }
 
 async fn started(layer_type: &str, failures: u32) -> Registry {
     let component = tokio::fs::read(WHOAMI).await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let registry = Registry {
-        manifest: Arc::new(manifest(&component, layer_type)),
-        component: Arc::new(component),
+        manifest: Blob::from(manifest(&component, layer_type)),
+        component: Blob::from(component),
         address: listener.local_addr().unwrap(),
         failures: Arc::new(Mutex::new(failures)),
         token_requests: Arc::default(),
