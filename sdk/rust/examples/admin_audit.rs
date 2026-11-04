@@ -1,5 +1,5 @@
-//! An event sink sending the realm's admin events to an audit service, with the installation's
-//! secret `token` as bearer; login events are not sent.
+//! An event sink sending the realm's admin events to the audit service at the installation's
+//! `url`, with its secret `token` as bearer; login events are not sent.
 
 kikkuroku_extension::bindings!(event_sink);
 
@@ -43,7 +43,7 @@ impl plugin::Guest for AdminAudit {
                 .to_string(),
             ),
             usage_schema: None,
-            hosts: vec!["*.example.com".to_owned()],
+            hosts: vec!["{url}".to_owned()],
         }
     }
 }

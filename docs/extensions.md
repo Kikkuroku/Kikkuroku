@@ -27,7 +27,10 @@ Every component also exports `plugin.describe`, answered once when the server lo
   marked `"writeOnly": true`;
 - `usage-schema`: the JSON Schema of the settings of each use (a mapper's or a validation's
   settings), an object of string values;
-- `hosts`: the hosts it sends HTTP to, `*.example.com` for subdomains; at most 64.
+- `hosts`: the hosts it sends HTTP to, `*.example.com` for subdomains; at most 64. `{url}` stands
+  for the host of the URL in the installation setting `url` (a property of the installation
+  schema that is not secret): a component that sends where it is told declares that, and whoever
+  installs it sets `url`, without rebuilding it.
 
 A schema is at most 64 KiB and self-contained: `$ref` and `$schema` outside it are not
 resolved. Its regular expressions (at most 32) use Rust's `regex` syntax, which has no

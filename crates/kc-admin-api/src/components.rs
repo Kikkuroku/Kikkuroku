@@ -17,7 +17,8 @@ pub struct ComponentDescription {
     pub version: String,
     /// The extension points it implements.
     pub points: Vec<String>,
-    /// The hosts it sends HTTP requests to.
+    /// The hosts it sends HTTP requests to; `{setting}` stands for the host of the URL in that
+    /// installation setting.
     pub hosts: Vec<String>,
     /// JSON Schema of its installation settings.
     pub installation_schema: Option<Value>,

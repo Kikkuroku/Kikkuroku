@@ -7,6 +7,10 @@ use serde_json::json;
 use super::{EXTENSIONS, MODULES, NAME, enabled, extension, fixture, installation, module, server};
 
 const API_KEY: &str = "an api key of acme";
+const AUDIT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../kc-wasm/tests/fixtures/examples/admin_audit.wasm"
+);
 
 #[tokio::test]
 async fn a_realm_installs_an_uploaded_component() {
@@ -120,6 +124,31 @@ async fn installations_are_checked_against_the_component_s_schema() {
             );
         });
     assert_eq!(server.get(EXTENSIONS).await, (StatusCode::OK, json!([])));
+}
+
+#[tokio::test]
+async fn installations_set_the_hosts_their_components_name() {
+    let server = server(enabled).await;
+    let bytes = tokio::fs::read(AUDIT).await.unwrap();
+    let (status, uploaded) = server.upload(bytes).await;
+    assert_eq!(status, StatusCode::CREATED, "{uploaded}");
+    assert_eq!(uploaded["hosts"], json!(["{url}"]));
+    let hash = uploaded["hash"].as_str().unwrap();
+    let install = |name: &'static str, url: &'static str| {
+        let body = installation(name, hash, &json!({"url": url, "token": "t0ken"}));
+        let server = &server;
+        async move { server.json(Method::POST, EXTENSIONS, &body).await }
+    };
+
+    let (status, body) = install("audit", "https://audit.acme.example/events").await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (status, body) = install("broken", "https://").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["errors"][0]["field"], "settings", "{body}");
+    assert!(
+        body["errors"][0]["parameters"].to_string().contains("/url"),
+        "{body}"
+    );
 }
 
 #[tokio::test]
