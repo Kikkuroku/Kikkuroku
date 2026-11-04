@@ -20,10 +20,12 @@ const AUTHORIZATION: &str = "Basic a2Fma2E6c2VjcmV0";
 
 /// A record the API took: its topic, `Content-Type`, `Authorization` and body.
 type Produced = (String, String, Option<String>, Value);
+/// The records the API took, in order.
+type Records = Arc<Mutex<Vec<Produced>>>;
 
 /// Answers by topic: `missing` does not exist, `failing` does not write, `busy` is down.
 async fn produce(
-    State(produced): State<Arc<Mutex<Vec<Produced>>>>,
+    State(produced): State<Records>,
     Path(topic): Path<String>,
     headers: HeaderMap,
     Json(body): Json<Value>,
@@ -57,7 +59,7 @@ async fn produce(
     }
 }
 
-async fn api() -> (Arc<Mutex<Vec<Produced>>>, SocketAddr) {
+async fn api() -> (Records, SocketAddr) {
     let produced = Arc::default();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
