@@ -31,7 +31,7 @@ const FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../kc-wasm/tests/fixtures/test-mapper.wasm"
 );
-const COMPONENT: &str = "test-mapper";
+pub(crate) const COMPONENT: &str = "test-mapper";
 const TOKEN_ENDPOINT: &str = "/t/acme/realms/main/protocol/openid-connect/token";
 const TENANT: &str = "acme";
 const REALM: &str = "main";
@@ -41,10 +41,10 @@ const SERVICE_ACCOUNT: &str = "service-account-backend";
 const API_KEY: &str = "an api key";
 
 /// A directory holding the test component and a secret file, removed when dropped.
-struct Directory(PathBuf);
+pub(crate) struct Directory(PathBuf);
 
 impl Directory {
-    async fn new() -> Self {
+    pub(crate) async fn new() -> Self {
         let path = std::env::temp_dir().join(TenantId::generate().to_string());
         fs::create_dir_all(&path).await.unwrap();
         fs::copy(FIXTURE, path.join(format!("{COMPONENT}.wasm")))
@@ -56,11 +56,11 @@ impl Directory {
         Self(path)
     }
 
-    fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.0
     }
 
-    fn config(&self, section: Value) -> ServerConfig {
+    pub(crate) fn config(&self, section: Value) -> ServerConfig {
         ServerConfig {
             components: ComponentsConfig {
                 directory: Some(self.0.clone()),

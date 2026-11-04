@@ -9,7 +9,7 @@ use wasmtime::{
     UpdateDeadline,
 };
 
-use crate::bindings::ProtocolMapperComponent;
+use crate::bindings::plugin::PluginComponent;
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
 use crate::host::HostState;
 
@@ -61,7 +61,7 @@ impl Runtime {
         let engine = Engine::new(&config(limits)).map_err(host)?;
         let mut linker = Linker::new(&engine);
         wasmtime_wasi::p2::add_to_linker_async(&mut linker).map_err(host)?;
-        ProtocolMapperComponent::add_to_linker::<_, wasmtime::component::HasSelf<_>>(
+        PluginComponent::add_to_linker::<_, wasmtime::component::HasSelf<_>>(
             &mut linker,
             |state| state,
         )

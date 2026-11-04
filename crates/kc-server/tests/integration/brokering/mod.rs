@@ -18,12 +18,13 @@ use kc_model::{
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{BrokeringConfig, CacheConfig, StorageConfig};
-use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
+use kc_server::{AppState, Extensions, OidcServices, ServerConfig, app, open_store};
 use kc_storage::TenantTransaction;
 use tokio::net::TcpListener;
 use tower::ServiceExt;
 use url::Url;
 
+mod components;
 mod stored_tokens;
 
 const PROTOCOL: &str = "/t/acme/realms/main/protocol/openid-connect";
@@ -143,6 +144,19 @@ async fn server_with(
     idp: &FakeIdp,
     setup: impl AsyncFnOnce(&dyn TenantTransaction, &Realm),
 ) -> Router {
+    server_configured(idp, setup, ServerConfig::default(), Extensions::default())
+        .await
+        .0
+}
+
+/// The server of [`server_with`] with `config`, brokering over `http` allowed, and
+/// `extensions`; and its state.
+async fn server_configured(
+    idp: &FakeIdp,
+    setup: impl AsyncFnOnce(&dyn TenantTransaction, &Realm),
+    config: ServerConfig,
+    extensions: Extensions,
+) -> (Router, AppState) {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -186,10 +200,13 @@ async fn server_with(
             allow_http: true,
             ..BrokeringConfig::default()
         }),
-        ..ServerConfig::default()
+        ..config
     };
-    let oidc = OidcServices::for_config(&config).unwrap();
-    app(AppState::new(store, config).with_oidc(oidc))
+    let oidc = OidcServices::extended(&config, &extensions).unwrap();
+    let state = AppState::new(store, config)
+        .with_oidc(oidc)
+        .with_extensions(extensions);
+    (app(state.clone()), state)
 }
 
 async fn send(app: &Router, request: Request<Body>) -> (StatusCode, HeaderMap, String) {

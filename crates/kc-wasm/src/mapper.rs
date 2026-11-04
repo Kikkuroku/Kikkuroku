@@ -6,10 +6,11 @@ use kc_model::StringMap;
 use kc_oidc::{CustomMapper, MappedToken, MapperError, TokenSubject};
 use serde_json::{Map, Value};
 
-use crate::bindings::exports::kikkuroku::extension::protocol_mapper::{
-    CallContext, Failure, Mapping, Token,
+use crate::bindings::plugin::kikkuroku::extension::types::{CallContext, Failure};
+use crate::bindings::protocol_mapper::exports::kikkuroku::extension::protocol_mapper::{
+    Mapping, Token,
 };
-use crate::component::Component;
+use crate::component::{Component, declined};
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
 use crate::runtime::Runtime;
 use crate::subject;
@@ -101,13 +102,4 @@ fn mapped(answer: Result<Token, Failure>) -> WasmResult<MappedToken> {
         .audiences
         .into_iter()
         .fold(with_claims, MappedToken::with_audience))
-}
-
-fn declined(failure: &Failure) -> WasmError {
-    let (reason, message) = match failure {
-        Failure::Invalid(message) => ("invalid", message),
-        Failure::Unavailable(message) => ("unavailable", message),
-        Failure::Refused(message) => ("refused", message),
-    };
-    WasmError::new(WasmErrorKind::Declined, format!("{reason}: {message}"))
 }

@@ -963,8 +963,10 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
 - [x] Protocol mappers as components, the operator's from `components.directory` with their
       `[extensions.<name>]` settings (secret ones through `env:` and `file:`); overhead per call
       measured *(40 µs per call, p99 52 µs; m24-wasm-extensions.md)*
-- [ ] Profile validators (an asynchronous check before the profile's synchronous rules) and IdP
-      mappers as components
+- [x] IdP mappers as components: the account's profile and attributes; roles and groups stay
+      with built-in mappers. One component may implement several extension points
+- [ ] Profile validators as components (an asynchronous check before the profile's synchronous
+      rules)
 - [ ] Event sinks as components; outbound HTTP through `wasi:http` with declared hosts, address
       checks and limits
 - [ ] Tenants' components: admin API (install, update, enable, remove), content-addressed module

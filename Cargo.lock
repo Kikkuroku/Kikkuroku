@@ -2740,6 +2740,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "jsonschema",
+ "kc-broker",
  "kc-model",
  "kc-oidc",
  "serde",

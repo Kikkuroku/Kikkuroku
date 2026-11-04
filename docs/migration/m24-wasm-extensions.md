@@ -6,8 +6,8 @@ WebAssembly components that the operator installs for the whole installation and
 install for themselves, at runtime, without a restart. Both kinds implement the same traits, so
 the core does not tell them apart. Decision 16 of the roadmap.
 
-Status: protocol mappers as components of the operator work (crate `kc-wasm`, server feature
-`wasm`); the other worlds and tenants' components are design.
+Status: protocol mappers and identity provider mappers as components of the operator work
+(crate `kc-wasm`, server feature `wasm`); the other worlds and tenants' components are design.
 
 ## Keycloak
 
@@ -71,16 +71,33 @@ per call) and WASI 0.2, which compilers for `wasm32-wasip2` link into every comp
 linked with a context that has no preopened directories, no environment variables or arguments,
 stdin closed, stdout discarded and stderr kept per call (4 KiB, shown with a trap, e.g. a
 panic's message); every socket address is refused and name lookups are off. The worlds that may
-do I/O (`idp-mapper`, `event-sink`, routes, later steps and federation) will reach HTTP through
+do I/O (`event-sink`, routes, later steps and federation, maybe `idp-mapper`) will reach HTTP through
 `wasi:http/outgoing-handler`, sent by the host's client. A component importing anything the
 server does not link is refused when it is loaded.
 
-The first world, `protocol-mapper-component`, exports `protocol-mapper.map-claims`: it gets the
+A component may implement several worlds; the server asks every component through the world
+`plugin-component` (`plugin.describe` alone) and uses each extension point whose interface it
+exports: one file can be a protocol mapper and an identity provider mapper of the same name. A
+component exporting none of them is refused.
+
+The world `protocol-mapper-component` exports `protocol-mapper.map-claims`: it gets the
 call context (tenant and realm ids), the installation settings, the mapper's settings, the
 subject and the token so far (claims and audiences) and answers the token that replaces it. The
 subject is a JSON object: `user` (`id`, `username`, `email`, `emailVerified`, `firstName`,
 `lastName`, `attributes`), `clientId`, `roles` (`name`, `client` for client roles), `groups`
 (paths), `organizations` (aliases), `session` (`id`, `notes`) and `acr`.
+
+The world `idp-mapper-component` exports `idp-mapper.map-identity`: it gets the call context,
+the settings, the provider's identity (`provider`, `subject`, `username`, `email`,
+`emailVerified`, `firstName`, `lastName`, `claims`) and the account as the mappers before it
+shaped it (username, e-mail and whether it is verified, first and last name, attributes), and
+answers the account that replaces it. Roles and groups are left out: the account carries them
+as internal ids that components do not know, and a component naming any role could hand out
+admin roles past the checks that keep built-in mappers from granting them (m14-brokering.md).
+Built-in mappers (`claim_to_role`, `hardcoded_role`, `hardcoded_group`, membership translation)
+map them. `CustomIdpMapper::map` receives the realm of the mapper for the call context. A
+failure fails the login: `unavailable` and timeouts as `Unavailable`, everything else, an
+e-mail that is no address included, as `Misconfigured`.
 
 Components hold no state between calls: every call gets a fresh instance. What a component has
 to remember lives in its own service, called over HTTP. So every instance of the server answers

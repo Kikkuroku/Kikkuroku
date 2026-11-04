@@ -11,8 +11,8 @@ use kc_core::built_in_client_role;
 use kc_model::vocabulary::management::{self, role};
 use kc_model::{
     AdminRoleMapping, CustomMapping, Group, GroupId, IdentityProvider, IdpClaimToRole,
-    IdpHardcodedGroup, IdpHardcodedRole, IdpMapping, ProviderId, Role, RoleId, StringMap, SyncMode,
-    User,
+    IdpHardcodedGroup, IdpHardcodedRole, IdpMapping, ProviderId, RealmContext, Role, RoleId,
+    StringMap, SyncMode, User,
 };
 use serde_json::{Value, json};
 
@@ -189,6 +189,7 @@ struct ClaimedGroup;
 impl CustomIdpMapper for ClaimedGroup {
     async fn map(
         &self,
+        _: RealmContext,
         config: &StringMap,
         user: MappedUser,
         identity: &BrokeredIdentity,

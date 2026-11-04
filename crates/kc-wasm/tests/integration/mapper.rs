@@ -11,26 +11,7 @@ use kc_oidc::{CustomMapper, MappedToken, TokenSubject};
 use kc_wasm::{Component, ComponentMapper, Limits, Runtime, WasmErrorKind};
 use serde_json::{Value, json};
 
-const FIXTURE: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/tests/fixtures/test-mapper.wasm"
-);
-const NAME: &str = "test-mapper";
-const SECRET: &str = "s3cr3t-value";
-
-fn limits() -> Limits {
-    Limits {
-        cpu: Duration::from_millis(20),
-        wall: Duration::from_secs(5),
-        memory: 8 << 20,
-        concurrency: 8,
-    }
-}
-
-async fn component(runtime: &Runtime) -> Arc<Component> {
-    let bytes = tokio::fs::read(FIXTURE).await.unwrap();
-    Arc::new(Component::load(runtime, NAME, bytes).await.unwrap())
-}
+use crate::support::{NAME, SECRET, component, limits, settings};
 
 fn subject() -> TokenSubject {
     let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
@@ -54,13 +35,6 @@ fn subject() -> TokenSubject {
         audiences: BTreeMap::new(),
         acr: None,
     }
-}
-
-fn settings(entries: &[(&str, &str)]) -> StringMap {
-    entries
-        .iter()
-        .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
-        .collect()
 }
 
 async fn mapper(runtime: &Arc<Runtime>) -> ComponentMapper {
