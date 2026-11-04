@@ -406,7 +406,7 @@ configures them (`/admin/realms/{realm}/components`).
   are written by the crate's build script, one per set of points. The shared imports (`types`,
   `log`, `http`) are generated once in the crate, so its helpers (JSON documents as types,
   `Failure` from errors, logging, outbound requests) work with every component's bindings, and
-  a component imports only what it calls. The examples, one per point, are built into
+  a component imports only what it calls. The examples, one per point and `kafka_events`, are built into
   `crates/kc-wasm/tests/fixtures/examples` (`sdk/rust/build-examples.sh`) and run by the host's
   tests. Writing components: `docs/extensions.md`. Other languages use their own component
   tooling against `wit/`.
@@ -415,6 +415,23 @@ configures them (`/admin/realms/{realm}/components`).
   default StarlingMonkey backend makes 12 MiB, over `components.realms.module_max_bytes`, and
   imports `wasi:http` unless its HTTP features are disabled; the server links only WASI 0.2's
   other interfaces, so such a component is refused when it is loaded.
+
+## Kafka
+
+Kafka comes as the guest crate's example `kafka_events`, not as a producer in the server (the
+M10 plan had one behind a Cargo feature). Components have no sockets, so it produces through
+the Kafka REST API v2, which the Strimzi Kafka Bridge, Confluent REST Proxy and Redpanda serve.
+The server then holds no Kafka client and no librdkafka, and installing Kafka is installing a
+component:
+- **Configuration:** the event outbox, its retries and at-least-once delivery stay the server's.
+- **Producer:** acknowledgements, idempotence and TLS to the brokers are the proxy's
+  configuration.
+- **Records:** keyed `<tenant>/<realm>`, so a realm's events keep their order, optionally on a
+  topic per tenant.
+- **Not covered:** mTLS from the server to the proxy (the host's client presents no
+  certificate) and sealing records (AES-GCM in the plan), which a component could add.
+
+How to install it: `docs/extensions.md`, "Kafka".
 
 ## Measured
 

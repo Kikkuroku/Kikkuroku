@@ -120,7 +120,7 @@ What the crate offers besides the bindings:
 A component importing an interface its points do not have (`http` in a protocol mapper) is
 refused when it is loaded; the crate's bindings import only what the component uses.
 
-The examples in `sdk/rust/examples`, one per point, build with `cargo build --release --target
+The examples in `sdk/rust/examples` build with `cargo build --release --target
 wasm32-wasip2 --examples`; the server's tests run them (`crates/kc-wasm/tests/integration/
 examples.rs`, rebuilt by `sdk/rust/build-examples.sh`):
 
@@ -129,8 +129,36 @@ examples.rs`, rebuilt by `sdk/rust/build-examples.sh`):
 | `attribute_claim` | protocol mapper | copies a user attribute into a claim, with a prefix |
 | `claim_attributes` | identity provider mapper | copies what the provider claimed into an attribute |
 | `email_domain` | profile validator | takes e-mail addresses of the listed domains |
-| `admin_audit` | event sink | sends admin events to an audit service with a secret token |
+| `admin_audit` | event sink | sends admin events to the audit service at its `url`, with a secret token |
+| `kafka_events` | event sink | produces events to Kafka through its REST API (below) |
 | `whoami` | route | answers who calls, from the request's access token |
+
+### Kafka
+
+`kafka_events` produces every event the realm's listeners get to a Kafka topic, through the
+Kafka REST API v2 that the Strimzi Kafka Bridge, Confluent REST Proxy and Redpanda's HTTP proxy
+serve. Components send only HTTP, through the server, so the server holds no Kafka client.
+
+- **Settings:** `url` (the REST API, whose host the component may reach), `topic`,
+  `topicPerTenant` (`<topic>.<tenant id>`), and the secret `authorization` (the
+  `Authorization` header the API takes, such as `Basic …`).
+- **Records:** one per event, the event document as its JSON value, keyed `<tenant>/<realm>`, so
+  a realm's events stay in order in one partition.
+- **Delivery:** at least once. A redelivered event carries the same `event.id`, by which
+  consumers drop duplicates. Acknowledgements (`acks=all`) and idempotence are the proxy's
+  producer settings.
+- **Failures:** a missing topic (`404`) is refused; an unwritten record, `429` and `5xx` are
+  `unavailable`, and the outbox delivers them again.
+- **Where it sends:** a realm's installation reaches only a public `https` API. The operator's
+  may use an API in its own network with `components.private_networks`, and `http` with
+  `components.allow_http`. As `kafka-events.wasm` in `components.directory`:
+
+```toml
+[extensions.kafka-events]
+url = "http://kafka-bridge.kafka.svc:8080"
+topic = "kikkuroku-events"
+authorization = "file:/run/secrets/kafka-bridge-authorization"
+```
 
 ## JavaScript
 

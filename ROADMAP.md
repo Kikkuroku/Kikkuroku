@@ -446,13 +446,13 @@ are in place.
 - [x] Event sinks: log listener and HTTP webhook sink (signed payloads, retries, after commit)
 - [x] Graceful shutdown: readiness flips first, configurable drain delay
 - [x] `docs/migration/m10-observability.md` (metric names vs Keycloak's)
-- [ ] Event outbox and `EventSink` port: retryable/permanent errors, at-least-once delivery with
+- [x] Event outbox and `EventSink` port: retryable/permanent errors, at-least-once delivery with
       the event id as idempotency key, versioned payload with tenant, realm and admin actor; Kafka
       through an example component over the Kafka REST API (M24) instead of a producer in the
       server (record key `tenant/realm`, optional topic per tenant; `acks=all` and
       idempotence are the proxy's producer settings); never blocks startup; outbox lag metric
-      *(outbox, `EventSink`, versioned payload, webhook sink and lag metric done; the Kafka
-      component open)*
+      *(outbox, `EventSink`, versioned payload, webhook sink and lag metric done; Kafka as the
+      example component `kafka_events`, M24)*
 
 ### M11 — E-mail, registration & credential recovery
 
@@ -1001,8 +1001,9 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
       `component_calls` and `component_load` targets; `docs/threat-model.md`)*
 - [x] Hosts set by the installation: a declared `{url}` is the host of the URL in that
       installation setting, so published components are configured, not rebuilt
-- [ ] Kafka as an example component: events through the Kafka REST API v2 (Strimzi Kafka
+- [x] Kafka as an example component: events through the Kafka REST API v2 (Strimzi Kafka
       Bridge, Confluent REST Proxy, Redpanda) instead of a producer in the server (M10)
+      *(`sdk/rust/examples/kafka_events.rs`)*
 - [ ] Components installed by reference, as Grafana installs plugins: OCI artifacts pinned by
       digest, pulled at startup, listed in the Helm chart
 
