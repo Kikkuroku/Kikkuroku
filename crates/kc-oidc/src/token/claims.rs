@@ -180,3 +180,32 @@ pub(crate) fn unreserved(claims: Claims, also: &[&str]) -> Claims {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    use super::*;
+
+    #[test]
+    fn mappers_cannot_set_reserved_claims() {
+        let mapped: Claims = RESERVED_CLAIMS
+            .iter()
+            .chain(&[claim::SUBJECT, "team"])
+            .map(|name| ((*name).to_owned(), Value::from("forged")))
+            .collect();
+        let kept = unreserved(mapped.clone(), &[]);
+        assert_eq!(
+            kept.keys().map(String::as_str).collect::<Vec<_>>(),
+            [claim::SUBJECT, "team"]
+        );
+        let without_subject = unreserved(mapped, &[claim::SUBJECT]);
+        assert_eq!(
+            without_subject
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["team"]
+        );
+    }
+}

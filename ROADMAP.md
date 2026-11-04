@@ -887,7 +887,8 @@ Goal: a security-reviewed, fuzzed and documented release with supported deployme
 Needs: everything planned for 1.0.
 
 - [ ] Threat model per surface (login pages, token endpoint, admin API, brokering, SAML, LDAP);
-      checklist against OWASP ASVS L2 and RFC 9700
+      checklist against OWASP ASVS L2 and RFC 9700 *(`docs/threat-model.md`: WebAssembly
+      components)*
 - [ ] External security review and fixes
 - [x] Property tests (`proptest`) for validated names, claim paths, encodings, JOSE, OTP,
       request parameters, client credentials, claims, brute force and password policies

@@ -14,6 +14,11 @@ pub struct MappedToken {
 
 impl MappedToken {
     #[must_use]
+    pub fn from_parts(claims: Claims, audiences: BTreeSet<String>) -> Self {
+        Self { claims, audiences }
+    }
+
+    #[must_use]
     pub fn with_claim(self, path: &ClaimPath, value: Value, multivalued: bool) -> Self {
         Self {
             claims: with_claim(self.claims, path, value, multivalued),

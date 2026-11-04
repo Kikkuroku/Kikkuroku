@@ -13,6 +13,8 @@ use crate::point::ExtensionPoint;
 use crate::runtime::Runtime;
 
 const STATUSES: std::ops::RangeInclusive<u16> = 100..=599;
+/// Headers an answer may hold.
+const HEADERS: usize = 64;
 
 /// An HTTP request to a component's routes; `path` is below the component's prefix.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,8 +56,8 @@ impl ComponentRoute {
         })
     }
 
-    /// The component's answer to `request` in `realm`; one with a status outside 100–599 or
-    /// a body larger than the runtime's HTTP answers is refused.
+    /// The component's answer to `request` in `realm`; one with a status outside 100–599,
+    /// more than 64 headers or a body larger than the runtime's HTTP answers is refused.
     pub async fn handle(
         &self,
         realm: RealmContext,
@@ -101,6 +103,12 @@ fn answered(response: Response, limit: usize) -> WasmResult<RouteResponse> {
             format!("{} is no HTTP status", response.status),
         ));
     }
+    if response.headers.len() > HEADERS {
+        return Err(WasmError::new(
+            WasmErrorKind::Answer,
+            format!("the answer holds more than {HEADERS} headers"),
+        ));
+    }
     if response.body.len() > limit {
         return Err(WasmError::new(
             WasmErrorKind::Answer,
@@ -119,5 +127,27 @@ impl fmt::Debug for ComponentRoute {
         f.debug_struct("ComponentRoute")
             .field("component", &self.component)
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn response(status: u16, headers: usize, body: usize) -> Response {
+        Response {
+            status,
+            headers: vec![("x-header".to_owned(), "value".to_owned()); headers],
+            body: vec![b'x'; body],
+        }
+    }
+
+    #[test]
+    fn answers_are_bounded() {
+        assert!(answered(response(200, HEADERS, 16), 16).is_ok());
+        assert!(answered(response(99, 0, 0), 16).is_err());
+        assert!(answered(response(600, 0, 0), 16).is_err());
+        assert!(answered(response(200, HEADERS + 1, 0), 16).is_err());
+        assert!(answered(response(200, 0, 17), 16).is_err());
     }
 }

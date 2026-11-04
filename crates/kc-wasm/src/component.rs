@@ -29,6 +29,7 @@ use crate::bindings::route::RouteComponentIndices;
 use crate::bindings::route::exports::kikkuroku::extension::route::{
     Request as RouteRequest, Response as RouteResponse,
 };
+use crate::described;
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
 use crate::host::HostState;
 use crate::observer::Call;
@@ -36,6 +37,7 @@ use crate::outbound::Calls;
 use crate::point::ExtensionPoint;
 use crate::runtime::Runtime;
 use crate::settings::{self, Schema};
+use crate::text;
 
 /// The tenant of calls made while the component is installed.
 const INSTALLING: &str = "";
@@ -99,6 +101,7 @@ impl Component {
                 .map_err(|error| trapped(&error, &store))
         })
         .await?;
+        described::checked(&metadata)?;
         let declared: BTreeSet<ExtensionPoint> =
             metadata.points.iter().copied().map(Into::into).collect();
         let exports = |point: ExtensionPoint| match point {
@@ -466,16 +469,18 @@ async fn instance(
 /// What the component's own failure says, as an error: `unavailable` ones may pass later.
 pub(crate) fn declined(failure: &Failure) -> WasmError {
     match failure {
-        Failure::Invalid(message) => {
-            WasmError::new(WasmErrorKind::Declined, format!("invalid: {message}"))
-        }
+        Failure::Invalid(message) => WasmError::new(
+            WasmErrorKind::Declined,
+            format!("invalid: {}", text::line(message)),
+        ),
         Failure::Unavailable(message) => WasmError::new(
             WasmErrorKind::Unavailable,
-            format!("unavailable: {message}"),
+            format!("unavailable: {}", text::line(message)),
         ),
-        Failure::Refused(message) => {
-            WasmError::new(WasmErrorKind::Declined, format!("refused: {message}"))
-        }
+        Failure::Refused(message) => WasmError::new(
+            WasmErrorKind::Declined,
+            format!("refused: {}", text::line(message)),
+        ),
     }
 }
 
@@ -486,9 +491,9 @@ fn trapped(error: &wasmtime::Error, store: &Store<HostState>) -> WasmError {
         .map_or_else(|| error.root_cause().to_string(), ToString::to_string);
     let stderr = store.data().stderr();
     let message = if stderr.trim().is_empty() {
-        cause
+        text::line(&cause)
     } else {
-        format!("{cause}: {}", stderr.trim_end())
+        format!("{}: {}", text::line(&cause), text::line(stderr.trim_end()))
     };
     WasmError::new(WasmErrorKind::Trapped, message)
 }

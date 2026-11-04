@@ -21,13 +21,17 @@ and lists the point in its metadata.
 
 Every component also exports `plugin.describe`, answered once when the server loads it:
 
-- `name`, `version`;
+- `name`, `version`: one line of at most 128 characters each;
 - `points`: exactly the points whose interfaces it exports;
 - `installation-schema`: the JSON Schema of its installation settings, with secret settings
   marked `"writeOnly": true`;
 - `usage-schema`: the JSON Schema of the settings of each use (a mapper's or a validation's
   settings), an object of string values;
-- `hosts`: the hosts it sends HTTP to, `*.example.com` for subdomains.
+- `hosts`: the hosts it sends HTTP to, `*.example.com` for subdomains; at most 64.
+
+A schema is at most 64 KiB and self-contained: `$ref` and `$schema` outside it are not
+resolved. Its regular expressions (at most 32) use Rust's `regex` syntax, which has no
+lookaround or backreferences.
 
 Installation settings come with every call as a JSON document; the server checks them against
 the schema when they are written, and usage settings before every call.
@@ -175,6 +179,12 @@ Each call runs in a fresh instance with a memory limit, a CPU time and a wall ti
 a few HTTP requests of bounded size, `https` only, to the declared hosts; tenants' components
 never reach private networks. The operator sets the limits (`[components]`,
 `[components.realms]`). Keep calls short: protocol mappers and validators run while users wait.
+
+- A call writes at most 32 log lines, each cut at 1,024 characters.
+- Requests and route answers carry at most 64 headers.
+- A route answer keeps only headers about its body, caching, redirects, challenges and CORS
+  without credentials, and `x-` headers. Cookies and headers acting on the server's whole
+  origin are dropped (`docs/migration/m24-wasm-extensions.md`, "Running them").
 
 ## Installing
 

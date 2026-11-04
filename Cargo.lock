@@ -2768,6 +2768,7 @@ dependencies = [
  "kc-media",
  "kc-model",
  "kc-oidc",
+ "proptest",
  "reqwest",
  "serde",
  "serde_json",

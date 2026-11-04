@@ -4,6 +4,7 @@
 
 mod bindings;
 mod component;
+mod described;
 mod error;
 mod host;
 mod identity;
@@ -16,6 +17,7 @@ mod runtime;
 mod settings;
 mod sink;
 mod subject;
+mod text;
 mod validator;
 
 pub use self::component::Component;
