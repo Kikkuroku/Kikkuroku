@@ -14,6 +14,7 @@ use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
 use kc_storage::Store;
 
 use crate::auth::{AdminAuthorizer, PermissionAuthorizer};
+use crate::components::{NoRealmComponents, RealmComponents};
 use crate::error::AdminError;
 use crate::invitation::{InvitationDelivery, NoDelivery};
 use crate::user_mail::{NoUserMail, UserMailDelivery};
@@ -68,6 +69,7 @@ pub struct AdminState {
     validators: ValidatorRegistry,
     federations: Federations,
     default_limits: TenantLimits,
+    components: Arc<dyn RealmComponents>,
 }
 
 impl AdminState {
@@ -90,7 +92,18 @@ impl AdminState {
             validators: ValidatorRegistry::new(),
             federations: Federations::default(),
             default_limits: TenantLimits::default(),
+            components: Arc::new(NoRealmComponents),
         }
+    }
+
+    /// Runs the WebAssembly components realms install with `components`; without it, none.
+    #[must_use]
+    pub fn with_components(self, components: Arc<dyn RealmComponents>) -> Self {
+        Self { components, ..self }
+    }
+
+    pub(crate) fn components(&self) -> &dyn RealmComponents {
+        self.components.as_ref()
     }
 
     /// What every tenant may use unless its own limits say otherwise; unlimited by default.

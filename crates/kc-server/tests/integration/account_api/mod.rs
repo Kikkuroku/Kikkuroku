@@ -23,6 +23,7 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, s256_challenge};
+use kc_media::MediaType;
 use kc_model::realm::{EventSettings, LoginEventStorage};
 use kc_model::vocabulary::account;
 use kc_model::{
@@ -32,7 +33,7 @@ use kc_model::{
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_openapi::testkit::Contract;
 use kc_server::config::{AccountConfig, HttpConfig, ProxyConfig, StorageConfig};
-use kc_server::{AppState, ServerConfig, app, open_store};
+use kc_server::{AppState, Extensions, ServerConfig, app, open_store};
 use kc_storage::{LoginEventQuery, Page, Store};
 use serde_json::Value;
 use tower::ServiceExt;
@@ -49,8 +50,6 @@ const APP_ORIGIN: &str = "https://app.example";
 const OTHER_ORIGIN: &str = "https://evil.example";
 const PASSWORD: &str = "correct horse battery staple";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-const FORM: &str = "application/x-www-form-urlencoded";
-const JSON: &str = "application/json";
 const ACTION_ATTRIBUTE: &str = "action=\"";
 const TOKEN_VALUE: &str = "name=\"form_token\" value=\"";
 const FORM_TOKEN: &str = "form_token";
@@ -161,6 +160,15 @@ async fn server() -> Server {
 /// `acme/main` storing login events, with the clients [`SPA`], [`VIEWER`] and [`NOBODY`], the
 /// user `jane` with a password and the user `max`, reached over `network`.
 async fn server_at(network: Network) -> Server {
+    server_built(network, Extensions::default(), |realm| realm).await
+}
+
+/// The server of [`server_at`] with `extensions`, its realm changed by `change`.
+async fn server_built(
+    network: Network,
+    extensions: Extensions,
+    change: impl FnOnce(Realm) -> Realm,
+) -> Server {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
     let now = Utc::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
@@ -180,13 +188,13 @@ async fn server_at(network: Network) -> Server {
     let tx = store.begin(tenant.context()).await.unwrap();
     let realm = tx
         .realms()
-        .update(Realm {
+        .update(change(Realm {
             events: EventSettings {
                 login_events: Some(LoginEventStorage::default()),
                 ..realm.events.clone()
             },
             ..realm
-        })
+        }))
         .await
         .unwrap();
     let view_profile =
@@ -230,9 +238,11 @@ async fn server_at(network: Network) -> Server {
         ..ServerConfig::default()
     };
     let app = match network {
-        Network::Direct => app(AppState::new(store.clone(), config)).layer(MockConnectInfo(
-            SocketAddr::new(CLIENT_ADDRESS, CLIENT_PORT),
-        )),
+        Network::Direct => {
+            app(AppState::new(store.clone(), config).with_extensions(extensions)).layer(
+                MockConnectInfo(SocketAddr::new(CLIENT_ADDRESS, CLIENT_PORT)),
+            )
+        }
         Network::BehindProxy => {
             let config = ServerConfig {
                 http: HttpConfig {
@@ -244,7 +254,7 @@ async fn server_at(network: Network) -> Server {
                 },
                 ..config
             };
-            app(AppState::new(store.clone(), config))
+            app(AppState::new(store.clone(), config).with_extensions(extensions))
                 .layer(axum::middleware::map_request(forwarded))
                 .layer(MockConnectInfo(SocketAddr::new(PROXY_ADDRESS, CLIENT_PORT)))
         }
@@ -336,7 +346,7 @@ impl Server {
             .send(
                 Request::post(action.path())
                     .header(USER_AGENT, BROWSER)
-                    .header(CONTENT_TYPE, FORM)
+                    .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
                     .header(COOKIE, cookies(&page))
                     .body(Body::from(encoded(&[
                         ("username", JANE),
@@ -356,7 +366,7 @@ impl Server {
         let tokens = self
             .send(
                 Request::post(format!("{PROTOCOL}/token"))
-                    .header(CONTENT_TYPE, FORM)
+                    .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
                     .body(Body::from(encoded(&[
                         (param::GRANT_TYPE, GrantType::AuthorizationCode.as_str()),
                         (param::CLIENT_ID, client),
@@ -381,7 +391,7 @@ impl Server {
             .method(method)
             .uri(uri)
             .header(AUTHORIZATION, [BEARER, token].concat())
-            .header(CONTENT_TYPE, JSON);
+            .header(CONTENT_TYPE, MediaType::Json.as_str());
         let body = body.map_or_else(Body::empty, |body| Body::from(body.to_string()));
         self.send(request.body(body).unwrap()).await
     }

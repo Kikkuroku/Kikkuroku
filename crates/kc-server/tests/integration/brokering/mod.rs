@@ -9,6 +9,7 @@ use http_body_util::BodyExt;
 use kc_broker::testkit::{FakeClientCheck, FakeIdp, path as fake_path};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::s256_challenge;
+use kc_media::MediaType;
 use kc_model::{
     Client, ClientId, GrantType, IdentityProvider, IdentityProviderId, IdentityProviderLink,
     LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig, OidcProviderConfig, OidcSettings,
@@ -16,13 +17,15 @@ use kc_model::{
     RealmContext, RealmId, Secret, Tenant, TenantId, TokenParameters, UserClaims,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
+use kc_server::components::RealmProviders;
 use kc_server::config::{BrokeringConfig, CacheConfig, StorageConfig};
-use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
+use kc_server::{AppState, Extensions, OidcServices, ServerConfig, app, open_store};
 use kc_storage::TenantTransaction;
 use tokio::net::TcpListener;
 use tower::ServiceExt;
 use url::Url;
 
+mod components;
 mod stored_tokens;
 
 const PROTOCOL: &str = "/t/acme/realms/main/protocol/openid-connect";
@@ -45,7 +48,6 @@ const FULL_NAME: &str = "Max Mustermann";
 const NAME_MEMBER: &str = "name";
 /// Where the provider `corp` posts its back-channel logouts.
 const CORP_BACKCHANNEL_LOGOUT: &str = "/t/acme/realms/main/broker/corp/backchannel-logout";
-const FORM: &str = "application/x-www-form-urlencoded";
 const NOT_A_TOKEN: &str = "not-a-token";
 const OPENID: &str = "openid";
 const CORP: &str = "corp";
@@ -143,6 +145,30 @@ async fn server_with(
     idp: &FakeIdp,
     setup: impl AsyncFnOnce(&dyn TenantTransaction, &Realm),
 ) -> Router {
+    server_configured(idp, setup, ServerConfig::default(), Extensions::default())
+        .await
+        .0
+}
+
+/// The server of [`server_with`] with `config`, brokering over `http` allowed, and
+/// `extensions`; and its state.
+async fn server_configured(
+    idp: &FakeIdp,
+    setup: impl AsyncFnOnce(&dyn TenantTransaction, &Realm),
+    config: ServerConfig,
+    extensions: Extensions,
+) -> (Router, AppState) {
+    server_with_realm_components(idp, setup, config, extensions, RealmProviders::default()).await
+}
+
+/// Like [`server_configured`], running the components realms install with `realms`.
+async fn server_with_realm_components(
+    idp: &FakeIdp,
+    setup: impl AsyncFnOnce(&dyn TenantTransaction, &Realm),
+    config: ServerConfig,
+    extensions: Extensions,
+    realms: RealmProviders,
+) -> (Router, AppState) {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -186,10 +212,14 @@ async fn server_with(
             allow_http: true,
             ..BrokeringConfig::default()
         }),
-        ..ServerConfig::default()
+        ..config
     };
-    let oidc = OidcServices::for_config(&config).unwrap();
-    app(AppState::new(store, config).with_oidc(oidc))
+    let oidc = OidcServices::extended(&config, &extensions).unwrap();
+    let state = AppState::new(store, config)
+        .with_oidc(oidc)
+        .with_realm_components(realms)
+        .with_extensions(extensions);
+    (app(state.clone()), state)
 }
 
 async fn send(app: &Router, request: Request<Body>) -> (StatusCode, HeaderMap, String) {
@@ -434,7 +464,7 @@ async fn backchannel_logout(app: &Router, token: &str) -> StatusCode {
     send(
         app,
         Request::post(CORP_BACKCHANNEL_LOGOUT)
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(form))
             .unwrap(),
     )
@@ -490,7 +520,7 @@ async fn answers_posted_by_the_browser_continue_as_queries() {
     let (status, posted, _) = send(
         &app,
         Request::post(back.path())
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(back.query().unwrap().to_owned()))
             .unwrap(),
     )

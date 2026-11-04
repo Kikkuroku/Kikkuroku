@@ -12,6 +12,7 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::hash_secret;
+use kc_media::MediaType;
 use kc_model::realm::{CibaDeliveryMode, EventSettings, LoginEventStorage};
 use kc_model::{
     Client, ClientAuthentication, ClientCiba, ClientId, ClientIdentifier, ClientSecret, EventKind,
@@ -39,8 +40,6 @@ const DISCOVERY: &str = "/.well-known/openid-configuration";
 const BACKCHANNEL: &str = "/ext/ciba/auth";
 const CALLBACK: &str = "/ext/ciba/auth/callback";
 const TOKEN: &str = "/token";
-const FORM: &str = "application/x-www-form-urlencoded";
-const JSON: &str = "application/json";
 const NO_STORE: &str = "no-store";
 const TENANT: &str = "acme";
 const REALM: &str = "main";
@@ -240,7 +239,7 @@ impl Setup {
             .finish();
         self.send(
             Request::post([REALM_PATH, OIDC, path].concat())
-                .header(CONTENT_TYPE, FORM)
+                .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
                 .body(Body::from(body))
                 .unwrap(),
         )
@@ -267,8 +266,8 @@ impl Setup {
 
     /// The authentication device's answer, authenticated by `token` when given.
     async fn call_back(&self, token: Option<&str>, body: &Value) -> Response {
-        let request =
-            Request::post([REALM_PATH, OIDC, CALLBACK].concat()).header(CONTENT_TYPE, JSON);
+        let request = Request::post([REALM_PATH, OIDC, CALLBACK].concat())
+            .header(CONTENT_TYPE, MediaType::Json.as_str());
         let request = match token {
             Some(token) => request.header(
                 AUTHORIZATION,

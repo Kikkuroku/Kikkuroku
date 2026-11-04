@@ -11,8 +11,8 @@ use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
     Alias, Client, ClientAuthentication, ClientId, ClientScope, ClientScopeId, ClientSecret,
     Credential, CredentialData, FederatedIdentity, GrantType, Group, GroupId, Invalid,
-    MapperContainer, OrganizationMember, RealmContext, Role, RoleContainer, RoleId, ScopeContainer,
-    Secret, SecretHash, StoredSecret, Timestamp, User, UserConsent, UserId,
+    MapperContainer, OrganizationMember, Realm, RealmContext, Role, RoleContainer, RoleId,
+    ScopeContainer, Secret, SecretHash, StoredSecret, Timestamp, User, UserConsent, UserId,
 };
 
 use super::authorization::PlannedAuthorization;
@@ -409,40 +409,14 @@ impl Context<'_> {
         document: &UserDocument,
     ) -> Validated<PlannedUser> {
         let id = ids::user(self.snapshot.realm.id, &document.username);
-        let temporary = document
-            .password
-            .as_ref()
-            .is_some_and(PasswordDocument::temporary);
-        let required_actions = document
-            .required_actions
-            .iter()
-            .cloned()
-            .chain(temporary.then(update_password))
-            .collect();
-        let user = UserRepresentation {
-            id: None,
-            username: Some(document.username.to_string()),
-            email: document.email.clone(),
-            email_verified: document.email_verified,
-            first_name: document.first_name.clone(),
-            last_name: document.last_name.clone(),
-            enabled: document.enabled,
-            attributes: document.attributes.clone(),
-            required_actions,
-            origin: None,
-            created_at: None,
-        }
-        .apply(
-            ProfileTarget::New(NewUser {
-                id,
-                realm: self.realm(),
-                created_at: self.now,
-            }),
-            &self.snapshot.realm,
-            &self.snapshot.enabled_actions,
-            (self.validators, &BTreeSet::new()),
-        )
-        .map_err(|errors| within(field, errors));
+        let user = representation(document)
+            .apply(
+                imported_target(&self.snapshot.realm, document, self.now),
+                &self.snapshot.realm,
+                &self.snapshot.enabled_actions,
+                (self.validators, &BTreeSet::new()),
+            )
+            .map_err(|errors| within(field, errors));
         let password_field = field.at(member::PASSWORD);
         let password = match (&document.password, &user) {
             (None, _) | (Some(PasswordDocument::Plain(_)), Err(_)) => Ok(None),
@@ -611,4 +585,45 @@ fn stored_secret(hash: &SecretHash) -> ClientAuthentication {
 
 fn update_password() -> Alias {
     Alias::from_builtin(UPDATE_PASSWORD)
+}
+
+/// The admin API's representation of the user `document` describes, its temporary password
+/// adding `update-password`.
+pub(crate) fn representation(document: &UserDocument) -> UserRepresentation {
+    let temporary = document
+        .password
+        .as_ref()
+        .is_some_and(PasswordDocument::temporary);
+    let required_actions = document
+        .required_actions
+        .iter()
+        .cloned()
+        .chain(temporary.then(update_password))
+        .collect();
+    UserRepresentation {
+        id: None,
+        username: Some(document.username.to_string()),
+        email: document.email.clone(),
+        email_verified: document.email_verified,
+        first_name: document.first_name.clone(),
+        last_name: document.last_name.clone(),
+        enabled: document.enabled,
+        attributes: document.attributes.clone(),
+        required_actions,
+        origin: None,
+        created_at: None,
+    }
+}
+
+/// The user an import creates from `document` in `realm`; imports never overwrite users.
+pub(crate) fn imported_target<'a>(
+    realm: &Realm,
+    document: &UserDocument,
+    now: Timestamp,
+) -> ProfileTarget<'a> {
+    ProfileTarget::New(NewUser {
+        id: ids::user(realm.id, &document.username),
+        realm: realm.context(),
+        created_at: now,
+    })
 }

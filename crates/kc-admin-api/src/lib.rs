@@ -4,6 +4,7 @@
 
 mod api;
 pub mod auth;
+pub mod components;
 mod error;
 mod escalation;
 mod extract;

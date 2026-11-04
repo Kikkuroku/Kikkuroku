@@ -1,0 +1,371 @@
+# M24 — Extensions as WebAssembly components (design)
+
+Keycloak is extended with Java providers that run inside its JVM. keycloak-rs has compiled-in
+Rust extensions (m4-server.md), which need a binary of their own. This stage adds a second kind:
+WebAssembly components that the operator installs for the whole installation and that tenants
+install for themselves, at runtime, without a restart. Both kinds implement the same traits, so
+the core does not tell them apart. Decision 16 of the roadmap.
+
+Status: protocol mappers, identity provider mappers, profile validators and event sinks as
+components of the operator work (crate `kc-wasm`, server feature `wasm`); the other worlds and
+tenants' components are design.
+
+## Keycloak
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| Providers: `ProviderFactory` classes of an SPI in JARs under `providers/`, found through `META-INF/services` at `kc.sh build`, running in the server's JVM with its full rights | compiled-in `Extension`s (unchanged), and components: `.wasm` files implementing worlds of the WIT package `kikkuroku:extension`, run by wasmtime in a sandbox |
+| Installed by the operator only; adding or updating one needs a build and a restart of every node | the operator installs components from `components.directory`, read at startup; tenants install their own through the admin API, active on every instance without a restart |
+| No isolation: a provider reads every realm, the file system, the network and the process environment | a component sees what its call passes in and what its world imports: no file system, no environment, no sockets; outbound HTTP only through the host, within limits |
+| Server-wide settings: `spi-<spi>--<provider>--<property>` options (CLI, `keycloak.conf`, `KC_SPI_…` variables), read in `ProviderFactory.init(Config.Scope)` | installation settings: for the operator's components `[extensions.<name>]` and `KC_EXTENSIONS__<NAME>__<KEY>`, as for compiled-in extensions, with `env:` and `file:` references; for tenants' components a document stored with the installation, secrets sealed |
+| Settings per use: string maps of `ComponentModel`, `AuthenticatorConfigModel`, `ProtocolMapperModel`, described by `getConfigProperties()` (`ProviderConfigProperty`, `PASSWORD` for secrets, vault references `${vault.key}`) | settings per use: the string maps that mappers, validators and steps already carry, checked against the schema the component declares |
+| Scripts: JavaScript authenticators, policies, mappers and SAML mappers in JARs with `META-INF/keycloak-scripts.json`, run by a JS engine in the JVM (feature `scripts`) | not ported; components replace them, in any language that compiles to a component (Rust, JavaScript, Python, Go, C#) |
+
+## Extension points
+
+A world per extension point. Each implements an existing trait through an adapter, so built-in,
+compiled-in and component providers share one registry per point.
+
+| Keycloak SPI | Trait | World | Phase | Tenants |
+|--------------|-------|-------|-------|---------|
+| `ProtocolMapper` | `CustomMapper` | `protocol-mapper` | 1 | yes |
+| `IdentityProviderMapper` | `CustomIdpMapper` | `idp-mapper` | 1 | yes |
+| user profile `Validator` | `AsyncValidator` | `profile-validator` | 1 | yes |
+| `EventListenerProvider` | `EventSink`, `EventListener` | `event-sink` | 2 | yes |
+| `RealmResourceProvider` | realm routes | `wasi:http/incoming-handler` under `…/realms/{realm}/ext/{name}/` | 2 | yes |
+| `Authenticator`, `RequiredActionProvider` | flow steps, required actions | `authenticator`, `required-action` | 3, after the page renderer (M7, decision 6) | yes |
+| `UserStorageProvider` | `UserFederation` | `user-federation` | 3 | yes |
+| client policy conditions and executors, authorization policies | (M17, M20) | later | later | yes |
+| `PasswordHashProvider` | `HashVerifier` | none | — | — |
+| admin permissions | `AdminAuthorizer` | none | — | — |
+
+Password hashing stays compiled-in: it is the most CPU-heavy path and runs before a user is
+known. Admin authorization stays compiled-in: it decides across tenants.
+
+A component call is asynchronous: it yields to tokio while it runs (see Isolation and limits).
+`CustomMapper::map` is therefore `async` and returns `Result<MappedToken, MapperError>`; the
+issuer awaits it, and a failing mapper fails the token request with `server_error`
+("a protocol mapper failed"), logging the mapper and the cause. Built-in mappers are unchanged.
+The user profile's rules stay a pure, synchronous engine (imports plan with it too), so
+validators that are awaited get a check of their own before the rules run:
+
+- `AsyncValidator::check(realm, config, value)` beside the synchronous `CustomValidator`;
+  `Extensions::with_awaited_validator` and `ValidatorRegistry::with_awaited` register one.
+- `UserProfile::checked(target, changes)` asks the awaited validators about every value the
+  rules could look at: the submitted values (normalized as the rules normalize them), the
+  current values of an existing user and the default values of each attribute one of them
+  validates. Their verdicts go into a copy of the registry; `validate_checked` validates with
+  it. Without awaited validators nothing is asked and nothing copied.
+- The `custom` rule of an awaited validator reads the verdict. A value without one is refused
+  (`UnknownValidator`), so a path that did not fetch verdicts never lets a value through
+  unchecked. A profile without its realm (`UserProfile::new`) asks no awaited validator.
+- Every path that validates a profile fetches them: the admin API creating and updating users
+  (`UserRepresentation::checked` before `apply`), imports (for every user of the document,
+  before planning), the account API, registration, the update profile and verify profile
+  required actions (the latter for the stored values at each login), update e-mail, and the
+  profile review of first broker logins. Each has a test with an awaited validator.
+
+## Components and their worlds
+
+The WIT package `kikkuroku:extension@0.1.0` lives in `wit/` and is versioned with semver. Every
+world exports `plugin.describe`, which answers once, at installation:
+
+- name and version;
+- the extension points it implements (`points`: `protocol-mapper`, `idp-mapper`,
+  `profile-validator`, `event-sink`);
+- the JSON Schema of its installation settings and of its settings per use, with secret fields
+  marked `"writeOnly": true`;
+- the hosts it calls over HTTP.
+
+Calls pass what the trait passes: the tenant, realm and request id, the installation settings,
+the settings of this use, and the subject (a mapper's token and user, a validator's value, an
+event). Tokens and events cross as JSON, so the WIT stays stable while the model grows; the rest
+are WIT records. Failures are a WIT variant: `invalid` (the input is wrong), `unavailable` (try
+again later, e.g. a receiver is down) and `refused`.
+
+Imports: `kikkuroku:extension/log` (into `tracing` with tenant and component, at most 32 lines
+per call) and WASI 0.2, which compilers for `wasm32-wasip2` link into every component. WASI is
+linked with a context that has no preopened directories, no environment variables or arguments,
+stdin closed, stdout discarded and stderr kept per call (4 KiB, shown with a trap, e.g. a
+panic's message); every socket address is refused and name lookups are off. A component
+importing anything the server does not link is refused when it is loaded.
+
+HTTP goes through the host's own interface, `kikkuroku:extension/http.send` (a method, URL,
+headers and body; the status, headers and body of the answer), not `wasi:http`. The host sends
+it with its own client, whose resolver hands out checked addresses only, so the connection goes
+to the address that was checked; `wasi:http`'s streams would need a connector of the host's own
+to pin it. Libraries built on `wasi:http` therefore do not work in components for now. Only
+calls of extension points that do I/O may send (event sinks so far; later routes, steps and
+federation): a protocol mapper or validator that imports `http` is refused with every request.
+
+A component may implement several extension points: one file can be a protocol mapper and an
+identity provider mapper of the same name. The server asks every component through the world
+`plugin-component` (`plugin.describe` alone) which points it implements, and refuses it unless it
+exports exactly the interfaces of those points: a declared point it does not export (or exports
+with another shape, e.g. built against an older package), an exported one it does not declare,
+or none at all. The error names each mismatch; the points show in the log when the component
+loads.
+
+The world `protocol-mapper-component` exports `protocol-mapper.map-claims`: it gets the
+call context (tenant and realm ids), the installation settings, the mapper's settings, the
+subject and the token so far (claims and audiences) and answers the token that replaces it. The
+subject is a JSON object: `user` (`id`, `username`, `email`, `emailVerified`, `firstName`,
+`lastName`, `attributes`), `clientId`, `roles` (`name`, `client` for client roles), `groups`
+(paths), `organizations` (aliases), `session` (`id`, `notes`) and `acr`.
+
+The world `idp-mapper-component` exports `idp-mapper.map-identity`: it gets the call context,
+the settings, the provider's identity (`provider`, `subject`, `username`, `email`,
+`emailVerified`, `firstName`, `lastName`, `claims`) and the account as the mappers before it
+shaped it (username, e-mail and whether it is verified, first and last name, attributes), and
+answers the account that replaces it. Roles and groups are left out: the account carries them
+as internal ids that components do not know, and a component naming any role could hand out
+admin roles past the checks that keep built-in mappers from granting them (m14-brokering.md).
+Built-in mappers (`claim_to_role`, `hardcoded_role`, `hardcoded_group`, membership translation)
+map them. `CustomIdpMapper::map` receives the realm of the mapper for the call context. A
+failure fails the login: `unavailable` and timeouts as `Unavailable`, everything else, an
+e-mail that is no address included, as `Misconfigured`.
+
+The world `profile-validator-component` exports `profile-validator.check-value`: it gets the call
+context, the settings, the validation's settings and one non-blank value, and answers `none`
+when the value passes or a violation (a message key the realm's texts translate, and its
+arguments) when it does not. A component that fails, traps or times out refuses the value as
+`error-invalid-value`, logging why.
+
+The world `event-sink-component` exports `event-sink.deliver` and imports `http`: it gets the
+call context, the installation settings and the event as webhooks receive it (`version`,
+`tenantId`, `realmId`, `type`, `event`). The component is an `EventSink` named like it, which
+realms name like the `webhook` sink; deliveries go through the event outbox, at least once each
+with the same event id, after the transaction that recorded the event committed. `unavailable`
+answers, timeouts and host errors are retried with the outbox's backoff; every other failure,
+a trap included, gives the event up.
+
+Components hold no state between calls: every call gets a fresh instance. What a component has
+to remember lives in its own service, called over HTTP. So every instance of the server answers
+the same, whichever one a request reaches.
+
+## Configuration
+
+Two levels, as in Keycloak:
+
+1. **Installation settings**, once per installed component.
+   - The operator's components read them like compiled-in extensions: `[extensions.<name>]` in
+     the file, `KC_EXTENSIONS__<NAME>__<KEY>` in the environment, so every deployment way
+     (TOML, Helm `config`, systemd credentials, Kubernetes secrets as variables) works
+     unchanged. Secret fields (top-level properties marked `"writeOnly": true`) take
+     `env:VARIABLE` and `file:/path` references, resolved by the host when the configuration
+     loads, like the server's own secrets. A section that does not match the component's
+     schema stops the server, as for compiled-in extensions; errors name the failing setting,
+     never its value. Without a section the settings are `{}`. `KC_…` variables are read in
+     lower case, so keys are matched to the schema's property names ignoring case, `_` and
+     `-`: `KC_EXTENSIONS__MAPPER__API_KEY` sets `apiKey`.
+   - Tenants' components get them through the admin API, stored with the installation (see
+     [Admin API](#admin-api)). Secret fields are sealed with the store's data keys
+     (m3-crypto.md) and never answered back. References are not resolved: a tenant must not
+     read the server's environment or files.
+2. **Settings per use**: the string maps a protocol mapper, IdP mapper or validator already
+   carries. Each call checks them against the component's schema; the admin API will check
+   them when they are written, with tenants' components.
+
+A component never sees the process environment: its WASI environment is empty. What it may know
+of the server (public URL, tenant, realm) comes with each call.
+
+## Isolation and limits
+
+One wasmtime `Engine` per server, with the pooling allocator and epoch interruption. A thread
+advances the epoch every millisecond while the engine lives. A call's CPU budget counts the
+ticks that pass while it runs: at each one it yields to tokio, and once the budget is spent it
+traps. Its wall time (waiting for a slot included) is a timeout around the whole call. Slots
+are the pool's size: calls beyond them wait.
+
+| Limit | Tenants (default) | Operator (default) |
+|-------|-------------------|--------------------|
+| CPU per call: mappers and validators | 10 ms | 50 ms |
+| CPU per call: IdP mappers, event sinks, routes | 100 ms | 1 s |
+| Wall time per call, including outbound HTTP | 5 s | 30 s |
+| Memory per instance | 16 MiB | 64 MiB |
+| Size of a component | 8 MiB | 64 MiB |
+| Concurrent calls | 8 per instance | 16 per instance |
+| Components per tenant | 20 (`limits.extensions`) | — |
+| Outbound requests per call, answer size, time per request | 4, 1 MiB, 5 s | 8, 1 MiB, 10 s |
+
+The operator's are the defaults of `components.cpu_millis` (for every world for now),
+`components.wall_millis`, `components.memory_mib`, `components.concurrency`,
+`components.http_requests`, `components.http_max_bytes` and `components.http_timeout_secs`;
+calls hold at
+most concurrency × memory (1 GiB by default), which pods are sized for. The tenants' are the
+defaults of `components.realms.module_max_bytes`, `components.realms.cpu_millis` (for every
+world for now), `components.realms.wall_millis`, `components.realms.memory_mib` and
+`components.realms.concurrency`, which bounds compilations of uploaded modules too; their
+outbound requests take the operator's limits. Limits per tenant, and the number of components,
+will be tenant limits and quotas (m21-ha.md).
+
+- A call that runs past its CPU budget traps; one that waits past its wall time is cancelled.
+  Both become the trait's error, never a panic. Mappers and validators fail closed: the token
+  request or the profile update fails with a server error naming the component in the log. An
+  event sink's failure is `Retryable`, so the outbox delivers again.
+- Calls run in wasmtime's async mode and yield to tokio at every epoch tick, so a busy component
+  never holds a worker thread.
+- Outbound HTTP goes through the host's client: `https` only (`components.allow_http` allows
+  `http` for development), the hosts the component declared in `plugin.describe` (`hosts`: names,
+  addresses, or `*.example.com` for subdomains), no redirects, no proxy, the size and time limits
+  above. Names resolve to public addresses only: loopback, private, link-local (the cloud
+  metadata address among them), shared, reserved, documentation, multicast and unspecified
+  addresses are refused, IPv4 addresses mapped into IPv6 too, and a URL naming such an address
+  directly is refused before anything is sent. `components.private_networks` allows them for
+  the operator's components that call services of its own network; tenants' components never
+  get it. A refused request is `refused` (the component's failure is permanent); one the
+  receiver did not answer is `unavailable`.
+- Guest output (`log`) is rate-limited per component; metrics count calls, traps, timeouts and
+  CPU per tenant and component.
+
+## Storage, instances and HA
+
+- **Operator's components**: `components.directory` holds `<name>.wasm` files, read at startup
+  (entries starting with `.` are ignored, links followed). Each is an extension named like its
+  file, which provides the protocol mapper of that id; a name a compiled-in extension has
+  already stops the server. They are deployment artefacts like the binary: every instance has
+  the same files and settings, and a rolling update replaces them, so during a rollout old and
+  new instances may run different versions of a component, as they run different binaries.
+  Every instance compiles them at startup; one that does not load, or whose settings do not
+  match, stops the start. Built without the feature `wasm`, a server with
+  `components.directory` set refuses to start.
+- **Tenants' components** are installed in a realm, not in the whole tenant: the realm's
+  mappers, validators and sinks name them, its administrators manage them, and they reuse what
+  every realm entity has (row-level security, the realm's cache and its invalidations, cascade
+  on realm deletion). The tenant's limits and quotas count all of its realms. A module is
+  stored once per realm under its SHA-256 (`ExtensionModule`, table `extension_modules`; the
+  hash is base64url like `fingerprint`), and each installation (`RealmExtension`, table
+  `extensions`: name unique in the realm, module hash, enabled, settings, created and updated)
+  points to one of its realm; a module no installation of its realm runs is deleted in the same
+  operation that stops the last one running it. Settings keep plain values and secrets apart,
+  the secrets sealed with the tenant's data keys and resealed when keys rotate. Installing,
+  updating, enabling and removing are transactional writes that touch the realm, so the
+  invalidation bus drops the installation from every instance's cache (m2-cache.md); module
+  bytes, read only to compile, bypass the cache. An update is one write of the module hash, so
+  no instance ever runs half of it.
+- Compiling is CPU-heavy and runs in `spawn_blocking`, once per instance and module hash,
+  whichever realms install the module. Compiled modules stay in a cache of
+  `components.realms.compiled_modules` entries (64), the least recently used dropped first;
+  requests needing a module being compiled wait for that compilation instead of starting their
+  own. Each installation runs the shared compiled code under its own name, which its guest log
+  lines carry. Because the cache is shared by every tenant, the bytes are checked against their
+  hash before they compile: a module stored under another hash never runs. A component is
+  compiled when it is uploaded, so a broken one is refused then, and again on each instance at
+  first use. Modules are compiled from their bytes: wasmtime's `Component::deserialize` of
+  precompiled code is `unsafe`, which the workspace forbids.
+- Lookups by provider id are tenant-aware: a realm's components are found under its own names
+  with the request's transaction, after the server's providers, so a realm can neither replace
+  what others use nor reach another realm's or tenant's installations.
+
+## Admin API
+
+Tenants' components are off unless `components.realms.enabled`
+(`KC_COMPONENTS__REALMS__ENABLED=true`): the server then creates a second engine with the
+tenants' limits. Built without the feature `wasm`, a server with it set refuses to start; with
+it unset, uploads are refused.
+
+| Operation (under `/admin/v1/realms/{realm}`) | Role | |
+|---|---|---|
+| `POST extension-modules` | `manage-realm` | uploads a module (`application/wasm`) |
+| `GET extension-modules/{hash}` | `view-realm` | describes an uploaded module |
+| `GET extensions` | `view-realm` | the realm's installations, by name |
+| `POST extensions` | `manage-realm` | installs an uploaded module |
+| `GET extensions/{name}` | `view-realm` | an installation, versioned (`ETag`) |
+| `PUT extensions/{name}` | `manage-realm` | updates it (`If-Match`); its name cannot change |
+| `DELETE extensions/{name}` | `manage-realm` | removes it |
+
+- **Upload:** the module is compiled and asked to describe itself; one that does not compile,
+  declares points it does not export, or exceeds `components.realms.module_max_bytes` is
+  refused. The answer names its hash (the SHA-256 of its bytes, base64url), size, name,
+  version, extension points, hosts, installation and usage schemas and secret settings. Uploading
+  the same bytes again answers the same. Modules uploaded more than an hour before that no
+  installation runs are deleted with each upload, so abandoned uploads do not pile up.
+- **Installation:** it names a module of its realm and a name unique in the realm, which is
+  never the id of a provider the server has (the built-in `email`, `log` and `webhook`, and every
+  extension's), so a realm's mappers and sinks never mean a server provider and a realm's
+  component never stands in for one. Settings are checked against the component's installation
+  schema, keys matched like the operator's (`API_KEY` sets `apiKey`). Secret settings must be
+  text; they are stored sealed and never answered: `secretSettings` names the ones that hold a
+  value, a write leaving one out keeps it and `null` removes it. A representation read can be
+  written back unchanged.
+- **Admin events** record uploads (`extension-modules/{hash}`) and installations
+  (`extensions/{name}`) with their representations, which hold no secret.
+- **HA:** modules and installations live in the store; every instance compiles what it needs
+  from the stored bytes, so a request may reach any instance. A change to an installation
+  reaches every instance through the invalidation bus; compiled modules are named by their
+  content and never go stale. An installation never names a
+  missing module (a foreign key in PostgreSQL, a check in memory): when an install races the
+  deletion of an abandoned module, the write that loses is refused and can be retried.
+
+### Running them
+
+- **Protocol mappers:** a realm's mapper whose provider is the name of one of its installations
+  runs that installation's component, with its installation settings (secrets included) and the
+  mapper's settings, like an operator's component. `MapperRegistry::map_claims` takes the
+  request's transaction and asks `RealmMappers` (implemented by the server's runtime) for names
+  the server does not provide; the installation is read through the realm's cache. A missing or
+  disabled installation, or one whose component maps no claims, maps nothing, as a mapper of an
+  unknown provider does. A component that fails, or one whose module cannot be read or
+  compiled, fails the token request with `server_error`.
+- **Identity provider mappers:** the same for a realm's identity provider mapper:
+  `IdpMappers::map` takes the login's transaction and asks `RealmIdpMappers`. A missing or
+  disabled installation, or one that maps no identities, changes nothing; a failure fails the
+  login like an operator's component.
+- **Profile validators:** `UserProfile::checked` and `validate_checked` take the request's
+  transaction; `ValidatorRegistry` asks `RealmValidators` for the validators it does not have,
+  before the profile's rules run, on every path that validates a profile (registration,
+  required actions, brokered first logins, the account and admin APIs, realm imports). A
+  missing installation, or one that validates no values, refuses the values like an unknown
+  validator; a disabled one accepts every value, as a disabled installation runs nothing; one
+  that cannot be had (its module or settings no longer run) refuses them and logs why.
+- **Event sinks:** a realm names its installation among its event listeners like the
+  `webhook` sink. Recording an event queues it for every enabled installation the realm names
+  (`RealmSinks::installed`, within the request's transaction, without compiling anything);
+  the event outbox resolves the sink when it delivers, in a read-only transaction of its own
+  that ends before the delivery, so no transaction waits on the component's HTTP. An event of
+  an installation since disabled or removed, or one that receives no events, is given up; a
+  storage failure while resolving is retried. Its outbound requests never reach private
+  networks, whatever `components.private_networks` says.
+
+Keycloak has no counterpart: providers are jars the operator deploys, and the admin API only
+configures them (`/admin/realms/{realm}/components`).
+
+## Toolchain
+
+- wasmtime 46 and later run WASI 0.3 and the component model's async functions by default
+  (WASI 0.3.0 was released on 2026-06-11). `kc-wasm` uses wasmtime 50, which needs Rust 1.97:
+  its `rust-version` is 1.97, the other crates keep 1.88, and the server needs 1.97 only with
+  the feature `wasm`.
+- The host is a crate of its own, `kc-wasm`, behind the server feature `wasm`: off for Cargo
+  builds by default, on in the container image (`FEATURES="postgres wasm"`). Without
+  `components.directory` the server creates no engine and runs as without the feature.
+- The test component (`crates/kc-wasm/tests/guests/test-mapper`, Rust with `wit-bindgen`) is
+  built by `crates/kc-wasm/tests/guests/build.sh` into `tests/fixtures/test-mapper.wasm`, which
+  the tests load; its `behaviour` setting makes it loop, allocate, panic, answer garbage or
+  decline, so the tests see every limit hold.
+- A guest crate for Rust (`kikkuroku-extension`, built on `wit-bindgen`) and examples in Rust
+  and JavaScript come with the first world. Other languages use their own component tooling
+  against `wit/`.
+
+## Measured
+
+`cargo run --release -p kc-wasm --example overhead` with the test component and the default
+limits, on the machine of the M21 load tests:
+
+| | |
+|---|---|
+| Compiling and describing the component (once per instance, at startup) | 147 ms |
+| One call at a time (5,000): mean, p50, p99 | 40 µs, 38 µs, 52 µs |
+| 16 tasks, 16,000 calls | 107,600 calls/s |
+
+A call includes a fresh instance from the pool, the subject and token as JSON both ways, the
+component's work and the settings checks. A refresh costs the server 2.97 ms of CPU
+(m21-ha.md), so one component mapper adds about 1.3 % to a token.
+
+## Not decided yet
+
+- Whether the token and event payloads stay JSON or become WIT records once the worlds settle.
+- Fuel (a deterministic instruction budget, as Shopify Functions use) besides epochs; fuel costs
+  CPU on every call.
+- Tenants' components in tenant documents (export/import, m9-export-import.md): the module bytes
+  or only its hash and a source.

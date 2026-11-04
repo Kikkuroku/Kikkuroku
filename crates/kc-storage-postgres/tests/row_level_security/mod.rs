@@ -15,16 +15,18 @@ use kc_model::{
     AuthenticationFlowId, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
     Client, ClientId, ClientInitialAccess, ClientInitialAccessId, ClientScope, ClientScopeId,
     ClientSession, Component, ComponentId, Credential, CredentialData, CredentialId,
-    CustomComponent, Event, EventId, EventKind, FederatedIdentity, FederationLink, FlowKind, Group,
-    GroupId, IdentityProvider, IdentityProviderId, IdentityProviderLink, IdentityProviderMapper,
-    IdentityProviderMapperId, IdpClaimToAttribute, IdpMapping, KeyAlgorithm, KeyMaterial,
-    LocalizedTexts, LoginEvent, LoginFailures, MembershipType, OidcProviderConfig, Organization,
+    CustomComponent, Event, EventId, EventKind, ExtensionModule, ExtensionSettings,
+    FederatedIdentity, FederationLink, FlowKind, Group, GroupId, IdentityProvider,
+    IdentityProviderId, IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId,
+    IdpClaimToAttribute, IdpMapping, KeyAlgorithm, KeyMaterial, LocalizedTexts, LoginEvent,
+    LoginFailures, MembershipType, ModuleHash, OidcProviderConfig, Organization,
     OrganizationDomain, OrganizationId, OrganizationInvitation, OrganizationInvitationId,
     OutgoingEmail, OutgoingEmailId, OutgoingEvent, OutgoingEventId, PolicyId,
-    ProviderClientAuthentication, Realm, RealmId, RealmKey, RealmKeyId, RequiredAction,
-    RequiredActionId, ResourceId, ResourcePermissionId, ResourceScopeId, RevokedToken, Role,
-    RoleId, ScopeBinding, Secret, SecretHash, SessionKind, SingleUseEntry, Tenant, TenantDomains,
-    TenantId, Timestamp, User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
+    ProviderClientAuthentication, Realm, RealmExtension, RealmExtensionId, RealmId, RealmKey,
+    RealmKeyId, RequiredAction, RequiredActionId, ResourceId, ResourcePermissionId,
+    ResourceScopeId, RevokedToken, Role, RoleId, ScopeBinding, Secret, SecretHash, SessionKind,
+    SingleUseEntry, Tenant, TenantDomains, TenantId, Timestamp, User, UserConsent, UserId,
+    UserOrigin, UserSession, UserSessionId,
 };
 use kc_storage::Store;
 use kc_storage_postgres::vocabulary::setting;
@@ -99,6 +101,32 @@ pub(crate) async fn seed(store: &TestStore, name: &str) -> TenantId {
             "ldap",
             CustomComponent::new(parse("user-storage"), parse("ldap")),
         ))
+        .await
+        .unwrap();
+    let module_hash: ModuleHash = parse(&"m".repeat(43));
+    tx.extensions()
+        .put_module(ExtensionModule::new(
+            context,
+            module_hash.clone(),
+            b"\0asm".to_vec(),
+            at(),
+        ))
+        .await
+        .unwrap();
+    tx.extensions()
+        .create(RealmExtension {
+            settings: ExtensionSettings {
+                secrets: [("apiKey".to_owned(), Secret::new("extension-secret"))].into(),
+                ..ExtensionSettings::default()
+            },
+            ..RealmExtension::new(
+                RealmExtensionId::generate(),
+                context,
+                parse("mapper"),
+                module_hash,
+                at(),
+            )
+        })
         .await
         .unwrap();
     let role = tx

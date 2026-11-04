@@ -15,6 +15,7 @@ pub mod duration;
 mod error;
 pub mod escaped;
 mod event;
+mod extension;
 mod federation;
 mod group;
 mod identity_provider;
@@ -88,6 +89,7 @@ pub use error::ValidationError;
 pub use event::{
     AdminActor, AdminEvent, AdminOperation, AdminResource, Event, EventKind, LoginEvent,
 };
+pub use extension::{ExtensionModule, ExtensionSettings, RealmExtension};
 pub use federation::{
     FederationEditMode, FederationSync, GroupEntries, GroupMember, LdapAttribute, LdapBind,
     LdapBindName, LdapConnection, LdapDn, LdapFederation, LdapMapper, LdapMembership, LdapScope,
@@ -116,9 +118,9 @@ pub use key::{
 pub use localized_texts::LocalizedTexts;
 pub use names::{
     AcrValue, Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, Locale,
-    MapperName, MessageKey, PermissionName, PolicyName, ProviderId, RealmName, ResourceIndicator,
-    ResourceName, ResourceScopeName, ResourceType, ResourceUri, RoleName, ScopeName, TenantName,
-    Username, WebOrigin,
+    MapperName, MessageKey, ModuleHash, PermissionName, PolicyName, ProviderId, RealmName,
+    ResourceIndicator, ResourceName, ResourceScopeName, ResourceType, ResourceUri, RoleName,
+    ScopeName, TenantName, Username, WebOrigin,
 };
 pub use organization::{
     IdentityProviderLink, InvitationStatus, InvitationTarget, MembershipType, Organization,

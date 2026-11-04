@@ -1,6 +1,9 @@
 //! Imports and exports as whole operations within a caller's transaction, shared by the admin
 //! endpoints and the server's command line.
 
+use std::collections::BTreeSet;
+
+use futures::{StreamExt, stream};
 use kc_broker::Presets;
 use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{Administration, RealmBlueprint, create_realm, default_keys};
@@ -13,7 +16,9 @@ use super::ImportReport;
 use super::apply::{Target, apply};
 use super::document::RealmDocument;
 use super::export::{Contents, ExportOptions, export};
-use super::plan::{ImportPolicy, ImportStrategy, Plan, Pruning, Step, plan};
+use super::plan::{
+    ImportPolicy, ImportStrategy, Plan, Pruning, Step, imported_target, plan, representation,
+};
 use super::snapshot::Snapshot;
 use crate::error::AdminError;
 use crate::quota::admit;
@@ -64,16 +69,45 @@ pub async fn import_into(
     run: ImportRun<'_>,
 ) -> Result<Imported, AdminError> {
     let snapshot = Snapshot::load(tx, realm, document).await?;
+    let validators = checked_users(tx, &snapshot.realm, document, run.validators, run.now).await;
     let planned = plan(
         document,
         &snapshot,
         policy,
         run.presets,
-        run.validators,
+        &validators,
         run.verifiers,
         run.now,
     )?;
     performed(tx, planned, run).await
+}
+
+/// `validators` with the verdicts of their awaited ones on the profiles of `document`'s users,
+/// which planning checks.
+async fn checked_users(
+    tx: &dyn TenantTransaction,
+    realm: &Realm,
+    document: &RealmDocument,
+    validators: &ValidatorRegistry,
+    now: Timestamp,
+) -> ValidatorRegistry {
+    if !validators.awaits_any() {
+        return validators.clone();
+    }
+    let unlocked = BTreeSet::new();
+    let unlocked = &unlocked;
+    stream::iter(&document.users)
+        .fold(validators.clone(), |checked, user| async move {
+            representation(user)
+                .checked(
+                    tx,
+                    imported_target(realm, user, now),
+                    realm,
+                    (&checked, unlocked),
+                )
+                .await
+        })
+        .await
 }
 
 /// Creates the realm `document` names within the tenant `tenant` from the blueprint, filled

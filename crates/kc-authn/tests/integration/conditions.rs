@@ -373,8 +373,8 @@ async fn organization_attribute_condition_looks_at_the_logins_organization_else_
     );
     assert!(!matches(&f, &user, tier(GOLD, FALSE)).await);
     assert!(matches(&f, &user, tier(GOLD, TRUE)).await);
-    assert!(in_acme(GOLD).await, "the login is for Acme");
-    assert!(!in_acme(SILVER).await);
+    assert!(Box::pin(in_acme(GOLD)).await, "the login is for Acme");
+    assert!(!Box::pin(in_acme(SILVER)).await);
 }
 
 #[tokio::test]

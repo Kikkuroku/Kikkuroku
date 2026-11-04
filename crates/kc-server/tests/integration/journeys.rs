@@ -15,6 +15,7 @@ use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::otp::{hotp, totp_step};
 use kc_crypto::{PasswordHashing, from_base32, from_base64url, s256_challenge};
+use kc_media::MediaType;
 use kc_model::realm::{FlowBindings, OtpAlgorithm, OtpDigits};
 use kc_model::vocabulary::authenticator::{self as auth, config};
 use kc_model::vocabulary::{attribute, required_action};
@@ -39,7 +40,6 @@ const REDIRECT_URI: &str = "https://app.example/cb";
 const PASSWORD: &str = "correct horse battery staple";
 const NEW_PASSWORD: &str = "a brand new passphrase";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-const FORM: &str = "application/x-www-form-urlencoded";
 const USERNAME: &str = "jane";
 const SPA: &str = "spa";
 const SHOP: &str = "shop";
@@ -384,7 +384,7 @@ impl Browser {
             .extend_pairs(fields.iter().copied().chain([(page::TOKEN_FIELD, token)]))
             .finish();
         let request = Request::post(action.path())
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header(ORIGIN, SERVER_ORIGIN);
         self.send(app, request, Body::from(body)).await
     }
@@ -425,7 +425,7 @@ async fn tokens(app: &Router, client: &str, code: &str) -> (StatusCode, Value) {
         ])
         .finish();
     let request = Request::post(TOKEN)
-        .header(CONTENT_TYPE, FORM)
+        .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
         .body(Body::from(body))
         .unwrap();
     let response = app.clone().oneshot(request).await.unwrap();

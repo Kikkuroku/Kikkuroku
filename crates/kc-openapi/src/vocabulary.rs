@@ -65,9 +65,3 @@ pub mod path {
     pub const REST_OPEN: &str = "{*";
     pub const CLOSE: &str = "}";
 }
-
-pub mod media_type {
-    pub const JSON: &str = "application/json";
-    /// RFC 9457.
-    pub const PROBLEM_JSON: &str = "application/problem+json";
-}

@@ -19,6 +19,7 @@ mod credentials;
 mod document_schema;
 mod email_settings;
 mod escalation;
+mod extensions;
 mod fine_grained;
 mod groups;
 mod identity_providers;

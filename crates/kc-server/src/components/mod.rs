@@ -1,0 +1,129 @@
+//! WebAssembly components: the operator's, each `<name>.wasm` file of `components.directory` an
+//! extension named `<name>` set up from `[extensions.<name>]` like compiled-in ones, and those
+//! realms install through the admin API.
+
+use std::fmt;
+use std::sync::Arc;
+
+use kc_admin_api::components::{NoRealmComponents, RealmComponents};
+use kc_broker::RealmIdpMappers;
+use kc_core::user_profile::{RealmValidators, ValidatorRegistry};
+use kc_core::{EventPublisher, RealmSinks};
+use kc_login::LoginService;
+use kc_oidc::{MapperRegistry, RealmMappers};
+
+#[cfg(not(feature = "wasm"))]
+use crate::config::ComponentsConfig;
+#[cfg(not(feature = "wasm"))]
+use crate::extension::{Extension, ExtensionError, Extensions};
+
+#[cfg(feature = "wasm")]
+mod operator;
+#[cfg(feature = "wasm")]
+mod realm;
+
+#[cfg(feature = "wasm")]
+pub use self::operator::load;
+#[cfg(feature = "wasm")]
+pub use self::realm::realms;
+
+#[cfg(feature = "wasm")]
+const MIB: usize = 1 << 20;
+
+#[cfg(not(feature = "wasm"))]
+const NOT_BUILT_IN: &str =
+    "components.directory is set, but this server was built without the `wasm` feature";
+#[cfg(not(feature = "wasm"))]
+const REALMS_NOT_BUILT_IN: &str =
+    "components.realms.enabled is set, but this server was built without the `wasm` feature";
+
+/// Every extension point the components realms install run at.
+trait RealmPoints: RealmMappers + RealmIdpMappers + RealmValidators + RealmSinks {}
+
+impl<T: RealmMappers + RealmIdpMappers + RealmValidators + RealmSinks> RealmPoints for T {}
+
+/// The components realms install, as the admin API and the server's registries reach them; by
+/// default none.
+#[derive(Clone)]
+pub struct RealmProviders {
+    admin: Arc<dyn RealmComponents>,
+    points: Option<Arc<dyn RealmPoints>>,
+}
+
+impl Default for RealmProviders {
+    fn default() -> Self {
+        Self {
+            admin: Arc::new(NoRealmComponents),
+            points: None,
+        }
+    }
+}
+
+impl RealmProviders {
+    pub fn admin(&self) -> Arc<dyn RealmComponents> {
+        Arc::clone(&self.admin)
+    }
+
+    /// `registry`, also running the protocol mappers realms install.
+    pub fn protocol_mappers(&self, registry: MapperRegistry) -> MapperRegistry {
+        match &self.points {
+            Some(points) => registry.with_realms(Arc::clone(points) as Arc<dyn RealmMappers>),
+            None => registry,
+        }
+    }
+
+    /// `login`, also running the identity provider mappers realms install.
+    pub fn login(&self, login: LoginService) -> LoginService {
+        match &self.points {
+            Some(points) => {
+                login.with_realm_idp_mappers(Arc::clone(points) as Arc<dyn RealmIdpMappers>)
+            }
+            None => login,
+        }
+    }
+
+    /// `registry`, also asking the profile validators realms install.
+    pub fn validators(&self, registry: ValidatorRegistry) -> ValidatorRegistry {
+        match &self.points {
+            Some(points) => registry.with_realms(Arc::clone(points) as Arc<dyn RealmValidators>),
+            None => registry,
+        }
+    }
+
+    /// `events`, also queueing events for the sinks realms install.
+    pub fn events(&self, events: EventPublisher) -> EventPublisher {
+        match &self.points {
+            Some(points) => events.with_realm_sinks(Arc::clone(points) as Arc<dyn RealmSinks>),
+            None => events,
+        }
+    }
+}
+
+impl fmt::Debug for RealmProviders {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RealmProviders")
+            .field("points", &self.points.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+/// The components realms install: none unless `components.realms.enabled`.
+#[cfg(not(feature = "wasm"))]
+pub fn realms(config: &ComponentsConfig, _: &Extensions) -> Result<RealmProviders, ExtensionError> {
+    if config.realms.enabled {
+        Err(ExtensionError::new(REALMS_NOT_BUILT_IN))
+    } else {
+        Ok(RealmProviders::default())
+    }
+}
+
+/// The components of the configured directory, compiled; none without a directory.
+#[cfg(not(feature = "wasm"))]
+pub fn load(
+    config: &ComponentsConfig,
+) -> std::future::Ready<Result<Vec<Box<dyn Extension>>, ExtensionError>> {
+    std::future::ready(match config.directory {
+        Some(_) => Err(ExtensionError::new(NOT_BUILT_IN)),
+        None => Ok(Vec::new()),
+    })
+}

@@ -4,24 +4,29 @@ use serde_json::{Map, Value};
 
 pub(crate) use kc_openapi::{Doc, delete, get, post, put};
 
+use kc_media::MediaType;
+
 use crate::auth::{AdminAction, AdminRole};
 use crate::request::Addressing;
 use crate::state::AdminState;
-use crate::vocabulary::{media_type, openapi};
+use crate::vocabulary::openapi;
 
 /// Admin routes and their operations.
 pub(crate) type Api = kc_openapi::Api<AdminState, Requirement>;
 
 /// Realm and tenant documents come and go in JSON or YAML.
 pub(crate) const DOCUMENTS: kc_openapi::Media =
-    kc_openapi::Media(&[media_type::JSON, media_type::YAML]);
+    kc_openapi::Media(&[MediaType::Json.as_str(), MediaType::Yaml.as_str()]);
 
 /// SAML metadata comes as such or as generic XML.
 pub(crate) const SAML_METADATA: kc_openapi::Media = kc_openapi::Media(&[
-    media_type::SAML_METADATA,
-    media_type::XML[0],
-    media_type::XML[1],
+    MediaType::SamlMetadata.as_str(),
+    MediaType::Xml.as_str(),
+    MediaType::TextXml.as_str(),
 ]);
+
+/// WebAssembly components come as their binary modules.
+pub(crate) const WASM_MODULE: kc_openapi::Media = kc_openapi::Media(&[MediaType::Wasm.as_str()]);
 
 /// What an operation requires of its caller.
 #[derive(Debug, Clone, Copy)]

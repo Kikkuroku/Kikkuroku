@@ -15,7 +15,7 @@ use kc_authn::{
 use kc_broker::{
     Connectors, CustomIdpMapper, IdentityProviderConnector, IdpMappers, Presets, ProviderPreset,
 };
-use kc_core::user_profile::{CustomValidator, ValidatorRegistry};
+use kc_core::user_profile::{AsyncValidator, CustomValidator, ValidatorRegistry};
 use kc_core::{EventListener, EventPublisher, EventSink};
 use kc_crypto::{HashVerifier, HashVerifiers};
 use kc_federation::{Federations, UserFederation};
@@ -110,6 +110,7 @@ pub struct Extensions {
     listeners: Vec<(ProviderId, Arc<dyn EventListener>)>,
     sinks: Vec<(ProviderId, Sink)>,
     validators: Vec<(ProviderId, Arc<dyn CustomValidator>)>,
+    awaited_validators: Vec<(ProviderId, Arc<dyn AsyncValidator>)>,
     human_checks: Vec<(ProviderId, Arc<dyn HumanCheck>)>,
     user_federations: Vec<(ProviderId, Arc<dyn UserFederation>)>,
     ldap_mappers: Vec<(ProviderId, Arc<dyn MapperKind>)>,
@@ -217,6 +218,20 @@ impl Extensions {
     ) -> Self {
         Self {
             validators: with(self.validators, id, validator),
+            ..self
+        }
+    }
+
+    /// A validator that is awaited, e.g. a WebAssembly component, for attributes with a
+    /// `custom` validation of `id`; profiles fetch its verdicts before their rules run.
+    #[must_use]
+    pub fn with_awaited_validator(
+        self,
+        id: ProviderId,
+        validator: Arc<dyn AsyncValidator>,
+    ) -> Self {
+        Self {
+            awaited_validators: with(self.awaited_validators, id, validator),
             ..self
         }
     }
@@ -387,13 +402,40 @@ impl Extensions {
             })
     }
 
-    /// The user profile's validators: the built-in ones and the extensions' custom ones.
+    /// The ids the extensions provide something under, which realms' components cannot take.
+    pub fn provider_ids(&self) -> std::collections::BTreeSet<ProviderId> {
+        provider_ids_of(&self.authenticators)
+            .chain(provider_ids_of(&self.required_actions))
+            .chain(provider_ids_of(&self.protocol_mappers))
+            .chain(provider_ids_of(&self.idp_mappers))
+            .chain(provider_ids_of(&self.connectors))
+            .chain(provider_ids_of(&self.presets))
+            .chain(provider_ids_of(&self.listeners))
+            .chain(provider_ids_of(&self.sinks))
+            .chain(provider_ids_of(&self.validators))
+            .chain(provider_ids_of(&self.awaited_validators))
+            .chain(provider_ids_of(&self.human_checks))
+            .chain(provider_ids_of(&self.user_federations))
+            .chain(provider_ids_of(&self.ldap_mappers))
+            .chain(provider_ids_of(&self.health_checks))
+            .collect()
+    }
+
+    /// The user profile's validators: the built-in ones and the extensions' custom and awaited
+    /// ones.
     pub fn validators(&self) -> ValidatorRegistry {
-        self.validators
+        let with_custom = self
+            .validators
             .iter()
             .cloned()
             .fold(ValidatorRegistry::new(), |registry, (id, validator)| {
                 registry.with_custom(id, validator)
+            });
+        self.awaited_validators
+            .iter()
+            .cloned()
+            .fold(with_custom, |registry, (id, validator)| {
+                registry.with_awaited(id, validator)
             })
     }
 
@@ -448,6 +490,7 @@ impl fmt::Debug for Extensions {
             .field("listeners", &ids(&self.listeners))
             .field("sinks", &ids(&self.sinks))
             .field("validators", &ids(&self.validators))
+            .field("awaited_validators", &ids(&self.awaited_validators))
             .field("human_checks", &ids(&self.human_checks))
             .field("health_checks", &ids(&self.health_checks))
             .field(
@@ -470,16 +513,36 @@ enum Sink {
     Everywhere(Arc<dyn EventSink>),
 }
 
+fn provider_ids_of<T>(entries: &[(ProviderId, T)]) -> impl Iterator<Item = ProviderId> + '_ {
+    entries.iter().map(|(id, _)| id.clone())
+}
+
 fn with<T>(entries: Vec<(ProviderId, T)>, id: ProviderId, entry: T) -> Vec<(ProviderId, T)> {
     entries.into_iter().chain([(id, entry)]).collect()
 }
 
 /// What `extensions` add, each set up from its section of `config`; a section naming no
-/// extension is refused, so that misspelt names do not go unnoticed.
+/// extension is refused, so that misspelt names do not go unnoticed, and so are two extensions
+/// of one name.
 pub fn configure(
     config: &ServerConfig,
-    extensions: &[Box<dyn Extension>],
+    extensions: &[&dyn Extension],
 ) -> Result<Extensions, ExtensionError> {
+    if let Some(repeated) = extensions
+        .iter()
+        .enumerate()
+        .find_map(|(index, extension)| {
+            extensions
+                .iter()
+                .skip(index.saturating_add(1))
+                .any(|other| other.name() == extension.name())
+                .then(|| extension.name())
+        })
+    {
+        return Err(ExtensionError::new(format!(
+            "two extensions are named {repeated}"
+        )));
+    }
     if let Some(unknown) = config
         .extensions
         .keys()

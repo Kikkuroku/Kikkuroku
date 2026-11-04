@@ -36,7 +36,9 @@ pub use login::{
     LoginState, PendingLogin, broker_session, post_login, take_pending_login, with_broker_session,
     with_post_login, without_post_login,
 };
-pub use mapper::{CustomIdpMapper, IdpMapper, IdpMappers, MappedUser, MapperPhase, session_notes};
+pub use mapper::{
+    CustomIdpMapper, IdpMapper, IdpMappers, MappedUser, MapperPhase, RealmIdpMappers, session_notes,
+};
 pub use preset::{PresetClient, PresetError, PresetParameter, Presets, ProviderPreset};
 pub use profile::{new_user, updated_user, username};
 pub use retrieval::StoredTokens;

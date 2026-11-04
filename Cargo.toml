@@ -21,8 +21,10 @@ kc-federation = { path = "crates/kc-federation" }
 kc-federation-ldap = { path = "crates/kc-federation-ldap" }
 kc-i18n = { path = "crates/kc-i18n" }
 kc-core = { path = "crates/kc-core" }
+kc-media = { path = "crates/kc-media" }
 kc-model = { path = "crates/kc-model" }
 kc-oidc = { path = "crates/kc-oidc" }
+kc-wasm = { path = "crates/kc-wasm" }
 kc-openapi = { path = "crates/kc-openapi" }
 kc-saml = { path = "crates/kc-saml" }
 kc-theme = { path = "crates/kc-theme" }
@@ -56,7 +58,7 @@ metrics-exporter-prometheus = { version = "0.18", default-features = false }
 mimalloc = "0.1"
 minijinja = { version = "3.0", features = ["serde"] }
 miniz_oxide = "0.8"
-moka = { version = "0.12", features = ["sync"] }
+moka = { version = "0.12", features = ["future", "sync"] }
 opentelemetry = { version = "0.33", default-features = false, features = ["trace"] }
 opentelemetry-otlp = { version = "0.33", default-features = false, features = ["grpc-tonic", "trace"] }
 opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace"] }

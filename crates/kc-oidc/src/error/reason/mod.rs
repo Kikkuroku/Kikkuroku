@@ -219,6 +219,8 @@ pub enum Reason {
     OpenIdScopeRequired,
 
     NoSigningKey,
+    /// A custom protocol mapper failed; the log names it.
+    MapperFailed,
     /// The client asks for encrypted content but publishes no key it can be encrypted for.
     NoClientEncryptionKey,
     Internal,

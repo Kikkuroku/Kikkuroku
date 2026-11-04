@@ -14,6 +14,7 @@ use kc_core::{default_keys, provision_tenant};
 use kc_crypto::hash_secret;
 use kc_federation::testkit::FakeFederation;
 use kc_federation::{FederatedUser, Lookup};
+use kc_media::MediaType;
 use kc_model::vocabulary::component;
 use kc_model::vocabulary::grant_type;
 use kc_model::{
@@ -47,7 +48,6 @@ const REALM: &str = "main";
 const CLIENT: &str = "backend";
 const SECRET: &str = "backend-secret";
 const SERVICE_ACCOUNT: &str = "service-account-backend";
-const FORM: &str = "application/x-www-form-urlencoded";
 const BEARER: &str = "Bearer ";
 const WORD_SEPARATOR: &str = " ";
 const ACCESS_TOKEN: &str = "access_token";
@@ -118,7 +118,7 @@ fn config(extensions: Value) -> ServerConfig {
 /// client with a service account.
 async fn server() -> (Router, AppState) {
     let config = config(json!({ GREETER: { "greeting": GREETING } }));
-    let extensions = configure(&config, &[Box::new(Greeter)]).unwrap();
+    let extensions = configure(&config, &[&Greeter]).unwrap();
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -195,7 +195,7 @@ async fn access_token(app: &Router) -> String {
     let (status, body) = send(
         app,
         Request::post(TOKEN_ENDPOINT)
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(form))
             .unwrap(),
     )
@@ -248,14 +248,16 @@ async fn extensions_add_routes_flow_steps_and_presets() {
 
 #[tokio::test]
 async fn sections_of_unknown_extensions_and_broken_sections_are_refused() {
-    let misspelt = configure(&config(json!({ UNKNOWN: {} })), &[Box::new(Greeter)]).unwrap_err();
+    let misspelt = configure(&config(json!({ UNKNOWN: {} })), &[&Greeter]).unwrap_err();
     assert!(misspelt.to_string().contains(UNKNOWN), "{misspelt}");
-    let broken = configure(
-        &config(json!({ GREETER: { "greeting": 1 } })),
-        &[Box::new(Greeter)],
-    )
-    .unwrap_err();
+    let broken =
+        configure(&config(json!({ GREETER: { "greeting": 1 } })), &[&Greeter]).unwrap_err();
     assert!(broken.to_string().contains(GREETER), "{broken}");
+    let twice = configure(&config(json!({})), &[&Greeter, &Greeter]).unwrap_err();
+    assert!(
+        twice.to_string().contains("two extensions are named"),
+        "{twice}"
+    );
 }
 
 #[tokio::test]

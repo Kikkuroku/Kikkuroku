@@ -949,6 +949,52 @@ Needs: M8 (admin services), M9 (import), M18 (impersonation).
 - [ ] Migration guide for applications: password grant → headless login or client credentials,
       wildcard redirect URIs → a fixed callback, polling admin events → event sinks
 
+### M24 — Extensions as WebAssembly components
+
+Goal: the operator and tenants extend the server with WebAssembly components at runtime, without
+a restart, isolated from the server and from each other; compiled-in Rust extensions stay.
+Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
+[`m24-wasm-extensions.md`](docs/migration/m24-wasm-extensions.md).
+
+- [x] Design: worlds per extension point, configuration on two levels (installation settings
+      through `[extensions.<name>]` / `KC_EXTENSIONS__…` for the operator, sealed in storage for
+      tenants; settings per use checked against the component's schema), limits, storage, HA
+- [x] `CustomMapper` becomes `async` and may fail: a failing mapper fails the token request
+      with `server_error`; built-in mappers unchanged
+- [x] `kc-wasm`: wasmtime engine (pooling allocator, epoch interruption, memory limits, slots),
+      the WIT package `kikkuroku:extension` in `wit/`, WASI without files, environment or
+      network; `rust-version` 1.97 for `kc-wasm` only, server feature `wasm` off by default
+- [x] Protocol mappers as components, the operator's from `components.directory` with their
+      `[extensions.<name>]` settings (secret ones through `env:` and `file:`); overhead per call
+      measured *(40 µs per call, p99 52 µs; m24-wasm-extensions.md)*
+- [x] IdP mappers as components: the account's profile and attributes; roles and groups stay
+      with built-in mappers. One component may implement several extension points
+- [x] Profile validators as components: awaited validators give verdicts before the profile's
+      synchronous rules run, on every path that validates a profile; values without one are
+      refused
+- [x] Event sinks as components; outbound HTTP through the host's `http` interface: declared
+      hosts, `https` only, public addresses only (the resolver hands out checked addresses),
+      requests, size and time limited per call
+- [x] Storage of tenants' components, installed per realm: `ExtensionRepository` with modules
+      stored once per realm by SHA-256 and installations with sealed secret settings, row-level
+      security, the realm's cache and invalidations, both backends and the conformance suite
+- [x] Admin API of tenants' components (`components.realms`, off by default): modules uploaded
+      and described, installations created, updated, enabled and removed with write-only secret
+      settings, names of the server's providers refused, admin events
+- [x] Protocol mappers of tenants' components: realms' mappers resolve their installations with
+      the request's transaction; modules compile once per instance and hash, checked against
+      it, in a bounded cache shared by every tenant
+- [x] Identity provider mappers, profile validators and event sinks of tenants' components:
+      found with the request's transaction (sinks queued without compiling and resolved by the
+      event outbox in a transaction of their own)
+- [ ] Tenants' components: settings per use checked when written, limits and quotas per
+      tenant
+- [ ] Realm routes as components (`wasi:http/incoming-handler`)
+- [ ] Authenticators and required actions as components (after M7 decision 6)
+- [ ] Guest crate for Rust, examples in Rust and JavaScript, author documentation
+- [ ] Tenants' components in tenant documents (export/import)
+- [ ] Fuzzing of the host boundary; threat model entry (M22)
+
 ## Not ported
 
 Besides the list in [`m1-domain-model.md`](docs/migration/m1-domain-model.md#not-carried-over):
@@ -958,7 +1004,7 @@ Besides the list in [`m1-domain-model.md`](docs/migration/m1-domain-model.md#not
 | Implicit and hybrid flows, `response_type` other than `code` | removed by OAuth 2.1 / RFC 9700 |
 | Password grant, direct grant flow | removed by OAuth 2.1; apps never see passwords |
 | Login, account, admin and welcome themes (FreeMarker, consoles) | no GUI; minimal server-rendered login pages only |
-| Scripts provider (JavaScript authenticators, mappers, policies) | arbitrary code in the IdP and a JS engine; extension through Rust traits (decision 16) |
+| Scripts provider (JavaScript authenticators, mappers, policies) | arbitrary code in the IdP and a JS engine; WebAssembly components instead (M24, decision 16) |
 | Kerberos/SPNEGO (also via LDAP), SSSD federation | blocking native GSSAPI/D-Bus bindings, intranet-only |
 | Docker registry v2 protocol | niche |
 | Token exchange v1 (`subject_issuer`, internal-to-external) | legacy preview; RFC 8693 exchange and assertion grants instead (M18) |
@@ -1025,7 +1071,8 @@ transient brokered users; LDAP no-import mode; admin and account GUIs.
     Decided for now: `InvalidationBus` trait with `LISTEN/NOTIFY` sent after commit (no extra
     infrastructure); other transports can implement the same trait.
 16. Extensions beyond compiled-in Rust: none vs WASM components (the scripts provider's
-    successor). Proposal: compiled-in only until 1.0.
+    successor). Decided: WebAssembly components besides compiled-in Rust, installed by the
+    operator and by tenants (M24, `m24-wasm-extensions.md`).
 17. Metrics (M10): `metrics` + Prometheus exporter vs OpenTelemetry metrics only; tenant label
     cardinality. Decided: Prometheus on the management port, OTLP for traces; no tenant, realm,
     client or user labels for now, tenant/realm labels become an opt-in.

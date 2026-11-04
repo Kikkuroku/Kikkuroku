@@ -8,7 +8,7 @@ use kc_cache::{BusNotice, Invalidation, InvalidationBus};
 use kc_storage_postgres::{Liveness, PgInvalidationBus};
 use tokio::sync::mpsc;
 
-use crate::support::fresh_store;
+use crate::support::{SHARED_SERVER, fresh_store, isolated_store};
 
 const QUICK: Liveness = Liveness {
     heartbeat_every: Duration::from_millis(100),
@@ -48,7 +48,10 @@ async fn heartbeats_keep_a_quiet_listener_listening() {
 
 #[tokio::test]
 async fn a_listener_gone_silent_reconnects_and_flushes() {
-    let database = fresh_store().await;
+    if std::env::var(SHARED_SERVER).is_ok() {
+        return;
+    }
+    let database = isolated_store().await;
     let Some(server) = database.container() else {
         return;
     };

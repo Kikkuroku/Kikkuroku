@@ -1,9 +1,12 @@
 use std::sync::Arc;
 
+use async_trait::async_trait;
+
 use crate::common::{ALIAS, CLIENT_ID, Fixture, IDP, LoggedIn, signed_in};
 use kc_authn::{Duplicate, Failure, FormField, Message, Page};
 use kc_broker::testkit::FakeClientCheck;
 use kc_broker::{BrokerErrorKind, FirstLogin, MappedUser, Refusal};
+use kc_core::user_profile::{AsyncValidator, CustomViolation, ValidatorRegistry};
 use kc_federation::Federations;
 use kc_federation::testkit::{FakeFederation, FakeWrite, settings};
 use kc_model::realm::SignatureAlgorithm;
@@ -491,5 +494,87 @@ async fn new_accounts_get_an_entry_at_a_writable_provider_taking_new_users() {
             external_id: "created-jane".to_owned(),
             username: "jane".to_owned(),
         }]
+    );
+}
+
+/// Refuses values containing `bad` after yielding: an awaited validator, as components are.
+struct Remote;
+
+#[async_trait]
+impl AsyncValidator for Remote {
+    async fn check(
+        &self,
+        _: kc_model::RealmContext,
+        _: &kc_model::StringMap,
+        value: &str,
+    ) -> Result<(), CustomViolation> {
+        tokio::task::yield_now().await;
+        if value.contains("bad") {
+            Err(CustomViolation::new("badValue"))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[tokio::test]
+async fn values_an_awaited_validator_refuses_are_reviewed_first() {
+    let identity = json!({
+        "sub": "u-5",
+        "preferred_username": "kim",
+        "email": "kim@corp.example",
+        "given_name": "Kim",
+        "family_name": "Abadi",
+    });
+    let unchecked = Fixture::new([identity.clone()], |provider| provider).await;
+    assert!(
+        matches!(unchecked.log_in("u-5").await, LoggedIn::SignedIn(_)),
+        "a complete profile signs in without review"
+    );
+
+    let f = Fixture::new([identity], |provider| provider).await;
+    let checked_realm = Realm {
+        user_profile: kc_model::realm::UserProfileConfig {
+            attributes: f
+                .realm
+                .user_profile
+                .attributes
+                .iter()
+                .cloned()
+                .map(|definition| {
+                    if definition.name.as_str() == attribute::LAST_NAME {
+                        kc_model::realm::AttributeDefinition {
+                            validations: definition
+                                .validations
+                                .iter()
+                                .cloned()
+                                .chain([kc_model::realm::Validation::Custom {
+                                    validator: "remote".parse().unwrap(),
+                                    config: kc_model::StringMap::new(),
+                                }])
+                                .collect(),
+                            ..definition
+                        }
+                    } else {
+                        definition
+                    }
+                })
+                .collect(),
+            ..f.realm.user_profile.clone()
+        },
+        ..f.realm.clone()
+    };
+    let f = Fixture {
+        realm: checked_realm,
+        validators: ValidatorRegistry::new()
+            .with_awaited("remote".parse().unwrap(), Arc::new(Remote)),
+        ..f
+    };
+    assert!(
+        matches!(
+            f.log_in("u-5").await,
+            LoggedIn::Page(Page::ReviewProfile { .. })
+        ),
+        "the refused last name is reviewed"
     );
 }

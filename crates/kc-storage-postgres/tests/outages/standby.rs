@@ -19,7 +19,7 @@ use tokio::task::AbortHandle;
 use url::Url;
 
 use super::{assert_unavailable, create_tenant};
-use crate::support::{POSTGRES_TAG, SHARED_SERVER, database_on};
+use crate::support::{LABEL, LABEL_VALUE, POSTGRES_TAG, SHARED_SERVER, database_on};
 
 const IMAGE: &str = "postgres";
 const PORT: u16 = 5432;
@@ -123,6 +123,7 @@ async fn an_address_leading_to_a_standby_fails_until_it_leads_to_the_primary() {
     }
     let primary = Postgres::default()
         .with_tag(POSTGRES_TAG)
+        .with_label(LABEL, LABEL_VALUE)
         .with_copy_to(INIT_SCRIPT, REPLICATION_ACCESS.as_bytes().to_vec())
         .start()
         .await
@@ -133,6 +134,7 @@ async fn an_address_leading_to_a_standby_fails_until_it_leads_to_the_primary() {
         .with_wait_for(WaitFor::message_on_stderr(FOLLOWING))
         .with_cmd(["-c", FOLLOW])
         .with_user(IMAGE)
+        .with_label(LABEL, LABEL_VALUE)
         .with_env_var(
             PRIMARY,
             primary.get_bridge_ip_address().await.unwrap().to_string(),

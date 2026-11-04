@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 arc-swap.workspace = true
+kc-media.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 chrono.workspace = true
@@ -34,6 +35,7 @@ kc-saml.workspace = true
 kc-storage.workspace = true
 kc-storage-memory.workspace = true
 kc-storage-postgres = { workspace = true, optional = true }
+kc-wasm = { workspace = true, optional = true }
 kc-theme.workspace = true
 kc-xmlsec.workspace = true
 metrics.workspace = true
@@ -63,6 +65,8 @@ default = ["postgres"]
 postgres = ["dep:kc-storage-postgres"]
 # Keycloak's admin REST API on top of the native one, for existing Keycloak-based applications.
 keycloak-compat = ["dep:kc-admin-compat"]
+# The operator's WebAssembly components (`components.directory`).
+wasm = ["dep:kc-wasm"]
 # OTLP export of traces (`telemetry.otlp_endpoint`).
 otel = [
     "dep:opentelemetry",

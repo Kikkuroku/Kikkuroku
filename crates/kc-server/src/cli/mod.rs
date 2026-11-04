@@ -21,9 +21,9 @@ use self::migrate::migrate;
 use self::rekey::{RekeyArgs, rekey};
 use self::serve::serve;
 use self::transfer::{ExportArgs, ImportArgs, export, import};
-use crate::ServerConfig;
 use crate::extension::{self, Extension, Extensions};
 use crate::telemetry::init_tracing;
+use crate::{ServerConfig, components};
 
 pub(super) type BoxError = Box<dyn Error + Send + Sync>;
 
@@ -91,7 +91,18 @@ async fn run(
     if let Some(concurrency) = config.password_hashing.concurrency {
         kc_core::limit_password_work(concurrency);
     }
-    let done = match extension::configure(&config, extensions) {
+    let configured = match components::load(&config.components).await {
+        Ok(components) => {
+            let all: Vec<&dyn Extension> = extensions
+                .iter()
+                .chain(&components)
+                .map(AsRef::as_ref)
+                .collect();
+            extension::configure(&config, &all)
+        }
+        Err(err) => Err(err),
+    };
+    let done = match configured {
         Ok(extensions) => Box::pin(run_command(config, command, extensions)).await,
         Err(err) => Err(err.into()),
     };

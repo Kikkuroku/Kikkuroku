@@ -7,7 +7,7 @@ use axum::routing::{self, MethodRouter};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde_json::{Map, Value};
 
-use crate::vocabulary::media_type;
+use kc_media::MediaType;
 
 /// What an operation requires of its caller, as the document states it.
 pub trait Requirement: Copy + fmt::Debug + Send + Sync + 'static {
@@ -56,7 +56,7 @@ fn schema_of<T: JsonSchema>(generator: &mut SchemaGenerator) -> Schema {
 pub struct Media(pub &'static [&'static str]);
 
 impl Media {
-    pub const JSON: Self = Self(&[media_type::JSON]);
+    pub const JSON: Self = Self(&[MediaType::Json.as_str()]);
 }
 
 /// A body's schema and media types.
