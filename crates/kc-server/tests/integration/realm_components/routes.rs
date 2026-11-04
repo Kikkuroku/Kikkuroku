@@ -93,6 +93,13 @@ async fn a_realm_s_component_answers_below_its_name() {
     );
     assert_eq!(anonymous.headers[CONTENT_SECURITY_POLICY], SANDBOX);
     assert_eq!(anonymous.headers[X_CONTENT_TYPE_OPTIONS], "nosniff");
+    for root in ["", "/"] {
+        let answered = get(&app, &route(TENANT, root)).await;
+        assert_eq!(
+            answered.headers[CONTENT_SECURITY_POLICY], SANDBOX,
+            "the component answers {root:?}"
+        );
+    }
 
     let bearer = format!("Bearer {}", admin.token);
     let signed_in = call(
