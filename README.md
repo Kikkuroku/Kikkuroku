@@ -134,7 +134,9 @@ mapper, identity provider mapper, profile validator, event sink and routes
 (`…/realms/{realm}/ext/<name>/…`) it implements, configured like compiled-in extensions in `[extensions.<name>]` (`KC_EXTENSIONS__<NAME>__<KEY>`,
 secret settings as `env:` or `file:` references). With `KC_COMPONENTS__REALMS__ENABLED=true`
 realm administrators upload and install their own through the admin API
-(`…/realms/{realm}/extension-modules`, `…/realms/{realm}/extensions`).
+(`…/realms/{realm}/extension-modules`, `…/realms/{realm}/extensions`). Components in Rust use
+the guest crate in `sdk/rust`, with an example per extension point; writing them:
+`docs/extensions.md`.
 
 ```sh
 cargo test --workspace     # PostgreSQL tests start a container (Docker required)
