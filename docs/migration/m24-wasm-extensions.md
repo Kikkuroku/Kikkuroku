@@ -163,8 +163,8 @@ Two levels, as in Keycloak:
      (m3-crypto.md) and never answered back. References are not resolved: a tenant must not
      read the server's environment or files.
 2. **Settings per use**: the string maps a protocol mapper, IdP mapper or validator already
-   carries. Each call checks them against the component's schema; the admin API will check
-   them when they are written, with tenants' components.
+   carries. Each call checks them against the component's schema; for tenants' components
+   the admin API also checks them when they are written (see [Admin API](#admin-api)).
 
 A component never sees the process environment: its WASI environment is empty. What it may know
 of the server (public URL, tenant, realm) comes with each call.
@@ -288,6 +288,16 @@ it unset, uploads are refused.
   text; they are stored sealed and never answered: `secretSettings` names the ones that hold a
   value, a write leaving one out keeps it and `null` removes it. A representation read can be
   written back unchanged.
+- **Uses:** a client's or client scope's protocol mapper, an identity provider mapper and a
+  custom validation of the user profile that name one of the realm's installations (a name the
+  server does not provide) are checked when written: the installation's component must
+  implement the matching point (`protocol-mapper`, `idp-mapper`, `profile-validator`), else the
+  write is refused at `mapping.provider` or `…validations[i].validator`, and the use's settings
+  must pass the component's usage schema, else it is refused at `mapping.config` or
+  `…validations[i].config`. The component is compiled once per module, as for an upload. A
+  disabled installation is checked too; providers the server has and unknown names are not, as
+  before. Realm imports do not check them yet, and changing an installation does not recheck
+  the uses naming it; each call still checks them.
 - **Admin events** record uploads (`extension-modules/{hash}`) and installations
   (`extensions/{name}`) with their representations, which hold no secret.
 - **HA:** modules and installations live in the store; every instance compiles what it needs
