@@ -278,6 +278,7 @@ pub(crate) enum Function {
     ClockTimestamp,
     Strpos,
     ConvertTo,
+    OctetLength,
 }
 
 /// Columns PostgreSQL keeps for every row.

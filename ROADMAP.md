@@ -989,7 +989,8 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
       event outbox in a transaction of their own)
 - [x] Tenants' components: settings per use checked when written (protocol mappers, identity
       provider mappers and profile validations naming an installation, through the admin API)
-- [ ] Tenants' components: limits and quotas per tenant
+- [x] Tenants' components: quotas per tenant (installations, stored module bytes)
+- [ ] Tenants' components: limits per tenant
 - [ ] Realm routes as components (`wasi:http/incoming-handler`)
 - [ ] Authenticators and required actions as components (after M7 decision 6)
 - [ ] Guest crate for Rust, examples in Rust and JavaScript, author documentation

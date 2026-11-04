@@ -300,14 +300,16 @@ Keycloak has no quotas; its `Max Clients` registration policy caps only the clie
 that dynamic registration may create. Here operators cap what a whole tenant holds.
 
 - **What counts:** realms; clients across the tenant's realms, the realms' built-in clients
-  included; users across its realms, service accounts not counted.
+  included; users across its realms, service accounts not counted; installed components
+  (`extensions`) and the bytes of stored component modules (`extension_module_bytes`) across
+  its realms (m24-wasm-extensions.md).
 - **Where the quota comes from:** the tenant's own `limits` (`{"realms": 5, "clients": 200,
   "users": 10000}`, each also `"unlimited"`), else the server's `limits.realms`,
   `limits.clients` and `limits.users` (`KC_LIMITS__USERS=10000`), else none. Like the request
   rates, a change applies with the tenant's next request on every instance.
 - **Checked wherever something is created:**
-  - admin API: creating a realm, a client or a user answers `409` with the code
-    `error-quota-reached`;
+  - admin API: creating a realm, a client, a user or a component installation, or uploading a
+    module the realm does not store yet, answers `409` with the code `error-quota-reached`;
   - imports: a new realm counts against the realm quota, and the clients and users an import
     would create count before anything is written, on dry runs too. Imports of whole tenants and
     the command line's imports use the tenant's limits and the server's defaults;
