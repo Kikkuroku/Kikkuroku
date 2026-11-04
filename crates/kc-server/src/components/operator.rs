@@ -9,17 +9,21 @@ use futures::{StreamExt, TryStreamExt, stream};
 use kc_core::{EventSink, SinkError};
 use kc_model::{Event, ProviderId};
 use kc_wasm::{
-    Component, ComponentIdpMapper, ComponentMapper, ComponentSink, ComponentValidator, HttpLimits,
-    Limits, Runtime, WasmErrorKind,
+    Component, ComponentIdpMapper, ComponentMapper, ComponentRoute, ComponentSink,
+    ComponentValidator, HttpLimits, Limits, Runtime, WasmErrorKind,
 };
 use serde_json::Value;
 use tokio::fs;
 use tokio_stream::wrappers::ReadDirStream;
 
 use super::MIB;
+use super::answering::ComponentRoutes;
+use super::observed::Observed;
+use crate::ServerConfig;
 use crate::config::{ComponentsConfig, resolve_reference};
 use crate::event_payload::EventPayload;
 use crate::extension::{Extension, ExtensionConfig, ExtensionError, Extensions};
+use crate::telemetry::ComponentOrigin;
 
 const COMPONENT_EXTENSION: &str = "wasm";
 const HIDDEN_PREFIX: &str = ".";
@@ -27,11 +31,16 @@ const POINT_SEPARATOR: &str = ",";
 
 /// The components of the configured directory, by file name, compiled; none without a
 /// directory.
-pub async fn load(config: &ComponentsConfig) -> Result<Vec<Box<dyn Extension>>, ExtensionError> {
-    let Some(directory) = &config.directory else {
+pub async fn load(config: &ServerConfig) -> Result<Vec<Box<dyn Extension>>, ExtensionError> {
+    let Some(directory) = &config.components.directory else {
         return Ok(Vec::new());
     };
-    let runtime = Runtime::new(limits(config)).map_err(ExtensionError::new)?;
+    let observed = Observed {
+        origin: ComponentOrigin::Operator,
+        realm_labels: config.telemetry.realm_labels,
+    };
+    let runtime = Runtime::observed(limits(&config.components), Arc::new(observed))
+        .map_err(ExtensionError::new)?;
     let files = files(directory).await?;
     stream::iter(files)
         .then(|path| {
@@ -164,10 +173,17 @@ impl Extension for ComponentExtension {
         } else {
             extensions
         };
-        Ok(if component.delivers_events() {
+        let extensions = if component.delivers_events() {
             let sink = ComponentSink::new(Arc::clone(runtime), Arc::clone(component), &settings)
                 .map_err(ExtensionError::new)?;
-            extensions.with_event_sink(id, Arc::new(ComponentEvents(sink)))
+            extensions.with_event_sink(id.clone(), Arc::new(ComponentEvents(sink)))
+        } else {
+            extensions
+        };
+        Ok(if component.answers_requests() {
+            let routes = ComponentRoute::new(Arc::clone(runtime), Arc::clone(component), &settings)
+                .map_err(ExtensionError::new)?;
+            extensions.with_component_routes(id, Arc::new(ComponentRoutes(routes)))
         } else {
             extensions
         })

@@ -52,6 +52,19 @@ pub(crate) mod event_sink {
     });
 }
 
+pub(crate) mod route {
+    wasmtime::component::bindgen!({
+        path: "../../wit",
+        world: "route-component",
+        exports: { default: async },
+        with: {
+            "kikkuroku:extension/types": super::plugin::kikkuroku::extension::types,
+            "kikkuroku:extension/log": super::plugin::kikkuroku::extension::log,
+            "kikkuroku:extension/http": super::event_sink::kikkuroku::extension::http,
+        },
+    });
+}
+
 pub(crate) mod idp_mapper {
     wasmtime::component::bindgen!({
         path: "../../wit",

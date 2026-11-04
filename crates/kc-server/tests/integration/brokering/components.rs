@@ -28,7 +28,7 @@ async fn a_component_shapes_the_accounts_of_brokered_logins() {
     let idp = upstream().await;
     let directory = Directory::new().await;
     let config = directory.config(json!({"prefix": "corp-"}));
-    let loaded = components::load(&config.components).await.unwrap();
+    let loaded = components::load(&config).await.unwrap();
     let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
     let extensions = configure(&config, &all).unwrap();
     let (app, state) = server_configured(
@@ -119,7 +119,7 @@ async fn a_realm_s_component_shapes_the_accounts_its_providers_bring() {
         ..ServerConfig::default()
     };
     let extensions = configure(&config, &[]).unwrap();
-    let realms = components::realms(&config.components, &extensions).unwrap();
+    let realms = components::realms(&config, &extensions).unwrap();
     let bytes = tokio::fs::read(FIXTURE).await.unwrap();
     let (app, state) = server_with_realm_components(
         &idp,

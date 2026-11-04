@@ -91,7 +91,7 @@ async fn run(
     if let Some(concurrency) = config.password_hashing.concurrency {
         kc_core::limit_password_work(concurrency);
     }
-    let configured = match components::load(&config.components).await {
+    let configured = match components::load(&config).await {
         Ok(components) => {
             let all: Vec<&dyn Extension> = extensions
                 .iter()
@@ -118,7 +118,7 @@ async fn run_command(
     match command {
         Command::Serve => Box::pin(serve(config, extensions)).await,
         Command::Import(args) => {
-            let providers = components::realms(&config.components, &extensions)?
+            let providers = components::realms(&config, &extensions)?
                 .imports(extensions.import_providers())
                 .with_default_limits(config.limits);
             Box::pin(import(config, args, &providers)).await

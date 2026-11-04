@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures::stream::{self, BoxStream, StreamExt};
-use kc_cache::{BusError, Invalidation, InvalidationBus};
+use kc_cache::{BusError, BusNotice, Invalidation, InvalidationBus};
 use sea_query::{Func, Query, SelectStatement};
 use sqlx::PgPool;
 use sqlx::postgres::{PgListener, PgPoolOptions};
@@ -21,9 +21,9 @@ use crate::vocabulary::channel;
 ///
 /// Publishing sends one notification per invalidation on [`channel::CACHE_INVALIDATION`]
 /// right after the commit. A subscription holds one connection of the pool; when that
-/// connection is lost it reconnects with exponential backoff and, as after the first
-/// connect, yields [`Invalidation::All`]. While it listens it sends a heartbeat on the channel
-/// every [`Liveness::heartbeat_every`]; when nothing at all arrived for
+/// connection is lost it yields [`BusNotice::Lost`], reconnects with exponential backoff and,
+/// as after the first connect, yields [`Invalidation::All`]. While it listens it sends a
+/// heartbeat on the channel every [`Liveness::heartbeat_every`]; when nothing at all arrived for
 /// [`Liveness::silence_limit`], the connection went silent without breaking (a network
 /// partition, a frozen server) and it is dropped and replaced. It ends when the pool is closed.
 #[derive(Debug, Clone)]
@@ -81,7 +81,7 @@ impl InvalidationBus for PgInvalidationBus {
         }
     }
 
-    fn subscribe(&self) -> BoxStream<'static, Invalidation> {
+    fn subscribe(&self) -> BoxStream<'static, BusNotice> {
         let pool = self.pool.clone();
         let liveness = self.liveness;
         stream::unfold(Subscription::Disconnected(Attempt::INITIAL), move |state| {
@@ -117,13 +117,13 @@ enum Subscription {
 
 impl Subscription {
     /// The next state and what it yields, or `None` once the pool is closed.
-    async fn next(self, pool: PgPool, liveness: Liveness) -> Option<(Option<Invalidation>, Self)> {
+    async fn next(self, pool: PgPool, liveness: Liveness) -> Option<(Option<BusNotice>, Self)> {
         match self {
             Self::Disconnected(attempt) => {
                 tokio::time::sleep(attempt.delay()).await;
                 match listen(&pool).await {
                     Ok(listener) => Some((
-                        Some(Invalidation::All),
+                        Some(BusNotice::Invalidated(Invalidation::All)),
                         Self::Listening(listener, Heartbeat::start(pool, liveness.heartbeat_every)),
                     )),
                     Err(sqlx::Error::PoolClosed) => None,
@@ -150,8 +150,11 @@ async fn received(
     mut listener: Box<PgListener>,
     heartbeat: Heartbeat,
     silence_limit: Duration,
-) -> Option<(Option<Invalidation>, Subscription)> {
-    let lost = Subscription::Disconnected(Attempt::RECONNECT);
+) -> Option<(Option<BusNotice>, Subscription)> {
+    let lost = Some((
+        Some(BusNotice::Lost),
+        Subscription::Disconnected(Attempt::RECONNECT),
+    ));
     match tokio::time::timeout(silence_limit, listener.try_recv()).await {
         Ok(Ok(Some(notification))) => {
             let invalidation = match payload::decode(notification.payload()) {
@@ -162,23 +165,26 @@ async fn received(
                     Some(Invalidation::All)
                 }
             };
-            Some((invalidation, Subscription::Listening(listener, heartbeat)))
+            Some((
+                invalidation.map(BusNotice::Invalidated),
+                Subscription::Listening(listener, heartbeat),
+            ))
         }
         Ok(Ok(None)) => {
             tracing::warn!("lost the connection listening for cache invalidations");
-            Some((None, lost))
+            lost
         }
         Ok(Err(sqlx::Error::PoolClosed)) => None,
         Ok(Err(error)) => {
             tracing::warn!(%error, "listening for cache invalidations failed");
-            Some((None, lost))
+            lost
         }
         Err(_) => {
             tracing::warn!(
                 silent_secs = silence_limit.as_secs(),
                 "the connection listening for cache invalidations went silent; reconnecting"
             );
-            Some((None, lost))
+            lost
         }
     }
 }

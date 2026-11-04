@@ -86,3 +86,8 @@ pub(super) const REALM_COMPONENT_WALL_MILLIS: NonZeroU64 = nonzero_u64(5_000);
 pub(super) const REALM_COMPONENT_MEMORY_MIB: NonZeroU32 = nonzero_u32(16);
 pub(super) const REALM_COMPONENT_COMPILED_MODULES: NonZeroU64 = nonzero_u64(64);
 pub(super) const REALM_COMPONENT_CONCURRENCY: NonZeroU32 = nonzero_u32(8);
+
+pub(super) const HEALTH_INTERVAL_SECS: NonZeroU64 = nonzero_u64(5);
+pub(super) const MAX_CLOCK_SKEW_MILLIS: NonZeroU64 = nonzero_u64(2_000);
+pub(super) const POOL_SATURATION_PERCENT: NonZeroU32 = nonzero_u32(90);
+pub(super) const OUTBOX_LAG_SECS: NonZeroU64 = nonzero_u64(300);

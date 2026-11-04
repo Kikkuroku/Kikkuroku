@@ -15,6 +15,8 @@ mod code {
     pub(super) const NOT_FOUND: &str = "not_found";
     pub(super) const SERVER_ERROR: &str = "server_error";
     pub(super) const TEMPORARILY_UNAVAILABLE: &str = "temporarily_unavailable";
+    pub(super) const INVALID_REQUEST: &str = "invalid_request";
+    pub(super) const EXTENSION_FAILED: &str = "extension_failed";
 }
 
 mod description {
@@ -22,6 +24,8 @@ mod description {
     pub(super) const INTERNAL: &str = "internal error";
     pub(super) const RETRY: &str = "concurrent modification, retry";
     pub(super) const STORAGE_UNAVAILABLE: &str = "the storage is unavailable, retry later";
+    pub(super) const TOO_LARGE: &str = "the body is too large";
+    pub(super) const EXTENSION_FAILED: &str = "the extension gave no answer";
 }
 
 /// Seconds clients are asked to wait (`Retry-After`) before trying again.
@@ -97,6 +101,23 @@ impl ApiError {
             retry_after: Some(retry_after::OUTAGE),
             ..Self::unavailable(description::STORAGE_UNAVAILABLE)
         }
+    }
+
+    pub(crate) const fn too_large() -> Self {
+        Self::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            code::INVALID_REQUEST,
+            Cow::Borrowed(description::TOO_LARGE),
+        )
+    }
+
+    /// An extension failed to answer; `status` tells whether it may answer later.
+    pub(crate) const fn extension_failed(status: StatusCode) -> Self {
+        Self::new(
+            status,
+            code::EXTENSION_FAILED,
+            Cow::Borrowed(description::EXTENSION_FAILED),
+        )
     }
 
     pub(crate) const fn internal() -> Self {

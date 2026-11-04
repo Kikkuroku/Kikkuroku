@@ -163,6 +163,10 @@ pub const SERVER_PROVIDER: &str = "the server provides a provider of this name";
 pub const SECRET_NOT_TEXT: &str = "a secret setting is text";
 /// Why a module is refused.
 pub const UNKNOWN_MODULE: &str = "no module of this hash was uploaded to the realm";
+/// Why a use of a realm's component is refused: its component does not implement the use.
+pub const UNSUPPORTED_POINT: &str =
+    "the component of this installation does not implement this use";
+pub const VALIDATOR: &str = "validator";
 /// Why an imported component is refused.
 pub const MISSING_MODULE: &str = "neither the document nor the realm holds a module of this hash";
 /// Why an imported module is refused.

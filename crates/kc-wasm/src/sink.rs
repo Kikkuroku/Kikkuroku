@@ -1,5 +1,6 @@
 use std::fmt;
 use std::sync::Arc;
+use std::time::Instant;
 
 use kc_model::RealmContext;
 use serde_json::Value;
@@ -8,6 +9,7 @@ use crate::bindings::event_sink::exports::kikkuroku::extension::event_sink::Deli
 use crate::bindings::plugin::kikkuroku::extension::types::CallContext;
 use crate::component::{Component, declined};
 use crate::error::WasmResult;
+use crate::point::ExtensionPoint;
 use crate::runtime::Runtime;
 
 /// An event sink a component implements, run with its installation settings; it may send HTTP
@@ -45,10 +47,20 @@ impl ComponentSink {
             installation: self.installation.clone(),
             event,
         };
-        self.component
+        let started = Instant::now();
+        let delivered = self
+            .component
             .deliver(&self.runtime, &tenant, &delivery)
-            .await?
-            .map_err(|failure| declined(&failure))
+            .await
+            .and_then(|answer| answer.map_err(|failure| declined(&failure)));
+        self.component.report(
+            &self.runtime,
+            (&tenant, &delivery.context.realm),
+            ExtensionPoint::EventSink,
+            started,
+            &delivered,
+        );
+        delivered
     }
 }
 

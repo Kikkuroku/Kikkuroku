@@ -27,7 +27,8 @@ async fn a_realm_installs_an_uploaded_component() {
             "protocol-mapper",
             "idp-mapper",
             "profile-validator",
-            "event-sink"
+            "event-sink",
+            "route"
         ])
     );
     assert_eq!(uploaded["hosts"], json!(["127.0.0.1", "*.example.com"]));

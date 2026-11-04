@@ -76,7 +76,7 @@ pub fn app(state: AppState) -> Router {
         .merge(admin::docs(&state))
         .merge(account::docs(&state));
     let routes = if state.config().management.health_on_public_port {
-        routes::health().merge(tenant_routes)
+        routes::health(health::Reasons::Hidden).merge(tenant_routes)
     } else {
         tenant_routes
     };
@@ -279,6 +279,7 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
                 .options(cors::preflight),
         )
         .merge(state.extensions().realm_routes())
+        .merge(routes::component_routes())
         .route_layer(from_fn_with_state(
             (state.clone(), RequestClass::Realm),
             limits::limit_requests,

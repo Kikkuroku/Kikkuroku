@@ -138,26 +138,33 @@ impl FromRequestParts<AppState> for RealmBearer {
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
         let request = RealmRequest::from_request_parts(parts, state).await?;
-        let token = bearer(&parts.headers)?;
-        let keys = state
-            .oidc()
-            .keys
-            .key_ring(request.tx(), request.realm.context())
-            .await?;
-        let issuer = state.issuer(&request.tenant, &request.realm);
-        let ctx = EndpointContext {
-            tx: request.tx(),
-            realm: &request.realm,
-            issuer: Issuer {
-                url: &issuer,
-                keys: &keys,
-                now: Utc::now(),
-            },
-            registry: &state.oidc().mappers,
-        };
-        let token = active_access_token(&ctx, token).await?;
+        let token = active_token(state, &request, bearer(&parts.headers)?).await?;
         Ok(Self { request, token })
     }
+}
+
+pub(crate) async fn active_token(
+    state: &AppState,
+    request: &RealmRequest,
+    token: &str,
+) -> Result<ActiveToken, ApiError> {
+    let keys = state
+        .oidc()
+        .keys
+        .key_ring(request.tx(), request.realm.context())
+        .await?;
+    let issuer = state.issuer(&request.tenant, &request.realm);
+    let ctx = EndpointContext {
+        tx: request.tx(),
+        realm: &request.realm,
+        issuer: Issuer {
+            url: &issuer,
+            keys: &keys,
+            now: Utc::now(),
+        },
+        registry: &state.oidc().mappers,
+    };
+    Ok(active_access_token(&ctx, token).await?)
 }
 
 impl fmt::Debug for RealmRequest {

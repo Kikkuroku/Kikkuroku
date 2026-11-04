@@ -32,7 +32,7 @@ compiled-in and component providers share one registry per point.
 | `IdentityProviderMapper` | `CustomIdpMapper` | `idp-mapper` | 1 | yes |
 | user profile `Validator` | `AsyncValidator` | `profile-validator` | 1 | yes |
 | `EventListenerProvider` | `EventSink`, `EventListener` | `event-sink` | 2 | yes |
-| `RealmResourceProvider` | realm routes | `wasi:http/incoming-handler` under `…/realms/{realm}/ext/{name}/` | 2 | yes |
+| `RealmResourceProvider` | `RouteHandler` | `route` under `…/realms/{realm}/ext/{name}/` | 2 | yes |
 | `Authenticator`, `RequiredActionProvider` | flow steps, required actions | `authenticator`, `required-action` | 3, after the page renderer (M7, decision 6) | yes |
 | `UserStorageProvider` | `UserFederation` | `user-federation` | 3 | yes |
 | client policy conditions and executors, authorization policies | (M17, M20) | later | later | yes |
@@ -95,7 +95,7 @@ headers and body; the status, headers and body of the answer), not `wasi:http`. 
 it with its own client, whose resolver hands out checked addresses only, so the connection goes
 to the address that was checked; `wasi:http`'s streams would need a connector of the host's own
 to pin it. Libraries built on `wasi:http` therefore do not work in components for now. Only
-calls of extension points that do I/O may send (event sinks so far; later routes, steps and
+calls of extension points that do I/O may send (event sinks and routes; later steps and
 federation): a protocol mapper or validator that imports `http` is refused with every request.
 
 A component may implement several extension points: one file can be a protocol mapper and an
@@ -156,15 +156,17 @@ Two levels, as in Keycloak:
      loads, like the server's own secrets. A section that does not match the component's
      schema stops the server, as for compiled-in extensions; errors name the failing setting,
      never its value. Without a section the settings are `{}`. `KC_…` variables are read in
-     lower case, so keys are matched to the schema's property names ignoring case, `_` and
-     `-`: `KC_EXTENSIONS__MAPPER__API_KEY` sets `apiKey`.
+     lower case and cannot spell `-`, so sections match extension names ignoring case with `_`
+     for `-` (`KC_EXTENSIONS__TEST_MAPPER__…` configures `test-mapper.wasm`), and keys are
+     matched to the schema's property names ignoring case, `_` and `-`:
+     `KC_EXTENSIONS__MAPPER__API_KEY` sets `apiKey`.
    - Tenants' components get them through the admin API, stored with the installation (see
      [Admin API](#admin-api)). Secret fields are sealed with the store's data keys
      (m3-crypto.md) and never answered back. References are not resolved: a tenant must not
      read the server's environment or files.
 2. **Settings per use**: the string maps a protocol mapper, IdP mapper or validator already
-   carries. Each call checks them against the component's schema; the admin API will check
-   them when they are written, with tenants' components.
+   carries. Each call checks them against the component's schema; for tenants' components
+   the admin API also checks them when they are written (see [Admin API](#admin-api)).
 
 A component never sees the process environment: its WASI environment is empty. What it may know
 of the server (public URL, tenant, realm) comes with each call.
@@ -222,8 +224,15 @@ module counts, installed or waiting for its installation.
   the operator's components that call services of its own network; tenants' components never
   get it. A refused request is `refused` (the component's failure is permanent); one the
   receiver did not answer is `unavailable`.
-- Guest output (`log`) is rate-limited per component; metrics count calls, traps, timeouts and
-  CPU per tenant and component.
+- Guest output (`log`) goes to the server's log with the component's name and the tenant.
+- Every call is counted when it ends, the component's own failures and unusable answers
+  included: `kc_component_calls_total{point, origin, outcome}` (`outcome` is `success` or the
+  failure: `declined`, `unavailable`, `trapped`, `timed_out`, `answer`, `host`, ...) and
+  `kc_component_call_duration_seconds{point, origin}`. `origin` is `operator` or `realm`.
+  Operator components are labelled with their name. Realms' components, which tenants name,
+  get `component`, `tenant_id` and `realm_id` only with `telemetry.realm_labels`, the switch
+  for every per-realm label, so tenants cannot grow the label set on their own. The runtime
+  reports calls through `kc_wasm::CallObserver`.
 
 ## Storage, instances and HA
 
@@ -295,6 +304,16 @@ it unset, uploads are refused.
   text; they are stored sealed and never answered: `secretSettings` names the ones that hold a
   value, a write leaving one out keeps it and `null` removes it. A representation read can be
   written back unchanged.
+- **Uses:** a client's or client scope's protocol mapper, an identity provider mapper and a
+  custom validation of the user profile that name one of the realm's installations (a name the
+  server does not provide) are checked when written: the installation's component must
+  implement the matching point (`protocol-mapper`, `idp-mapper`, `profile-validator`), else the
+  write is refused at `mapping.provider` or `…validations[i].validator`, and the use's settings
+  must pass the component's usage schema, else it is refused at `mapping.config` or
+  `…validations[i].config`. The component is compiled once per module, as for an upload. A
+  disabled installation is checked too; providers the server has and unknown names are not, as
+  before. Realm imports do not check them yet, and changing an installation does not recheck
+  the uses naming it; each call still checks them.
 - **Admin events** record uploads (`extension-modules/{hash}`) and installations
   (`extensions/{name}`) with their representations, which hold no secret.
 - **HA:** modules and installations live in the store; every instance compiles what it needs
@@ -333,6 +352,31 @@ it unset, uploads are refused.
   an installation since disabled or removed, or one that receives no events, is given up; a
   storage failure while resolving is retried. Its outbound requests never reach private
   networks, whatever `components.private_networks` says.
+- **Routes:** a component exporting `route` (world `route-component`, `log` and `http`
+  imported) answers every method at `…/realms/{realm}/ext/{name}` and below: the operator's
+  component of that name in every realm, else the realm's enabled installation; anything else
+  is `404`. Static routes of compiled-in extensions under `/ext/` go first. The interface is
+  the server's own, a request record in and a response record out, like `http.send` and for the
+  same reasons: bounded bodies and no streams to pin. The component gets the method, the path
+  below its prefix, the query, the headers, the body and its installation settings.
+  - The body is read, at most `components.http_max_bytes` (1 MiB, else `413`), before the
+    request's transaction opens; the component is found and the token checked, and the
+    transaction ends before the component runs, so no transaction waits on it.
+  - Credentials stay with the server: `Cookie`, `Authorization` and the headers of one
+    connection are not passed on. A request with a valid access token of the realm passes its
+    subject instead (`userId`, `username`, `clientId`, `scope`, `sessionId`); an invalid one is
+    `401` before the component runs; none is anonymous.
+  - Answers run in the identity provider's origin, so the server owns their security: a status
+    outside 100–599, a body over the same limit or a malformed header fails the answer;
+    `Set-Cookie` (the realm's session cookies share the path), the server's security headers,
+    `Access-Control-Allow-Credentials` and the headers of one connection are dropped; every
+    answer gets `Content-Security-Policy: sandbox; default-src 'none'` (no scripts, a unique
+    origin, no subresources) and `X-Content-Type-Options: nosniff`. A component serving
+    JavaScript to the realm's users would otherwise run with the login pages' origin.
+  - A component that cannot answer is `503` when it said it is unavailable, `504` past its wall
+    time, `502` otherwise (`extension_failed`), and logs the reason.
+  - Routes count as realm requests for the tenant's rate, and their calls show in
+    `kc_component_calls_total{point="route"}`.
 
 Keycloak has no counterpart: providers are jars the operator deploys, and the admin API only
 configures them (`/admin/realms/{realm}/components`).

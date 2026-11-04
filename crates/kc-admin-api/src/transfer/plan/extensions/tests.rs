@@ -4,7 +4,7 @@ use std::sync::Arc;
 use chrono::Utc;
 use kc_crypto::fingerprint;
 use kc_model::validation::Refusals;
-use kc_model::{RealmExtensionId, RealmId, Secret, TenantContext, TenantId};
+use kc_model::{RealmExtensionId, RealmId, Secret, StringMap, TenantContext, TenantId};
 use serde_json::{Map, Value, json};
 
 use super::*;
@@ -42,6 +42,10 @@ impl InspectedComponent for Greeter {
             .all(|name| settings[name].is_string())
             .then_some(())
             .ok_or_else(|| "endpoint and apiKey are required".to_owned())
+    }
+
+    fn check_usage(&self, _: &StringMap) -> Result<(), String> {
+        Ok(())
     }
 }
 

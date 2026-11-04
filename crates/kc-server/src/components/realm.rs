@@ -14,19 +14,22 @@ use kc_model::{ModuleHash, ProviderId, RealmContext, RealmExtension, StringMap};
 use kc_oidc::{CustomMapper, MapperError, RealmMappers};
 use kc_storage::{StorageResult, TenantTransaction};
 use kc_wasm::{
-    Component, ComponentIdpMapper, ComponentMapper, ComponentSink, ComponentValidator, HttpLimits,
-    Limits, Runtime,
+    Component, ComponentIdpMapper, ComponentMapper, ComponentRoute, ComponentSink,
+    ComponentValidator, HttpLimits, Limits, Runtime,
 };
 use moka::future::Cache;
 use serde_json::Value;
 use tokio::sync::Semaphore;
 
+use super::answering::{ComponentRoutes, failure};
+use super::observed::Observed;
 use super::operator::{ComponentEvents, limits};
-use super::{MIB, RealmProviders};
-use crate::config::ComponentsConfig;
+use super::{MIB, RealmProviders, RealmRoutes, RouteFailure, RouteHandler};
+use crate::ServerConfig;
 use crate::email_events::EMAIL_LISTENER;
 use crate::extension::{ExtensionError, Extensions};
 use crate::state::LOG_LISTENER;
+use crate::telemetry::ComponentOrigin;
 use crate::webhook::WEBHOOK_SINK;
 
 const MISMATCHED: &str = "the module's bytes do not hash to its name";
@@ -36,14 +39,19 @@ const MISSING: &str = "the module of the installation is missing";
 /// realms' limits and never reach private networks; they cannot take the ids the server
 /// provides.
 pub fn realms(
-    config: &ComponentsConfig,
+    server: &ServerConfig,
     extensions: &Extensions,
 ) -> Result<RealmProviders, ExtensionError> {
+    let config = &server.components;
     let realms = &config.realms;
     if !realms.enabled {
         return Ok(RealmProviders::default());
     }
-    let runtime = Runtime::new(Limits {
+    let observed = Observed {
+        origin: ComponentOrigin::Realm,
+        realm_labels: server.telemetry.realm_labels,
+    };
+    let realm_limits = Limits {
         cpu: Duration::from_millis(realms.cpu_millis.get()),
         wall: Duration::from_millis(realms.wall_millis.get()),
         memory: usize::try_from(realms.memory_mib.get())
@@ -54,8 +62,9 @@ pub fn realms(
             private_networks: false,
             ..limits(config).http
         },
-    })
-    .map_err(ExtensionError::new)?;
+    };
+    let runtime =
+        Runtime::observed(realm_limits, Arc::new(observed)).map_err(ExtensionError::new)?;
     let provided = extensions
         .provider_ids()
         .into_iter()
@@ -340,6 +349,31 @@ impl RealmSinks for Realms {
     }
 }
 
+#[async_trait]
+impl RealmRoutes for Realms {
+    async fn routes(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: RealmContext,
+        name: &ProviderId,
+    ) -> Result<Option<Arc<dyn RouteHandler>>, RouteFailure> {
+        let Some((component, settings)) = self
+            .installed(tx, realm, name)
+            .await
+            .map_err(|error| match error {
+                Unresolved::Storage(reason) => RouteFailure::Unavailable(reason),
+                Unresolved::Module(reason) => RouteFailure::Failed(reason),
+            })?
+            .filter(|(component, _)| component.answers_requests())
+        else {
+            return Ok(None);
+        };
+        ComponentRoute::new(Arc::clone(&self.runtime), component, &settings)
+            .map(|route| Some(Arc::new(ComponentRoutes(route)) as Arc<dyn RouteHandler>))
+            .map_err(|error| failure(&error))
+    }
+}
+
 struct Inspected(Component);
 
 impl InspectedComponent for Inspected {
@@ -369,11 +403,17 @@ impl InspectedComponent for Inspected {
             .check_installation(settings)
             .map_err(|error| error.to_string())
     }
+
+    fn check_usage(&self, settings: &StringMap) -> Result<(), String> {
+        self.0
+            .check_usage(settings)
+            .map_err(|error| error.to_string())
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::config::RealmComponentsConfig;
+    use crate::config::{ComponentsConfig, RealmComponentsConfig};
 
     use super::*;
 
@@ -383,12 +423,15 @@ mod tests {
     );
 
     fn runtime() -> Arc<dyn RealmComponents> {
-        let config = ComponentsConfig {
-            realms: RealmComponentsConfig {
-                enabled: true,
-                ..RealmComponentsConfig::default()
+        let config = ServerConfig {
+            components: ComponentsConfig {
+                realms: RealmComponentsConfig {
+                    enabled: true,
+                    ..RealmComponentsConfig::default()
+                },
+                ..ComponentsConfig::default()
             },
-            ..ComponentsConfig::default()
+            ..ServerConfig::default()
         };
         realms(&config, &Extensions::default()).unwrap().admin()
     }

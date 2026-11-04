@@ -880,6 +880,10 @@ Needs: M10; ideally M7–M13 in place.
       Keycloak's multi-cluster v1 and v2 against one primary with a synchronous standby in
       another site; connections that lead to a standby are refused, so a stale address after a
       failover delays an instance instead of failing its writes)*
+- [x] Health monitor: probes read a report published by a background monitor; only instance
+      faults (storage, draining, extension checks, clock skew against the storage's clock) gate
+      readiness; cache bypass, pool saturation, stopped jobs and event outbox lag are reported
+      as degraded; liveness fails only when the monitor stalls; the public port gets no reasons
 
 ### M22 — Hardening & release 1.0
 
@@ -983,9 +987,17 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
 - [x] Identity provider mappers, profile validators and event sinks of tenants' components:
       found with the request's transaction (sinks queued without compiling and resolved by the
       event outbox in a transaction of their own)
-- [ ] Tenants' components: settings per use checked when written
+- [x] Calls of components counted by extension point, origin and outcome
+      (`kc_component_calls_total`, `kc_component_call_duration_seconds`; realms' components
+      named only with `telemetry.realm_labels`)
+- [x] Tenants' components: settings per use checked when written (protocol mappers, identity
+      provider mappers and profile validations naming an installation, through the admin API)
 - [x] Tenants' components: quotas per tenant (installations, stored module bytes)
-- [ ] Realm routes as components (`wasi:http/incoming-handler`)
+- [ ] Tenants' components: limits per tenant
+- [x] Realm routes as components (world `route-component`, the server's own request and
+      response records): the operator's and realms' components answer at
+      `…/realms/{realm}/ext/{name}`, with the token's subject; credentials withheld, cookies and
+      the server's security headers dropped, answers sandboxed by CSP
 - [ ] Authenticators and required actions as components (after M7 decision 6)
 - [ ] Guest crate for Rust, examples in Rust and JavaScript, author documentation
 - [x] Tenants' components in tenant documents (export/import)

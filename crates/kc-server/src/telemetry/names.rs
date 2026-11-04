@@ -28,6 +28,8 @@ pub(crate) mod metric {
     pub(crate) const PASSWORD_HASHES: &str = "kc_password_hashes";
     pub(crate) const PASSWORD_HASHES_MAX: &str = "kc_password_hashes_max";
     pub(crate) const REQUESTS_LIMITED: &str = "kc_requests_limited_total";
+    pub(crate) const COMPONENT_CALLS: &str = "kc_component_calls_total";
+    pub(crate) const COMPONENT_CALL_DURATION: &str = "kc_component_call_duration_seconds";
 
     /// Shared by all duration histograms, which get [`super::DURATION_BUCKETS`].
     pub(crate) const DURATION_SUFFIX: &str = "_seconds";
@@ -53,6 +55,12 @@ pub(crate) mod label {
     pub(crate) const STATE: &str = "state";
     pub(crate) const ALGORITHM: &str = "algorithm";
     pub(crate) const CLASS: &str = "class";
+    #[cfg(feature = "wasm")]
+    pub(crate) const POINT: &str = "point";
+    #[cfg(feature = "wasm")]
+    pub(crate) const ORIGIN: &str = "origin";
+    #[cfg(feature = "wasm")]
+    pub(crate) const COMPONENT: &str = "component";
 }
 
 pub(crate) mod value {
@@ -74,6 +82,12 @@ pub(crate) mod value {
     }
 
     /// Outcomes of outbox attempts.
+    #[cfg(feature = "wasm")]
+    pub(crate) mod component_origin {
+        pub(crate) const OPERATOR: &str = "operator";
+        pub(crate) const REALM: &str = "realm";
+    }
+
     /// Classes of requests a tenant's rate applies to.
     pub(crate) mod request_class {
         pub(crate) const REALM: &str = "realm";
@@ -131,7 +145,7 @@ pub(crate) const STORAGE_BUCKETS: [f64; 13] = [
     0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0,
 ];
 
-pub(crate) const COUNTERS: [(&str, &str); 14] = [
+pub(crate) const COUNTERS: [(&str, &str); 15] = [
     (
         metric::HTTP_REQUESTS,
         "HTTP requests by method, route template and status class",
@@ -185,6 +199,10 @@ pub(crate) const COUNTERS: [(&str, &str); 14] = [
         metric::REQUESTS_LIMITED,
         "Requests refused for their tenant's rate on this instance, by class: realm or admin",
     ),
+    (
+        metric::COMPONENT_CALLS,
+        "Calls of WebAssembly components by extension point, origin and outcome",
+    ),
 ];
 
 pub(crate) const GAUGES: [(&str, &str); 6] = [
@@ -214,7 +232,7 @@ pub(crate) const GAUGES: [(&str, &str); 6] = [
     ),
 ];
 
-pub(crate) const HISTOGRAMS: [(&str, Unit, &str); 5] = [
+pub(crate) const HISTOGRAMS: [(&str, Unit, &str); 6] = [
     (
         metric::HTTP_REQUEST_DURATION,
         Unit::Seconds,
@@ -239,5 +257,10 @@ pub(crate) const HISTOGRAMS: [(&str, Unit, &str); 5] = [
         metric::STORAGE_COMMIT_DURATION,
         Unit::Seconds,
         "Time to commit a storage transaction",
+    ),
+    (
+        metric::COMPONENT_CALL_DURATION,
+        Unit::Seconds,
+        "Duration of calls of WebAssembly components by extension point and origin",
     ),
 ];

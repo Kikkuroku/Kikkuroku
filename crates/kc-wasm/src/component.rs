@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
+use std::time::Instant;
 
 use kc_model::StringMap;
 use serde_json::{Map, Value};
@@ -24,8 +25,13 @@ use crate::bindings::protocol_mapper::ProtocolMapperComponentIndices;
 use crate::bindings::protocol_mapper::exports::kikkuroku::extension::protocol_mapper::{
     Mapping, Token,
 };
+use crate::bindings::route::RouteComponentIndices;
+use crate::bindings::route::exports::kikkuroku::extension::route::{
+    Request as RouteRequest, Response as RouteResponse,
+};
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
 use crate::host::HostState;
+use crate::observer::Call;
 use crate::outbound::Calls;
 use crate::point::ExtensionPoint;
 use crate::runtime::Runtime;
@@ -51,6 +57,7 @@ struct Loaded {
     identities: Option<IdpMapperComponentIndices>,
     values: Option<ProfileValidatorComponentIndices>,
     events: Option<EventSinkComponentIndices>,
+    routes: Option<RouteComponentIndices>,
     /// The hosts it declared it sends HTTP requests to.
     hosts: Arc<[String]>,
     points: BTreeSet<ExtensionPoint>,
@@ -79,6 +86,7 @@ impl Component {
         let identities = IdpMapperComponentIndices::new(&pre);
         let values = ProfileValidatorComponentIndices::new(&pre);
         let events = EventSinkComponentIndices::new(&pre);
+        let routes = RouteComponentIndices::new(&pre);
         let name: Arc<str> = Arc::from(name);
         let metadata = within(runtime, async {
             let (mut store, instance) = instance(runtime, &pre, &name, INSTALLING, None).await?;
@@ -98,6 +106,7 @@ impl Component {
             ExtensionPoint::IdpMapper => identities.as_ref().err(),
             ExtensionPoint::ProfileValidator => values.as_ref().err(),
             ExtensionPoint::EventSink => events.as_ref().err(),
+            ExtensionPoint::Route => routes.as_ref().err(),
         };
         matching(&declared, exports)?;
         let schema = |text: Option<String>| text.as_deref().map(Schema::parse).transpose();
@@ -113,10 +122,29 @@ impl Component {
                 identities: identities.ok(),
                 values: values.ok(),
                 events: events.ok(),
+                routes: routes.ok(),
                 hosts: metadata.hosts.into(),
                 points: declared,
             }),
         })
+    }
+
+    pub(crate) fn report<T>(
+        &self,
+        runtime: &Runtime,
+        (tenant, realm): (&str, &str),
+        point: ExtensionPoint,
+        started: Instant,
+        result: &WasmResult<T>,
+    ) {
+        runtime.observer().called(&Call {
+            component: &self.name,
+            tenant,
+            realm,
+            point,
+            failure: result.as_ref().err().map(WasmError::kind),
+            elapsed: started.elapsed(),
+        });
     }
 
     /// The component under `name`, sharing its compiled code.
@@ -151,6 +179,11 @@ impl Component {
     /// Whether the component receives events (`event-sink`).
     pub fn delivers_events(&self) -> bool {
         self.loaded.events.is_some()
+    }
+
+    /// Whether the component answers HTTP requests (`route`).
+    pub fn answers_requests(&self) -> bool {
+        self.loaded.routes.is_some()
     }
 
     /// The hosts the component declared it sends HTTP requests to.
@@ -287,6 +320,32 @@ impl Component {
                 .map_err(|error| trapped(&error, &store))?
                 .kikkuroku_extension_event_sink()
                 .call_deliver(&mut store, delivery)
+                .await
+                .map_err(|error| trapped(&error, &store))
+        })
+        .await
+    }
+
+    pub(crate) async fn handle(
+        &self,
+        runtime: &Runtime,
+        tenant: &str,
+        request: &RouteRequest,
+    ) -> WasmResult<Result<RouteResponse, Failure>> {
+        let indices = self.loaded.routes.as_ref().ok_or_else(|| absent("route"))?;
+        let calls = Calls::new(
+            runtime.client().clone(),
+            Arc::clone(&self.loaded.hosts),
+            runtime.limits().http,
+        );
+        within(runtime, async {
+            let (mut store, instance) =
+                instance(runtime, &self.loaded.pre, &self.name, tenant, Some(calls)).await?;
+            indices
+                .load(&mut store, &instance)
+                .map_err(|error| trapped(&error, &store))?
+                .kikkuroku_extension_route()
+                .call_handle(&mut store, request)
                 .await
                 .map_err(|error| trapped(&error, &store))
         })

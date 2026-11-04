@@ -48,7 +48,7 @@ async fn a_tenant_moves_to_another_installation_with_its_components() {
 
     let target = open_store(&StorageConfig::Memory, None).await.unwrap();
     let extensions = configure(&config, &[]).unwrap();
-    let providers = components::realms(&config.components, &extensions)
+    let providers = components::realms(&config, &extensions)
         .unwrap()
         .imports(extensions.import_providers());
     let mode = ImportMode {

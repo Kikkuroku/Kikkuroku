@@ -29,8 +29,9 @@ ENV KC_COMPONENTS__DIRECTORY=/components
 ```
 
 Each `<name>.wasm` is configured in `[extensions.<name>]` or with
-`KC_EXTENSIONS__<NAME>__<KEY>` variables (keys match the component's settings ignoring case,
-`_` and `-`: `API_KEY` sets `apiKey`), secret settings as `env:` or `file:` references, e.g. to a
+`KC_EXTENSIONS__<NAME>__<KEY>` variables, `_` standing for the `-` variables cannot spell
+(`KC_EXTENSIONS__TEST_MAPPER__PREFIX` for `test-mapper.wasm`); keys match the component's
+settings ignoring case, `_` and `-` (`API_KEY` sets `apiKey`), secret settings as `env:` or `file:` references, e.g. to a
 mounted secret.
 Components that send HTTP (event sinks) reach only the hosts they declare, over `https`, at
 public addresses; `components.private_networks = true` lets them call services of your own
@@ -42,7 +43,10 @@ networks.
 - `kc-server` as a static binary on `gcr.io/distroless/static-debian13:nonroot`: no libc, no
   shell, user 65532.
 - Ports 8080 (public) and 9000 (management: `/health/live`, `/health/started`,
-  `/health/ready`, `/metrics`).
+  `/health/ready`, `/health`, `/metrics`). The probes read the report of a background monitor
+  (`health.interval_secs`) and never reach the database; `/health/live` fails only when that
+  monitor stalls, `/health/ready` when this instance cannot serve (storage, draining, clock
+  skew), not when one tenant has a problem. See `docs/migration/m21-ha.md` "Health and probes".
 - Command: `serve` by default; `migrate`, `import`, `export`, `rekey`, `schema` as arguments.
 - Runs with a read-only root file system and no capabilities.
 
