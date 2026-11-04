@@ -880,6 +880,10 @@ Needs: M10; ideally M7–M13 in place.
       Keycloak's multi-cluster v1 and v2 against one primary with a synchronous standby in
       another site; connections that lead to a standby are refused, so a stale address after a
       failover delays an instance instead of failing its writes)*
+- [x] Health monitor: probes read a report published by a background monitor; only instance
+      faults (storage, draining, extension checks, clock skew against the storage's clock) gate
+      readiness; cache bypass, pool saturation, stopped jobs and event outbox lag are reported
+      as degraded; liveness fails only when the monitor stalls; the public port gets no reasons
 
 ### M22 — Hardening & release 1.0
 
@@ -983,8 +987,10 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
 - [x] Identity provider mappers, profile validators and event sinks of tenants' components:
       found with the request's transaction (sinks queued without compiling and resolved by the
       event outbox in a transaction of their own)
-- [ ] Tenants' components: settings per use checked when written
+- [x] Tenants' components: settings per use checked when written (protocol mappers, identity
+      provider mappers and profile validations naming an installation, through the admin API)
 - [x] Tenants' components: quotas per tenant (installations, stored module bytes)
+- [ ] Tenants' components: limits per tenant
 - [ ] Realm routes as components (`wasi:http/incoming-handler`)
 - [ ] Authenticators and required actions as components (after M7 decision 6)
 - [ ] Guest crate for Rust, examples in Rust and JavaScript, author documentation
