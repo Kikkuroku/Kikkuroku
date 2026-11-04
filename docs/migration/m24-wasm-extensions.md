@@ -6,9 +6,9 @@ WebAssembly components that the operator installs for the whole installation and
 install for themselves, at runtime, without a restart. Both kinds implement the same traits, so
 the core does not tell them apart. Decision 16 of the roadmap.
 
-Status: protocol mappers, identity provider mappers and profile validators as components of
-the operator work (crate `kc-wasm`, server feature `wasm`); the other worlds and tenants'
-components are design.
+Status: protocol mappers, identity provider mappers, profile validators and event sinks as
+components of the operator work (crate `kc-wasm`, server feature `wasm`); the other worlds and
+tenants' components are design.
 
 ## Keycloak
 
@@ -86,10 +86,16 @@ Imports: `kikkuroku:extension/log` (into `tracing` with tenant and component, at
 per call) and WASI 0.2, which compilers for `wasm32-wasip2` link into every component. WASI is
 linked with a context that has no preopened directories, no environment variables or arguments,
 stdin closed, stdout discarded and stderr kept per call (4 KiB, shown with a trap, e.g. a
-panic's message); every socket address is refused and name lookups are off. The worlds that may
-do I/O (`event-sink`, routes, later steps and federation, maybe `idp-mapper`) will reach HTTP through
-`wasi:http/outgoing-handler`, sent by the host's client. A component importing anything the
-server does not link is refused when it is loaded.
+panic's message); every socket address is refused and name lookups are off. A component
+importing anything the server does not link is refused when it is loaded.
+
+HTTP goes through the host's own interface, `kikkuroku:extension/http.send` (a method, URL,
+headers and body; the status, headers and body of the answer), not `wasi:http`. The host sends
+it with its own client, whose resolver hands out checked addresses only, so the connection goes
+to the address that was checked; `wasi:http`'s streams would need a connector of the host's own
+to pin it. Libraries built on `wasi:http` therefore do not work in components for now. Only
+calls of extension points that do I/O may send (event sinks so far; later routes, steps and
+federation): a protocol mapper or validator that imports `http` is refused with every request.
 
 A component may implement several worlds; the server asks every component through the world
 `plugin-component` (`plugin.describe` alone) and uses each extension point whose interface it
@@ -120,6 +126,14 @@ context, the settings, the validation's settings and one non-blank value, and an
 when the value passes or a violation (a message key the realm's texts translate, and its
 arguments) when it does not. A component that fails, traps or times out refuses the value as
 `error-invalid-value`, logging why.
+
+The world `event-sink-component` exports `event-sink.deliver` and imports `http`: it gets the
+call context, the installation settings and the event as webhooks receive it (`version`,
+`tenantId`, `realmId`, `type`, `event`). The component is an `EventSink` named like it, which
+realms name like the `webhook` sink; deliveries go through the event outbox, at least once each
+with the same event id, after the transaction that recorded the event committed. `unavailable`
+answers, timeouts and host errors are retried with the outbox's backoff; every other failure,
+a trap included, gives the event up.
 
 Components hold no state between calls: every call gets a fresh instance. What a component has
 to remember lives in its own service, called over HTTP. So every instance of the server answers
@@ -167,10 +181,12 @@ are the pool's size: calls beyond them wait.
 | Size of a component | 8 MiB | 64 MiB |
 | Concurrent calls | 8 per tenant | 16 per instance |
 | Components per tenant | 20 (`limits.extensions`) | — |
-| Outbound requests per call, answer size | 4, 1 MiB | 16, 8 MiB |
+| Outbound requests per call, answer size, time per request | 4, 1 MiB, 5 s | 8, 1 MiB, 10 s |
 
 The operator's are the defaults of `components.cpu_millis` (for every world for now),
-`components.wall_millis`, `components.memory_mib` and `components.concurrency`; calls hold at
+`components.wall_millis`, `components.memory_mib`, `components.concurrency`,
+`components.http_requests`, `components.http_max_bytes` and `components.http_timeout_secs`;
+calls hold at
 most concurrency × memory (1 GiB by default), which pods are sized for. The tenant ones are
 proposals; they will be configurable server-wide and per tenant, like the other tenant limits
 (m21-ha.md).
@@ -181,10 +197,16 @@ proposals; they will be configurable server-wide and per tenant, like the other 
   event sink's failure is `Retryable`, so the outbox delivers again.
 - Calls run in wasmtime's async mode and yield to tokio at every epoch tick, so a busy component
   never holds a worker thread.
-- Outbound HTTP goes through the host's client: `https` only, the hosts the component declared
-  and its installation allows, no redirects, the size and time limits above. For tenants'
-  components the host resolves the name itself and refuses loopback, private, link-local and
-  metadata addresses, then connects to the address it checked (no DNS rebinding).
+- Outbound HTTP goes through the host's client: `https` only (`components.allow_http` allows
+  `http` for development), the hosts the component declared in `plugin.describe` (`hosts`: names,
+  addresses, or `*.example.com` for subdomains), no redirects, no proxy, the size and time limits
+  above. Names resolve to public addresses only: loopback, private, link-local (the cloud
+  metadata address among them), shared, reserved, documentation, multicast and unspecified
+  addresses are refused, IPv4 addresses mapped into IPv6 too, and a URL naming such an address
+  directly is refused before anything is sent. `components.private_networks` allows them for
+  the operator's components that call services of its own network; tenants' components never
+  get it. A refused request is `refused` (the component's failure is permanent); one the
+  receiver did not answer is `unavailable`.
 - Guest output (`log`) is rate-limited per component; metrics count calls, traps, timeouts and
   CPU per tenant and component.
 

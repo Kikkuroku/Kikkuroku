@@ -76,3 +76,6 @@ pub(super) const COMPONENT_CPU_MILLIS: NonZeroU64 = nonzero_u64(50);
 pub(super) const COMPONENT_WALL_MILLIS: NonZeroU64 = nonzero_u64(30_000);
 pub(super) const COMPONENT_MEMORY_MIB: NonZeroU32 = nonzero_u32(64);
 pub(super) const COMPONENT_CONCURRENCY: NonZeroU32 = nonzero_u32(16);
+pub(super) const COMPONENT_HTTP_REQUESTS: NonZeroU32 = nonzero_u32(8);
+pub(super) const COMPONENT_HTTP_MAX_BYTES: usize = 1024 * 1024;
+pub(super) const COMPONENT_HTTP_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(10);

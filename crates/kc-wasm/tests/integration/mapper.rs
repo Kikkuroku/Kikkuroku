@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::support::{NAME, SECRET, component, limits, settings};
 
-fn subject() -> TokenSubject {
+pub(crate) fn subject() -> TokenSubject {
     let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
     TokenSubject {
         user: User::new(

@@ -39,6 +39,19 @@ pub(crate) mod profile_validator {
     });
 }
 
+pub(crate) mod event_sink {
+    wasmtime::component::bindgen!({
+        path: "../../wit",
+        world: "event-sink-component",
+        imports: { "kikkuroku:extension/http.send": async },
+        exports: { default: async },
+        with: {
+            "kikkuroku:extension/types": super::plugin::kikkuroku::extension::types,
+            "kikkuroku:extension/log": super::plugin::kikkuroku::extension::log,
+        },
+    });
+}
+
 pub(crate) mod idp_mapper {
     wasmtime::component::bindgen!({
         path: "../../wit",

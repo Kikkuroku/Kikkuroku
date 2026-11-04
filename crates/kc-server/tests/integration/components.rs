@@ -2,11 +2,14 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::body::Body;
+use axum::extract::State;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{Request, StatusCode};
+use axum::routing::post;
 use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::user_profile::{
@@ -18,17 +21,20 @@ use kc_media::MediaType;
 use kc_model::realm::{AttributeDefinition, UserProfileConfig, Validation};
 use kc_model::vocabulary::grant_type;
 use kc_model::{
-    Client, ClientAuthentication, ClientId, ClientSecret, CustomMapping, GrantType, Mapping,
-    OidcSettings, ProtocolMapper, Realm, RealmId, StoredSecret, StringMap, Tenant, TenantContext,
-    TenantId, TokenTarget, User, UserId, UserOrigin, Violation,
+    Client, ClientAuthentication, ClientId, ClientSecret, CustomMapping, Event, EventId, EventKind,
+    GrantType, LoginEvent, Mapping, OidcSettings, OutgoingEvent, OutgoingEventId, ProtocolMapper,
+    Realm, RealmId, StoredSecret, StringMap, Tenant, TenantContext, TenantId, TokenTarget, User,
+    UserId, UserOrigin, Violation,
 };
 use kc_oidc::vocabulary::param;
 use kc_server::components;
-use kc_server::config::{CacheConfig, ComponentsConfig, StorageConfig};
+use kc_server::config::{CacheConfig, ComponentsConfig, JobsConfig, OutboxConfig, StorageConfig};
 use kc_server::extension::configure;
+use kc_server::jobs::EventOutboxJob;
 use kc_server::{AppState, Extension, OidcServices, ServerConfig, app, open_store};
 use serde_json::{Value, json};
 use tokio::fs;
+use tokio::net::TcpListener;
 use tower::ServiceExt;
 
 const FIXTURE: &str = concat!(
@@ -273,4 +279,118 @@ async fn a_component_checks_profile_values_of_realms_naming_it() {
         .await
         .unwrap_err();
     assert_eq!(refused[0].key(), "error-forbidden-word", "{refused:?}");
+}
+
+/// Answers posts to `/hook` with the status it holds and keeps their bodies.
+#[derive(Clone)]
+struct Hook {
+    status: Arc<Mutex<StatusCode>>,
+    received: Arc<Mutex<Vec<String>>>,
+}
+
+async fn hooked(State(hook): State<Hook>, body: String) -> StatusCode {
+    hook.received.lock().unwrap().push(body);
+    *hook.status.lock().unwrap()
+}
+
+#[tokio::test]
+async fn a_component_receives_the_outbox_s_events_over_http() {
+    let hook = Hook {
+        status: Arc::new(Mutex::new(StatusCode::NO_CONTENT)),
+        received: Arc::default(),
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let receiving = Router::new()
+        .route("/hook", post(hooked))
+        .with_state(hook.clone());
+    tokio::spawn(async move { axum::serve(listener, receiving).await });
+
+    let directory = Directory::new().await;
+    let configured = directory.config(json!({
+        "prefix": "",
+        "url": format!("http://{address}/hook"),
+    }));
+    let config = ServerConfig {
+        components: ComponentsConfig {
+            allow_http: true,
+            private_networks: true,
+            ..configured.components.clone()
+        },
+        jobs: JobsConfig {
+            events: OutboxConfig {
+                backoff_secs: 0,
+                ..OutboxConfig::default()
+            },
+            ..JobsConfig::default()
+        },
+        ..configured
+    };
+    let loaded = components::load(&config.components).await.unwrap();
+    let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
+    let extensions = configure(&config, &all).unwrap();
+    let store = open_store(&StorageConfig::Memory, None).await.unwrap();
+    let now = Utc::now();
+    let sys = store.begin_system().await.unwrap();
+    let tenant = sys
+        .tenants()
+        .create(Tenant::new(
+            TenantId::generate(),
+            TENANT.parse().unwrap(),
+            now,
+        ))
+        .await
+        .unwrap();
+    sys.commit().await.unwrap();
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let realm = tx
+        .realms()
+        .create(Realm::new(
+            RealmId::generate(),
+            tenant.context(),
+            REALM.parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let state = AppState::new(Arc::clone(&store), config).with_extensions(extensions);
+    let job = EventOutboxJob::for_state(&state);
+    let enqueue = async || {
+        let event = Event::Login(LoginEvent::new(
+            EventId::generate(),
+            realm.context(),
+            EventKind::Login,
+            Utc::now(),
+        ));
+        let tx = store.begin(tenant.context()).await.unwrap();
+        tx.outgoing_events()
+            .enqueue(OutgoingEvent::new(
+                OutgoingEventId::generate(),
+                COMPONENT.parse().unwrap(),
+                event.clone(),
+                Utc::now(),
+            ))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        event
+    };
+
+    let event = enqueue().await;
+    let round = job.round().await.unwrap();
+    assert_eq!(round.delivered, 1, "{round:?}");
+    let received = hook.received.lock().unwrap().clone();
+    assert_eq!(received.len(), 1, "{received:?}");
+    let payload: Value = received
+        .first()
+        .map(|payload| serde_json::from_str(payload).unwrap())
+        .unwrap_or_default();
+    assert_eq!(payload["type"], "login");
+    assert_eq!(payload["tenantId"], tenant.id.to_string());
+    assert_eq!(payload["event"]["id"], event.id().to_string());
+
+    *hook.status.lock().unwrap() = StatusCode::SERVICE_UNAVAILABLE;
+    enqueue().await;
+    let round = job.round().await.unwrap();
+    assert_eq!((round.delivered, round.retried), (0, 1), "{round:?}");
 }

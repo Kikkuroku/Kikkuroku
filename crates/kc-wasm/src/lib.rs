@@ -8,8 +8,10 @@ mod error;
 mod host;
 mod identity;
 mod mapper;
+mod outbound;
 mod runtime;
 mod settings;
+mod sink;
 mod subject;
 mod validator;
 
@@ -17,5 +19,7 @@ pub use self::component::Component;
 pub use self::error::{WasmError, WasmErrorKind, WasmResult};
 pub use self::identity::ComponentIdpMapper;
 pub use self::mapper::ComponentMapper;
+pub use self::outbound::HttpLimits;
 pub use self::runtime::{Limits, Runtime};
+pub use self::sink::ComponentSink;
 pub use self::validator::ComponentValidator;

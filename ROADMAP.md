@@ -968,8 +968,9 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
 - [x] Profile validators as components: awaited validators give verdicts before the profile's
       synchronous rules run, on every path that validates a profile; values without one are
       refused
-- [ ] Event sinks as components; outbound HTTP through `wasi:http` with declared hosts, address
-      checks and limits
+- [x] Event sinks as components; outbound HTTP through the host's `http` interface: declared
+      hosts, `https` only, public addresses only (the resolver hands out checked addresses),
+      requests, size and time limited per call
 - [ ] Tenants' components: admin API (install, update, enable, remove), content-addressed module
       storage under row-level security, compile cache by module hash, sealed secret settings,
       settings per use checked when written, limits and quotas per tenant, admin events,
