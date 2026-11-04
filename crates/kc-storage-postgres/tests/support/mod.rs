@@ -1,6 +1,7 @@
-//! A fresh database per test: a throw-away PostgreSQL container, or a new database on the
-//! server given by `KC_TEST_DATABASE_URL` (a superuser URL). The store connects as `kc_app`, a
-//! non-superuser schema owner, so row-level security is in force.
+//! A fresh database per test, on the PostgreSQL server the test process shares, or on the server
+//! given by `KC_TEST_DATABASE_URL` (a superuser URL); tests that stop or pause their server get
+//! one of their own. The store connects as `kc_app`, a non-superuser schema owner, so row-level
+//! security is in force. Every container the tests start is labelled `kikkuroku.tests`.
 
 use std::fmt;
 use std::sync::Arc;
@@ -18,6 +19,7 @@ use sqlx::{AssertSqlSafe, PgPool};
 use testcontainers_modules::postgres::Postgres;
 use testcontainers_modules::testcontainers::runners::AsyncRunner;
 use testcontainers_modules::testcontainers::{ContainerAsync, ImageExt};
+use tokio::sync::OnceCell;
 use url::Url;
 use uuid::Uuid;
 
@@ -27,6 +29,14 @@ pub(crate) const MAX_CONNECTIONS: u32 = 5;
 pub(crate) const POSTGRES_TAG: &str = "17-alpine";
 /// Names a shared server tests create their databases on instead of starting containers.
 pub(crate) const SHARED_SERVER: &str = "KC_TEST_DATABASE_URL";
+/// The label of every container the tests start; `docker ps --filter label=kikkuroku.tests`
+/// finds what a killed test process left.
+pub(crate) const LABEL: &str = "kikkuroku.tests";
+pub(crate) const LABEL_VALUE: &str = "kc-storage-postgres";
+/// How long the shared server lives, far longer than the tests take.
+const SHARED_LIFETIME_SECS: u32 = 1_200;
+/// Connections the shared server takes: the pools of every test running at once.
+const SHARED_CONNECTIONS: u32 = 500;
 
 pub(crate) struct TestStore {
     store: PgStore,
@@ -131,31 +141,67 @@ impl Store for TestStore {
     }
 }
 
-async fn server() -> (Url, Option<ContainerAsync<Postgres>>) {
-    if let Ok(url) = std::env::var(SHARED_SERVER) {
-        return (Url::parse(&url).expect("valid KC_TEST_DATABASE_URL"), None);
-    }
-    let container = Postgres::default()
-        .with_tag(POSTGRES_TAG)
-        .start()
-        .await
-        .expect("start PostgreSQL");
-    let host = container.get_host().await.expect("container host");
-    let port = container
-        .get_host_port_ipv4(5432)
-        .await
-        .expect("container port");
-    let url = Url::parse(&format!(
-        "postgres://postgres:postgres@{host}:{port}/postgres"
-    ))
-    .expect("valid URL");
-    (url, Some(container))
+/// The server the test process shares. Statics are never dropped, so the container stops itself
+/// after [`SHARED_LIFETIME_SECS`] and Docker removes it.
+struct SharedServer {
+    url: Url,
+    _container: ContainerAsync<Postgres>,
 }
 
-/// A fresh database owned by `kc_app`: its URL, and the container serving it when there is one.
-pub(crate) async fn fresh_database() -> (String, Option<ContainerAsync<Postgres>>) {
-    let (admin_url, container) = server().await;
-    (database_on(&admin_url).await, container)
+static SHARED: OnceCell<SharedServer> = OnceCell::const_new();
+
+/// The superuser URL of the server tests share.
+async fn shared_server() -> Url {
+    if let Ok(url) = std::env::var(SHARED_SERVER) {
+        return Url::parse(&url).unwrap();
+    }
+    let shared = SHARED
+        .get_or_init(|| async {
+            let lifetime = format!(
+                "(sleep {SHARED_LIFETIME_SECS}; kill -INT 1) & \
+                 exec docker-entrypoint.sh postgres -c fsync=off \
+                 -c max_connections={SHARED_CONNECTIONS}"
+            );
+            let container = Postgres::default()
+                .with_tag(POSTGRES_TAG)
+                .with_label(LABEL, LABEL_VALUE)
+                .with_cmd(["sh", "-c", &lifetime])
+                .with_host_config_modifier(|config| config.auto_remove = Some(true))
+                .start()
+                .await
+                .unwrap();
+            SharedServer {
+                url: admin_url_of(&container).await,
+                _container: container,
+            }
+        })
+        .await;
+    shared.url.clone()
+}
+
+/// A server of the caller's own, removed when the container is dropped.
+async fn own_server() -> (Url, ContainerAsync<Postgres>) {
+    let container = Postgres::default()
+        .with_tag(POSTGRES_TAG)
+        .with_label(LABEL, LABEL_VALUE)
+        .start()
+        .await
+        .unwrap();
+    (admin_url_of(&container).await, container)
+}
+
+async fn admin_url_of(container: &ContainerAsync<Postgres>) -> Url {
+    let host = container.get_host().await.unwrap();
+    let port = container.get_host_port_ipv4(5432).await.unwrap();
+    Url::parse(&format!(
+        "postgres://postgres:postgres@{host}:{port}/postgres"
+    ))
+    .unwrap()
+}
+
+/// A fresh database owned by `kc_app` on the shared server: the URL `kc_app` connects with.
+pub(crate) async fn fresh_database() -> String {
+    database_on(&shared_server().await).await
 }
 
 /// A fresh database owned by `kc_app` on the server `admin_url` leads to, as a superuser: the
@@ -188,13 +234,22 @@ pub(crate) async fn database_on(admin_url: &Url) -> String {
 }
 
 pub(crate) async fn fresh_store() -> TestStore {
-    let (app_url, container) = fresh_database().await;
+    store_at(&fresh_database().await, None).await
+}
+
+/// A fresh store on a server of its own, for tests that stop or pause it.
+pub(crate) async fn isolated_store() -> TestStore {
+    let (admin_url, container) = own_server().await;
+    store_at(&database_on(&admin_url).await, Some(container)).await
+}
+
+async fn store_at(app_url: &str, container: Option<ContainerAsync<Postgres>>) -> TestStore {
     let pool = PgPoolOptions::new()
         .max_connections(MAX_CONNECTIONS)
-        .connect(&app_url)
+        .connect(app_url)
         .await
-        .expect("connect as kc_app");
+        .unwrap();
     let store = PgStore::new(pool);
-    store.migrate().await.expect("migrate");
+    store.migrate().await.unwrap();
     TestStore { store, container }
 }
