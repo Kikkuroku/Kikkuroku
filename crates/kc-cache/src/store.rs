@@ -2,12 +2,15 @@ use std::fmt;
 use std::future::{self, Future};
 use std::sync::Arc;
 
+use std::time::Instant;
+
 use async_trait::async_trait;
-use futures::StreamExt;
+use futures::{FutureExt, StreamExt};
 use kc_model::TenantContext;
 use kc_storage::{StorageResult, Store, SystemTransaction, TenantTransaction};
 
 use crate::bus::InvalidationBus;
+use crate::coherence::Coherence;
 use crate::local::LocalBus;
 use crate::shared::{CacheConfig, CacheStats, Shared};
 use crate::system::CachedSystemTransaction;
@@ -20,7 +23,7 @@ use crate::transaction::CachedTenantTransaction;
 /// to a realm reads that realm from storage, and a transaction that began before another one
 /// committed to a realm bypasses the cache for it. Writes of other instances become visible
 /// once their invalidations arrive (see [`CachedStore::apply_invalidations`]), at the latest
-/// after [`CacheConfig::time_to_live`].
+/// after [`CacheConfig::time_to_live`]. While the bus is not heard, reads bypass the cache.
 #[derive(Clone)]
 pub struct CachedStore<S> {
     inner: S,
@@ -43,12 +46,21 @@ impl<S: Store> CachedStore<S> {
 
     /// Applies the invalidations published on the bus, by any instance, until the bus ends the
     /// subscription. Run it in the background while other instances write to the storage.
+    /// Reads bypass the cache until the bus is heard, whenever it is lost, and once it ended.
     pub fn apply_invalidations(&self) -> impl Future<Output = ()> + Send + 'static {
-        let shared = Arc::clone(&self.shared);
-        self.shared.subscribe().for_each(move |invalidation| {
-            shared.invalidate(invalidation);
-            future::ready(())
-        })
+        self.shared.bypass(Instant::now());
+        let (shared, ended) = (Arc::clone(&self.shared), Arc::clone(&self.shared));
+        self.shared
+            .subscribe()
+            .for_each(move |notice| {
+                shared.heard(notice, Instant::now());
+                future::ready(())
+            })
+            .map(move |()| ended.bypass(Instant::now()))
+    }
+
+    pub fn coherence(&self) -> Coherence {
+        self.shared.coherence()
     }
 
     pub fn announce_start(&self) {

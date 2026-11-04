@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use futures::StreamExt;
-use kc_cache::{Invalidation, InvalidationBus};
+use kc_cache::{BusNotice, Invalidation, InvalidationBus};
 use kc_storage_postgres::{Liveness, PgInvalidationBus};
 use tokio::sync::mpsc;
 
@@ -16,9 +16,10 @@ const QUICK: Liveness = Liveness {
 };
 const FROZEN_FOR: Duration = Duration::from_secs(2);
 const RECOVERED_WITHIN: Duration = Duration::from_secs(30);
+const FLUSH: BusNotice = BusNotice::Invalidated(Invalidation::All);
 
-/// The invalidations of `bus`, received in the background as a cache following them does.
-fn following(bus: &PgInvalidationBus) -> mpsc::UnboundedReceiver<Invalidation> {
+/// What `bus` tells, received in the background as a cache following it does.
+fn following(bus: &PgInvalidationBus) -> mpsc::UnboundedReceiver<BusNotice> {
     let (sender, received) = mpsc::unbounded_channel();
     let mut invalidations = bus.subscribe();
     tokio::spawn(async move {
@@ -36,7 +37,7 @@ async fn heartbeats_keep_a_quiet_listener_listening() {
     let database = fresh_store().await;
     let bus = PgInvalidationBus::new(database.pool().clone()).with_liveness(QUICK);
     let mut invalidations = following(&bus);
-    assert_eq!(invalidations.recv().await, Some(Invalidation::All));
+    assert_eq!(invalidations.recv().await, Some(FLUSH));
     assert!(
         tokio::time::timeout(QUICK.silence_limit * 4, invalidations.recv())
             .await
@@ -56,17 +57,25 @@ async fn a_listener_gone_silent_reconnects_and_flushes() {
     };
     let bus = PgInvalidationBus::new(database.pool().clone()).with_liveness(QUICK);
     let mut invalidations = following(&bus);
-    assert_eq!(invalidations.recv().await, Some(Invalidation::All));
+    assert_eq!(invalidations.recv().await, Some(FLUSH));
 
-    server.pause().await.expect("freeze the server");
+    assert!(server.pause().await.is_ok(), "freeze the server");
     tokio::time::sleep(FROZEN_FOR).await;
-    server.unpause().await.expect("thaw the server");
-    let recovered = tokio::time::timeout(RECOVERED_WITHIN, invalidations.recv())
-        .await
-        .expect("listening again");
+    assert!(server.unpause().await.is_ok(), "thaw the server");
+    let mut next = async || {
+        tokio::time::timeout(RECOVERED_WITHIN, invalidations.recv())
+            .await
+            .ok()
+            .flatten()
+    };
     assert_eq!(
-        recovered,
-        Some(Invalidation::All),
-        "and the cache is flushed"
+        next().await,
+        Some(BusNotice::Lost),
+        "the cache stops trusting itself"
+    );
+    assert_eq!(
+        next().await,
+        Some(FLUSH),
+        "and is flushed once listening again"
     );
 }

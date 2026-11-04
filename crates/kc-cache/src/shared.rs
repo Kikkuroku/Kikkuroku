@@ -12,7 +12,8 @@ use moka::Expiry;
 use moka::notification::RemovalCause;
 use moka::sync::Cache;
 
-use crate::bus::{Invalidation, InvalidationBus};
+use crate::bus::{BusNotice, Invalidation, InvalidationBus};
+use crate::coherence::Coherence;
 use crate::epochs::{EpochScope, Epochs};
 use crate::key::CacheKey;
 use crate::unpublished::Unpublished;
@@ -95,6 +96,7 @@ impl Expiry<CacheKey, Value> for Lifetimes {
 pub(crate) struct Shared {
     cache: Cache<CacheKey, Value>,
     epochs: ArcSwap<Epochs>,
+    coherence: ArcSwap<Coherence>,
     bus: Arc<dyn InvalidationBus>,
     unpublished: ArcSwap<Unpublished>,
     hits: AtomicU64,
@@ -117,6 +119,7 @@ impl Shared {
         Self {
             cache,
             epochs: ArcSwap::from_pointee(Epochs::default()),
+            coherence: ArcSwap::from_pointee(Coherence::Following),
             bus,
             unpublished: ArcSwap::from_pointee(Unpublished::default()),
             hits: AtomicU64::new(0),
@@ -168,6 +171,25 @@ impl Shared {
         }
     }
 
+    pub(crate) fn coherence(&self) -> Coherence {
+        **self.coherence.load()
+    }
+
+    pub(crate) fn bypass(&self, now: Instant) {
+        self.coherence.rcu(|coherence| coherence.bypassed(now));
+    }
+
+    pub(crate) fn heard(&self, notice: BusNotice, now: Instant) {
+        match notice {
+            BusNotice::Invalidated(Invalidation::All) => {
+                self.invalidate(Invalidation::All);
+                self.coherence.store(Arc::new(Coherence::Following));
+            }
+            BusNotice::Invalidated(scope) => self.invalidate(scope),
+            BusNotice::Lost => self.bypass(now),
+        }
+    }
+
     pub(crate) fn invalidate(&self, invalidation: Invalidation) {
         match invalidation {
             Invalidation::All => {
@@ -178,7 +200,7 @@ impl Shared {
         }
     }
 
-    pub(crate) fn subscribe(&self) -> BoxStream<'static, Invalidation> {
+    pub(crate) fn subscribe(&self) -> BoxStream<'static, BusNotice> {
         self.bus.subscribe()
     }
 
@@ -194,8 +216,10 @@ impl Shared {
 
     pub(crate) fn get<T: Clone + 'static>(&self, key: &CacheKey) -> Option<T> {
         let hit = self
-            .cache
-            .get(key)
+            .coherence()
+            .is_following()
+            .then(|| self.cache.get(key))
+            .flatten()
             .and_then(|value| value.downcast_ref::<T>().cloned());
         let counter = if hit.is_some() {
             &self.hits
@@ -207,7 +231,9 @@ impl Shared {
     }
 
     pub(crate) fn insert<T: Send + Sync + 'static>(&self, key: CacheKey, value: T) {
-        self.cache.insert(key, Arc::new(value));
+        if self.coherence().is_following() {
+            self.cache.insert(key, Arc::new(value));
+        }
     }
 
     /// The cached value of `key`, or the result of `load`, which is then cached.

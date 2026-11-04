@@ -88,7 +88,7 @@ the instance needs a restart afterwards.
 | fails over while its address still leads to a standby (a cached DNS answer, as after an Aurora or RDS failover, or a replica's address configured by mistake) | a new connection that leads to a standby (`pg_is_in_recovery()`) is closed, and the pool connects again, for at most `acquire_timeout_secs`, until the address leads to the primary; until then work fails as `Unavailable` and readiness fails, rather than reads going on while every write fails. A server cannot turn from primary into standby without a restart, which ends its connections, so connections are checked when they open only |
 | refuses writes as the primary (`default_transaction_read_only`, a managed service whose disk is full: `25006`) | the write fails as `Unavailable`, reads go on; connecting again would reach the same server, so connections stay. They live at most `max_lifetime_secs` (default 1800) |
 | runs out of connections or resources, or a statement passes `statement_timeout` | `Unavailable` |
-| does not answer (partition, frozen) | a request waits for a connection at most `acquire_timeout_secs` (default 5), then fails as `Unavailable`; the invalidation listener notices the silence through heartbeats within 35 s, reconnects and flushes the cache |
+| does not answer (partition, frozen) | a request waits for a connection at most `acquire_timeout_secs` (default 5), then fails as `Unavailable`; the invalidation listener notices the silence through heartbeats within 35 s; reads bypass the cache until it reconnects and flushes it |
 
 Every API answers `Unavailable` with `503` and `Retry-After: 5` (`1` after a conflict):
 `temporarily_unavailable` on the protocol endpoints, `unavailable` problem details on the
@@ -186,8 +186,9 @@ their readiness, and one PostgreSQL primary with a synchronous standby in anothe
 - **Invalidation across sites:** `LISTEN/NOTIFY` on the primary reaches the listeners of every
   site after the commit, in one round trip; nothing polls and no request waits for other sites.
   Lost notifications are covered as within one site ([m2-cache.md](m2-cache.md#several-instances)):
-  pending scopes are sent again, a listener that reconnects (also to a new primary) flushes its
-  cache, and the time to live bounds the rest.
+  pending scopes are sent again, reads bypass the cache while the listener is not connected, a
+  listener that reconnects (also to a new primary) flushes its cache, and the time to live
+  bounds the rest.
 - **Latency.** Each statement is a round trip to the primary, so the instances of the site
   without the primary pay the inter-site round trip for each. Requests answered from the cache
   (client credentials, introspection, UMA decisions) send none; a refresh sends 9 and a login
