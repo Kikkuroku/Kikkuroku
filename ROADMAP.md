@@ -974,9 +974,11 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
 - [x] Storage of tenants' components, installed per realm: `ExtensionRepository` with modules
       stored once per realm by SHA-256 and installations with sealed secret settings, row-level
       security, the realm's cache and invalidations, both backends and the conformance suite
-- [ ] Tenants' components: admin API (install, update, enable, remove), compile cache by module
-      hash, settings per use checked when written, limits and quotas per tenant, admin events,
-      calls resolving a realm's components
+- [x] Admin API of tenants' components (`components.realms`, off by default): modules uploaded
+      and described, installations created, updated, enabled and removed with write-only secret
+      settings, names of the server's providers refused, admin events
+- [ ] Tenants' components: calls resolving a realm's components, compile cache by module hash,
+      settings per use checked when written, limits and quotas per tenant
 - [ ] Realm routes as components (`wasi:http/incoming-handler`)
 - [ ] Authenticators and required actions as components (after M7 decision 6)
 - [ ] Guest crate for Rust, examples in Rust and JavaScript, author documentation

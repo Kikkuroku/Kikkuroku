@@ -31,6 +31,40 @@ pub struct ComponentsConfig {
     /// Allows requests to loopback, private, link-local and other addresses that are not
     /// public, e.g. services of the operator's own network.
     pub private_networks: bool,
+    /// The components realms install through the admin API.
+    pub realms: RealmComponentsConfig,
+}
+
+/// The components realms install: off unless enabled, run with tighter limits than the
+/// operator's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RealmComponentsConfig {
+    pub enabled: bool,
+    /// The largest module a realm may upload, in bytes.
+    pub module_max_bytes: usize,
+    /// Time a call may run.
+    pub cpu_millis: NonZeroU64,
+    /// Time a call may take in all.
+    pub wall_millis: NonZeroU64,
+    /// Linear memory of each instance.
+    pub memory_mib: NonZeroU32,
+    /// Calls of realms' components, and compilations of their modules, running at once on an
+    /// instance; more wait.
+    pub concurrency: NonZeroU32,
+}
+
+impl Default for RealmComponentsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            module_max_bytes: defaults::REALM_COMPONENT_MODULE_MAX_BYTES,
+            cpu_millis: defaults::REALM_COMPONENT_CPU_MILLIS,
+            wall_millis: defaults::REALM_COMPONENT_WALL_MILLIS,
+            memory_mib: defaults::REALM_COMPONENT_MEMORY_MIB,
+            concurrency: defaults::REALM_COMPONENT_CONCURRENCY,
+        }
+    }
 }
 
 impl Default for ComponentsConfig {
@@ -46,6 +80,7 @@ impl Default for ComponentsConfig {
             http_timeout_secs: defaults::COMPONENT_HTTP_TIMEOUT_SECS,
             allow_http: false,
             private_networks: false,
+            realms: RealmComponentsConfig::default(),
         }
     }
 }

@@ -68,6 +68,10 @@ pub mod capture {
     pub const USER: &str = "{user}";
     pub const CREDENTIAL: &str = "{credential}";
     pub const MAPPER: &str = "{mapper}";
+    /// A realm's WebAssembly component, by name.
+    pub const EXTENSION: &str = "{extension}";
+    /// A module uploaded to a realm, by hash.
+    pub const MODULE: &str = "{module}";
     pub const SESSION: &str = "{session}";
     pub const KEY: &str = "{key}";
     pub const FLOW: &str = "{flow}";
@@ -118,6 +122,7 @@ pub mod tag {
     pub const LOCALIZATION: &str = "localization";
     pub const IDENTITY_PROVIDERS: &str = "identity providers";
     pub const USER_FEDERATION: &str = "user federation";
+    pub const EXTENSIONS: &str = "extensions";
 }
 
 /// JSON members of policies and admin permissions named in field errors.

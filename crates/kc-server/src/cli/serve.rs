@@ -17,6 +17,7 @@ use tokio_util::sync::CancellationToken;
 use super::BoxError;
 use crate::bootstrap::bootstrap;
 use crate::client_certificates::ClientCertificates;
+use crate::components;
 use crate::extension::Extensions;
 use crate::health::Draining;
 use crate::telemetry::Metrics;
@@ -24,6 +25,7 @@ use crate::transfer;
 use crate::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_storage};
 
 pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxError> {
+    let realm_components = components::realms(&config.components, &extensions)?;
     let metrics = Metrics::install()?;
     let storage = open_storage(&config.storage, config.cache).await?;
     let instance = InstanceId::generate();
@@ -85,6 +87,7 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     let stopping = config.shutdown;
     let state = AppState::new(storage.store, config)
         .with_oidc(oidc)
+        .with_realm_components(realm_components)
         .with_extensions(extensions);
     let signals = tokio::spawn(stop_on_signal(
         state.draining().clone(),

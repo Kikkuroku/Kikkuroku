@@ -35,6 +35,7 @@ mod oidc;
 mod organization_scope;
 mod outbox;
 mod pages;
+mod realm_components;
 mod registration;
 mod saml;
 mod saml_brokering;

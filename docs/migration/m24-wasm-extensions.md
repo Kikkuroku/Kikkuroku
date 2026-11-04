@@ -158,9 +158,10 @@ Two levels, as in Keycloak:
      never its value. Without a section the settings are `{}`. `KC_…` variables are read in
      lower case, so keys are matched to the schema's property names ignoring case, `_` and
      `-`: `KC_EXTENSIONS__MAPPER__API_KEY` sets `apiKey`.
-   - Tenants' components get them through the admin API, stored with the installation. Secret
-     fields are sealed with the store's data keys (m3-crypto.md) and never answered back.
-     References are refused: a tenant must not read the server's environment or files.
+   - Tenants' components get them through the admin API, stored with the installation (see
+     [Admin API](#admin-api)). Secret fields are sealed with the store's data keys
+     (m3-crypto.md) and never answered back. References are not resolved: a tenant must not
+     read the server's environment or files.
 2. **Settings per use**: the string maps a protocol mapper, IdP mapper or validator already
    carries. Each call checks them against the component's schema; the admin API will check
    them when they are written, with tenants' components.
@@ -183,7 +184,7 @@ are the pool's size: calls beyond them wait.
 | Wall time per call, including outbound HTTP | 5 s | 30 s |
 | Memory per instance | 16 MiB | 64 MiB |
 | Size of a component | 8 MiB | 64 MiB |
-| Concurrent calls | 8 per tenant | 16 per instance |
+| Concurrent calls | 8 per instance | 16 per instance |
 | Components per tenant | 20 (`limits.extensions`) | — |
 | Outbound requests per call, answer size, time per request | 4, 1 MiB, 5 s | 8, 1 MiB, 10 s |
 
@@ -191,9 +192,12 @@ The operator's are the defaults of `components.cpu_millis` (for every world for 
 `components.wall_millis`, `components.memory_mib`, `components.concurrency`,
 `components.http_requests`, `components.http_max_bytes` and `components.http_timeout_secs`;
 calls hold at
-most concurrency × memory (1 GiB by default), which pods are sized for. The tenant ones are
-proposals; they will be configurable server-wide and per tenant, like the other tenant limits
-(m21-ha.md).
+most concurrency × memory (1 GiB by default), which pods are sized for. The tenants' are the
+defaults of `components.realms.module_max_bytes`, `components.realms.cpu_millis` (for every
+world for now), `components.realms.wall_millis`, `components.realms.memory_mib` and
+`components.realms.concurrency`, which bounds compilations of uploaded modules too; their
+outbound requests take the operator's limits. Limits per tenant, and the number of components,
+will be tenant limits and quotas (m21-ha.md).
 
 - A call that runs past its CPU budget traps; one that waits past its wall time is cancelled.
   Both become the trait's error, never a panic. Mappers and validators fail closed: the token
@@ -247,6 +251,47 @@ proposals; they will be configurable server-wide and per tenant, like the other 
 - Lookups by provider id are tenant-aware: a tenant's components are found under its own names,
   never under the id of a built-in or operator provider, so a tenant cannot replace what other
   tenants use.
+
+## Admin API
+
+Tenants' components are off unless `components.realms.enabled`
+(`KC_COMPONENTS__REALMS__ENABLED=true`): the server then creates a second engine with the
+tenants' limits. Built without the feature `wasm`, a server with it set refuses to start; with
+it unset, uploads are refused.
+
+| Operation (under `/admin/v1/realms/{realm}`) | Role | |
+|---|---|---|
+| `POST extension-modules` | `manage-realm` | uploads a module (`application/wasm`) |
+| `GET extension-modules/{hash}` | `view-realm` | describes an uploaded module |
+| `GET extensions` | `view-realm` | the realm's installations, by name |
+| `POST extensions` | `manage-realm` | installs an uploaded module |
+| `GET extensions/{name}` | `view-realm` | an installation, versioned (`ETag`) |
+| `PUT extensions/{name}` | `manage-realm` | updates it (`If-Match`); its name cannot change |
+| `DELETE extensions/{name}` | `manage-realm` | removes it |
+
+- **Upload:** the module is compiled and asked to describe itself; one that does not compile,
+  declares points it does not export, or exceeds `components.realms.module_max_bytes` is
+  refused. The answer names its hash (the SHA-256 of its bytes, base64url), size, name,
+  version, extension points, hosts, installation and usage schemas and secret settings. Uploading
+  the same bytes again answers the same. Modules uploaded more than an hour before that no
+  installation runs are deleted with each upload, so abandoned uploads do not pile up.
+- **Installation:** it names a module of its realm and a name unique in the realm, which is
+  never the id of a provider the server has (the built-in `email`, `log` and `webhook`, and every
+  extension's), so a realm's mappers and sinks never mean a server provider and a realm's
+  component never stands in for one. Settings are checked against the component's installation
+  schema, keys matched like the operator's (`API_KEY` sets `apiKey`). Secret settings must be
+  text; they are stored sealed and never answered: `secretSettings` names the ones that hold a
+  value, a write leaving one out keeps it and `null` removes it. A representation read can be
+  written back unchanged.
+- **Admin events** record uploads (`extension-modules/{hash}`) and installations
+  (`extensions/{name}`) with their representations, which hold no secret.
+- **HA:** modules and installations live in the store; every instance compiles what it needs
+  from the stored bytes, so a request may reach any instance. An installation never names a
+  missing module (a foreign key in PostgreSQL, a check in memory): when an install races the
+  deletion of an abandoned module, the write that loses is refused and can be retried.
+
+Keycloak has no counterpart: providers are jars the operator deploys, and the admin API only
+configures them (`/admin/realms/{realm}/components`).
 
 ## Toolchain
 

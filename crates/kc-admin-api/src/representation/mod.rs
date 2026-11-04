@@ -11,6 +11,7 @@ mod client;
 mod client_scope;
 mod credential;
 mod event;
+mod extension;
 mod group;
 mod identity_provider;
 mod identity_provider_mapper;
@@ -67,6 +68,7 @@ pub use self::credential::{
 pub use self::event::{
     AdminActorRepresentation, AdminEventRepresentation, LoginEventRepresentation,
 };
+pub use self::extension::{ExtensionModuleRepresentation, ExtensionRepresentation};
 pub use self::group::GroupRepresentation;
 pub use self::identity_provider::{
     EndpointsRepresentation, IdentityProviderRepresentation, OidcProviderRepresentation,

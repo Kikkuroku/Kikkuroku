@@ -12,6 +12,7 @@ const KEY_SEPARATORS: [char; 2] = ['_', '-'];
 
 /// A JSON Schema a component declares for its settings. Remote references are not resolved.
 pub(crate) struct Schema {
+    document: Value,
     validator: Validator,
     properties: BTreeSet<String>,
     secrets: BTreeSet<String>,
@@ -39,9 +40,10 @@ impl Schema {
                 .collect()
         };
         Ok(Self {
-            validator,
             properties: named(false),
             secrets: named(true),
+            validator,
+            document: schema,
         })
     }
 
@@ -73,6 +75,11 @@ impl Schema {
             (Some(property), None) => Some(property.clone()),
             _ => None,
         }
+    }
+
+    /// The schema as the component declared it.
+    pub(crate) fn document(&self) -> &Value {
+        &self.document
     }
 
     /// The top-level properties marked `"writeOnly": true`.

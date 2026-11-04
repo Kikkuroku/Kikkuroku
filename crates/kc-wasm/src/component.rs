@@ -38,6 +38,7 @@ const INSTALLING: &str = "";
 /// told about itself when it was loaded.
 pub struct Component {
     name: Arc<str>,
+    declared_name: String,
     version: String,
     pre: InstancePre<HostState>,
     claims: Option<ProtocolMapperComponentIndices>,
@@ -98,6 +99,7 @@ impl Component {
             installation: schema(metadata.installation_schema)?,
             usage: schema(metadata.usage_schema)?,
             name,
+            declared_name: metadata.name,
             version: metadata.version,
             pre,
             claims: claims.ok(),
@@ -145,6 +147,21 @@ impl Component {
 
     pub fn version(&self) -> &str {
         &self.version
+    }
+
+    /// The name the component gives itself.
+    pub fn declared_name(&self) -> &str {
+        &self.declared_name
+    }
+
+    /// The JSON Schema of its installation settings, as it declared it.
+    pub fn installation_schema(&self) -> Option<&Value> {
+        self.installation.as_ref().map(Schema::document)
+    }
+
+    /// The JSON Schema of the settings of each use, as it declared it.
+    pub fn usage_schema(&self) -> Option<&Value> {
+        self.usage.as_ref().map(Schema::document)
     }
 
     /// The installation settings the component marks secret.

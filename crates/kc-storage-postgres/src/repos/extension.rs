@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use kc_model::{
     EntityKind, ExtensionModule, ExtensionSettings, ModuleHash, ProviderId, RealmContext,
-    RealmExtension,
+    RealmExtension, Timestamp,
 };
 use kc_storage::{ExtensionRepository, StorageError, StorageResult};
 use sea_query::{Expr, ExprTrait, Order, Query};
@@ -89,18 +89,19 @@ fn named(scope: Scope, name: &ProviderId) -> sea_query::Condition {
     scoped::<Extensions>(scope).add(col(Extensions::Name).eq(name.as_str()))
 }
 
-/// Deletes the modules of `scope` no installation runs.
-async fn pruned(conn: &mut PgConnection, scope: Scope) -> OpResult<()> {
+/// The modules of `scope` no installation runs.
+fn unused(scope: Scope) -> sea_query::Condition {
     let running = Query::select()
         .column((Extensions::Table, Extensions::Module))
         .from(Extensions::Table)
         .cond_where(scoped::<Extensions>(scope))
         .to_owned();
-    delete::<ExtensionModules>(
-        scoped::<ExtensionModules>(scope).add(col(ExtensionModules::Hash).not_in_subquery(running)),
-    )
-    .run(conn)
-    .await?;
+    scoped::<ExtensionModules>(scope).add(col(ExtensionModules::Hash).not_in_subquery(running))
+}
+
+/// Deletes the modules of `scope` no installation runs.
+async fn pruned(conn: &mut PgConnection, scope: Scope) -> OpResult<()> {
+    delete::<ExtensionModules>(unused(scope)).run(conn).await?;
     Ok(())
 }
 
@@ -215,6 +216,23 @@ impl ExtensionRepository for PgTenantTransaction {
                 .to_owned(),
             module,
         )
+        .await
+    }
+
+    async fn delete_unused_modules(
+        &self,
+        realm: RealmContext,
+        stored_before: Timestamp,
+    ) -> StorageResult<u64> {
+        let scope = self.scope(realm, MODULE)?;
+        self.write(MODULE, async move |conn| {
+            let result = delete::<ExtensionModules>(
+                unused(scope).add(col(ExtensionModules::CreatedAt).lt(stored_before)),
+            )
+            .run(conn)
+            .await?;
+            Ok(result.rows_affected())
+        })
         .await
     }
 }

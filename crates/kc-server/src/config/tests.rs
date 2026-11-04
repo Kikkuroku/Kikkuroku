@@ -362,3 +362,33 @@ fn missing_referenced_secrets_fail_the_configuration() {
         Ok(())
     });
 }
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn components_of_realms_are_off_until_enabled() {
+    Jail::expect_with(|jail| {
+        assert!(!ServerConfig::default().components.realms.enabled);
+        jail.create_file(
+            CONFIG_FILE,
+            "[components.realms]
+module_max_bytes = 1048576
+",
+        )?;
+        jail.set_env("KC_COMPONENTS__REALMS__ENABLED", "true");
+        jail.set_env("KC_COMPONENTS__REALMS__CPU_MILLIS", "20");
+        let config: ServerConfig = ServerConfig::figment(Some(Path::new(CONFIG_FILE))).extract()?;
+        assert_eq!(
+            config.components.realms,
+            RealmComponentsConfig {
+                enabled: true,
+                module_max_bytes: 1 << 20,
+                cpu_millis: NonZeroU64::new(20).unwrap(),
+                ..RealmComponentsConfig::default()
+            }
+        );
+        Ok(())
+    });
+}

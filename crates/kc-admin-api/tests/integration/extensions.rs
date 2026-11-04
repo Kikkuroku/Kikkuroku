@@ -1,0 +1,423 @@
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use crate::common::{Harness, REALM, Response, TENANT, admin_path};
+use async_trait::async_trait;
+use axum::http::{Method, StatusCode};
+use kc_admin_api::components::{ComponentDescription, InspectedComponent, RealmComponents};
+use kc_crypto::fingerprint;
+use kc_media::MediaType;
+use kc_model::ProviderId;
+use kc_storage::{AdminEventQuery, Page};
+use serde_json::{Value, json};
+
+const MODULES: &str = "/extension-modules";
+const EXTENSIONS: &str = "/extensions";
+const MAGIC: &[u8] = b"\0asm";
+const LIMIT: usize = 64;
+const NOT_A_COMPONENT: &str = "not a component";
+const SERVER_PROVIDER: &str = "log";
+const NAME: &str = "greeter";
+const ENDPOINT: &str = "endpoint";
+const API_KEY: &str = "apiKey";
+const SECRET: &str = "s3cret-api-key";
+
+struct Components;
+
+#[async_trait]
+impl RealmComponents for Components {
+    fn module_limit(&self) -> Option<usize> {
+        Some(LIMIT)
+    }
+
+    fn provides(&self, name: &ProviderId) -> bool {
+        name.as_str() == SERVER_PROVIDER
+    }
+
+    async fn inspect(&self, bytes: Vec<u8>) -> Result<Arc<dyn InspectedComponent>, String> {
+        bytes
+            .starts_with(MAGIC)
+            .then(|| Arc::new(Greeter) as Arc<dyn InspectedComponent>)
+            .ok_or_else(|| NOT_A_COMPONENT.to_owned())
+    }
+}
+
+/// Takes an endpoint and a secret API key.
+struct Greeter;
+
+impl InspectedComponent for Greeter {
+    fn description(&self) -> ComponentDescription {
+        ComponentDescription {
+            name: NAME.to_owned(),
+            version: "1.0.0".to_owned(),
+            points: vec!["protocol-mapper".to_owned()],
+            hosts: vec!["api.example.com".to_owned()],
+            installation_schema: Some(json!({"required": [ENDPOINT, API_KEY]})),
+            usage_schema: None,
+            secret_settings: BTreeSet::from([API_KEY.to_owned()]),
+        }
+    }
+
+    fn installation_settings(&self, settings: Value) -> Value {
+        settings
+    }
+
+    fn check_installation(&self, settings: &Value) -> Result<(), String> {
+        [ENDPOINT, API_KEY]
+            .iter()
+            .all(|name| settings[name].is_string())
+            .then_some(())
+            .ok_or_else(|| "endpoint and apiKey are required".to_owned())
+    }
+}
+
+async fn harness() -> Harness {
+    Harness::configured(|state| state.with_components(Arc::new(Components))).await
+}
+
+fn module(seed: &str) -> Vec<u8> {
+    [MAGIC, seed.as_bytes()].concat()
+}
+
+async fn upload_as(harness: &Harness, admin: &str, media: MediaType, bytes: Vec<u8>) -> Response {
+    harness
+        .exchange_as(
+            Method::POST,
+            &admin_path(MODULES),
+            Some(admin),
+            Some((media.as_str(), bytes)),
+            &[],
+        )
+        .await
+}
+
+async fn upload(harness: &Harness, admin: &str, bytes: Vec<u8>) -> Response {
+    upload_as(harness, admin, MediaType::Wasm, bytes).await
+}
+
+/// The hash of `bytes`, uploaded.
+async fn uploaded(harness: &Harness, admin: &str, bytes: Vec<u8>) -> String {
+    let response = upload(harness, admin, bytes).await;
+    assert_eq!(response.status, StatusCode::CREATED, "{}", response.body);
+    response.body["hash"].as_str().unwrap().to_owned()
+}
+
+fn installation(module: &str, settings: &Value) -> Value {
+    json!({"name": NAME, "module": module, "settings": settings})
+}
+
+fn extension(name: &str) -> String {
+    format!("{EXTENSIONS}/{name}")
+}
+
+async fn stored_secret(harness: &Harness) -> Option<String> {
+    let realm = harness.realm(TENANT, REALM).await;
+    let tenant = harness.find_tenant(TENANT).await;
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    let name: ProviderId = NAME.parse().unwrap();
+    tx.extensions()
+        .get_by_name(realm.context(), &name)
+        .await
+        .unwrap()
+        .and_then(|extension| extension.settings.secrets.get(API_KEY).cloned())
+        .map(|secret| secret.expose().to_owned())
+}
+
+#[tokio::test]
+async fn an_uploaded_module_is_described_by_its_hash() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    let bytes = module("greeter");
+
+    let response = upload(&harness, &admin, bytes.clone()).await;
+
+    assert_eq!(response.status, StatusCode::CREATED, "{}", response.body);
+    assert_eq!(response.body["hash"], fingerprint(&bytes));
+    assert_eq!(response.body["size"], bytes.len());
+    assert_eq!(response.body["name"], NAME);
+    assert_eq!(response.body["secretSettings"], json!([API_KEY]));
+    let described = harness
+        .get(
+            &admin_path(&format!("{MODULES}/{}", fingerprint(&bytes))),
+            &admin,
+        )
+        .await;
+    assert_eq!(described.status, StatusCode::OK);
+    assert_eq!(described.body, response.body);
+    let again = upload(&harness, &admin, bytes).await;
+    assert_eq!(again.status, StatusCode::CREATED);
+    assert_eq!(again.body, response.body);
+}
+
+#[tokio::test]
+async fn uploads_must_be_components_within_the_limit() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+
+    let not_wasm = upload_as(&harness, &admin, MediaType::Json, module("greeter")).await;
+    assert_eq!(not_wasm.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let too_large = upload(&harness, &admin, vec![0; LIMIT + 1]).await;
+    assert_eq!(too_large.status, StatusCode::BAD_REQUEST);
+    let not_a_component = upload(&harness, &admin, b"text".to_vec()).await;
+    assert_eq!(not_a_component.status, StatusCode::BAD_REQUEST);
+    assert_eq!(not_a_component.fields(), ["module"]);
+    let unknown = harness
+        .get(
+            &admin_path(&format!("{MODULES}/{}", fingerprint(b"other"))),
+            &admin,
+        )
+        .await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn servers_without_components_of_realms_refuse_uploads() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+
+    let response = upload(&harness, &admin, module("greeter")).await;
+
+    assert_eq!(response.status, StatusCode::BAD_REQUEST);
+    assert!(
+        response
+            .body
+            .to_string()
+            .contains("no components of realms"),
+        "{}",
+        response.body
+    );
+}
+
+#[tokio::test]
+async fn installations_keep_their_secret_settings_write_only() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    let hash = uploaded(&harness, &admin, module("greeter")).await;
+
+    let created = harness
+        .post(
+            &admin_path(EXTENSIONS),
+            &admin,
+            installation(
+                &hash,
+                &json!({ENDPOINT: "https://api.example.com", API_KEY: SECRET}),
+            ),
+        )
+        .await;
+
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(
+        created.body,
+        json!({
+            "name": NAME,
+            "module": hash,
+            "enabled": true,
+            "settings": {ENDPOINT: "https://api.example.com"},
+            "secretSettings": [API_KEY],
+        })
+    );
+    assert!(
+        !created
+            .bytes
+            .windows(SECRET.len())
+            .any(|window| window == SECRET.as_bytes())
+    );
+    assert_eq!(stored_secret(&harness).await.as_deref(), Some(SECRET));
+    let listed = harness.get(&admin_path(EXTENSIONS), &admin).await;
+    assert_eq!(listed.body, json!([created.body]));
+    let read = harness.get(&admin_path(&extension(NAME)), &admin).await;
+    assert_eq!(read.status, StatusCode::OK);
+    assert_eq!(read.body, created.body);
+
+    let updated = harness
+        .put_if(
+            &admin_path(&extension(NAME)),
+            &admin,
+            json!({
+                "name": NAME,
+                "module": hash,
+                "enabled": false,
+                "settings": {ENDPOINT: "https://eu.api.example.com"},
+            }),
+            read.etag().unwrap(),
+        )
+        .await;
+    assert_eq!(updated.status, StatusCode::OK, "{}", updated.body);
+    assert_eq!(updated.body["enabled"], false);
+    assert_eq!(
+        updated.body["settings"][ENDPOINT],
+        "https://eu.api.example.com"
+    );
+    assert_eq!(stored_secret(&harness).await.as_deref(), Some(SECRET));
+    let written_back = harness
+        .put(&admin_path(&extension(NAME)), &admin, updated.body.clone())
+        .await;
+    assert_eq!(written_back.status, StatusCode::OK, "{}", written_back.body);
+    assert_eq!(written_back.body, updated.body);
+    assert_eq!(stored_secret(&harness).await.as_deref(), Some(SECRET));
+
+    let cleared = harness
+        .put(
+            &admin_path(&extension(NAME)),
+            &admin,
+            installation(
+                &hash,
+                &json!({ENDPOINT: "https://api.example.com", API_KEY: null}),
+            ),
+        )
+        .await;
+    assert_eq!(cleared.status, StatusCode::BAD_REQUEST);
+    assert_eq!(cleared.fields(), ["settings"]);
+    assert_eq!(stored_secret(&harness).await.as_deref(), Some(SECRET));
+}
+
+#[tokio::test]
+async fn installations_are_refused_what_they_cannot_take() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    let hash = uploaded(&harness, &admin, module("greeter")).await;
+    let settings = json!({ENDPOINT: "https://api.example.com", API_KEY: SECRET});
+    let refused = |body: Value| {
+        let harness = &harness;
+        let admin = &admin;
+        async move { harness.post(&admin_path(EXTENSIONS), admin, body).await }
+    };
+
+    let server_provider =
+        refused(json!({"name": SERVER_PROVIDER, "module": hash, "settings": settings})).await;
+    assert_eq!(server_provider.status, StatusCode::BAD_REQUEST);
+    assert_eq!(server_provider.fields(), ["name"]);
+    let unknown_module = refused(installation(&fingerprint(b"other"), &settings)).await;
+    assert_eq!(unknown_module.status, StatusCode::BAD_REQUEST);
+    assert_eq!(unknown_module.fields(), ["module"]);
+    let secret_not_text = refused(installation(
+        &hash,
+        &json!({ENDPOINT: "https://api.example.com", API_KEY: 7}),
+    ))
+    .await;
+    assert_eq!(secret_not_text.status, StatusCode::BAD_REQUEST);
+    assert_eq!(secret_not_text.fields(), ["settings.apiKey"]);
+    let missing = refused(installation(
+        &hash,
+        &json!({ENDPOINT: "https://api.example.com"}),
+    ))
+    .await;
+    assert_eq!(missing.status, StatusCode::BAD_REQUEST);
+    assert_eq!(missing.fields(), ["settings"]);
+
+    let created = refused(installation(&hash, &settings)).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let duplicate = refused(installation(&hash, &settings)).await;
+    assert_eq!(duplicate.status, StatusCode::CONFLICT);
+    let renamed = harness
+        .put(
+            &admin_path(&extension(NAME)),
+            &admin,
+            json!({"name": "other", "module": hash, "settings": settings}),
+        )
+        .await;
+    assert_eq!(renamed.status, StatusCode::BAD_REQUEST);
+    assert_eq!(renamed.fields(), ["name"]);
+}
+
+#[tokio::test]
+async fn removing_the_last_installation_of_a_module_removes_the_module() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    let first = uploaded(&harness, &admin, module("first")).await;
+    let second = uploaded(&harness, &admin, module("second")).await;
+    let settings = json!({ENDPOINT: "https://api.example.com", API_KEY: SECRET});
+    let created = harness
+        .post(
+            &admin_path(EXTENSIONS),
+            &admin,
+            installation(&first, &settings),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+
+    let moved = harness
+        .put(
+            &admin_path(&extension(NAME)),
+            &admin,
+            installation(&second, &json!({ENDPOINT: "https://api.example.com"})),
+        )
+        .await;
+    assert_eq!(moved.status, StatusCode::OK, "{}", moved.body);
+    assert_eq!(stored_secret(&harness).await.as_deref(), Some(SECRET));
+    let module_path = |hash: &str| admin_path(&format!("{MODULES}/{hash}"));
+    assert_eq!(
+        harness.get(&module_path(&first), &admin).await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    let removed = harness.delete(&admin_path(&extension(NAME)), &admin).await;
+    assert_eq!(removed.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        harness
+            .get(&admin_path(&extension(NAME)), &admin)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        harness.get(&module_path(&second), &admin).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        harness
+            .delete(&admin_path(&extension(NAME)), &admin)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn admin_events_never_hold_secret_settings() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    harness
+        .put(
+            &admin_path("/settings/events"),
+            &admin,
+            json!({"adminEvents": {"includeRepresentation": true}}),
+        )
+        .await;
+    let hash = uploaded(&harness, &admin, module("greeter")).await;
+    let created = harness
+        .post(
+            &admin_path(EXTENSIONS),
+            &admin,
+            installation(
+                &hash,
+                &json!({ENDPOINT: "https://api.example.com", API_KEY: SECRET}),
+            ),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+
+    let realm = harness.realm(TENANT, REALM).await;
+    let tenant = harness.find_tenant(TENANT).await;
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    let events = tx
+        .events()
+        .admin_events(realm.context(), &AdminEventQuery::default(), Page::ALL)
+        .await
+        .unwrap();
+    let paths: BTreeSet<&str> = events
+        .iter()
+        .map(|event| event.resource_path.as_str())
+        .collect();
+    assert!(
+        paths.contains(format!("extension-modules/{hash}").as_str()),
+        "{paths:?}"
+    );
+    assert!(paths.contains("extensions/greeter"), "{paths:?}");
+    let representations: String = events
+        .iter()
+        .filter_map(|event| event.representation.clone())
+        .collect();
+    assert!(representations.contains("https://api.example.com"));
+    assert!(!representations.contains(SECRET));
+}

@@ -10,7 +10,9 @@ use kc_model::Invalid;
 use kc_model::validation::Refused;
 use kc_xmlsec::Limits;
 
+use crate::components::DISABLED;
 use crate::error::AdminError;
+use crate::state::AdminState;
 use crate::transfer::{DocumentError, DocumentFormat};
 
 /// A JSON request body; deserialization errors are field errors with the failing path.
@@ -26,6 +28,29 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Body<T> {
         }
         let bytes = body_bytes(request, state).await?;
         parse(DocumentFormat::Json, &bytes).map(Self)
+    }
+}
+
+/// A WebAssembly component's bytes (`application/wasm`), at most as many as the server's
+/// components runtime takes.
+#[derive(Debug)]
+pub(crate) struct WasmModule(pub(crate) Bytes);
+
+impl FromRequest<AdminState> for WasmModule {
+    type Rejection = AdminError;
+
+    async fn from_request(request: Request, state: &AdminState) -> Result<Self, Self::Rejection> {
+        if media_type(request.headers()) != Some(MediaType::Wasm) {
+            return Err(AdminError::unsupported_media_type());
+        }
+        let limit = state
+            .components()
+            .module_limit()
+            .ok_or_else(|| AdminError::invalid_request(DISABLED))?;
+        axum::body::to_bytes(request.into_body(), limit)
+            .await
+            .map(Self)
+            .map_err(|_| AdminError::invalid_request(format!("a module has at most {limit} bytes")))
     }
 }
 
