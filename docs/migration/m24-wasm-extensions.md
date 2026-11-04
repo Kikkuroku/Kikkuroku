@@ -416,6 +416,52 @@ configures them (`/admin/realms/{realm}/components`).
   imports `wasi:http` unless its HTTP features are disabled; the server links only WASI 0.2's
   other interfaces, so such a component is refused when it is loaded.
 
+## Installing by reference
+
+The operator installs components as Grafana installs plugins (`GF_PLUGINS_PREINSTALL`): by name
+and reference, without copying files into the image.
+
+```toml
+[components.install]
+kafka-events = "ghcr.io/acme/kafka-events:1.0.0@sha256:5e8d…"
+
+[components.registries.github]
+host = "ghcr.io"
+username = "acme-bot"
+password = "file:/run/secrets/ghcr-token"
+```
+
+- **References:**
+  - Each entry is an extension named like its key (`_` standing for `-`, as in
+    `KC_COMPONENTS__INSTALL__KAFKA_EVENTS`), configured in `[extensions.<name>]` like a file of
+    `components.directory`.
+  - A reference names its registry and is pinned by the digest of its manifest; one without a
+    digest is refused, so every instance runs the same bytes and a moved tag changes nothing.
+- **Pulling,** when the server starts, before it serves:
+  - the manifest is fetched by its digest and checked against it (an index is refused: pin
+    the component's manifest);
+  - then its one `application/wasm` layer, as `wkg oci push` and `oras push` write Wasm
+    artifacts, checked against the layer's digest, at most 64 MiB;
+  - registries answer with the distribution specification's token challenge (the token
+    endpoint gets the registry's credentials) or ask for Basic credentials;
+  - `https` only, unless the registry is `insecure`; redirects to the storage of blobs are
+    followed within the scheme.
+- **Registries:** `[components.registries.<name>]` gives a `host` (with its port, as
+  references name it), `username` and `password` (`env:` and `file:` references), and
+  `insecure` for `http`. Names are the operator's, since hosts cannot be spelt in variable
+  names.
+- **Failures:**
+  - an unreachable registry, `429` and `5xx` are retried four times, after 1, 2 and 4 s;
+  - anything else (a refusal, a digest that does not match, no Wasm layer) fails at once;
+  - a component that cannot be pulled stops the server, as a broken file in
+    `components.directory` does, and Kubernetes starts the pod again.
+- **Storage and HA:** the bytes stay in memory, so the image stays read-only and needs no
+  volume; every start pulls again. Every instance pulls the same digest.
+- **Helm:** `config.components.install` and `config.components.registries` in the chart's
+  values, with secrets as references to `extraEnv` or mounted files.
+- **Later:** realms uploading by reference from registries the operator allows; signatures
+  (cosign) with the supply-chain work of M22; publishing the examples once CI exists.
+
 ## Kafka
 
 Kafka comes as the guest crate's example `kafka_events`, not as a producer in the server (the

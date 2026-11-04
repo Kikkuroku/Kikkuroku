@@ -29,6 +29,17 @@ config:
     timeout_secs: 25
   log:
     format: json
+  # WebAssembly components pulled when the server starts, pinned by digest, and their settings
+  # (docs/extensions.md); secrets as `env:` or `file:` references, e.g. from `extraEnv`.
+  # components:
+  #   install:
+  #     kafka-events: ghcr.io/acme/kafka-events:1.0.0@sha256:…
+  #   private_networks: true
+  #   allow_http: true
+  # extensions:
+  #   kafka-events:
+  #     url: http://kafka-bridge.kafka.svc:8080
+  #     topic: kikkuroku-events
 
 database:
   # Connections the release may open in all; unless `config.storage.pool.max_connections` is set,

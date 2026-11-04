@@ -1,17 +1,26 @@
+use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::PathBuf;
 
+use kc_model::Secret;
 use serde::{Deserialize, Serialize};
 
-use super::defaults;
+use super::{defaults, reference};
 
 /// The operator's WebAssembly components (server feature `wasm`): `<name>.wasm` files, each an
-/// extension named like its file, configured in `[extensions.<name>]`.
+/// extension named like its file, and components pulled by reference, each an extension named
+/// like its entry; configured in `[extensions.<name>]`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ComponentsConfig {
     /// `None` loads none.
     pub directory: Option<PathBuf>,
+    /// Components pulled from OCI registries at startup, by the extension each is (`_` standing
+    /// for `-`): references pinned by the digest of their manifest, e.g.
+    /// `ghcr.io/acme/kafka-events:1.0.0@sha256:…`.
+    pub install: BTreeMap<String, String>,
+    /// How registries are reached, under names of the operator's choosing.
+    pub registries: BTreeMap<String, RegistryConfig>,
     /// Time a call may run.
     pub cpu_millis: NonZeroU64,
     /// Time a call may take in all, waiting for a free slot included.
@@ -33,6 +42,19 @@ pub struct ComponentsConfig {
     pub private_networks: bool,
     /// The components realms install through the admin API.
     pub realms: RealmComponentsConfig,
+}
+
+/// A registry components are pulled from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegistryConfig {
+    /// The host references name, with its port if it has one.
+    pub host: String,
+    pub username: Option<String>,
+    #[serde(default, deserialize_with = "reference::optional_secret")]
+    pub password: Option<Secret>,
+    /// Reached over `http`, e.g. a registry for development.
+    #[serde(default)]
+    pub insecure: bool,
 }
 
 /// The components realms install: off unless enabled, run with tighter limits than the
@@ -74,6 +96,8 @@ impl Default for ComponentsConfig {
     fn default() -> Self {
         Self {
             directory: None,
+            install: BTreeMap::new(),
+            registries: BTreeMap::new(),
             cpu_millis: defaults::COMPONENT_CPU_MILLIS,
             wall_millis: defaults::COMPONENT_WALL_MILLIS,
             memory_mib: defaults::COMPONENT_MEMORY_MIB,

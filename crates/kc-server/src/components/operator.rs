@@ -19,6 +19,7 @@ use tokio_stream::wrappers::ReadDirStream;
 use super::MIB;
 use super::answering::ComponentRoutes;
 use super::observed::Observed;
+use super::pull;
 use crate::ServerConfig;
 use crate::config::{ComponentsConfig, resolve_reference};
 use crate::event_payload::EventPayload;
@@ -29,23 +30,37 @@ const COMPONENT_EXTENSION: &str = "wasm";
 const HIDDEN_PREFIX: &str = ".";
 const POINT_SEPARATOR: &str = ",";
 
-/// The components of the configured directory, by file name, compiled; none without a
-/// directory.
+/// The components of the configured directory, by file name, and those installed by reference,
+/// by their entry, compiled; none without either.
 pub async fn load(config: &ServerConfig) -> Result<Vec<Box<dyn Extension>>, ExtensionError> {
-    let Some(directory) = &config.components.directory else {
+    let components = &config.components;
+    if components.directory.is_none() && components.install.is_empty() {
         return Ok(Vec::new());
-    };
+    }
     let observed = Observed {
         origin: ComponentOrigin::Operator,
         realm_labels: config.telemetry.realm_labels,
     };
-    let runtime = Runtime::observed(limits(&config.components), Arc::new(observed))
-        .map_err(ExtensionError::new)?;
-    let files = files(directory).await?;
-    stream::iter(files)
-        .then(|path| {
+    let runtime =
+        Runtime::observed(limits(components), Arc::new(observed)).map_err(ExtensionError::new)?;
+    let files = match &components.directory {
+        Some(directory) => files(directory).await?,
+        None => Vec::new(),
+    };
+    let read: Vec<(String, Vec<u8>)> = stream::iter(files)
+        .then(|path| async move {
+            let bytes = fs::read(&path).await.map_err(|error| {
+                ExtensionError::new(format!("component {}: {error}", path.display()))
+            })?;
+            Ok::<_, ExtensionError>((name_of(&path), bytes))
+        })
+        .try_collect()
+        .await?;
+    let pulled = pull::pulled(components).await?;
+    stream::iter(read.into_iter().chain(pulled))
+        .then(|(name, bytes)| {
             let runtime = Arc::clone(&runtime);
-            async move { component(runtime, &path).await }
+            async move { component(runtime, name, bytes).await }
         })
         .try_collect()
         .await
@@ -94,21 +109,20 @@ fn is_component(path: &Path) -> bool {
     !hidden && path.extension() == Some(OsStr::new(COMPONENT_EXTENSION))
 }
 
+fn name_of(path: &Path) -> String {
+    path.file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
 async fn component(
     runtime: Arc<Runtime>,
-    path: &Path,
+    name: String,
+    bytes: Vec<u8>,
 ) -> Result<Box<dyn Extension>, ExtensionError> {
-    let name = path
-        .file_stem()
-        .map(|stem| stem.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let failed = |error: &dyn std::fmt::Display| {
-        ExtensionError::new(format!("component {}: {error}", path.display()))
-    };
-    let bytes = fs::read(path).await.map_err(|error| failed(&error))?;
     let component = Component::load(&runtime, &name, bytes)
         .await
-        .map_err(|error| failed(&error))?;
+        .map_err(|error| ExtensionError::new(format!("component {name}: {error}")))?;
     let points: Vec<&str> = component
         .points()
         .iter()

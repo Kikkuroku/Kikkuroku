@@ -14,6 +14,7 @@ mod brokering;
 mod browser;
 mod ciba;
 mod common;
+mod component_references;
 mod components;
 mod delegation;
 mod domains;

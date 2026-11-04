@@ -1004,8 +1004,9 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
 - [x] Kafka as an example component: events through the Kafka REST API v2 (Strimzi Kafka
       Bridge, Confluent REST Proxy, Redpanda) instead of a producer in the server (M10)
       *(`sdk/rust/examples/kafka_events.rs`)*
-- [ ] Components installed by reference, as Grafana installs plugins: OCI artifacts pinned by
-      digest, pulled at startup, listed in the Helm chart
+- [x] Components installed by reference, as Grafana installs plugins: OCI artifacts pinned by
+      digest, pulled at startup, listed in the Helm chart *(`[components.install]`,
+      `[components.registries]`)*
 
 ## Not ported
 
