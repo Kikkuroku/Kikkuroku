@@ -28,7 +28,7 @@ pub use blueprint::{
 };
 pub use brute_force::{Factor, Verdict, after_success, record_failure};
 pub use client_scopes::requested_scopes;
-pub use event_sink::{EventSink, SinkError, SinkErrorKind};
+pub use event_sink::{EventSink, RealmSinks, SinkError, SinkErrorKind};
 pub use events::{Dispatch, EventListener, EventPublisher, LoggingListener};
 pub use holders::{
     Breadth, ExpansionError, GroupMembers, Holders, RoleHolding, group_subtree, member_groups,

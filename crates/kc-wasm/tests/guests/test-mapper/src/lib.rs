@@ -156,12 +156,13 @@ impl profile_validator::Guest for TestMapper {
 }
 
 impl event_sink::Guest for TestMapper {
-    /// Posts the event to the installation's `url`.
+    /// Posts the event to the installation's `url`; without one, takes it and sends nothing.
     fn deliver(delivery: Delivery) -> Result<(), Failure> {
         let installation = parse(&delivery.installation)?;
-        let url = installation["url"]
-            .as_str()
-            .ok_or_else(|| Failure::Invalid("no url to deliver to".to_owned()))?;
+        let Some(url) = installation["url"].as_str() else {
+            log(Level::Info, "took an event");
+            return Ok(());
+        };
         let response = send(&Request {
             method: "POST".to_owned(),
             url: url.to_owned(),

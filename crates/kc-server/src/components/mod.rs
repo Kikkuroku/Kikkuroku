@@ -6,6 +6,10 @@ use std::fmt;
 use std::sync::Arc;
 
 use kc_admin_api::components::{NoRealmComponents, RealmComponents};
+use kc_broker::RealmIdpMappers;
+use kc_core::user_profile::{RealmValidators, ValidatorRegistry};
+use kc_core::{EventPublisher, RealmSinks};
+use kc_login::LoginService;
 use kc_oidc::{MapperRegistry, RealmMappers};
 
 #[cfg(not(feature = "wasm"))]
@@ -33,19 +37,24 @@ const NOT_BUILT_IN: &str =
 const REALMS_NOT_BUILT_IN: &str =
     "components.realms.enabled is set, but this server was built without the `wasm` feature";
 
+/// Every extension point the components realms install run at.
+trait RealmPoints: RealmMappers + RealmIdpMappers + RealmValidators + RealmSinks {}
+
+impl<T: RealmMappers + RealmIdpMappers + RealmValidators + RealmSinks> RealmPoints for T {}
+
 /// The components realms install, as the admin API and the server's registries reach them; by
 /// default none.
 #[derive(Clone)]
 pub struct RealmProviders {
     admin: Arc<dyn RealmComponents>,
-    mappers: Option<Arc<dyn RealmMappers>>,
+    points: Option<Arc<dyn RealmPoints>>,
 }
 
 impl Default for RealmProviders {
     fn default() -> Self {
         Self {
             admin: Arc::new(NoRealmComponents),
-            mappers: None,
+            points: None,
         }
     }
 }
@@ -57,9 +66,35 @@ impl RealmProviders {
 
     /// `registry`, also running the protocol mappers realms install.
     pub fn protocol_mappers(&self, registry: MapperRegistry) -> MapperRegistry {
-        match &self.mappers {
-            Some(mappers) => registry.with_realms(Arc::clone(mappers)),
+        match &self.points {
+            Some(points) => registry.with_realms(Arc::clone(points) as Arc<dyn RealmMappers>),
             None => registry,
+        }
+    }
+
+    /// `login`, also running the identity provider mappers realms install.
+    pub fn login(&self, login: LoginService) -> LoginService {
+        match &self.points {
+            Some(points) => {
+                login.with_realm_idp_mappers(Arc::clone(points) as Arc<dyn RealmIdpMappers>)
+            }
+            None => login,
+        }
+    }
+
+    /// `registry`, also asking the profile validators realms install.
+    pub fn validators(&self, registry: ValidatorRegistry) -> ValidatorRegistry {
+        match &self.points {
+            Some(points) => registry.with_realms(Arc::clone(points) as Arc<dyn RealmValidators>),
+            None => registry,
+        }
+    }
+
+    /// `events`, also queueing events for the sinks realms install.
+    pub fn events(&self, events: EventPublisher) -> EventPublisher {
+        match &self.points {
+            Some(points) => events.with_realm_sinks(Arc::clone(points) as Arc<dyn RealmSinks>),
+            None => events,
         }
     }
 }
@@ -67,7 +102,7 @@ impl RealmProviders {
 impl fmt::Debug for RealmProviders {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RealmProviders")
-            .field("mappers", &self.mappers.is_some())
+            .field("points", &self.points.is_some())
             .finish_non_exhaustive()
     }
 }

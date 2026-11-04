@@ -63,10 +63,12 @@ impl Authenticator for ReviewProfile {
         let shown = match (first.review, UpdateProfile::parse(ctx.config)?) {
             (Review::Requested, _) | (_, UpdateProfile::Always) => true,
             (_, UpdateProfile::Never) => false,
-            (_, UpdateProfile::Missing) => match profile.validate_checked(target, &current).await {
-                Ok(update) => outside_domains(ctx, &first, update.user()).await?.is_some(),
-                Err(_) => true,
-            },
+            (_, UpdateProfile::Missing) => {
+                match profile.validate_checked(ctx.tx, target, &current).await {
+                    Ok(update) => outside_domains(ctx, &first, update.user()).await?.is_some(),
+                    Err(_) => true,
+                }
+            }
         };
         Ok(if shown {
             Outcome::page(page(&profile, target, &current, Vec::new()))
@@ -82,7 +84,7 @@ impl Authenticator for ReviewProfile {
         let profile = user_profile(ctx);
         let target = new_user(ctx);
         let submitted = profile_form::submitted(&profile, target, form);
-        let errors = match profile.validate_checked(target, &submitted).await {
+        let errors = match profile.validate_checked(ctx.tx, target, &submitted).await {
             Ok(update) => outside_domains(ctx, &first, update.user())
                 .await?
                 .into_iter()

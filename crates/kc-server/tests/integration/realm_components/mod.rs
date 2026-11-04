@@ -3,6 +3,8 @@
 
 mod admin;
 mod mappers;
+mod sinks;
+mod validators;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -65,13 +67,23 @@ fn config(configure_components: impl FnOnce(ComponentsConfig) -> ComponentsConfi
     }
 }
 
-/// An instance over `store`, running the components realms install as `config` says.
-fn instance(store: Arc<dyn Store>, config: ServerConfig) -> Router {
+/// The state of an instance over `store`, running the components realms install as `config`
+/// says.
+fn state(store: Arc<dyn Store>, config: ServerConfig) -> AppState {
     let extensions = configure(&config, &[]).unwrap();
     let realms = components::realms(&config.components, &extensions).unwrap();
-    app(AppState::new(store, config)
+    AppState::new(store, config)
         .with_realm_components(realms)
-        .with_extensions(extensions))
+        .with_extensions(extensions)
+}
+
+fn instance(store: Arc<dyn Store>, config: ServerConfig) -> Router {
+    app(state(store, config))
+}
+
+/// The admin path of `acme/main` ending in `suffix`.
+fn realm_path(suffix: &str) -> String {
+    format!("/t/{TENANT}/admin/v1/realms/{REALM}/{suffix}")
 }
 
 /// The tenant `tenant` with the realm `main`, whose client [`OPERATOR`] has a service account

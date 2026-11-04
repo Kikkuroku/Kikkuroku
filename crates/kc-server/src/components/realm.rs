@@ -1,20 +1,27 @@
 use std::collections::BTreeSet;
+use std::fmt;
 use std::future::{Future, ready};
 use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
 use kc_admin_api::components::{ComponentDescription, InspectedComponent, RealmComponents};
+use kc_broker::{BrokerError, BrokerResult, CustomIdpMapper, RealmIdpMappers};
+use kc_core::user_profile::{AsyncValidator, CustomViolation, RealmValidators};
+use kc_core::{EventSink, RealmSinks, SinkError};
 use kc_crypto::fingerprint;
-use kc_model::{ModuleHash, ProviderId, RealmContext, RealmExtension};
+use kc_model::{ModuleHash, ProviderId, RealmContext, RealmExtension, StringMap};
 use kc_oidc::{CustomMapper, MapperError, RealmMappers};
-use kc_storage::TenantTransaction;
-use kc_wasm::{Component, ComponentMapper, HttpLimits, Limits, Runtime};
+use kc_storage::{StorageResult, TenantTransaction};
+use kc_wasm::{
+    Component, ComponentIdpMapper, ComponentMapper, ComponentSink, ComponentValidator, HttpLimits,
+    Limits, Runtime,
+};
 use moka::future::Cache;
 use serde_json::Value;
 use tokio::sync::Semaphore;
 
-use super::operator::limits;
+use super::operator::{ComponentEvents, limits};
 use super::{MIB, RealmProviders};
 use crate::config::ComponentsConfig;
 use crate::email_events::EMAIL_LISTENER;
@@ -67,8 +74,34 @@ pub fn realms(
     });
     Ok(RealmProviders {
         admin: Arc::clone(&components) as Arc<dyn RealmComponents>,
-        mappers: Some(components),
+        points: Some(components),
     })
+}
+
+/// Why a realm's component cannot be had: its storage failed, which may pass, or its module or
+/// settings do not run.
+#[derive(Debug, Clone)]
+enum Unresolved {
+    Storage(String),
+    Module(String),
+}
+
+impl fmt::Display for Unresolved {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Storage(message) | Self::Module(message) => f.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for Unresolved {}
+
+fn storage(error: impl fmt::Display) -> Unresolved {
+    Unresolved::Storage(error.to_string())
+}
+
+fn module(error: impl fmt::Display) -> Unresolved {
+    Unresolved::Module(error.to_string())
 }
 
 /// The runtime of the components realms install. A module compiles once per instance while it
@@ -88,53 +121,68 @@ impl Realms {
     async fn compiled(
         &self,
         hash: &ModuleHash,
-        bytes: impl Future<Output = Result<Vec<u8>, String>>,
-    ) -> Result<Component, String> {
+        bytes: impl Future<Output = Result<Vec<u8>, Unresolved>>,
+    ) -> Result<Component, Unresolved> {
         self.compiled
             .try_get_with_by_ref(hash, async {
                 let bytes = bytes.await?;
                 if fingerprint(&bytes) != hash.as_str() {
-                    return Err(MISMATCHED.to_owned());
+                    return Err(module(MISMATCHED));
                 }
-                let _slot = self
-                    .compiling
-                    .acquire()
-                    .await
-                    .map_err(|error| error.to_string())?;
+                let _slot = self.compiling.acquire().await.map_err(module)?;
                 Component::load(&self.runtime, hash.as_str(), bytes)
                     .await
-                    .map_err(|error| error.to_string())
+                    .map_err(module)
             })
             .await
             .map_err(|error| error.as_ref().clone())
     }
 
-    /// The installation `name` of `realm`, when enabled, and its component under that name.
+    async fn extension(
+        tx: &dyn TenantTransaction,
+        realm: RealmContext,
+        name: &ProviderId,
+    ) -> Result<Option<RealmExtension>, Unresolved> {
+        tx.extensions()
+            .get_by_name(realm, name)
+            .await
+            .map_err(storage)
+    }
+
+    /// The component `extension` of `realm` runs, under the installation's name.
+    async fn component(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: RealmContext,
+        extension: &RealmExtension,
+    ) -> Result<Component, Unresolved> {
+        let bytes = async {
+            tx.extensions()
+                .get_module(realm, &extension.module)
+                .await
+                .map_err(storage)?
+                .map(|module| module.bytes)
+                .ok_or_else(|| module(MISSING))
+        };
+        let component = self.compiled(&extension.module, bytes).await?;
+        Ok(component.named(extension.name.as_str()))
+    }
+
+    /// The enabled installation `name` of `realm`: its component and its settings.
     async fn installed(
         &self,
         tx: &dyn TenantTransaction,
         realm: RealmContext,
         name: &ProviderId,
-    ) -> Result<Option<(Component, RealmExtension)>, String> {
-        let Some(extension) = tx
-            .extensions()
-            .get_by_name(realm, name)
-            .await
-            .map_err(|error| error.to_string())?
+    ) -> Result<Option<(Arc<Component>, Value)>, Unresolved> {
+        let Some(extension) = Self::extension(tx, realm, name)
+            .await?
             .filter(|extension| extension.enabled)
         else {
             return Ok(None);
         };
-        let module = async {
-            tx.extensions()
-                .get_module(realm, &extension.module)
-                .await
-                .map_err(|error| error.to_string())?
-                .map(|module| module.bytes)
-                .ok_or_else(|| MISSING.to_owned())
-        };
-        let component = self.compiled(&extension.module, module).await?;
-        Ok(Some((component.named(name.as_str()), extension)))
+        let component = self.component(tx, realm, &extension).await?;
+        Ok(Some((Arc::new(component), extension.settings.exposed())))
     }
 }
 
@@ -156,6 +204,7 @@ impl RealmComponents for Realms {
         self.compiled(hash, ready(Ok(bytes)))
             .await
             .map(|component| Arc::new(Inspected(component)) as Arc<dyn InspectedComponent>)
+            .map_err(|error| error.to_string())
     }
 }
 
@@ -167,7 +216,7 @@ impl RealmMappers for Realms {
         realm: RealmContext,
         name: &ProviderId,
     ) -> Result<Option<Arc<dyn CustomMapper>>, MapperError> {
-        let Some((component, extension)) = self
+        let Some((component, settings)) = self
             .installed(tx, realm, name)
             .await
             .map_err(MapperError::new)?
@@ -175,13 +224,119 @@ impl RealmMappers for Realms {
         else {
             return Ok(None);
         };
-        ComponentMapper::new(
+        ComponentMapper::new(Arc::clone(&self.runtime), component, &settings)
+            .map(|mapper| Some(Arc::new(mapper) as Arc<dyn CustomMapper>))
+            .map_err(MapperError::new)
+    }
+}
+
+#[async_trait]
+impl RealmIdpMappers for Realms {
+    async fn mapper(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: RealmContext,
+        name: &ProviderId,
+    ) -> BrokerResult<Option<Arc<dyn CustomIdpMapper>>> {
+        let Some((component, settings)) = self
+            .installed(tx, realm, name)
+            .await
+            .map_err(|error| match error {
+                Unresolved::Storage(_) => BrokerError::unavailable(error),
+                Unresolved::Module(_) => BrokerError::misconfigured(error),
+            })?
+            .filter(|(component, _)| component.maps_identities())
+        else {
+            return Ok(None);
+        };
+        ComponentIdpMapper::new(Arc::clone(&self.runtime), component, &settings)
+            .map(|mapper| Some(Arc::new(mapper) as Arc<dyn CustomIdpMapper>))
+            .map_err(BrokerError::misconfigured)
+    }
+}
+
+/// What a disabled installation checks: nothing.
+struct Accepting;
+
+#[async_trait]
+impl AsyncValidator for Accepting {
+    async fn check(&self, _: RealmContext, _: &StringMap, _: &str) -> Result<(), CustomViolation> {
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl RealmValidators for Realms {
+    async fn validator(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: RealmContext,
+        name: &ProviderId,
+    ) -> Result<Option<Arc<dyn AsyncValidator>>, CustomViolation> {
+        let refused = |error: &dyn fmt::Display| {
+            tracing::error!(validator = %name, %error, "a realm's profile validator cannot run");
+            CustomViolation::invalid_value()
+        };
+        let Some(extension) = Self::extension(tx, realm, name)
+            .await
+            .map_err(|error| refused(&error))?
+        else {
+            return Ok(None);
+        };
+        if !extension.enabled {
+            return Ok(Some(Arc::new(Accepting)));
+        }
+        let component = self
+            .component(tx, realm, &extension)
+            .await
+            .map_err(|error| refused(&error))?;
+        if !component.validates_values() {
+            return Ok(None);
+        }
+        ComponentValidator::new(
             Arc::clone(&self.runtime),
             Arc::new(component),
             &extension.settings.exposed(),
         )
-        .map(|mapper| Some(Arc::new(mapper) as Arc<dyn CustomMapper>))
-        .map_err(MapperError::new)
+        .map(|validator| Some(Arc::new(validator) as Arc<dyn AsyncValidator>))
+        .map_err(|error| refused(&error))
+    }
+}
+
+#[async_trait]
+impl RealmSinks for Realms {
+    async fn installed(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: RealmContext,
+        name: &ProviderId,
+    ) -> StorageResult<bool> {
+        Ok(tx
+            .extensions()
+            .get_by_name(realm, name)
+            .await?
+            .is_some_and(|extension| extension.enabled))
+    }
+
+    async fn sink(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: RealmContext,
+        name: &ProviderId,
+    ) -> Result<Option<Arc<dyn EventSink>>, SinkError> {
+        let Some((component, settings)) = Realms::installed(self, tx, realm, name)
+            .await
+            .map_err(|error| match error {
+                Unresolved::Storage(_) => SinkError::retryable(error),
+                Unresolved::Module(_) => SinkError::permanent(error),
+            })?
+            .filter(|(component, _)| component.delivers_events())
+        else {
+            return Ok(None);
+        };
+        ComponentSink::new(Arc::clone(&self.runtime), component, &settings)
+            .map(|sink| Some(Arc::new(ComponentEvents(sink)) as Arc<dyn EventSink>))
+            .map_err(SinkError::permanent)
     }
 }
 

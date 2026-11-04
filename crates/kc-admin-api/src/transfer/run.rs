@@ -69,7 +69,7 @@ pub async fn import_into(
     run: ImportRun<'_>,
 ) -> Result<Imported, AdminError> {
     let snapshot = Snapshot::load(tx, realm, document).await?;
-    let validators = checked_users(&snapshot.realm, document, run.validators, run.now).await;
+    let validators = checked_users(tx, &snapshot.realm, document, run.validators, run.now).await;
     let planned = plan(
         document,
         &snapshot,
@@ -85,6 +85,7 @@ pub async fn import_into(
 /// `validators` with the verdicts of their awaited ones on the profiles of `document`'s users,
 /// which planning checks.
 async fn checked_users(
+    tx: &dyn TenantTransaction,
     realm: &Realm,
     document: &RealmDocument,
     validators: &ValidatorRegistry,
@@ -99,6 +100,7 @@ async fn checked_users(
         .fold(validators.clone(), |checked, user| async move {
             representation(user)
                 .checked(
+                    tx,
                     imported_target(realm, user, now),
                     realm,
                     (&checked, unlocked),

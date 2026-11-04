@@ -1,17 +1,20 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use chrono::Utc;
 use kc_core::user_profile::{
     AsyncValidator, CustomValidator, CustomViolation, FieldErrorKind, ProfileContext,
-    ProfileTarget, UserProfile, ValidatorRegistry,
+    ProfileTarget, RealmValidators, UserProfile, ValidatorRegistry,
 };
 use kc_model::realm::{
     AttributeDefinition, FiniteF64, Localization, ProfileRole, UserProfileConfig, Validation,
 };
 use kc_model::vocabulary::attribute::{FIRST_NAME, LOCALE, USERNAME};
 use kc_model::{
-    ProviderId, Realm, RealmContext, RealmId, StringMap, TenantContext, TenantId, Violation,
+    ProviderId, Realm, RealmContext, RealmId, StringMap, Tenant, TenantContext, TenantId, Violation,
 };
+use kc_storage::{Store, TenantTransaction};
+use kc_storage_memory::MemoryStore;
 
 use super::{
     attribute, changes, config_with, error, errors_of, jane, login, new_user, permissions,
@@ -435,21 +438,43 @@ impl AsyncValidator for Remote {
     }
 }
 
-#[tokio::test]
-async fn awaited_validators_give_their_verdicts_before_the_rules_run() {
-    let provider = ProviderId::parse("remote").unwrap();
-    let realm = Realm {
+/// A transaction of a new tenant.
+async fn tenant() -> (Box<dyn TenantTransaction>, TenantContext) {
+    let store = MemoryStore::new();
+    let system = store.begin_system().await.unwrap();
+    let tenant = system
+        .tenants()
+        .create(Tenant::new(
+            TenantId::generate(),
+            "acme".parse().unwrap(),
+            Utc::now(),
+        ))
+        .await
+        .unwrap();
+    system.commit().await.unwrap();
+    (
+        store.begin(tenant.context()).await.unwrap(),
+        tenant.context(),
+    )
+}
+
+/// A realm of `tenant` whose attribute `code` the validator `provider` checks.
+fn validated_realm(tenant: TenantContext, provider: &ProviderId) -> Realm {
+    Realm {
         user_profile: config_with([attribute("code").validated_by([Validation::Custom {
             validator: provider.clone(),
             config: StringMap::new(),
         }])]),
         login: login(),
-        ..Realm::new(
-            RealmId::generate(),
-            TenantContext::new(TenantId::generate()),
-            "main".parse().unwrap(),
-        )
-    };
+        ..Realm::new(RealmId::generate(), tenant, "main".parse().unwrap())
+    }
+}
+
+#[tokio::test]
+async fn awaited_validators_give_their_verdicts_before_the_rules_run() {
+    let provider = ProviderId::parse("remote").unwrap();
+    let (tx, tenant) = tenant().await;
+    let realm = validated_realm(tenant, &provider);
     let seen = Arc::new(Mutex::new(Vec::new()));
     let registry = ValidatorRegistry::new()
         .with_awaited(provider.clone(), Arc::new(Remote(Arc::clone(&seen))));
@@ -459,14 +484,14 @@ async fn awaited_validators_give_their_verdicts_before_the_rules_run() {
 
     assert!(
         profile
-            .validate_checked(target, &changes(&[("code", &["abc"])]))
+            .validate_checked(tx.as_ref(), target, &changes(&[("code", &["abc"])]))
             .await
             .is_ok()
     );
     assert_eq!(
         errors_of(
             profile
-                .validate_checked(target, &changes(&[("code", &["xyz"])]))
+                .validate_checked(tx.as_ref(), target, &changes(&[("code", &["xyz"])]))
                 .await
         ),
         [error(
@@ -490,9 +515,111 @@ async fn awaited_validators_give_their_verdicts_before_the_rules_run() {
         .with_validators(&registry);
     assert!(
         realmless
-            .validate_checked(target, &changes(&[("code", &["abc"])]))
+            .validate_checked(tx.as_ref(), target, &changes(&[("code", &["abc"])]))
             .await
             .is_err(),
         "a profile without its realm asks no awaited validator"
+    );
+}
+
+/// What one realm installed: `remote` refuses values containing `x`; `broken` cannot be had.
+struct Installed {
+    realm: RealmContext,
+    seen: Arc<Mutex<Vec<String>>>,
+}
+
+#[async_trait]
+impl RealmValidators for Installed {
+    async fn validator(
+        &self,
+        _: &dyn TenantTransaction,
+        realm: RealmContext,
+        name: &ProviderId,
+    ) -> Result<Option<Arc<dyn AsyncValidator>>, CustomViolation> {
+        match name.as_str() {
+            _ if realm != self.realm => Ok(None),
+            "remote" => Ok(Some(Arc::new(Remote(Arc::clone(&self.seen))))),
+            "broken" => Err(CustomViolation::new("unavailable")),
+            _ => Ok(None),
+        }
+    }
+}
+
+/// Accepts every value.
+struct Lenient;
+
+#[async_trait]
+impl AsyncValidator for Lenient {
+    async fn check(&self, _: RealmContext, _: &StringMap, _: &str) -> Result<(), CustomViolation> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn realms_run_the_validators_they_install_but_never_instead_of_the_server_s() {
+    let (tx, tenant) = tenant().await;
+    let installed_in = |realm: &Realm| Installed {
+        realm: realm.context(),
+        seen: Arc::new(Mutex::new(Vec::new())),
+    };
+    let user = jane();
+    let target = ProfileTarget::Existing(&user);
+    let verdict = |provider: &str, registry: &dyn Fn(&Realm) -> ValidatorRegistry, value: &str| {
+        let provider = ProviderId::parse(provider).unwrap();
+        let realm = validated_realm(tenant, &provider);
+        let registry = registry(&realm);
+        let tx = tx.as_ref();
+        let changes = changes(&[("code", &[value])]);
+        async move {
+            UserProfile::for_realm(&realm, ProfileContext::Admin)
+                .with_validators(&registry)
+                .validate_checked(tx, target, &changes)
+                .await
+        }
+    };
+    let realms =
+        |realm: &Realm| ValidatorRegistry::new().with_realms(Arc::new(installed_in(realm)));
+
+    assert!(verdict("remote", &realms, "abc").await.is_ok());
+    assert_eq!(
+        errors_of(verdict("remote", &realms, "xyz").await),
+        [error(
+            "code",
+            FieldErrorKind::Custom(CustomViolation::new("noX"))
+        )]
+    );
+    assert_eq!(
+        errors_of(verdict("unknown", &realms, "abc").await),
+        [error(
+            "code",
+            FieldErrorKind::UnknownValidator(ProviderId::parse("unknown").unwrap())
+        )]
+    );
+    assert_eq!(
+        errors_of(verdict("broken", &realms, "abc").await),
+        [error(
+            "code",
+            FieldErrorKind::Custom(CustomViolation::new("unavailable"))
+        )]
+    );
+    let elsewhere = |_: &Realm| {
+        let other = tenant.realm(RealmId::generate());
+        ValidatorRegistry::new().with_realms(Arc::new(Installed {
+            realm: other,
+            seen: Arc::new(Mutex::new(Vec::new())),
+        }))
+    };
+    assert!(
+        verdict("remote", &elsewhere, "abc").await.is_err(),
+        "another realm's validator"
+    );
+    let server = |realm: &Realm| {
+        ValidatorRegistry::new()
+            .with_awaited(ProviderId::parse("remote").unwrap(), Arc::new(Lenient))
+            .with_realms(Arc::new(installed_in(realm)))
+    };
+    assert!(
+        verdict("remote", &server, "xyz").await.is_ok(),
+        "the server's validator runs"
     );
 }

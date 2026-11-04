@@ -23,7 +23,9 @@ use crate::first_login::FirstLogin;
 use crate::http::NoHttp;
 use crate::identity::BrokeredIdentity;
 use crate::login::{LoginState, PendingLogin, with_pending_login};
-use crate::mapper::{IdpMappers, MappedUser, MapperPhase, session_notes, without_admin_roles};
+use crate::mapper::{
+    IdpMappers, MappedUser, MapperPhase, RealmIdpMappers, session_notes, without_admin_roles,
+};
 use crate::profile::updated_user;
 use crate::vocabulary::{CODE_VERIFIER_BYTES, NONCE_BYTES, STATE_BYTES, path};
 
@@ -105,6 +107,15 @@ impl Broker {
     #[must_use]
     pub fn with_mappers(self, mappers: IdpMappers) -> Self {
         Self { mappers, ..self }
+    }
+
+    /// The broker also running the identity provider mappers realms install.
+    #[must_use]
+    pub fn with_realm_mappers(self, realms: Arc<dyn RealmIdpMappers>) -> Self {
+        Self {
+            mappers: self.mappers.with_realms(realms),
+            ..self
+        }
     }
 
     pub(crate) fn connector(
@@ -338,7 +349,7 @@ impl Broker {
     ) -> BrokerResult<MappedUser> {
         let mapped = self
             .mappers
-            .map(provider, mappers, phase, base, identity)
+            .map(ctx.tx, provider, mappers, phase, base, identity)
             .await?;
         match provider.admin_roles {
             AdminRoleMapping::Allowed => Ok(mapped),
