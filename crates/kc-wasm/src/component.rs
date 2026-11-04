@@ -27,6 +27,7 @@ use crate::bindings::protocol_mapper::exports::kikkuroku::extension::protocol_ma
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
 use crate::host::HostState;
 use crate::outbound::Calls;
+use crate::point::ExtensionPoint;
 use crate::runtime::Runtime;
 use crate::settings::{self, Schema};
 
@@ -45,6 +46,7 @@ pub struct Component {
     events: Option<EventSinkComponentIndices>,
     /// The hosts it declared it sends HTTP requests to.
     hosts: Arc<[String]>,
+    points: BTreeSet<ExtensionPoint>,
     installation: Option<Schema>,
     usage: Option<Schema>,
 }
@@ -70,18 +72,6 @@ impl Component {
         let identities = IdpMapperComponentIndices::new(&pre);
         let values = ProfileValidatorComponentIndices::new(&pre);
         let events = EventSinkComponentIndices::new(&pre);
-        if let (Err(claims), Err(identities), Err(values), Err(events)) =
-            (&claims, &identities, &values, &events)
-        {
-            return Err(WasmError::new(
-                WasmErrorKind::Invalid,
-                format!(
-                    "the component implements no extension point the server knows \
-                     (protocol mapper: {claims}; identity provider mapper: {identities}; \
-                     profile validator: {values}; event sink: {events})"
-                ),
-            ));
-        }
         let name: Arc<str> = Arc::from(name);
         let metadata = within(runtime, async {
             let (mut store, instance) = instance(runtime, &pre, &name, INSTALLING, None).await?;
@@ -94,6 +84,15 @@ impl Component {
                 .map_err(|error| trapped(&error, &store))
         })
         .await?;
+        let declared: BTreeSet<ExtensionPoint> =
+            metadata.points.iter().copied().map(Into::into).collect();
+        let exports = |point: ExtensionPoint| match point {
+            ExtensionPoint::ProtocolMapper => claims.as_ref().err(),
+            ExtensionPoint::IdpMapper => identities.as_ref().err(),
+            ExtensionPoint::ProfileValidator => values.as_ref().err(),
+            ExtensionPoint::EventSink => events.as_ref().err(),
+        };
+        matching(&declared, exports)?;
         let schema = |text: Option<String>| text.as_deref().map(Schema::parse).transpose();
         Ok(Self {
             installation: schema(metadata.installation_schema)?,
@@ -106,7 +105,13 @@ impl Component {
             values: values.ok(),
             events: events.ok(),
             hosts: metadata.hosts.into(),
+            points: declared,
         })
+    }
+
+    /// The extension points the component declared, and exports.
+    pub fn points(&self) -> &BTreeSet<ExtensionPoint> {
+        &self.points
     }
 
     /// Whether the component maps claims (`protocol-mapper`).
@@ -295,6 +300,38 @@ async fn within<R>(runtime: &Runtime, call: impl Future<Output = WasmResult<R>>)
             format!("the call took longer than {} ms", wall.as_millis()),
         )
     })?
+}
+
+/// Whether the component exports exactly the extension points it `declared`; `missing` tells
+/// why a point's interface is not exported as the server expects.
+fn matching<'e>(
+    declared: &BTreeSet<ExtensionPoint>,
+    missing: impl Fn(ExtensionPoint) -> Option<&'e wasmtime::Error>,
+) -> WasmResult<()> {
+    let invalid = |message: String| WasmError::new(WasmErrorKind::Invalid, message);
+    if declared.is_empty() {
+        return Err(invalid(
+            "the component declares no extension point".to_owned(),
+        ));
+    }
+    let problems: Vec<String> = ExtensionPoint::ALL
+        .into_iter()
+        .filter_map(|point| match (declared.contains(&point), missing(point)) {
+            (true, Some(error)) => Some(format!(
+                "it declares {point} but does not export it as the server expects: {error}"
+            )),
+            (false, None) => Some(format!("it exports {point} without declaring it")),
+            _ => None,
+        })
+        .collect();
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(invalid(format!(
+            "the component's extension points do not match its exports: {}",
+            problems.join("; ")
+        )))
+    }
 }
 
 fn absent(point: &str) -> WasmError {

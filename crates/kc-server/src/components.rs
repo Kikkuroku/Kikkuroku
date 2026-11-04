@@ -51,6 +51,7 @@ mod wasm {
     const COMPONENT_EXTENSION: &str = "wasm";
     const HIDDEN_PREFIX: &str = ".";
     const MIB: usize = 1 << 20;
+    const POINT_SEPARATOR: &str = ",";
 
     /// The components of the configured directory, by file name, compiled; none without a
     /// directory.
@@ -129,9 +130,15 @@ mod wasm {
         let component = Component::load(&runtime, &name, bytes)
             .await
             .map_err(|error| failed(&error))?;
+        let points: Vec<&str> = component
+            .points()
+            .iter()
+            .map(|point| point.as_str())
+            .collect();
         tracing::info!(
             component = component.name(),
             version = component.version(),
+            points = points.join(POINT_SEPARATOR),
             "loaded a component"
         );
         Ok(Box::new(ComponentExtension {

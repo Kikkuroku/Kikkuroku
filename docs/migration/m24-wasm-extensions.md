@@ -71,7 +71,8 @@ The WIT package `kikkuroku:extension@0.1.0` lives in `wit/` and is versioned wit
 world exports `plugin.describe`, which answers once, at installation:
 
 - name and version;
-- the worlds it implements;
+- the extension points it implements (`points`: `protocol-mapper`, `idp-mapper`,
+  `profile-validator`, `event-sink`);
 - the JSON Schema of its installation settings and of its settings per use, with secret fields
   marked `"writeOnly": true`;
 - the hosts it calls over HTTP.
@@ -97,10 +98,13 @@ to pin it. Libraries built on `wasi:http` therefore do not work in components fo
 calls of extension points that do I/O may send (event sinks so far; later routes, steps and
 federation): a protocol mapper or validator that imports `http` is refused with every request.
 
-A component may implement several worlds; the server asks every component through the world
-`plugin-component` (`plugin.describe` alone) and uses each extension point whose interface it
-exports: one file can be a protocol mapper and an identity provider mapper of the same name. A
-component exporting none of them is refused.
+A component may implement several extension points: one file can be a protocol mapper and an
+identity provider mapper of the same name. The server asks every component through the world
+`plugin-component` (`plugin.describe` alone) which points it implements, and refuses it unless it
+exports exactly the interfaces of those points: a declared point it does not export (or exports
+with another shape, e.g. built against an older package), an exported one it does not declare,
+or none at all. The error names each mismatch; the points show in the log when the component
+loads.
 
 The world `protocol-mapper-component` exports `protocol-mapper.map-claims`: it gets the
 call context (tenant and realm ids), the installation settings, the mapper's settings, the

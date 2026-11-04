@@ -21,7 +21,7 @@ wit_bindgen::generate!({
 
 use exports::kikkuroku::extension::event_sink::{self, Delivery};
 use exports::kikkuroku::extension::idp_mapper::{self, Account, Mapping as IdentityMapping};
-use exports::kikkuroku::extension::plugin::{self, Metadata};
+use exports::kikkuroku::extension::plugin::{self, ExtensionPoint, Metadata};
 use exports::kikkuroku::extension::profile_validator::{self, ValueCheck, Violation};
 use exports::kikkuroku::extension::protocol_mapper::{self, Failure, Mapping, Token};
 use kikkuroku::extension::http::{HttpError, Request, send};
@@ -62,6 +62,12 @@ impl plugin::Guest for TestMapper {
                 .to_string(),
             ),
             hosts: vec!["127.0.0.1".to_owned(), "*.example.com".to_owned()],
+            points: vec![
+                ExtensionPoint::ProtocolMapper,
+                ExtensionPoint::IdpMapper,
+                ExtensionPoint::ProfileValidator,
+                ExtensionPoint::EventSink,
+            ],
         }
     }
 }

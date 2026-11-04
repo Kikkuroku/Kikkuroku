@@ -203,3 +203,27 @@ async fn bytes_that_are_no_component_are_refused() {
         .unwrap_err();
     assert_eq!(refused.kind(), WasmErrorKind::Invalid);
 }
+
+#[tokio::test]
+async fn components_must_export_exactly_the_points_they_declare() {
+    let runtime = Runtime::new(limits()).unwrap();
+    let bytes = tokio::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/mismatched.wasm"
+    ))
+    .await
+    .unwrap();
+    let refused = Component::load(&runtime, "mismatched", bytes)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.kind(), WasmErrorKind::Invalid);
+    let message = refused.to_string();
+    assert!(
+        message.contains("declares event-sink but does not export it"),
+        "{message}"
+    );
+    assert!(
+        message.contains("exports protocol-mapper without declaring it"),
+        "{message}"
+    );
+}
