@@ -18,11 +18,12 @@ use tokio_util::sync::CancellationToken;
 use super::BoxError;
 use crate::bootstrap::bootstrap;
 use crate::client_certificates::ClientCertificates;
+use crate::components;
 use crate::extension::Extensions;
 use crate::health::{Draining, HealthMonitor};
 use crate::jobs::FollowsInvalidations;
 use crate::telemetry::{Metrics, PoolStatistics};
-use crate::transfer;
+use crate::transfer::{self, ImportProviders};
 use crate::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_storage};
 
 mod job {
@@ -34,6 +35,7 @@ mod job {
 }
 
 pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxError> {
+    let realm_components = components::realms(&config.components, &extensions)?;
     let metrics = Metrics::install()?;
     let storage = open_storage(&config.storage, config.cache).await?;
     let instance = InstanceId::generate();
@@ -48,9 +50,11 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
         transfer::import_directory(
             storage.store.as_ref(),
             &config.import,
-            &extensions
-                .import_providers()
-                .with_default_limits(config.limits),
+            &ImportProviders {
+                validators: realm_components.validators(extensions.validators()),
+                ..extensions.import_providers()
+            }
+            .with_default_limits(config.limits),
             Utc::now(),
         )
         .await?;
@@ -95,6 +99,7 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     let stopping = config.shutdown;
     let state = AppState::new(storage.store, config)
         .with_oidc(oidc)
+        .with_realm_components(realm_components)
         .with_extensions(extensions);
     let signals = tokio::spawn(stop_on_signal(
         state.draining().clone(),

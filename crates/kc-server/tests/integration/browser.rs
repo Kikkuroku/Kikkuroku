@@ -10,6 +10,7 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, s256_challenge};
+use kc_media::MediaType;
 use kc_model::realm::{CredentialPolicies, EventSettings, Localization, LoginEventStorage};
 use kc_model::{
     Client, ClientId, ClientIdentifier, Credential, CredentialData, CredentialId, EventKind,
@@ -26,7 +27,6 @@ const PROTOCOL: &str = "/t/acme/realms/main/protocol/openid-connect";
 const REDIRECT_URI: &str = "https://app.example/cb";
 const PASSWORD: &str = "correct horse battery staple";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-const FORM: &str = "application/x-www-form-urlencoded";
 const ACTION_ATTRIBUTE: &str = "action=\"";
 const TOKEN_VALUE: &str = "name=\"form_token\" value=\"";
 const FORM_TOKEN: &str = "form_token";
@@ -233,7 +233,7 @@ async fn browsers_sign_in_and_clients_exchange_the_code() {
     let answered = send(
         &app,
         Request::post(form_action(&page.body))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header("origin", "null")
             .header("sec-fetch-site", "same-origin")
             .header(COOKIE, jar.join("; "))
@@ -261,7 +261,7 @@ async fn browsers_sign_in_and_clients_exchange_the_code() {
     let token = send(
         &app,
         Request::post(format!("{PROTOCOL}/token"))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header("origin", "https://app.example")
             .body(Body::from(encoded(&[
                 (param::GRANT_TYPE, GrantType::AuthorizationCode.as_str()),
@@ -301,7 +301,7 @@ async fn cors_is_granted_only_to_the_client_origins() {
     let foreign = send(
         &app,
         Request::post(format!("{PROTOCOL}/token"))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header("origin", "https://evil.example")
             .body(Body::from(encoded(&[
                 (param::GRANT_TYPE, GrantType::AuthorizationCode.as_str()),
@@ -334,7 +334,7 @@ async fn answers_need_the_realm_s_origin_and_the_page_s_token() {
                 Request::post(form_action(&page.body)),
                 |request, (name, value)| request.header(*name, *value),
             )
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header(COOKIE, jar.as_str())
             .body(Body::from(body))
             .unwrap()
@@ -370,7 +370,7 @@ async fn pushed_requests_are_used_once() {
     let pushed = send(
         &app,
         Request::post(format!("{PROTOCOL}/ext/par/request"))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(encoded(&[
                 (param::CLIENT_ID, "spa"),
                 (param::RESPONSE_TYPE, response_type::CODE),
@@ -405,7 +405,7 @@ async fn devices_are_approved_in_the_browser() {
     let started = send(
         &app,
         Request::post(format!("{PROTOCOL}/auth/device"))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(encoded(&[
                 (param::CLIENT_ID, "tv"),
                 (param::SCOPE, "openid"),
@@ -419,7 +419,7 @@ async fn devices_are_approved_in_the_browser() {
     let user_code = authorization["user_code"].as_str().unwrap().to_owned();
     let poll = || {
         Request::post(format!("{PROTOCOL}/token"))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(encoded(&[
                 (param::GRANT_TYPE, GrantType::DeviceCode.as_str()),
                 (param::CLIENT_ID, "tv"),
@@ -459,7 +459,7 @@ async fn devices_are_approved_in_the_browser() {
     let confirm = send(
         &app,
         Request::post(form_action(&page.body))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header(COOKIE, jar.join("; "))
             .body(Body::from(answer(
                 &page.body,
@@ -480,7 +480,7 @@ async fn devices_are_approved_in_the_browser() {
     let approved = send(
         &app,
         Request::post(form_action(&confirm.body))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .header(COOKIE, jar.join("; "))
             .body(Body::from(answer(&confirm.body, &[("consent", "accept")])))
             .unwrap(),
@@ -496,7 +496,7 @@ async fn devices_are_approved_in_the_browser() {
 
 fn json_request(path: &str, body: &serde_json::Value) -> Request<Body> {
     Request::post(format!("{PROTOCOL}{path}"))
-        .header(CONTENT_TYPE, "application/json")
+        .header(CONTENT_TYPE, MediaType::Json.as_str())
         .body(Body::from(body.to_string()))
         .unwrap()
 }
@@ -547,7 +547,7 @@ async fn first_party_apps_sign_in_without_a_browser() {
     let token = send(
         &app,
         Request::post(format!("{PROTOCOL}/token"))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(encoded(&[
                 (param::GRANT_TYPE, GrantType::AuthorizationCode.as_str()),
                 (param::CLIENT_ID, "app"),
@@ -781,7 +781,7 @@ async fn pushed_requests_are_recorded() {
     let pushed = send(
         &setup.app,
         Request::post(format!("{PROTOCOL}/ext/par/request"))
-            .header(CONTENT_TYPE, FORM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
             .body(Body::from(encoded(&[
                 (param::CLIENT_ID, SPA),
                 (param::RESPONSE_TYPE, response_type::CODE),

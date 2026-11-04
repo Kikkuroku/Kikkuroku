@@ -3,4 +3,6 @@
 !Cargo.lock
 !clippy.toml
 !crates/
+!wit/
 crates/*/target/
+crates/*/tests/guests/*/target/

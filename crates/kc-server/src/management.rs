@@ -5,14 +5,13 @@ use axum::http::header::CONTENT_TYPE;
 use axum::response::IntoResponse;
 use axum::routing::get;
 
+use kc_media::MediaType;
+
 use crate::health::Reasons;
 use crate::paths;
 use crate::routes;
 use crate::state::AppState;
 use crate::telemetry::Metrics;
-
-/// Media type of the Prometheus text exposition format.
-const PROMETHEUS_TEXT: &str = "text/plain; version=0.0.4; charset=utf-8";
 
 #[derive(Clone, Debug)]
 struct ManagementState {
@@ -43,7 +42,7 @@ async fn render(State(metrics): State<Metrics>) -> impl IntoResponse {
     (
         [(
             CONTENT_TYPE,
-            const { HeaderValue::from_static(PROMETHEUS_TEXT) },
+            const { HeaderValue::from_static(MediaType::PrometheusText.as_str()) },
         )],
         metrics.render(),
     )

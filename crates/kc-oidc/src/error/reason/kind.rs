@@ -151,9 +151,10 @@ impl Reason {
             Self::OpenIdScopeRequired
             | Self::RegistrationRefused(_)
             | Self::ResourceRegistrationRefused => OAuthErrorKind::InsufficientScope,
-            Self::NoSigningKey | Self::NoClientEncryptionKey | Self::Internal => {
-                OAuthErrorKind::ServerError
-            }
+            Self::NoSigningKey
+            | Self::MapperFailed
+            | Self::NoClientEncryptionKey
+            | Self::Internal => OAuthErrorKind::ServerError,
             Self::ConcurrentRequest
             | Self::StorageUnavailable
             | Self::AuthenticationChannelUnavailable

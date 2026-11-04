@@ -12,6 +12,7 @@ mod consent;
 mod credential;
 mod ephemeral;
 mod event;
+mod extension;
 mod group;
 mod invitation;
 mod jobs;

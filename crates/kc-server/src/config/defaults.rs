@@ -72,6 +72,19 @@ pub(super) const AUTHENTICATION_CHANNEL_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(5
 pub(super) const fn authentication_channel_timeout_secs() -> NonZeroU64 {
     AUTHENTICATION_CHANNEL_TIMEOUT_SECS
 }
+pub(super) const COMPONENT_CPU_MILLIS: NonZeroU64 = nonzero_u64(50);
+pub(super) const COMPONENT_WALL_MILLIS: NonZeroU64 = nonzero_u64(30_000);
+pub(super) const COMPONENT_MEMORY_MIB: NonZeroU32 = nonzero_u32(64);
+pub(super) const COMPONENT_CONCURRENCY: NonZeroU32 = nonzero_u32(16);
+pub(super) const COMPONENT_HTTP_REQUESTS: NonZeroU32 = nonzero_u32(8);
+pub(super) const COMPONENT_HTTP_MAX_BYTES: usize = 1024 * 1024;
+pub(super) const COMPONENT_HTTP_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(10);
+pub(super) const REALM_COMPONENT_MODULE_MAX_BYTES: usize = 8 * 1024 * 1024;
+pub(super) const REALM_COMPONENT_CPU_MILLIS: NonZeroU64 = nonzero_u64(10);
+pub(super) const REALM_COMPONENT_WALL_MILLIS: NonZeroU64 = nonzero_u64(5_000);
+pub(super) const REALM_COMPONENT_MEMORY_MIB: NonZeroU32 = nonzero_u32(16);
+pub(super) const REALM_COMPONENT_COMPILED_MODULES: NonZeroU64 = nonzero_u64(64);
+pub(super) const REALM_COMPONENT_CONCURRENCY: NonZeroU32 = nonzero_u32(8);
 
 pub(super) const HEALTH_INTERVAL_SECS: NonZeroU64 = nonzero_u64(5);
 pub(super) const MAX_CLOCK_SKEW_MILLIS: NonZeroU64 = nonzero_u64(2_000);

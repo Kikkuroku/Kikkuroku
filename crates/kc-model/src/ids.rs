@@ -94,6 +94,7 @@ define_ids! {
     FlowStepId;
     RequiredActionId;
     ComponentId;
+    RealmExtensionId;
     OrganizationInvitationId;
     ClientInitialAccessId;
     RealmKeyId;

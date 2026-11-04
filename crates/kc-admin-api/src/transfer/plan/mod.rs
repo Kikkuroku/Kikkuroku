@@ -16,6 +16,8 @@ mod steps;
 mod texts;
 mod written;
 
+pub(crate) use self::entities::{imported_target, representation};
+
 use kc_broker::Presets;
 use kc_core::user_profile::ValidatorRegistry;
 use kc_crypto::HashVerifiers;

@@ -1,12 +1,16 @@
 mod builtin;
+mod failure;
 mod mapped;
 mod mapper;
+mod realm;
 mod subject;
 mod value;
 
 pub use builtin::allowed_origins;
+pub use failure::MapperError;
 pub use mapped::MappedToken;
 pub use mapper::{ClaimMapper, CustomMapper, MapperRegistry, RoleGrant, RoleMapper};
+pub use realm::RealmMappers;
 pub use subject::{
     GrantedRole, RoleOwner, SubjectData, SubjectOrganization, SubjectRequest, TokenSubject,
 };

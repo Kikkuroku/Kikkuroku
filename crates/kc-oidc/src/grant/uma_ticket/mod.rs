@@ -297,23 +297,27 @@ impl Decided {
             ClientSession::new(session, ctx.client.id, ctx.issuer.now, session.expires_at)
         });
         let confirmation = ctx.confirmation();
-        let access = ctx.issuer.requesting_party_token(
-            &Issuance {
-                realm: ctx.realm,
-                subject: &subject,
-                scopes: &granted,
-                client_session: bounds.as_ref(),
-                mappers: &mappers,
-                registry: ctx.registry,
-                requested_audience: &AudienceRestriction::default(),
-                confirmation: confirmation.as_ref(),
-                actor: None,
-            },
-            &self.server,
-            Authorization {
-                permissions: self.permissions,
-            },
-        )?;
+        let access = ctx
+            .issuer
+            .requesting_party_token(
+                &Issuance {
+                    tx: ctx.tx,
+                    realm: ctx.realm,
+                    subject: &subject,
+                    scopes: &granted,
+                    client_session: bounds.as_ref(),
+                    mappers: &mappers,
+                    registry: ctx.registry,
+                    requested_audience: &AudienceRestriction::default(),
+                    confirmation: confirmation.as_ref(),
+                    actor: None,
+                },
+                &self.server,
+                Authorization {
+                    permissions: self.permissions,
+                },
+            )
+            .await?;
         Ok(ctx.issuer.response(access, None, None))
     }
 }

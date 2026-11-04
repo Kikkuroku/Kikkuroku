@@ -302,12 +302,16 @@ async fn create(
         realm: request.context(),
         created_at: request.now,
     });
-    let applied = body.apply(
-        target,
-        &request.realm,
-        &enabled,
-        (request.state.validators(), &BTreeSet::new()),
-    )?;
+    let unlocked = BTreeSet::new();
+    let validators = body
+        .checked(
+            request.tx.as_ref(),
+            target,
+            &request.realm,
+            (request.state.validators(), &unlocked),
+        )
+        .await;
+    let applied = body.apply(target, &request.realm, &enabled, (&validators, &unlocked))?;
     let defaults = actions
         .into_iter()
         .filter(|action| action.enabled && action.default_action)
@@ -360,12 +364,16 @@ async fn update(
     precondition.check(&UserRepresentation::of(&existing, &request.realm))?;
     let actions = enabled_actions(&request).await?;
     let locked = locked(&request, &existing).await?.attributes;
-    let applied = body.apply(
-        ProfileTarget::Existing(&existing),
-        &request.realm,
-        &actions,
-        (request.state.validators(), &locked),
-    )?;
+    let target = ProfileTarget::Existing(&existing);
+    let validators = body
+        .checked(
+            request.tx.as_ref(),
+            target,
+            &request.realm,
+            (request.state.validators(), &locked),
+        )
+        .await;
+    let applied = body.apply(target, &request.realm, &actions, (&validators, &locked))?;
     let outside = MemberDomains::of_member(request.tx.as_ref(), &request.realm, &applied)
         .await?
         .check(&applied);

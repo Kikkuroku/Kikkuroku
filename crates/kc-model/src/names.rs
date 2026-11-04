@@ -22,6 +22,7 @@ mod max_len {
     pub(super) const SCOPE_NAME: usize = 128;
     pub(super) const ALIAS: usize = 64;
     pub(super) const PROVIDER_ID: usize = 128;
+    pub(super) const MODULE_HASH: usize = 43;
     pub(super) const ATTRIBUTE_NAME: usize = 64;
     pub(super) const ROLE_NAME: usize = 255;
     pub(super) const MAPPER_NAME: usize = 255;
@@ -208,6 +209,13 @@ name_types! {
         field: "alias",
         normalize: trimmed,
         validate: |field, v| bounded(field, v, max_len::ALIAS).and_then(|()| identifier(field, v)),
+    }
+
+    /// The SHA-256 of a WebAssembly component's bytes, base64url without padding.
+    ModuleHash {
+        field: "module hash",
+        normalize: trimmed,
+        validate: |field, v| bounded(field, v, max_len::MODULE_HASH).and_then(|()| identifier(field, v)),
     }
 
     ProviderId {

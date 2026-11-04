@@ -58,7 +58,8 @@ pub(super) async fn mapped_claims(
     .await?;
     let (claims, _) = ctx
         .registry
-        .map_claims(mappers.iter().copied(), target, &subject)
+        .map_claims(ctx.tx, mappers.iter().copied(), target, &subject)
+        .await?
         .into_parts();
     Ok(claims)
 }

@@ -113,7 +113,10 @@ pub async fn changed_email(
         .with_validators(validators)
         .with_locked(locked);
     let changes = AttributeChanges::new().with(attribute::EMAIL, [address]);
-    let update = match profile.validate(ProfileTarget::Existing(user), &changes) {
+    let update = match profile
+        .validate_checked(tx, ProfileTarget::Existing(user), &changes)
+        .await
+    {
         Ok(update) => update,
         Err(errors) => return Ok(Err(errors.into_iter().map(FormError::Attribute).collect())),
     };

@@ -52,6 +52,8 @@ pub(crate) struct Fixture {
     pub(crate) broker: Broker,
     pub(crate) federations: Federations,
     pub(crate) quotas: Quotas,
+    /// What first logins check the reviewed profile with.
+    pub(crate) validators: ValidatorRegistry,
 }
 
 impl Fixture {
@@ -135,6 +137,7 @@ impl Fixture {
             broker,
             federations: Federations::default(),
             quotas: Quotas::default(),
+            validators: ValidatorRegistry::new(),
         }
     }
 
@@ -283,7 +286,7 @@ impl Fixture {
             client: &self.client,
             request: &request,
             scopes: &scopes,
-            validators: &ValidatorRegistry::new(),
+            validators: &self.validators,
             federation: &self.federations,
             verifiers: &HashVerifiers::built_in(),
             quotas: self.quotas,

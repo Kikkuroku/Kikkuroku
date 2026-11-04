@@ -155,3 +155,11 @@ pub const POLICIES: &str = "policies";
 pub const CONDITIONS: &str = "conditions";
 /// Why a policy's profile is refused.
 pub const UNKNOWN_PROFILE: &str = "neither the realm nor the built-in profiles have this name";
+pub const MODULE: &str = "module";
+pub const SETTINGS: &str = "settings";
+/// Why a realm's component is refused: the server provides a provider of its name.
+pub const SERVER_PROVIDER: &str = "the server provides a provider of this name";
+/// Why a secret setting is refused.
+pub const SECRET_NOT_TEXT: &str = "a secret setting is text";
+/// Why a module is refused.
+pub const UNKNOWN_MODULE: &str = "no module of this hash was uploaded to the realm";

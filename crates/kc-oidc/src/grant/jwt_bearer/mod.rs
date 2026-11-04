@@ -322,6 +322,7 @@ async fn issue(
     .await?;
     let confirmation = ctx.confirmation();
     let issuance = Issuance {
+        tx: ctx.tx,
         realm: ctx.realm,
         subject: &subject,
         scopes: granted,
@@ -332,11 +333,12 @@ async fn issue(
         confirmation: confirmation.as_ref(),
         actor: None,
     };
-    let access = ctx.issuer.access_token(&issuance)?;
+    let access = ctx.issuer.access_token(&issuance).await?;
     let id = if granted.openid() {
         Some(
             ctx.issuer
-                .id_token(&issuance, None, Some(&access.token), None)?,
+                .id_token(&issuance, None, Some(&access.token), None)
+                .await?,
         )
     } else {
         None

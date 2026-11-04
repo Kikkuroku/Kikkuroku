@@ -6,6 +6,7 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{JwkSet, JwsHeader, SigningKey, generate_key, hash_secret, sign};
+use kc_media::MediaType;
 use kc_model::resource_server::{Enforcement, ResourceRegistration, ResourceServer};
 use kc_model::vocabulary::scope;
 use kc_model::{
@@ -25,7 +26,6 @@ use tower::ServiceExt;
 const REALM: &str = "/t/acme/realms/main";
 const PROTOCOL: &str = "/t/acme/realms/main/protocol/openid-connect";
 const SECRET: &str = "backend-secret";
-const FORM: &str = "application/x-www-form-urlencoded";
 
 fn secret_authentication() -> ClientAuthentication {
     ClientAuthentication::ClientSecret(ClientSecret::new(StoredSecret {
@@ -130,7 +130,7 @@ fn form(path: &str, params: &[(&str, &str)]) -> Request<Body> {
         .extend_pairs(params)
         .finish();
     Request::post(format!("{PROTOCOL}{path}"))
-        .header(CONTENT_TYPE, FORM)
+        .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
         .body(Body::from(body))
         .unwrap()
 }
@@ -657,7 +657,7 @@ fn bearing(method: Method, path: &str, token: &str, body: Option<Value>) -> Requ
         .header(AUTHORIZATION, format!("Bearer {token}"));
     match body {
         Some(body) => builder
-            .header(CONTENT_TYPE, "application/json")
+            .header(CONTENT_TYPE, MediaType::Json.as_str())
             .body(Body::from(body.to_string())),
         None => builder.body(Body::empty()),
     }

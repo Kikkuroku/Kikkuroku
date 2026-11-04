@@ -3,6 +3,7 @@ mod authorization;
 mod brokering;
 mod client;
 mod component;
+mod extension;
 mod group;
 mod key;
 mod localization;

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use futures::{StreamExt, TryStreamExt, stream};
-use kc_core::{EventPublisher, SinkError};
+use kc_core::{EventPublisher, EventSink, SinkError};
 use kc_model::{OutgoingEvent, ProviderId, RealmScoped, Tenant, Timestamp};
 use kc_storage::{Page, StorageResult, Store};
 use tokio::task::JoinHandle;
@@ -115,7 +115,7 @@ impl EventOutboxJob {
         let (claims, oldest) = claiming(|| self.claim(tenant, now)).await?;
         stream::iter(claims)
             .map(|claim| async move {
-                let outcome = self.attempt(&claim).await;
+                let outcome = self.attempt(tenant, &claim).await;
                 self.settle(tenant, claim, outcome).await
             })
             .buffer_unordered(self.config.concurrency.get())
@@ -160,12 +160,33 @@ impl EventOutboxJob {
         Ok((claimed, oldest))
     }
 
-    async fn attempt(&self, event: &OutgoingEvent) -> Result<(), SinkError> {
+    async fn attempt(&self, tenant: &Tenant, event: &OutgoingEvent) -> Result<(), SinkError> {
+        let sink = match self.events.sink(&event.sink) {
+            Some(sink) => Some(sink),
+            None => self.realm_sink(tenant, event).await?,
+        }
+        .ok_or_else(|| SinkError::permanent(UNKNOWN_SINK))?;
+        sink.deliver(&event.event).await
+    }
+
+    /// The sink the event's realm installed under the name it was queued for, read in a
+    /// transaction of its own that ends before the delivery.
+    async fn realm_sink(
+        &self,
+        tenant: &Tenant,
+        event: &OutgoingEvent,
+    ) -> Result<Option<Arc<dyn EventSink>>, SinkError> {
+        let tx = self
+            .store
+            .begin(tenant.context())
+            .await
+            .map_err(SinkError::retryable)?;
         let sink = self
             .events
-            .sink(&event.sink)
-            .ok_or_else(|| SinkError::permanent(UNKNOWN_SINK))?;
-        sink.deliver(&event.event).await
+            .sink_of(tx.as_ref(), event.realm_context(), &event.sink)
+            .await;
+        tx.rollback().await.map_err(SinkError::retryable)?;
+        sink
     }
 
     /// Removes a delivered event, keeps a failed one for its retry or gives it up, in a

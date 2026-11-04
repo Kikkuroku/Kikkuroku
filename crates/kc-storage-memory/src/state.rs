@@ -10,11 +10,12 @@ use kc_model::{
     AdminEvent, AdminPermissionId, Alias, AuthenticationFlow, AuthenticationFlowId,
     AuthenticationSession, AuthenticationSessionId, Client, ClientId, ClientInitialAccess,
     ClientInitialAccessId, ClientScope, ClientScopeId, ClientSession, Component, ComponentId,
-    Credential, CredentialId, EntityKind, EventId, FederatedIdentity, GrantOwner, Group, GroupId,
-    IdentityProvider, IdentityProviderId, IdentityProviderMapper, IdentityProviderMapperId, Locale,
-    LocalizedTexts, LoginEvent, LoginFailures, Organization, OrganizationDomain, OrganizationId,
-    OrganizationInvitation, OrganizationInvitationId, OrganizationMember, OutgoingEmail,
-    OutgoingEmailId, OutgoingEvent, OutgoingEventId, PolicyId, Realm, RealmId, RealmKey,
+    Credential, CredentialId, EntityKind, EventId, ExtensionModule, FederatedIdentity, GrantOwner,
+    Group, GroupId, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
+    IdentityProviderMapperId, Locale, LocalizedTexts, LoginEvent, LoginFailures, ModuleHash,
+    Organization, OrganizationDomain, OrganizationId, OrganizationInvitation,
+    OrganizationInvitationId, OrganizationMember, OutgoingEmail, OutgoingEmailId, OutgoingEvent,
+    OutgoingEventId, PolicyId, Realm, RealmExtension, RealmExtensionId, RealmId, RealmKey,
     RealmKeyId, RealmScoped, RequiredAction, RequiredActionId, ResourceId, ResourcePermissionId,
     ResourceScopeId, RevokedToken, Role, RoleContainer, RoleId, SingleUseEntry, TenantScoped, User,
     UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
@@ -49,6 +50,8 @@ pub(crate) struct TenantState {
     pub(crate) flows: OrdMap<AuthenticationFlowId, AuthenticationFlow>,
     pub(crate) required_actions: OrdMap<RequiredActionId, RequiredAction>,
     pub(crate) components: OrdMap<ComponentId, Component>,
+    pub(crate) extensions: OrdMap<RealmExtensionId, RealmExtension>,
+    pub(crate) extension_modules: OrdMap<(RealmId, ModuleHash), ExtensionModule>,
     pub(crate) client_initial_access: OrdMap<ClientInitialAccessId, ClientInitialAccess>,
     pub(crate) revoked_tokens: OrdMap<(RealmId, String), RevokedToken>,
     pub(crate) localizations: OrdMap<(RealmId, Locale), LocalizedTexts>,
@@ -228,6 +231,14 @@ impl TenantState {
             }),
             outgoing_emails: keep(&self.outgoing_emails, |_, e| live(e.realm_id)),
             outgoing_events: keep(&self.outgoing_events, |_, e| live(e.realm_id)),
+            extension_modules: keep(&self.extension_modules, |(realm, hash), _| {
+                live(*realm)
+                    && self
+                        .extensions
+                        .values()
+                        .any(|e| e.realm_id == *realm && &e.module == hash)
+            }),
+            extensions: keep(&self.extensions, |_, e| live(e.realm_id)),
             user_sessions,
             identity_providers,
             components,

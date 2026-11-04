@@ -1,15 +1,22 @@
 //! Reading and replacing the profile; access, CORS and the OpenAPI document.
 
+use std::sync::Arc;
+
+use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::header::{ACCESS_CONTROL_ALLOW_ORIGIN, AUTHORIZATION, ORIGIN, WWW_AUTHENTICATE};
 use axum::http::{Method, Request, StatusCode};
-use kc_model::EventKind;
+use kc_core::user_profile::{AsyncValidator, CustomViolation};
+use kc_model::realm::{AttributeDefinition, UserProfileConfig, Validation};
 use kc_model::vocabulary::account;
+use kc_model::vocabulary::attribute;
+use kc_model::{EventKind, Realm, RealmContext, StringMap};
+use kc_server::Extensions;
 use serde_json::json;
 
 use super::{
     ACCOUNT, APP_ORIGIN, BEARER, DOCUMENT, DOCUMENTED_PATH, JANE, JANE_EMAIL, MAX_EMAIL, NOBODY,
-    OTHER_ORIGIN, SPA, VIEWER, server,
+    Network, OTHER_ORIGIN, SPA, VIEWER, server, server_built,
 };
 
 #[tokio::test]
@@ -151,4 +158,82 @@ async fn the_openapi_document_describes_the_api() {
         json!([account::role::MANAGE_ACCOUNT])
     );
     assert!(document.json()["servers"].is_array());
+}
+
+/// Refuses values containing `bad` after yielding: an awaited validator, as components are.
+struct Remote;
+
+#[async_trait]
+impl AsyncValidator for Remote {
+    async fn check(
+        &self,
+        _: RealmContext,
+        _: &StringMap,
+        value: &str,
+    ) -> Result<(), CustomViolation> {
+        tokio::task::yield_now().await;
+        if value.contains("bad") {
+            Err(CustomViolation::new("badValue"))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// `realm` whose last name is also checked by the awaited validator `remote`.
+fn checked_remotely(realm: Realm) -> Realm {
+    Realm {
+        user_profile: UserProfileConfig {
+            attributes: realm
+                .user_profile
+                .attributes
+                .iter()
+                .cloned()
+                .map(|definition| {
+                    if definition.name.as_str() == attribute::LAST_NAME {
+                        AttributeDefinition {
+                            validations: definition
+                                .validations
+                                .iter()
+                                .cloned()
+                                .chain([Validation::Custom {
+                                    validator: "remote".parse().unwrap(),
+                                    config: StringMap::new(),
+                                }])
+                                .collect(),
+                            ..definition
+                        }
+                    } else {
+                        definition
+                    }
+                })
+                .collect(),
+            ..realm.user_profile.clone()
+        },
+        ..realm
+    }
+}
+
+#[tokio::test]
+async fn awaited_validators_check_replaced_profiles() {
+    let extensions =
+        Extensions::default().with_awaited_validator("remote".parse().unwrap(), Arc::new(Remote));
+    let server = server_built(Network::Direct, extensions, checked_remotely).await;
+    let token = server.token(SPA).await;
+    let account = server.account(Method::GET, &token, None).await.json();
+    let with_last_name = |last_name: &str| {
+        let mut attributes = account["attributes"].clone();
+        attributes["lastName"] = json!([last_name]);
+        json!({ "attributes": attributes })
+    };
+
+    let refused = server
+        .account(Method::PUT, &token, Some(with_last_name("Abadi")))
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert_eq!(refused.fields(), ["attributes.lastName"]);
+    let accepted = server
+        .account(Method::PUT, &token, Some(with_last_name("Smith")))
+        .await;
+    assert_eq!(accepted.status, StatusCode::OK, "{}", accepted.body);
 }

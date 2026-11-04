@@ -124,7 +124,7 @@ async fn writes_to_a_server_that_turned_read_only_fail_as_unavailable() {
 
 #[tokio::test]
 async fn sessions_run_under_the_configured_limits() {
-    let (url, _container) = fresh_database().await;
+    let url = fresh_database().await;
     let settings = PoolSettings {
         statement_timeout: Duration::from_secs(2),
         lock_timeout: Duration::from_millis(1500),

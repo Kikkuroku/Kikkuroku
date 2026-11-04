@@ -141,6 +141,8 @@ impl RealmTable for Realms {
 realm_tables! {
     AuthenticationFlows { Id, Alias, Settings }
     Components { Id, ParentId, Name, ProviderType, Provider, Config }
+    Extensions { Id, Name, Module, Enabled, Settings, CreatedAt, UpdatedAt }
+    ExtensionModules { Hash, Bytes, CreatedAt }
     Clients { Id, ClientId, Settings, BrowserFlow }
     ClientScopes { Id, Name, Settings }
     Roles { Id, ClientId, Name, Description, Attributes }
@@ -212,6 +214,7 @@ realm_tables! {
 keyed!(
     AuthenticationFlows,
     Components,
+    Extensions,
     Clients,
     ClientScopes,
     Roles,

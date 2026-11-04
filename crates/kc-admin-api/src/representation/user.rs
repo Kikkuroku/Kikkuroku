@@ -8,6 +8,7 @@ use kc_model::{
     Alias, Attributes, ClientId, ComponentId, EntityKind, FieldPath, Invalid, Realm, Secret,
     SecretHash, Timestamp, User, UserEmail, UserId, UserOrigin,
 };
+use kc_storage::TenantTransaction;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -181,6 +182,24 @@ impl UserRepresentation {
             ])
             .chain(self.attributes.clone())
             .collect()
+    }
+
+    /// `validators` with the verdicts of their awaited ones on what [`Self::apply`] checks of
+    /// `target`; `apply` refuses values they did not check.
+    pub async fn checked(
+        &self,
+        tx: &dyn TenantTransaction,
+        target: ProfileTarget<'_>,
+        realm: &Realm,
+        (validators, locked): (&ValidatorRegistry, &BTreeSet<String>),
+    ) -> ValidatorRegistry {
+        if !validators.awaits_any() {
+            return validators.clone();
+        }
+        let profile = UserProfile::for_realm(realm, ProfileContext::Admin)
+            .with_validators(validators)
+            .with_locked(locked);
+        Box::pin(profile.checked(tx, target, &self.changes())).await
     }
 
     /// `target` with this representation applied: the profile is validated in the admin

@@ -6,8 +6,8 @@ use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Html;
 use axum::routing::{MethodRouter, get};
-use kc_admin_api::vocabulary::media_type;
 use kc_admin_api::{AdminState, Tenancy};
+use kc_media::MediaType;
 use kc_model::{DomainName, RealmName, Tenant, TenantAddress, TenantName};
 use serde::Serialize;
 use serde_json::Value;
@@ -79,12 +79,13 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
     .with_backchannel(Arc::clone(&state.oidc().backchannel))
     .with_authenticators(state.oidc().login.engine().registry().clone())
     .with_presets(state.extensions().presets())
-    .with_validators(state.extensions().validators())
+    .with_validators(state.validators())
     .with_federations(state.oidc().login.federations().clone())
     .with_password_verifiers(state.oidc().login.password_verifiers().clone())
     .with_events(state.events().clone())
     .with_invitations(Arc::new(MailedInvitations::new(state.clone())))
     .with_user_mails(Arc::new(MailedUserNotices::new(state.clone())))
+    .with_components(state.realm_components())
     .with_default_limits(state.config().limits);
     kc_admin_api::router(match state.extensions().authorizer() {
         Some(authorizer) => admin.with_authorizer(authorizer),
@@ -114,7 +115,9 @@ pub(crate) fn served_document(
     document: Result<String, serde_json::Error>,
 ) -> MethodRouter<AppState> {
     match document {
-        Ok(document) => get(move || async move { ([(CONTENT_TYPE, media_type::JSON)], document) }),
+        Ok(document) => {
+            get(move || async move { ([(CONTENT_TYPE, MediaType::Json.as_str())], document) })
+        }
         Err(err) => {
             tracing::error!(error = %err, "the OpenAPI document could not be written");
             get(|| async { StatusCode::INTERNAL_SERVER_ERROR })
@@ -162,7 +165,7 @@ pub(crate) fn docs(state: &AppState) -> Router<AppState> {
         )
         .route(
             paths::DOCUMENT_SCHEMA,
-            get(move || async move { ([(CONTENT_TYPE, media_type::JSON)], schema) }),
+            get(move || async move { ([(CONTENT_TYPE, MediaType::Json.as_str())], schema) }),
         );
     if config.admin.swagger_ui {
         let page = kc_admin_api::swagger_ui(paths::OPENAPI);
