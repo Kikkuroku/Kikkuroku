@@ -1,0 +1,1 @@
+{"rustc":11835527281324007204,"features":"","declared_features":"","target":0,"profile":0,"path":0,"deps":[[7264292502546925604,"build_script_build",false,1856155997307249363]],"local":[{"RerunIfChanged":{"output":"wasm32-wasip2/release/build/kikkuroku-extension-9963d6d20b06bd64/output","paths":["../../wit/extension.wit"]}}],"rustflags":[],"config":0,"compile_kind":0}

@@ -1,0 +1,1 @@
+/home/andrzej/Documents/keycloak-rs/crates/kc-wasm/tests/guests/echo/target/wasm32-wasip2/release/echo.wasm: /home/andrzej/Documents/keycloak-rs/crates/kc-wasm/tests/guests/echo/src/lib.rs /home/andrzej/Documents/keycloak-rs/wit/extension.wit

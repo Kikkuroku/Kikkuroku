@@ -1,0 +1,1 @@
+{"rustc":11835527281324007204,"features":"","declared_features":"","target":0,"profile":0,"path":0,"deps":[[7264292502546925604,"build_script_build",false,14861703056195953283]],"local":[{"RerunIfChanged":{"output":"debug/build/kikkuroku-extension-217859c453ee9f5e/output","paths":["../../wit/extension.wit"]}}],"rustflags":[],"config":0,"compile_kind":0}
