@@ -475,11 +475,27 @@ fn with<T>(entries: Vec<(ProviderId, T)>, id: ProviderId, entry: T) -> Vec<(Prov
 }
 
 /// What `extensions` add, each set up from its section of `config`; a section naming no
-/// extension is refused, so that misspelt names do not go unnoticed.
+/// extension is refused, so that misspelt names do not go unnoticed, and so are two extensions
+/// of one name.
 pub fn configure(
     config: &ServerConfig,
-    extensions: &[Box<dyn Extension>],
+    extensions: &[&dyn Extension],
 ) -> Result<Extensions, ExtensionError> {
+    if let Some(repeated) = extensions
+        .iter()
+        .enumerate()
+        .find_map(|(index, extension)| {
+            extensions
+                .iter()
+                .skip(index.saturating_add(1))
+                .any(|other| other.name() == extension.name())
+                .then(|| extension.name())
+        })
+    {
+        return Err(ExtensionError::new(format!(
+            "two extensions are named {repeated}"
+        )));
+    }
     if let Some(unknown) = config
         .extensions
         .keys()

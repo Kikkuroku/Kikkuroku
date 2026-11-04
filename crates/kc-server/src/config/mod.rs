@@ -1,4 +1,5 @@
 mod administration;
+mod components;
 mod defaults;
 mod jobs;
 mod listeners;
@@ -26,6 +27,7 @@ use serde::{Deserialize, Serialize};
 pub use self::administration::{
     AccountConfig, AdminClientConfig, AdminConfig, BootstrapConfig, ExistingRealms, ImportConfig,
 };
+pub use self::components::ComponentsConfig;
 pub use self::jobs::{JobsConfig, OutboxConfig};
 pub use self::listeners::{
     CertificateHeader, ClientCertificateConfig, ForwardedHeader, HttpConfig, ManagementConfig,
@@ -37,6 +39,8 @@ pub use self::outbound::{
 };
 pub use self::passwords::PasswordHashingConfig;
 pub use self::public_url::PublicUrl;
+#[cfg(feature = "wasm")]
+pub(crate) use self::reference::resolve as resolve_reference;
 pub use self::storage::{
     CacheConfig, CacheInvalidation, EncryptionConfig, KeyFileConfig, KeyId, MAX_KEY_ID_CHARS,
     Migrations, PoolConfig, StorageConfig,
@@ -106,7 +110,8 @@ pub struct ServerConfig {
     /// at once on every instance, say otherwise; unset limits are unlimited.
     pub limits: TenantLimits,
     pub import: ImportConfig,
-    /// The sections of compiled-in extensions, by extension name.
+    pub components: ComponentsConfig,
+    /// The sections of extensions, compiled-in ones and components, by extension name.
     pub extensions: BTreeMap<String, serde_json::Value>,
 }
 
@@ -188,6 +193,7 @@ impl Default for ServerConfig {
             password_hashing: PasswordHashingConfig::default(),
             limits: TenantLimits::default(),
             import: ImportConfig::default(),
+            components: ComponentsConfig::default(),
             extensions: BTreeMap::new(),
         }
     }

@@ -118,7 +118,7 @@ fn config(extensions: Value) -> ServerConfig {
 /// client with a service account.
 async fn server() -> (Router, AppState) {
     let config = config(json!({ GREETER: { "greeting": GREETING } }));
-    let extensions = configure(&config, &[Box::new(Greeter)]).unwrap();
+    let extensions = configure(&config, &[&Greeter]).unwrap();
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -248,14 +248,16 @@ async fn extensions_add_routes_flow_steps_and_presets() {
 
 #[tokio::test]
 async fn sections_of_unknown_extensions_and_broken_sections_are_refused() {
-    let misspelt = configure(&config(json!({ UNKNOWN: {} })), &[Box::new(Greeter)]).unwrap_err();
+    let misspelt = configure(&config(json!({ UNKNOWN: {} })), &[&Greeter]).unwrap_err();
     assert!(misspelt.to_string().contains(UNKNOWN), "{misspelt}");
-    let broken = configure(
-        &config(json!({ GREETER: { "greeting": 1 } })),
-        &[Box::new(Greeter)],
-    )
-    .unwrap_err();
+    let broken =
+        configure(&config(json!({ GREETER: { "greeting": 1 } })), &[&Greeter]).unwrap_err();
     assert!(broken.to_string().contains(GREETER), "{broken}");
+    let twice = configure(&config(json!({})), &[&Greeter, &Greeter]).unwrap_err();
+    assert!(
+        twice.to_string().contains("two extensions are named"),
+        "{twice}"
+    );
 }
 
 #[tokio::test]

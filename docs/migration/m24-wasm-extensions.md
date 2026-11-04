@@ -6,14 +6,15 @@ WebAssembly components that the operator installs for the whole installation and
 install for themselves, at runtime, without a restart. Both kinds implement the same traits, so
 the core does not tell them apart. Decision 16 of the roadmap.
 
-Status: design. The sections below say what is decided and what the first spike settles.
+Status: protocol mappers as components of the operator work (crate `kc-wasm`, server feature
+`wasm`); the other worlds and tenants' components are design.
 
 ## Keycloak
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
 | Providers: `ProviderFactory` classes of an SPI in JARs under `providers/`, found through `META-INF/services` at `kc.sh build`, running in the server's JVM with its full rights | compiled-in `Extension`s (unchanged), and components: `.wasm` files implementing worlds of the WIT package `kikkuroku:extension`, run by wasmtime in a sandbox |
-| Installed by the operator only; adding or updating one needs a build and a restart of every node | the operator installs components from a directory read at startup; tenants install their own through the admin API, active on every instance without a restart |
+| Installed by the operator only; adding or updating one needs a build and a restart of every node | the operator installs components from `components.directory`, read at startup; tenants install their own through the admin API, active on every instance without a restart |
 | No isolation: a provider reads every realm, the file system, the network and the process environment | a component sees what its call passes in and what its world imports: no file system, no environment, no sockets; outbound HTTP only through the host, within limits |
 | Server-wide settings: `spi-<spi>--<provider>--<property>` options (CLI, `keycloak.conf`, `KC_SPI_…` variables), read in `ProviderFactory.init(Config.Scope)` | installation settings: for the operator's components `[extensions.<name>]` and `KC_EXTENSIONS__<NAME>__<KEY>`, as for compiled-in extensions, with `env:` and `file:` references; for tenants' components a document stored with the installation, secrets sealed |
 | Settings per use: string maps of `ComponentModel`, `AuthenticatorConfigModel`, `ProtocolMapperModel`, described by `getConfigProperties()` (`ProviderConfigProperty`, `PASSWORD` for secrets, vault references `${vault.key}`) | settings per use: the string maps that mappers, validators and steps already carry, checked against the schema the component declares |
@@ -40,9 +41,13 @@ compiled-in and component providers share one registry per point.
 Password hashing stays compiled-in: it is the most CPU-heavy path and runs before a user is
 known. Admin authorization stays compiled-in: it decides across tenants.
 
-`CustomMapper::map` and `CustomValidator::check` are synchronous today. A component call is
-asynchronous (it yields to tokio while it runs, see Limits), so both traits become `async` first;
-the token and profile pipelines await them.
+A component call is asynchronous: it yields to tokio while it runs (see Isolation and limits).
+`CustomMapper::map` is therefore `async` and returns `Result<MappedToken, MapperError>`; the
+issuer awaits it, and a failing mapper fails the token request with `server_error`
+("a protocol mapper failed"), logging the mapper and the cause. Built-in mappers are unchanged.
+`CustomValidator::check` is still synchronous: the user profile's rules are a pure, synchronous
+engine that imports plan with too, so validators get an asynchronous check of their own before
+those rules run, together with their world.
 
 ## Components and their worlds
 
@@ -61,10 +66,21 @@ event). Tokens and events cross as JSON, so the WIT stays stable while the model
 are WIT records. Failures are a WIT variant: `invalid` (the input is wrong), `unavailable` (try
 again later, e.g. a receiver is down) and `refused`.
 
-Imports: `kikkuroku:extension/log` (into `tracing`, with tenant and component, rate-limited),
-`wasi:random`, `wasi:clocks`, and for the worlds that may do I/O (`idp-mapper`, `event-sink`,
-routes, later steps and federation) `wasi:http/outgoing-handler`. Nothing else is linked:
-a component importing anything else is refused when installed.
+Imports: `kikkuroku:extension/log` (into `tracing` with tenant and component, at most 32 lines
+per call) and WASI 0.2, which compilers for `wasm32-wasip2` link into every component. WASI is
+linked with a context that has no preopened directories, no environment variables or arguments,
+stdin closed, stdout discarded and stderr kept per call (4 KiB, shown with a trap, e.g. a
+panic's message); every socket address is refused and name lookups are off. The worlds that may
+do I/O (`idp-mapper`, `event-sink`, routes, later steps and federation) will reach HTTP through
+`wasi:http/outgoing-handler`, sent by the host's client. A component importing anything the
+server does not link is refused when it is loaded.
+
+The first world, `protocol-mapper-component`, exports `protocol-mapper.map-claims`: it gets the
+call context (tenant and realm ids), the installation settings, the mapper's settings, the
+subject and the token so far (claims and audiences) and answers the token that replaces it. The
+subject is a JSON object: `user` (`id`, `username`, `email`, `emailVerified`, `firstName`,
+`lastName`, `attributes`), `clientId`, `roles` (`name`, `client` for client roles), `groups`
+(paths), `organizations` (aliases), `session` (`id`, `notes`) and `acr`.
 
 Components hold no state between calls: every call gets a fresh instance. What a component has
 to remember lives in its own service, called over HTTP. So every instance of the server answers
@@ -78,36 +94,47 @@ Two levels, as in Keycloak:
    - The operator's components read them like compiled-in extensions: `[extensions.<name>]` in
      the file, `KC_EXTENSIONS__<NAME>__<KEY>` in the environment, so every deployment way
      (TOML, Helm `config`, systemd credentials, Kubernetes secrets as variables) works
-     unchanged. Secret fields take `env:VARIABLE` and `file:/path` references, resolved by the
-     host when the configuration loads. A section that does not match the component's schema
-     stops the server, as for compiled-in extensions.
+     unchanged. Secret fields (top-level properties marked `"writeOnly": true`) take
+     `env:VARIABLE` and `file:/path` references, resolved by the host when the configuration
+     loads, like the server's own secrets. A section that does not match the component's
+     schema stops the server, as for compiled-in extensions; errors name the failing setting,
+     never its value. Without a section the settings are `{}`. `KC_…` variables are read in
+     lower case, so keys are matched to the schema's property names ignoring case, `_` and
+     `-`: `KC_EXTENSIONS__MAPPER__API_KEY` sets `apiKey`.
    - Tenants' components get them through the admin API, stored with the installation. Secret
      fields are sealed with the store's data keys (m3-crypto.md) and never answered back.
      References are refused: a tenant must not read the server's environment or files.
 2. **Settings per use**: the string maps a protocol mapper, IdP mapper or validator already
-   carries. The admin API checks them against the component's schema when they are written.
+   carries. Each call checks them against the component's schema; the admin API will check
+   them when they are written, with tenants' components.
 
 A component never sees the process environment: its WASI environment is empty. What it may know
 of the server (public URL, tenant, realm) comes with each call.
 
 ## Isolation and limits
 
-One wasmtime `Engine` per server, with the pooling allocator and epoch interruption. A ticker
-thread advances the epoch every millisecond.
+One wasmtime `Engine` per server, with the pooling allocator and epoch interruption. A thread
+advances the epoch every millisecond while the engine lives. A call's CPU budget counts the
+ticks that pass while it runs: at each one it yields to tokio, and once the budget is spent it
+traps. Its wall time (waiting for a slot included) is a timeout around the whole call. Slots
+are the pool's size: calls beyond them wait.
 
 | Limit | Tenants (default) | Operator (default) |
 |-------|-------------------|--------------------|
 | CPU per call: mappers and validators | 10 ms | 50 ms |
 | CPU per call: IdP mappers, event sinks, routes | 100 ms | 1 s |
 | Wall time per call, including outbound HTTP | 5 s | 30 s |
-| Memory per instance | 16 MiB | 128 MiB |
+| Memory per instance | 16 MiB | 64 MiB |
 | Size of a component | 8 MiB | 64 MiB |
-| Concurrent calls per tenant | 8 | — |
+| Concurrent calls | 8 per tenant | 16 per instance |
 | Components per tenant | 20 (`limits.extensions`) | — |
 | Outbound requests per call, answer size | 4, 1 MiB | 16, 8 MiB |
 
-These are proposals; the spike measures them. Each is configurable server-wide, and the tenant
-ones also per tenant, like the other tenant limits (m21-ha.md).
+The operator's are the defaults of `components.cpu_millis` (for every world for now),
+`components.wall_millis`, `components.memory_mib` and `components.concurrency`; calls hold at
+most concurrency × memory (1 GiB by default), which pods are sized for. The tenant ones are
+proposals; they will be configurable server-wide and per tenant, like the other tenant limits
+(m21-ha.md).
 
 - A call that runs past its CPU budget traps; one that waits past its wall time is cancelled.
   Both become the trait's error, never a panic. Mappers and validators fail closed: the token
@@ -124,9 +151,15 @@ ones also per tenant, like the other tenant limits (m21-ha.md).
 
 ## Storage, instances and HA
 
-- **Operator's components**: `extensions.directory` holds `<name>.wasm` files, read at startup
-  like the import directory. They are deployment artefacts like the binary: every instance has
-  the same files, and a rolling update replaces them.
+- **Operator's components**: `components.directory` holds `<name>.wasm` files, read at startup
+  (entries starting with `.` are ignored, links followed). Each is an extension named like its
+  file, which provides the protocol mapper of that id; a name a compiled-in extension has
+  already stops the server. They are deployment artefacts like the binary: every instance has
+  the same files and settings, and a rolling update replaces them, so during a rollout old and
+  new instances may run different versions of a component, as they run different binaries.
+  Every instance compiles them at startup; one that does not load, or whose settings do not
+  match, stops the start. Built without the feature `wasm`, a server with
+  `components.directory` set refuses to start.
 - **Tenants' components**: modules are stored once by their SHA-256 (`extension_modules`), and
   each installation (`extensions`: tenant, name, module hash, enabled, settings, version) points
   to one. Rows are tenant data under row-level security. Installing, updating, enabling and
@@ -145,12 +178,34 @@ ones also per tenant, like the other tenant limits (m21-ha.md).
 ## Toolchain
 
 - wasmtime 46 and later run WASI 0.3 and the component model's async functions by default
-  (WASI 0.3.0 was released on 2026-06-11). wasmtime 50 needs Rust 1.97, so the workspace's
-  `rust-version` moves from 1.88 to 1.97.
-- The host is a crate of its own, `kc-wasm`, behind the server feature `wasm`.
+  (WASI 0.3.0 was released on 2026-06-11). `kc-wasm` uses wasmtime 50, which needs Rust 1.97:
+  its `rust-version` is 1.97, the other crates keep 1.88, and the server needs 1.97 only with
+  the feature `wasm`.
+- The host is a crate of its own, `kc-wasm`, behind the server feature `wasm`: off for Cargo
+  builds by default, on in the container image (`FEATURES="postgres wasm"`). Without
+  `components.directory` the server creates no engine and runs as without the feature.
+- The test component (`crates/kc-wasm/tests/guests/test-mapper`, Rust with `wit-bindgen`) is
+  built by `crates/kc-wasm/tests/guests/build.sh` into `tests/fixtures/test-mapper.wasm`, which
+  the tests load; its `behaviour` setting makes it loop, allocate, panic, answer garbage or
+  decline, so the tests see every limit hold.
 - A guest crate for Rust (`kikkuroku-extension`, built on `wit-bindgen`) and examples in Rust
   and JavaScript come with the first world. Other languages use their own component tooling
   against `wit/`.
+
+## Measured
+
+`cargo run --release -p kc-wasm --example overhead` with the test component and the default
+limits, on the machine of the M21 load tests:
+
+| | |
+|---|---|
+| Compiling and describing the component (once per instance, at startup) | 147 ms |
+| One call at a time (5,000): mean, p50, p99 | 40 µs, 38 µs, 52 µs |
+| 16 tasks, 16,000 calls | 107,600 calls/s |
+
+A call includes a fresh instance from the pool, the subject and token as JSON both ways, the
+component's work and the settings checks. A refresh costs the server 2.97 ms of CPU
+(m21-ha.md), so one component mapper adds about 1.3 % to a token.
 
 ## Not decided yet
 

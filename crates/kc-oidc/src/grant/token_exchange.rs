@@ -382,6 +382,7 @@ impl Exchange<'_> {
             let (_, available) = ctx
                 .registry
                 .map_claims(mappers.iter().copied(), TokenTarget::AccessToken, &loaded)
+                .await?
                 .into_parts();
             let missing: Vec<String> = requested.difference(&available).cloned().collect();
             if !missing.is_empty() {
@@ -403,28 +404,9 @@ impl Exchange<'_> {
         let subject = self.subject(ctx, &mappers).await?;
         let bounds = self.bounds(ctx);
         let confirmation = ctx.confirmation();
-        let access = ctx.issuer.access_token(&Issuance {
-            realm: ctx.realm,
-            subject: &subject,
-            scopes: self.granted,
-            client_session: bounds.as_ref(),
-            mappers: &mappers,
-            registry: ctx.registry,
-            requested_audience: self.restriction,
-            confirmation: confirmation.as_ref(),
-            actor: self.actor,
-        })?;
-        Ok(ctx.issuer.response(access, None, None))
-    }
-
-    /// An ID token in place of the access token, of no token type (RFC 8693 section 2.2.1).
-    async fn id_token(&self, ctx: &GrantContext<'_>) -> OAuthResult<TokenResponse> {
-        let mappers = mappers(ctx.client, self.granted);
-        let subject = self.subject(ctx, &mappers).await?;
-        let bounds = self.bounds(ctx);
-        let confirmation = ctx.confirmation();
-        let id = ctx.issuer.id_token(
-            &Issuance {
+        let access = ctx
+            .issuer
+            .access_token(&Issuance {
                 realm: ctx.realm,
                 subject: &subject,
                 scopes: self.granted,
@@ -434,11 +416,36 @@ impl Exchange<'_> {
                 requested_audience: self.restriction,
                 confirmation: confirmation.as_ref(),
                 actor: self.actor,
-            },
-            None,
-            None,
-            None,
-        )?;
+            })
+            .await?;
+        Ok(ctx.issuer.response(access, None, None))
+    }
+
+    /// An ID token in place of the access token, of no token type (RFC 8693 section 2.2.1).
+    async fn id_token(&self, ctx: &GrantContext<'_>) -> OAuthResult<TokenResponse> {
+        let mappers = mappers(ctx.client, self.granted);
+        let subject = self.subject(ctx, &mappers).await?;
+        let bounds = self.bounds(ctx);
+        let confirmation = ctx.confirmation();
+        let id = ctx
+            .issuer
+            .id_token(
+                &Issuance {
+                    realm: ctx.realm,
+                    subject: &subject,
+                    scopes: self.granted,
+                    client_session: bounds.as_ref(),
+                    mappers: &mappers,
+                    registry: ctx.registry,
+                    requested_audience: self.restriction,
+                    confirmation: confirmation.as_ref(),
+                    actor: self.actor,
+                },
+                None,
+                None,
+                None,
+            )
+            .await?;
         Ok(TokenResponse {
             expires_in: id
                 .claims

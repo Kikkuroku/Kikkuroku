@@ -119,19 +119,22 @@ impl fmt::Debug for TokenResponse {
 }
 
 impl Issuer<'_> {
-    pub fn access_token(&self, issuance: &Issuance<'_>) -> OAuthResult<Signed<AccessToken>> {
-        signed(self.access_claims(issuance), self.signing_key(issuance)?)
+    pub async fn access_token(&self, issuance: &Issuance<'_>) -> OAuthResult<Signed<AccessToken>> {
+        signed(
+            self.access_claims(issuance).await?,
+            self.signing_key(issuance)?,
+        )
     }
 
     /// A requesting party token: an access token for `server` too, naming the permissions it
     /// granted.
-    pub fn requesting_party_token(
+    pub async fn requesting_party_token(
         &self,
         issuance: &Issuance<'_>,
         server: &ClientIdentifier,
         authorization: Authorization,
     ) -> OAuthResult<Signed<AccessToken>> {
-        let claims = self.access_claims(issuance);
+        let claims = self.access_claims(issuance).await?;
         let claims = AccessToken {
             aud: claims.aud.into_iter().chain([server.to_string()]).collect(),
             authorization: Some(authorization),
@@ -140,7 +143,7 @@ impl Issuer<'_> {
         signed(claims, self.signing_key(issuance)?)
     }
 
-    fn access_claims(&self, issuance: &Issuance<'_>) -> AccessToken {
+    async fn access_claims(&self, issuance: &Issuance<'_>) -> OAuthResult<AccessToken> {
         let subject = issuance.subject;
         let target = match subject
             .client
@@ -153,6 +156,7 @@ impl Issuer<'_> {
         let (claims, audiences) = issuance
             .registry
             .map_claims(issuance.mappers.iter().copied(), target, subject)
+            .await?
             .into_parts();
         let delegate = delegate(issuance);
         let audiences = audiences
@@ -173,7 +177,7 @@ impl Issuer<'_> {
         let compatible = subject.client.oidc().is_some_and(|settings| {
             settings.access_token_profile == AccessTokenProfile::KeycloakCompatible
         });
-        AccessToken {
+        Ok(AccessToken {
             iss: self.url.to_owned(),
             aud: audiences,
             exp: self.access_token_expiry(issuance).timestamp(),
@@ -199,11 +203,11 @@ impl Issuer<'_> {
             cnf: issuance.confirmation.cloned(),
             authorization: None,
             claims: unreserved(claims, &[]),
-        }
+        })
     }
 
     /// An ID token accompanying `access_token` and, from an authorization response, `code`.
-    pub fn id_token(
+    pub async fn id_token(
         &self,
         issuance: &Issuance<'_>,
         nonce: Option<&str>,
@@ -219,6 +223,7 @@ impl Issuer<'_> {
                 TokenTarget::IdToken,
                 subject,
             )
+            .await?
             .into_parts();
         let hash = |value: &str| token_hash(key.algorithm(), value);
         let claims = IdToken {

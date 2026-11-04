@@ -167,7 +167,7 @@ impl SessionTokens<'_> {
             actor: None,
         };
         let issuer = ctx.issuer;
-        let access = issuer.access_token(&issuance)?;
+        let access = issuer.access_token(&issuance).await?;
         let refresh = issuer.refresh_token(
             &issuance,
             &self.client_session,
@@ -175,7 +175,11 @@ impl SessionTokens<'_> {
             self.refresh_restriction,
         )?;
         let id = if self.scopes.openid() {
-            Some(issuer.id_token(&issuance, self.nonce, Some(&access.token), None)?)
+            Some(
+                issuer
+                    .id_token(&issuance, self.nonce, Some(&access.token), None)
+                    .await?,
+            )
         } else {
             None
         };

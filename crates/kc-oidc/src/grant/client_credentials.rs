@@ -53,17 +53,20 @@ impl Grant for ClientCredentialsGrant {
         )
         .await?;
         let confirmation = ctx.confirmation();
-        let access = ctx.issuer.access_token(&Issuance {
-            realm: ctx.realm,
-            subject: &subject,
-            scopes: &scopes,
-            client_session: None,
-            mappers: &mappers,
-            registry: ctx.registry,
-            requested_audience: &restriction,
-            confirmation: confirmation.as_ref(),
-            actor: None,
-        })?;
+        let access = ctx
+            .issuer
+            .access_token(&Issuance {
+                realm: ctx.realm,
+                subject: &subject,
+                scopes: &scopes,
+                client_session: None,
+                mappers: &mappers,
+                registry: ctx.registry,
+                requested_audience: &restriction,
+                confirmation: confirmation.as_ref(),
+                actor: None,
+            })
+            .await?;
         Ok(ctx.issuer.response(access, None, None))
     }
 }

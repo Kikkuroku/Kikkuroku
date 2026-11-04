@@ -2,11 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use kc_model::{
     Mapping, ProtocolMapper, ProviderId, RoleId, RoleName, SamlAttributeMapping, SamlValue,
     StringMap, TokenTarget,
 };
 
+use super::MapperError;
 use super::builtin::{
     AcrMapper, AddressMapper, AllowedWebOriginsMapper, AmrMapper, AudienceResolveMapper,
     AuthTimeMapper, FullNameMapper, SubjectMapper,
@@ -29,9 +31,16 @@ pub trait RoleMapper {
     fn map_roles(&self, grant: RoleGrant) -> RoleGrant;
 }
 
-/// A claim mapper provided outside this crate, configured per mapper instance.
+/// A claim mapper provided outside this crate, configured per mapper instance. It may run
+/// elsewhere and fail; its failure fails the token.
+#[async_trait]
 pub trait CustomMapper: Send + Sync {
-    fn map(&self, config: &StringMap, token: MappedToken, subject: &TokenSubject) -> MappedToken;
+    async fn map(
+        &self,
+        config: &StringMap,
+        token: MappedToken,
+        subject: &TokenSubject,
+    ) -> Result<MappedToken, MapperError>;
 
     /// What `map` reads of the subject that is loaded only on demand; without it, those parts
     /// of the subject are empty.
@@ -106,27 +115,35 @@ impl MapperRegistry {
             .collect()
     }
 
-    pub fn map_claims<'a>(
+    /// The claims `mappers` contribute to `target`, in order; fails with the first custom
+    /// mapper that fails.
+    pub async fn map_claims<'a>(
         &self,
         mappers: impl IntoIterator<Item = &'a ProtocolMapper>,
         target: TokenTarget,
         subject: &TokenSubject,
-    ) -> MappedToken {
-        mappers
+    ) -> Result<MappedToken, MapperError> {
+        let applying: Vec<&ProtocolMapper> = mappers
             .into_iter()
             .filter(|mapper| mapper.applies_to(target))
-            .fold(MappedToken::default(), |token, mapper| {
-                match &mapper.mapping {
-                    Mapping::Custom(custom) => match self.custom.get(&custom.provider) {
-                        Some(implementation) => implementation.map(&custom.config, token, subject),
-                        None => token,
-                    },
-                    mapping => match claim_mapper(mapping) {
-                        Some(implementation) => implementation.map(token, subject),
-                        None => token,
-                    },
-                }
-            })
+            .collect();
+        let mut token = MappedToken::default();
+        for mapper in applying {
+            token = match &mapper.mapping {
+                Mapping::Custom(custom) => match self.custom.get(&custom.provider) {
+                    Some(implementation) => implementation
+                        .map(&custom.config, token, subject)
+                        .await
+                        .map_err(|error| error.of(&custom.provider))?,
+                    None => token,
+                },
+                mapping => match claim_mapper(mapping) {
+                    Some(implementation) => implementation.map(token, subject),
+                    None => token,
+                },
+            };
+        }
+        Ok(token)
     }
 }
 
@@ -185,10 +202,13 @@ impl fmt::Debug for MapperRegistry {
 
 #[cfg(test)]
 mod tests {
+    use chrono::Utc;
     use kc_model::{
-        ClaimPath, CustomMapping, GroupsClaim, OrganizationDetail, OrganizationFormat,
-        OrganizationsClaim,
+        ClaimPath, Client, ClientId, ClientIdentifier, CustomMapping, GroupsClaim,
+        OrganizationDetail, OrganizationFormat, OrganizationsClaim, RealmId, TenantContext,
+        TenantId, User, UserId, Username,
     };
+    use serde_json::Value;
 
     use super::*;
 
@@ -196,17 +216,57 @@ mod tests {
     const ORGANIZATION: &str = "organization";
     const TEAMS: &str = "teams";
     const UNKNOWN: &str = "unknown";
+    const TEAM: &str = "team";
+    const RED: &str = "red";
+    const BROKEN: &str = "broken";
 
     /// Reads the user's realm groups.
     struct Teams;
 
+    #[async_trait]
     impl CustomMapper for Teams {
-        fn map(&self, _: &StringMap, token: MappedToken, _: &TokenSubject) -> MappedToken {
-            token
+        async fn map(
+            &self,
+            _: &StringMap,
+            token: MappedToken,
+            _: &TokenSubject,
+        ) -> Result<MappedToken, MapperError> {
+            Ok(token)
         }
 
         fn needs(&self, _: &StringMap) -> BTreeSet<SubjectData> {
             BTreeSet::from([SubjectData::Groups])
+        }
+    }
+
+    /// Adds `team` to whatever the mappers before it wrote.
+    struct Team;
+
+    #[async_trait]
+    impl CustomMapper for Team {
+        async fn map(
+            &self,
+            config: &StringMap,
+            token: MappedToken,
+            _: &TokenSubject,
+        ) -> Result<MappedToken, MapperError> {
+            let team = config.get(TEAM).cloned().unwrap_or_default();
+            Ok(token.with_claim(&claim(TEAM), Value::String(team), false))
+        }
+    }
+
+    /// Fails every token.
+    struct Broken;
+
+    #[async_trait]
+    impl CustomMapper for Broken {
+        async fn map(
+            &self,
+            _: &StringMap,
+            _: MappedToken,
+            _: &TokenSubject,
+        ) -> Result<MappedToken, MapperError> {
+            Err(MapperError::new(BROKEN))
         }
     }
 
@@ -223,6 +283,68 @@ mod tests {
 
     fn claim(path: &str) -> ClaimPath {
         path.parse().unwrap()
+    }
+
+    fn subject() -> TokenSubject {
+        let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
+        TokenSubject {
+            user: User::new(
+                UserId::generate(),
+                realm,
+                Username::parse("alice").unwrap(),
+                Utc::now(),
+            ),
+            session: None,
+            client: Client::new(
+                ClientId::generate(),
+                realm,
+                ClientIdentifier::parse("web").unwrap(),
+            ),
+            roles: Vec::new(),
+            groups: Vec::new(),
+            organizations: Vec::new(),
+            audiences: BTreeMap::new(),
+            acr: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn custom_mappers_add_to_the_token_and_their_failures_name_them() {
+        let registry = MapperRegistry::default()
+            .with_custom(TEAM.parse().unwrap(), Arc::new(Team))
+            .with_custom(BROKEN.parse().unwrap(), Arc::new(Broken));
+        let team = mapper(Mapping::Custom(CustomMapping {
+            provider: TEAM.parse().unwrap(),
+            config: StringMap::from([(TEAM.to_owned(), RED.to_owned())]),
+        }));
+        let subject = subject();
+
+        let token = registry
+            .map_claims(
+                [&mapper(Mapping::Subject), &team],
+                TokenTarget::AccessToken,
+                &subject,
+            )
+            .await
+            .unwrap();
+        assert_eq!(token.claims().get(TEAM), Some(&Value::from(RED)));
+        assert!(
+            token.claims().contains_key("sub"),
+            "built-in mappers still run"
+        );
+
+        let unknown = registry
+            .map_claims([&custom(UNKNOWN)], TokenTarget::AccessToken, &subject)
+            .await
+            .unwrap();
+        assert!(unknown.claims().is_empty(), "unknown providers add nothing");
+
+        let failed = registry
+            .map_claims([&team, &custom(BROKEN)], TokenTarget::AccessToken, &subject)
+            .await
+            .unwrap_err();
+        assert_eq!(failed.provider().map(ProviderId::as_str), Some(BROKEN));
+        assert!(failed.to_string().contains(BROKEN), "{failed}");
     }
 
     #[test]

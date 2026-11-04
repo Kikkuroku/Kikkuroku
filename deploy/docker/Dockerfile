@@ -9,7 +9,8 @@
 #     --tag registry.example.com/kikkuroku:0.1.0 --push .
 #
 # Every architecture is cross-compiled for musl on the build platform, with zig as the C
-# compiler and linker. FEATURES selects the server's features: postgres, otel, keycloak-compat.
+# compiler and linker. FEATURES selects the server's features: postgres and wasm (the default),
+# otel, keycloak-compat.
 
 ARG RUST_IMAGE=rust:1.99.1-slim-trixie@sha256:b8e062b1c3a80183df83d9ba187cadd2b5ab84bc78d453dbfeb2fccd5f982247
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian13:nonroot@sha256:18f4cc26c9ffa7f20a359298be7deadac5c607c8e03a02b8119f1a5fc2f82c99
@@ -48,7 +49,7 @@ ENV RUST_TARGET=aarch64-unknown-linux-musl
 
 FROM toolchain-${TARGETARCH} AS build
 ARG TARGETARCH
-ARG FEATURES=postgres
+ARG FEATURES="postgres wasm"
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry,id=kikkuroku-cargo-registry-${TARGETARCH},sharing=locked \
