@@ -201,6 +201,28 @@ fn registration_routes() -> Router<AppState> {
         )
 }
 
+/// The files login pages load: the theme's assets and the realm's stylesheet.
+fn resource_routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            &realm_route(&[
+                paths::RESOURCES,
+                paths::resources::DIGEST_SEGMENT,
+                paths::resources::NAME_SEGMENT,
+            ]),
+            get(routes::resources::asset),
+        )
+        .route(
+            &realm_route(&[
+                paths::RESOURCES,
+                paths::resources::DIGEST_SEGMENT,
+                paths::SEPARATOR,
+                kc_theme::vocabulary::asset::REALM_STYLESHEET,
+            ]),
+            get(routes::resources::realm_stylesheet),
+        )
+}
+
 /// The impersonation endpoint, when the configuration serves it.
 fn impersonation_routes(state: &AppState) -> Router<AppState> {
     let routes = Router::new();
@@ -219,14 +241,7 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
     let protocol = |path: &str| realm_route(&[OIDC, path]);
     Router::new()
         .route(&protocol(paths::oidc::CERTS), get(routes::certs))
-        .route(
-            &realm_route(&[
-                paths::RESOURCES,
-                paths::resources::DIGEST_SEGMENT,
-                paths::resources::NAME_SEGMENT,
-            ]),
-            get(routes::resources::asset),
-        )
+        .merge(resource_routes())
         .route(
             &realm_route(&[paths::SAML, paths::saml::DESCRIPTOR]),
             get(routes::saml::descriptor),

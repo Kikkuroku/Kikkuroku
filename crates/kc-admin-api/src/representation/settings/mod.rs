@@ -15,6 +15,7 @@ mod otp;
 mod password;
 mod registration;
 mod sessions;
+mod theme;
 mod tokens;
 mod user_profile;
 mod webauthn;
@@ -53,6 +54,7 @@ pub use self::sessions::{
     ClientSessionLimitsRepresentation, OfflineSessionLimitsRepresentation,
     SessionLimitsRepresentation, SessionSettingsRepresentation,
 };
+pub use self::theme::{LayoutRepresentation, ThemeSettingsRepresentation};
 pub use self::tokens::{
     ActionTokensRepresentation, RefreshTokensRepresentation, TokenSettingsRepresentation,
 };

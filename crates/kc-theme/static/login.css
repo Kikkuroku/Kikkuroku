@@ -1,6 +1,7 @@
 /*
  * The built-in theme of the login pages, after Material 3: two panes on a wide screen (the
- * form, and a panel drawn from the palette), one column below that.
+ * form, and a panel drawn from the palette), one column below that; the realm's layout
+ * (`data-layout`) may put the form on a card, over the panel, or alone instead.
  *
  * Every design value is a custom property of the `kc.tokens` layer and the rules of the other
  * layers only read them. Styles outside these layers win over all of them, so a stylesheet
@@ -97,6 +98,7 @@
     /* Layout; the split itself is at 60rem, which a media query cannot read from a property. */
     --kc-form-column-max: 38.75rem;
     --kc-pane-width: 25rem;
+    --kc-pane-max: calc(var(--kc-pane-width) + 2 * var(--kc-space-8));
     --kc-pane-padding: var(--kc-space-10) var(--kc-space-8);
     --kc-pane-gap: var(--kc-space-6);
     --kc-pane-align: center;
@@ -106,6 +108,14 @@
     --kc-hero-inset: var(--kc-space-4);
     --kc-hero-padding: var(--kc-space-10);
     --kc-hero-padding-band: var(--kc-space-6);
+
+    /* The card the form sits on in the centered and background layouts. */
+    --kc-card-shape: 1.75rem;
+    --kc-card-padding: var(--kc-space-10) var(--kc-space-8);
+    --kc-card-inset: var(--kc-space-4);
+    --kc-card-elevation:
+      0 1px 3px color-mix(in srgb, black 18%, transparent),
+      0 6px 20px color-mix(in srgb, black 14%, transparent);
 
     /* Components. */
     --kc-field-height: 3.5rem;
@@ -257,6 +267,63 @@
     overflow-wrap: anywhere;
   }
 
+  /* The realm's other layouts (`data-layout`): the realm's name over the form, in the middle
+     of the page; the form on a card over the panel's ground or its whole picture, or alone. */
+  .page:is([data-layout="centered"], [data-layout="background"], [data-layout="minimal"]) {
+    grid-template-areas: "hero" "form";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-content: center;
+  }
+
+  .page:is([data-layout="centered"], [data-layout="background"]) {
+    padding: var(--kc-card-inset);
+    background-color: var(--kc-hero-ground);
+  }
+
+  .page[data-layout="background"] {
+    background-image: var(--kc-hero-image);
+    background-size: cover;
+    background-position: center;
+  }
+
+  .page:is([data-layout="centered"], [data-layout="background"], [data-layout="minimal"]) .hero {
+    justify-content: center;
+    margin: 0;
+    padding: var(--kc-hero-padding-band);
+    border-radius: 0;
+    background: none;
+  }
+
+
+  .page:is([data-layout="centered"], [data-layout="background"], [data-layout="minimal"]) .hero h1 {
+    font: var(--kc-font-headline-small);
+    text-align: center;
+  }
+
+  /* Minimal: the realm's name a label over the form, on the form's own edge. */
+  .page[data-layout="minimal"] .hero {
+    justify-content: flex-start;
+    inline-size: 100%;
+    max-inline-size: var(--kc-pane-max);
+    margin-inline: auto;
+    padding: var(--kc-pane-padding);
+    padding-block-end: 0;
+    color: var(--kc-color-primary);
+  }
+
+  .page[data-layout="minimal"] .hero h1 {
+    font: var(--kc-font-title-medium);
+    text-align: start;
+  }
+
+  .page:is([data-layout="centered"], [data-layout="background"]) main {
+    padding: var(--kc-card-padding);
+    border-radius: var(--kc-card-shape);
+    background: var(--kc-color-surface);
+    box-shadow: var(--kc-card-elevation);
+  }
+
   @media (max-width: 59.99rem) {
     .hero {
       padding: var(--kc-hero-padding-band);
@@ -266,7 +333,7 @@
       font: var(--kc-font-headline-small);
     }
 
-    main {
+    .page {
       --kc-pane-align: var(--kc-pane-align-band);
       --kc-pane-padding: var(--kc-pane-padding-band);
     }
@@ -279,7 +346,7 @@
     justify-content: var(--kc-pane-align);
     gap: var(--kc-pane-gap);
     inline-size: 100%;
-    max-inline-size: calc(var(--kc-pane-width) + 2 * var(--kc-space-8));
+    max-inline-size: var(--kc-pane-max);
     margin-inline: auto;
     padding: var(--kc-pane-padding);
   }

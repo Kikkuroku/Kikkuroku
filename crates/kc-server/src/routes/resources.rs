@@ -4,8 +4,11 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS};
 use axum::response::{IntoResponse, Response};
+use kc_media::MediaType;
+use kc_theme::RealmStyle;
 use serde::Deserialize;
 
+use crate::context::RealmRequest;
 use crate::state::AppState;
 
 /// For the asset a path's digest names: browsers keep it for good.
@@ -21,27 +24,54 @@ pub(crate) struct Target {
     name: String,
 }
 
+#[derive(Deserialize)]
+pub(crate) struct Version {
+    digest: String,
+}
+
 /// The theme's asset `name`. A page of another release names another digest; it gets this
 /// release's asset, not kept, rather than none.
 pub(crate) async fn asset(State(state): State<AppState>, Path(target): Path<Target>) -> Response {
     match state.oidc().theme.asset(&target.name) {
-        Some(asset) => {
-            let caching = if asset.digest() == target.digest {
-                IMMUTABLE
-            } else {
-                REVALIDATE
-            };
-            (
-                StatusCode::OK,
-                [
-                    (CONTENT_TYPE, asset.media_type().as_str()),
-                    (CACHE_CONTROL, caching),
-                    (X_CONTENT_TYPE_OPTIONS, NOSNIFF),
-                ],
-                asset.content(),
-            )
-                .into_response()
-        }
+        Some(asset) => file(
+            asset.media_type(),
+            caching(asset.digest() == target.digest),
+            asset.content(),
+        ),
         None => StatusCode::NOT_FOUND.into_response(),
     }
+}
+
+/// The stylesheet of the realm's theme settings, empty when they set nothing. A page rendered
+/// with other settings, before a change or by an instance that has not seen it yet, names
+/// another digest; it gets the current stylesheet, not kept.
+pub(crate) async fn realm_stylesheet(
+    request: RealmRequest,
+    Path(version): Path<Version>,
+) -> Response {
+    let style = RealmStyle::of(&request.realm.theme);
+    let current = style
+        .as_ref()
+        .is_some_and(|style| style.digest() == version.digest);
+    let content = style
+        .map(|style| style.content().to_owned())
+        .unwrap_or_default();
+    file(MediaType::Css, caching(current), content)
+}
+
+const fn caching(current: bool) -> &'static str {
+    if current { IMMUTABLE } else { REVALIDATE }
+}
+
+fn file(media_type: MediaType, caching: &'static str, content: impl IntoResponse) -> Response {
+    (
+        StatusCode::OK,
+        [
+            (CONTENT_TYPE, media_type.as_str()),
+            (CACHE_CONTROL, caching),
+            (X_CONTENT_TYPE_OPTIONS, NOSNIFF),
+        ],
+        content,
+    )
+        .into_response()
 }

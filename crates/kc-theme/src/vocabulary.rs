@@ -84,6 +84,8 @@ pub mod autocomplete {
 pub mod asset {
     pub const STYLESHEET: &str = "login.css";
     pub const WEBAUTHN: &str = "webauthn.js";
+    /// The stylesheet of the realm's theme settings.
+    pub const REALM_STYLESHEET: &str = "realm.css";
 }
 
 /// Locales with a built-in message bundle.

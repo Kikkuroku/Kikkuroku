@@ -6,9 +6,10 @@
 <meta name="robots" content="noindex, nofollow">
 <title>{% block title %}{{ realm.title }}{% endblock %}</title>
 <link rel="stylesheet" href="{{ assets.stylesheet }}">
-</head>
+{% if assets.realm_stylesheet %}<link rel="stylesheet" href="{{ assets.realm_stylesheet }}">
+{% endif %}</head>
 <body>
-<div class="page">
+<div class="page" data-layout="{{ realm.layout }}">
 <main>
 {% if links is defined and links.locales %}
 <nav class="locales" aria-label="{{ msg.languages }}">
