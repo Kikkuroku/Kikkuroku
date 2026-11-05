@@ -26,6 +26,7 @@ jsonschema = { version = "0.60", default-features = false }
 axum.workspace = true
 chrono.workspace = true
 kc-media.workspace = true
+proptest.workspace = true
 tokio = { workspace = true, features = ["fs"] }
 
 [lints]

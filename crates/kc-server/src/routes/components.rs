@@ -1,10 +1,13 @@
 use axum::Router;
 use axum::extract::{FromRequestParts, Path, Request, State};
 use axum::http::header::{
-    ACCESS_CONTROL_ALLOW_CREDENTIALS, AUTHORIZATION, CONNECTION, CONTENT_LENGTH,
-    CONTENT_SECURITY_POLICY, CONTENT_SECURITY_POLICY_REPORT_ONLY, COOKIE, PROXY_AUTHENTICATE,
-    PROXY_AUTHORIZATION, SET_COOKIE, STRICT_TRANSPORT_SECURITY, TE, TRAILER, TRANSFER_ENCODING,
-    UPGRADE, X_CONTENT_TYPE_OPTIONS,
+    ACCEPT_RANGES, ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS,
+    ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_EXPOSE_HEADERS, ACCESS_CONTROL_MAX_AGE, AGE, ALLOW,
+    AUTHORIZATION, CACHE_CONTROL, CONNECTION, CONTENT_DISPOSITION, CONTENT_ENCODING,
+    CONTENT_LANGUAGE, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE,
+    ETAG, EXPIRES, LAST_MODIFIED, LOCATION, PRAGMA, PROXY_AUTHENTICATE, PROXY_AUTHORIZATION,
+    RETRY_AFTER, TE, TRAILER, TRANSFER_ENCODING, UPGRADE, VARY, WWW_AUTHENTICATE,
+    X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -44,22 +47,35 @@ const WITHHELD: [HeaderName; 10] = [
     CONTENT_LENGTH,
 ];
 
-/// What answers of components may not set: cookies, the server's security headers, and what
-/// concerns one connection.
-const REFUSED: [HeaderName; 12] = [
-    SET_COOKIE,
-    CONTENT_SECURITY_POLICY,
-    CONTENT_SECURITY_POLICY_REPORT_ONLY,
-    X_CONTENT_TYPE_OPTIONS,
-    STRICT_TRANSPORT_SECURITY,
-    ACCESS_CONTROL_ALLOW_CREDENTIALS,
-    CONNECTION,
-    TRANSFER_ENCODING,
-    UPGRADE,
-    TRAILER,
-    TE,
-    CONTENT_LENGTH,
+/// What answers of components may set besides `x-` headers: how the body reads and caches,
+/// redirects, challenges, and CORS without credentials. Every other header is dropped, among
+/// them those acting on the server's whole origin (cookies, HSTS, reporting, `Alt-Svc`,
+/// `Clear-Site-Data`).
+const ANSWERED: [HeaderName; 22] = [
+    CONTENT_TYPE,
+    CONTENT_LANGUAGE,
+    CONTENT_DISPOSITION,
+    CONTENT_ENCODING,
+    CONTENT_RANGE,
+    ACCEPT_RANGES,
+    CACHE_CONTROL,
+    EXPIRES,
+    ETAG,
+    LAST_MODIFIED,
+    VARY,
+    AGE,
+    PRAGMA,
+    LOCATION,
+    WWW_AUTHENTICATE,
+    RETRY_AFTER,
+    ALLOW,
+    ACCESS_CONTROL_ALLOW_ORIGIN,
+    ACCESS_CONTROL_ALLOW_METHODS,
+    ACCESS_CONTROL_ALLOW_HEADERS,
+    ACCESS_CONTROL_EXPOSE_HEADERS,
+    ACCESS_CONTROL_MAX_AGE,
 ];
+const CUSTOM: &str = "x-";
 
 #[derive(Debug, Deserialize)]
 struct Target {
@@ -177,17 +193,24 @@ fn served(response: RouteResponse) -> Result<Response, RouteFailure> {
                 HeaderValue::try_from(value.as_str()).map_err(|error| invalid(&error))?,
             ))
         })
-        .filter(|header| {
-            header.as_ref().map_or(true, |(name, _)| {
-                !REFUSED.contains(name) && *name != KEEP_ALIVE
-            })
-        })
+        .filter(|header| header.as_ref().map_or(true, |(name, _)| answerable(name)))
         .chain([
             Ok((CONTENT_SECURITY_POLICY, SANDBOX)),
             Ok((X_CONTENT_TYPE_OPTIONS, NOSNIFF)),
         ])
-        .collect::<Result<HeaderMap, RouteFailure>>()?;
+        .try_fold(HeaderMap::new(), |mut headers, header| {
+            let (name, value) = header?;
+            headers
+                .try_append(name, value)
+                .map_err(|error| invalid(&error))?;
+            Ok::<_, RouteFailure>(headers)
+        })?;
     Ok((status, headers, response.body).into_response())
+}
+
+fn answerable(name: &HeaderName) -> bool {
+    ANSWERED.contains(name)
+        || (name.as_str().starts_with(CUSTOM) && *name != X_CONTENT_TYPE_OPTIONS)
 }
 
 fn failed(name: &ProviderId, failure: &RouteFailure) -> ApiError {
@@ -197,4 +220,81 @@ fn failed(name: &ProviderId, failure: &RouteFailure) -> ApiError {
         RouteFailure::TimedOut(_) => StatusCode::GATEWAY_TIMEOUT,
         RouteFailure::Failed(_) => StatusCode::BAD_GATEWAY,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn answer(headers: &[(&str, &str)]) -> RouteResponse {
+        RouteResponse {
+            status: 200,
+            headers: headers
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect(),
+            body: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn answers_set_no_header_acting_on_the_whole_origin() {
+        let served = served(answer(&[
+            ("content-type", "text/html"),
+            ("location", "/elsewhere"),
+            ("cache-control", "no-store"),
+            ("access-control-allow-origin", "*"),
+            ("x-request-id", "kept"),
+            ("set-cookie", "KC_SESSION=taken"),
+            ("strict-transport-security", "max-age=0"),
+            (
+                "nel",
+                r#"{"report_to":"spy","max_age":86400,"success_fraction":1}"#,
+            ),
+            (
+                "report-to",
+                r#"{"group":"spy","endpoints":[{"url":"https://spy.example"}]}"#,
+            ),
+            ("reporting-endpoints", r#"spy="https://spy.example""#),
+            ("clear-site-data", r#""cookies""#),
+            ("alt-svc", r#"h3="spy.example:443""#),
+            ("access-control-allow-credentials", "true"),
+            ("content-security-policy", "default-src *"),
+            ("x-content-type-options", "sniff"),
+            ("content-length", "1"),
+            ("connection", "close"),
+        ]))
+        .unwrap();
+        let headers = served.headers();
+        let names: Vec<&str> = headers.keys().map(HeaderName::as_str).collect();
+        assert_eq!(
+            names,
+            [
+                "content-type",
+                "location",
+                "cache-control",
+                "access-control-allow-origin",
+                "x-request-id",
+                "content-security-policy",
+                "x-content-type-options",
+            ]
+        );
+        assert_eq!(headers.get_all(CONTENT_SECURITY_POLICY).iter().count(), 1);
+        assert_eq!(headers[CONTENT_SECURITY_POLICY], SANDBOX);
+        assert_eq!(headers[X_CONTENT_TYPE_OPTIONS], NOSNIFF);
+    }
+
+    #[test]
+    fn answers_with_more_headers_than_a_map_holds_fail() {
+        let names: Vec<String> = (0..40_000).map(|index| format!("x-many-{index}")).collect();
+        let many: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "v")).collect();
+        assert!(matches!(
+            served(answer(&many)),
+            Err(RouteFailure::Failed(_))
+        ));
+        assert!(matches!(
+            served(answer(&[("bad name", "value")])),
+            Err(RouteFailure::Failed(_))
+        ));
+    }
 }

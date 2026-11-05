@@ -70,12 +70,15 @@ validators that are awaited get a check of their own before the rules run:
 The WIT package `kikkuroku:extension@0.1.0` lives in `wit/` and is versioned with semver. Every
 world exports `plugin.describe`, which answers once, at installation:
 
-- name and version;
+- name and version, one line of at most 128 characters each;
 - the extension points it implements (`points`: `protocol-mapper`, `idp-mapper`,
   `profile-validator`, `event-sink`);
 - the JSON Schema of its installation settings and of its settings per use, with secret fields
-  marked `"writeOnly": true`;
-- the hosts it calls over HTTP.
+  marked `"writeOnly": true`. A schema is at most 64 KiB. References outside it (`$ref`,
+  `$schema`) are not resolved. It holds at most 32 regular expressions (`pattern`,
+  `patternProperties`), which use the linear-time `regex` engine: no lookaround or
+  backreferences, 64 KiB each compiled;
+- the hosts it calls over HTTP, at most 64.
 
 Calls pass what the trait passes: the tenant, realm and request id, the installation settings,
 the settings of this use, and the subject (a mapper's token and user, a validator's value, an
@@ -84,7 +87,7 @@ are WIT records. Failures are a WIT variant: `invalid` (the input is wrong), `un
 again later, e.g. a receiver is down) and `refused`.
 
 Imports: `kikkuroku:extension/log` (into `tracing` with tenant and component, at most 32 lines
-per call) and WASI 0.2, which compilers for `wasm32-wasip2` link into every component. WASI is
+per call, each cut at 1,024 characters with control characters escaped) and WASI 0.2, which compilers for `wasm32-wasip2` link into every component. WASI is
 linked with a context that has no preopened directories, no environment variables or arguments,
 stdin closed, stdout discarded and stderr kept per call (4 KiB, shown with a trap, e.g. a
 panic's message); every socket address is refused and name lookups are off. A component
@@ -217,14 +220,19 @@ module counts, installed or waiting for its installation.
 - Outbound HTTP goes through the host's client: `https` only (`components.allow_http` allows
   `http` for development), the hosts the component declared in `plugin.describe` (`hosts`: names,
   addresses, or `*.example.com` for subdomains), no redirects, no proxy, the size and time limits
-  above. Names resolve to public addresses only: loopback, private, link-local (the cloud
-  metadata address among them), shared, reserved, documentation, multicast and unspecified
-  addresses are refused, IPv4 addresses mapped into IPv6 too, and a URL naming such an address
-  directly is refused before anything is sent. `components.private_networks` allows them for
+  above, at most 64 headers. Names resolve to public addresses only: loopback, private,
+  link-local (the cloud metadata address among them), shared, reserved, documentation,
+  multicast and unspecified addresses are refused, IPv4 addresses mapped into IPv6 too, and a
+  URL naming such an address directly is refused before anything is sent. IPv6 addresses must
+  be global unicast (`2000::/3`) outside protocol assignments (Teredo included) and
+  documentation; NAT64 (`64:ff9b::/96`) and 6to4 (`2002::/16`) addresses count by the IPv4
+  address they embed, since DNS64 maps any name into NAT64's prefix. `components.private_networks` allows them for
   the operator's components that call services of its own network; tenants' components never
   get it. A refused request is `refused` (the component's failure is permanent); one the
   receiver did not answer is `unavailable`.
 - Guest output (`log`) goes to the server's log with the component's name and the tenant.
+  Failure messages, trap causes and standard error are cut and escaped like log lines.
+- The threat model of components: [threat-model.md](../threat-model.md#webassembly-components).
 - Every call is counted when it ends, the component's own failures and unusable answers
   included: `kc_component_calls_total{point, origin, outcome}` (`outcome` is `success` or the
   failure: `declined`, `unavailable`, `trapped`, `timed_out`, `answer`, `host`, ...) and
@@ -379,13 +387,19 @@ it unset, uploads are refused.
     connection are not passed on. A request with a valid access token of the realm passes its
     subject instead (`userId`, `username`, `clientId`, `scope`, `sessionId`); an invalid one is
     `401` before the component runs; none is anonymous.
-  - Answers run in the identity provider's origin, so the server owns their security: a status
-    outside 100–599, a body over the same limit or a malformed header fails the answer;
-    `Set-Cookie` (the realm's session cookies share the path), the server's security headers,
-    `Access-Control-Allow-Credentials` and the headers of one connection are dropped; every
-    answer gets `Content-Security-Policy: sandbox; default-src 'none'` (no scripts, a unique
-    origin, no subresources) and `X-Content-Type-Options: nosniff`. A component serving
-    JavaScript to the realm's users would otherwise run with the login pages' origin.
+  - Answers run in the identity provider's origin, so the server owns their security.
+    - A status outside 100–599, a body over the same limit, more than 64 headers or a malformed
+      header fails the answer.
+    - Only headers about the body (`Content-Type`, `-Language`, `-Disposition`, `-Encoding`,
+      `-Range`, `Accept-Ranges`), caching (`Cache-Control`, `Expires`, `ETag`, `Last-Modified`,
+      `Vary`, `Age`, `Pragma`), redirects and challenges (`Location`, `WWW-Authenticate`,
+      `Retry-After`, `Allow`), CORS without credentials, and `x-` headers are kept. Everything
+      else is dropped. That covers `Set-Cookie` (the realm's session cookies share the path),
+      the server's security headers, and the headers acting on the whole origin: reporting
+      (`NEL`, `Report-To`, `Reporting-Endpoints`), `Clear-Site-Data` and `Alt-Svc`.
+    - Every answer gets `Content-Security-Policy: sandbox; default-src 'none'` (no scripts, a
+      unique origin, no subresources) and `X-Content-Type-Options: nosniff`. A component
+      serving JavaScript to the realm's users would otherwise run with the login pages' origin.
   - A component that cannot answer is `503` when it said it is unavailable, `504` past its wall
     time, `502` otherwise (`extension_failed`), and logs the reason.
   - Routes count as realm requests for the tenant's rate, and their calls show in

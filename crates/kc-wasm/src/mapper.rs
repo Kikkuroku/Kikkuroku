@@ -103,13 +103,8 @@ fn mapped(answer: Result<Token, Failure>) -> WasmResult<MappedToken> {
             format!("the claims are no JSON object: {error}"),
         )
     })?;
-    let with_claims = claims
-        .into_iter()
-        .fold(MappedToken::default(), |token, (name, value)| {
-            token.with_value(&name, value)
-        });
-    Ok(token
-        .audiences
-        .into_iter()
-        .fold(with_claims, MappedToken::with_audience))
+    Ok(MappedToken::from_parts(
+        claims,
+        token.audiences.into_iter().collect(),
+    ))
 }

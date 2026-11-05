@@ -11,6 +11,7 @@ use crate::bindings::event_sink::kikkuroku::extension::http::{
 use crate::bindings::plugin::kikkuroku::extension::log::{Host as Log, Level};
 use crate::bindings::plugin::kikkuroku::extension::types::Host as Types;
 use crate::outbound::Calls;
+use crate::text;
 
 /// Lines a call may write to the log.
 const LOG_LINES: u32 = 32;
@@ -97,6 +98,7 @@ impl Log for HostState {
             return;
         }
         self.lines = self.lines.saturating_sub(1);
+        let message = text::line(&message);
         let (component, tenant) = (&*self.component, self.tenant.as_str());
         match level {
             Level::Trace => tracing::trace!(component, tenant, "{message}"),

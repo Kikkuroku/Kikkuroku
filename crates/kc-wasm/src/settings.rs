@@ -1,16 +1,24 @@
 use std::collections::BTreeSet;
 
-use jsonschema::Validator;
+use jsonschema::{PatternOptions, Validator};
 use serde_json::Value;
 
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
 
 const PROPERTIES: &str = "properties";
 const WRITE_ONLY: &str = "writeOnly";
+const PATTERN: &str = "pattern";
+const PATTERN_PROPERTIES: &str = "patternProperties";
 /// Left out when keys are matched to the schema's properties.
 const KEY_SEPARATORS: [char; 2] = ['_', '-'];
+/// The largest schema a component may declare, in bytes.
+const SCHEMA_BYTES: usize = 64 << 10;
+/// Regular expressions a schema may hold, and what each may take compiled and while matching.
+const PATTERNS: usize = 32;
+const PATTERN_BYTES: usize = 64 << 10;
 
-/// A JSON Schema a component declares for its settings. Remote references are not resolved.
+/// A JSON Schema a component declares for its settings. References outside it are not
+/// resolved, and its regular expressions run in linear time.
 pub(crate) struct Schema {
     document: Value,
     validator: Validator,
@@ -26,8 +34,26 @@ impl Schema {
                 format!("the component declares an unusable settings schema: {error}"),
             )
         };
+        if text.len() > SCHEMA_BYTES {
+            return Err(invalid(&format_args!(
+                "it is larger than {SCHEMA_BYTES} bytes"
+            )));
+        }
         let schema: Value = serde_json::from_str(text).map_err(|error| invalid(&error))?;
-        let validator = jsonschema::validator_for(&schema).map_err(|error| invalid(&error))?;
+        if patterns(&schema) > PATTERNS {
+            return Err(invalid(&format_args!(
+                "it holds more than {PATTERNS} regular expressions"
+            )));
+        }
+        let validator = jsonschema::options()
+            .offline()
+            .with_pattern_options(
+                PatternOptions::regex()
+                    .size_limit(PATTERN_BYTES)
+                    .dfa_size_limit(PATTERN_BYTES),
+            )
+            .build(&schema)
+            .map_err(|error| invalid(&error))?;
         let properties = schema.get(PROPERTIES).and_then(Value::as_object);
         let named = |secret: bool| -> BTreeSet<String> {
             properties
@@ -102,6 +128,25 @@ impl Schema {
     }
 }
 
+/// The regular expressions in `schema`: values of `pattern` and keys of `patternProperties`.
+fn patterns(schema: &Value) -> usize {
+    match schema {
+        Value::Object(members) => members
+            .iter()
+            .map(|(keyword, value)| {
+                let own = match (keyword.as_str(), value) {
+                    (PATTERN, Value::String(_)) => 1,
+                    (PATTERN_PROPERTIES, Value::Object(patterns)) => patterns.len(),
+                    _ => 0,
+                };
+                own.saturating_add(patterns(value))
+            })
+            .fold(0, usize::saturating_add),
+        Value::Array(items) => items.iter().map(patterns).fold(0, usize::saturating_add),
+        _ => 0,
+    }
+}
+
 fn loose(key: &str) -> String {
     key.chars()
         .filter(|character| !KEY_SEPARATORS.contains(character))
@@ -118,5 +163,76 @@ pub(crate) fn check(schema: Option<&Schema>, settings: &Value) -> WasmResult<()>
             WasmErrorKind::Settings,
             "the component takes no settings",
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Map, json};
+
+    use super::*;
+
+    fn parsed(schema: &Value) -> WasmResult<Schema> {
+        Schema::parse(&schema.to_string())
+    }
+
+    #[test]
+    fn references_outside_the_schema_are_not_resolved() {
+        for reference in [
+            "https://example.com/settings.json",
+            "file:///etc/passwd",
+            "settings.json",
+        ] {
+            assert!(parsed(&json!({"$ref": reference})).is_err(), "{reference}");
+        }
+        assert!(parsed(&json!({"$schema": "https://example.com/meta.json"})).is_err());
+        let local = json!({"$defs": {"url": {"type": "string"}}, "$ref": "#/$defs/url"});
+        assert!(parsed(&local).unwrap().check(&json!("https://a")).is_ok());
+    }
+
+    #[test]
+    fn regular_expressions_run_in_linear_time_and_are_bounded() {
+        let backtracking = parsed(&json!({"type": "string", "pattern": "^(a+)+$"})).unwrap();
+        let input = Value::String(format!("{}b", "a".repeat(100_000)));
+        assert!(backtracking.check(&input).is_err());
+        assert!(
+            parsed(&json!({"pattern": "(?=a)a"})).is_err(),
+            "lookarounds need backtracking"
+        );
+        assert!(parsed(&json!({"pattern": "\\w{1000}"})).is_err());
+        let many = |count: usize| {
+            let properties: Map<String, Value> = (0..count)
+                .map(|index| (format!("p{index}"), json!({"pattern": "^a"})))
+                .collect();
+            json!({"properties": properties})
+        };
+        assert!(parsed(&many(PATTERNS)).is_ok());
+        assert!(parsed(&many(PATTERNS + 1)).is_err());
+        let keyed: Map<String, Value> = (0..=PATTERNS)
+            .map(|index| (format!("^p{index}"), json!({})))
+            .collect();
+        assert!(parsed(&json!({"patternProperties": keyed})).is_err());
+    }
+
+    #[test]
+    fn large_schemas_are_refused() {
+        let description = "d".repeat(SCHEMA_BYTES);
+        assert!(parsed(&json!({"description": description})).is_err());
+    }
+
+    #[test]
+    fn failures_name_paths_never_values() {
+        let schema = parsed(&json!({
+            "type": "object",
+            "properties": {"url": {"type": "string", "pattern": "^https://"}},
+            "additionalProperties": false
+        }))
+        .unwrap();
+        let error = schema
+            .check(&json!({"url": "http://secret-value", "other": "secret-other"}))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("/url"), "{error}");
+        assert!(!error.contains("secret"), "{error}");
     }
 }
