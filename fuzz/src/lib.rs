@@ -4,6 +4,7 @@
 
 mod authorization_request;
 mod claim_path;
+mod component;
 mod cookies;
 mod form;
 mod jws;
@@ -16,6 +17,7 @@ mod xml;
 
 pub use authorization_request::authorization_request;
 pub use claim_path::claim_path;
+pub use component::{component_calls, component_load, component_schema};
 pub use cookies::cookies;
 pub use form::form;
 pub use jws::jws;

@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::fmt;
 
 use jsonschema::{PatternOptions, Validator};
 use serde_json::Value;
@@ -19,16 +20,16 @@ const PATTERN_BYTES: usize = 64 << 10;
 
 /// A JSON Schema a component declares for its settings. References outside it are not
 /// resolved, and its regular expressions run in linear time.
-pub(crate) struct Schema {
+pub struct SettingsSchema {
     document: Value,
     validator: Validator,
     properties: BTreeSet<String>,
     secrets: BTreeSet<String>,
 }
 
-impl Schema {
-    pub(crate) fn parse(text: &str) -> WasmResult<Self> {
-        let invalid = |error: &dyn std::fmt::Display| {
+impl SettingsSchema {
+    pub fn parse(text: &str) -> WasmResult<Self> {
+        let invalid = |error: &dyn fmt::Display| {
             WasmError::new(
                 WasmErrorKind::Invalid,
                 format!("the component declares an unusable settings schema: {error}"),
@@ -75,15 +76,31 @@ impl Schema {
 
     /// `settings` with each top-level key spelt as the property it names, matched ignoring
     /// case, `_` and `-`: environment variables are read in lower case, so `API_KEY` sets
-    /// `apiKey`. Keys matching no property, or several, stay as they are.
-    pub(crate) fn named(&self, settings: Value) -> Value {
+    /// `apiKey`. Keys matching no property, or several, stay as they are, and so do keys whose
+    /// property another key names or matches too: no setting is lost.
+    pub fn named(&self, settings: Value) -> Value {
         let Value::Object(entries) = settings else {
             return settings;
         };
+        let spellings: Vec<Option<String>> = entries.keys().map(|key| self.spelling(key)).collect();
+        let contested = |property: &String| {
+            entries.contains_key(property)
+                || spellings
+                    .iter()
+                    .flatten()
+                    .filter(|spelt| *spelt == property)
+                    .count()
+                    > 1
+        };
+        let renamed: Vec<Option<String>> = spellings
+            .iter()
+            .map(|spelling| spelling.clone().filter(|property| !contested(property)))
+            .collect();
         Value::Object(
             entries
                 .into_iter()
-                .map(|(key, value)| (self.spelling(&key).unwrap_or(key), value))
+                .zip(renamed)
+                .map(|((key, value), spelling)| (spelling.unwrap_or(key), value))
                 .collect(),
         )
     }
@@ -104,17 +121,17 @@ impl Schema {
     }
 
     /// The schema as the component declared it.
-    pub(crate) fn document(&self) -> &Value {
+    pub fn document(&self) -> &Value {
         &self.document
     }
 
     /// The top-level properties marked `"writeOnly": true`.
-    pub(crate) fn secrets(&self) -> &BTreeSet<String> {
+    pub fn secrets(&self) -> &BTreeSet<String> {
         &self.secrets
     }
 
     /// Whether `settings` match; errors name each failing path, never a value.
-    pub(crate) fn check(&self, settings: &Value) -> WasmResult<()> {
+    pub fn check(&self, settings: &Value) -> WasmResult<()> {
         let problems: Vec<String> = self
             .validator
             .iter_errors(settings)
@@ -147,6 +164,14 @@ fn patterns(schema: &Value) -> usize {
     }
 }
 
+impl fmt::Debug for SettingsSchema {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SettingsSchema")
+            .field("document", &self.document)
+            .finish_non_exhaustive()
+    }
+}
+
 fn loose(key: &str) -> String {
     key.chars()
         .filter(|character| !KEY_SEPARATORS.contains(character))
@@ -155,7 +180,7 @@ fn loose(key: &str) -> String {
 }
 
 /// Settings checked by the schema a component declares, or required empty without one.
-pub(crate) fn check(schema: Option<&Schema>, settings: &Value) -> WasmResult<()> {
+pub(crate) fn check(schema: Option<&SettingsSchema>, settings: &Value) -> WasmResult<()> {
     match schema {
         Some(schema) => schema.check(settings),
         None if settings.as_object().is_none_or(serde_json::Map::is_empty) => Ok(()),
@@ -172,8 +197,8 @@ mod tests {
 
     use super::*;
 
-    fn parsed(schema: &Value) -> WasmResult<Schema> {
-        Schema::parse(&schema.to_string())
+    fn parsed(schema: &Value) -> WasmResult<SettingsSchema> {
+        SettingsSchema::parse(&schema.to_string())
     }
 
     #[test]
@@ -212,6 +237,20 @@ mod tests {
             .map(|index| (format!("^p{index}"), json!({})))
             .collect();
         assert!(parsed(&json!({"patternProperties": keyed})).is_err());
+    }
+
+    #[test]
+    fn keys_named_loosely_never_take_the_place_of_another_setting() {
+        let schema =
+            parsed(&json!({"properties": {"url": {}, "prefix": {}, "apiKey": {}}})).unwrap();
+        assert_eq!(
+            schema.named(json!({"url": 1, "URL": 2, "PREFIX": 3, "api_key": 4, "API-KEY": 5})),
+            json!({"url": 1, "URL": 2, "prefix": 3, "api_key": 4, "API-KEY": 5})
+        );
+        assert_eq!(
+            schema.named(json!({"URL": 2, "api_key": 4})),
+            json!({"url": 2, "apiKey": 4})
+        );
     }
 
     #[test]

@@ -1,0 +1,1 @@
+{"settings":{"claims":"{\"team\":\"red\",\"roles\":[\"a\",\"b\"]}","audience":"api","username":"jane","email":"jane@example.com","team":"red"},"value":"forbidden","route":{"method":"GET","path":"/hello","query":"201","headers":[["content-type","application/json"],["x-request-id","1"]],"body":"{}"},"event":"POST https://10.0.0.1/events\n{}"}

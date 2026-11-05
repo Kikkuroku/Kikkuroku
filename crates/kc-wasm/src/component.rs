@@ -36,7 +36,7 @@ use crate::observer::Call;
 use crate::outbound::Calls;
 use crate::point::ExtensionPoint;
 use crate::runtime::Runtime;
-use crate::settings::{self, Schema};
+use crate::settings::{self, SettingsSchema};
 use crate::text;
 
 /// The tenant of calls made while the component is installed.
@@ -63,8 +63,8 @@ struct Loaded {
     /// The hosts it declared it sends HTTP requests to.
     hosts: Arc<[String]>,
     points: BTreeSet<ExtensionPoint>,
-    installation: Option<Schema>,
-    usage: Option<Schema>,
+    installation: Option<SettingsSchema>,
+    usage: Option<SettingsSchema>,
 }
 
 impl Component {
@@ -112,7 +112,7 @@ impl Component {
             ExtensionPoint::Route => routes.as_ref().err(),
         };
         matching(&declared, exports)?;
-        let schema = |text: Option<String>| text.as_deref().map(Schema::parse).transpose();
+        let schema = |text: Option<String>| text.as_deref().map(SettingsSchema::parse).transpose();
         Ok(Self {
             name,
             loaded: Arc::new(Loaded {
@@ -209,12 +209,15 @@ impl Component {
 
     /// The JSON Schema of its installation settings, as it declared it.
     pub fn installation_schema(&self) -> Option<&Value> {
-        self.loaded.installation.as_ref().map(Schema::document)
+        self.loaded
+            .installation
+            .as_ref()
+            .map(SettingsSchema::document)
     }
 
     /// The JSON Schema of the settings of each use, as it declared it.
     pub fn usage_schema(&self) -> Option<&Value> {
-        self.loaded.usage.as_ref().map(Schema::document)
+        self.loaded.usage.as_ref().map(SettingsSchema::document)
     }
 
     /// The installation settings the component marks secret.

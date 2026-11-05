@@ -8,7 +8,7 @@ use kc_admin_api::transfer::{
 use kc_broker::Presets;
 use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{default_keys, provision_tenant};
-use kc_crypto::PasswordHashing;
+use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::{Realm, RealmId, Tenant, TenantId, Timestamp};
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
@@ -74,6 +74,7 @@ impl Fixture {
             .unwrap();
         let presets = Presets::built_in();
         let validators = ValidatorRegistry::new();
+        let verifiers = HashVerifiers::built_in();
         let planned = |snapshot: &Snapshot| {
             plan(
                 document,
@@ -81,6 +82,7 @@ impl Fixture {
                 CONVERGING,
                 &presets,
                 &validators,
+                &verifiers,
                 self.now,
             )
         };
@@ -94,6 +96,7 @@ impl Fixture {
             tx: tx.as_ref(),
             realm: &first.realm,
             hashing: HASHING,
+            verifiers: &verifiers,
             now: self.now,
         };
         if apply(&target, first.steps).await.is_ok() {

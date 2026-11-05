@@ -1,0 +1,1 @@
+{"type":"object","properties":{"api_key":{"type":"string","writeOnly":true},"API-KEY":{"type":"string"},"apiKey":{"const":"kc-fuzz-setting-value-0"}}}

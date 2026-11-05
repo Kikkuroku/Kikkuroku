@@ -3,7 +3,7 @@ name = "kc-fuzz"
 description = "cargo-fuzz targets for the keycloak-rs parsers"
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.97"
 publish = false
 
 [package.metadata]
@@ -25,10 +25,12 @@ kc-oidc = { path = "../crates/kc-oidc" }
 kc-saml = { path = "../crates/kc-saml" }
 kc-storage = { path = "../crates/kc-storage" }
 kc-storage-memory = { path = "../crates/kc-storage-memory" }
+kc-wasm = { path = "../crates/kc-wasm" }
 kc-xmlsec = { path = "../crates/kc-xmlsec" }
 libfuzzer-sys = "0.4"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["rt"] }
+tokio = { version = "1", features = ["rt", "time"] }
 url = "2.5"
 
 [dev-dependencies]
@@ -124,6 +126,27 @@ bench = false
 [[bin]]
 name = "saml_metadata"
 path = "fuzz_targets/saml_metadata.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "component_schema"
+path = "fuzz_targets/component_schema.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "component_calls"
+path = "fuzz_targets/component_calls.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "component_load"
+path = "fuzz_targets/component_load.rs"
 test = false
 doc = false
 bench = false

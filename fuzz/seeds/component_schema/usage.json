@@ -1,0 +1,1 @@
+{"type":"object","properties":{"behaviour":{"enum":["claim","loop"]},"claim":{"type":"string","pattern":"^[a-z_]{1,64}$"}},"additionalProperties":false}

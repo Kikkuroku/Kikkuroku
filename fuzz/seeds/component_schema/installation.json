@@ -1,0 +1,1 @@
+{"type":"object","properties":{"prefix":{"type":"string"},"apiKey":{"type":"string","writeOnly":true},"url":{"type":"string"}},"required":["prefix"],"additionalProperties":false}
