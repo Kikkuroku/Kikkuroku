@@ -43,7 +43,7 @@ Exported password credentials move in as hashes: `pbkdf2-sha256`, `pbkdf2-sha512
 `kc_crypto::KeycloakPassword`; anything else (plain `pbkdf2`, unknown parameters) answers 400
 and creates no user. `serviceAccountClientId` is not filled in.
 
-| `GET/POST /clients` (`clientId` exact), `GET/PUT/DELETE /clients/{id}` | native clients as JSON: `publicClient` ↔ `authentication`, a written `secret` ↔ `authentication.secret` (at least 32 characters, never read back), `standardFlowEnabled`/`serviceAccountsEnabled` and the `oauth2.device.authorization.grant.enabled`/`standard.token.exchange.enabled`/`oidc.ciba.grant.enabled`/`oauth2.jwt.authorization.grant.enabled` attributes ↔ grant types, `oauth2.jwt.authorization.grant.idp` (`##`-separated aliases) ↔ `assertionProviders`, `access.token.lifespan`, `standard.token.exchange.enableRefreshRequestedTokenType` (`NO`, `SAME_SESSION`), `dpop.bound.access.tokens` (`requireDpop`), `tls.client.certificate.bound.access.tokens` (`requireCertificateBinding`), `request.object.required` (`not required` ↔ optional, every other value ↔ required, read back as `request or request_uri`) and `request.object.signature.alg` (`any` and `none` ↔ any asymmetric algorithm) ↔ `requestObjects`, `authorization.signed.response.alg` ↔ `authorizationResponseAlgorithm`, `ciba.backchannel.token.delivery.mode` and `ciba.backchannel.client.notification.endpoint` ↔ `ciba` (empty clears), `id.token.encrypted.response.*`, `user.info.encrypted.response.*` and `request.object.encryption.*` (`alg` and `enc`) ↔ `encryption.idToken`, `encryption.userinfo` and `requestObjects.encryption` (an empty `alg` turns encryption off, or leaves request objects unrestricted; an `enc` alone changes encryption that is on; unsupported algorithms such as `RSA1_5` are refused), `use.jwks.url`/`jwks.url` and `use.jwks.string`/`jwks.string` ↔ `encryption.jwksUri`/`jwks` (a URL in use wins, a switch turned off clears its keys; keys of `client-jwt` authentication are not mapped), `external.token.enabled`/`external.token.idp` (`##`-separated aliases) ↔ `storedTokenProviders` (`false` clears), and `post.logout.redirect.uris` (`+`, `##`-separated) ↔ OIDC settings, client scopes by name ↔ bindings by id; `PUT` merges onto a `GET`; a client created or imported without `fullScopeAllowed` gets Keycloak's `true`, not the native `false`. SAML clients read as `protocol: saml` without settings; writing a client of another protocol than `openid-connect` is refused (SAML attributes are not mapped yet) |
+| `GET/POST /clients` (`clientId` exact), `GET/PUT/DELETE /clients/{id}` | native clients as JSON: `publicClient` ↔ `authentication`, a written `secret` ↔ `authentication.secret` (at least 32 characters, never read back), `standardFlowEnabled`/`serviceAccountsEnabled` and the `oauth2.device.authorization.grant.enabled`/`standard.token.exchange.enabled`/`oidc.ciba.grant.enabled`/`oauth2.jwt.authorization.grant.enabled` attributes ↔ grant types, `oauth2.jwt.authorization.grant.idp` (`##`-separated aliases) ↔ `assertionProviders`, `access.token.lifespan`, `standard.token.exchange.enableRefreshRequestedTokenType` (`NO`, `SAME_SESSION`), `impersonation.token-exchange.enabled` (the attribute of a widely used impersonation extension) ↔ `impersonation` (`enabled` only for `true`), `dpop.bound.access.tokens` (`requireDpop`), `tls.client.certificate.bound.access.tokens` (`requireCertificateBinding`), `request.object.required` (`not required` ↔ optional, every other value ↔ required, read back as `request or request_uri`) and `request.object.signature.alg` (`any` and `none` ↔ any asymmetric algorithm) ↔ `requestObjects`, `authorization.signed.response.alg` ↔ `authorizationResponseAlgorithm`, `ciba.backchannel.token.delivery.mode` and `ciba.backchannel.client.notification.endpoint` ↔ `ciba` (empty clears), `id.token.encrypted.response.*`, `user.info.encrypted.response.*` and `request.object.encryption.*` (`alg` and `enc`) ↔ `encryption.idToken`, `encryption.userinfo` and `requestObjects.encryption` (an empty `alg` turns encryption off, or leaves request objects unrestricted; an `enc` alone changes encryption that is on; unsupported algorithms such as `RSA1_5` are refused), `use.jwks.url`/`jwks.url` and `use.jwks.string`/`jwks.string` ↔ `encryption.jwksUri`/`jwks` (a URL in use wins, a switch turned off clears its keys; keys of `client-jwt` authentication are not mapped), `external.token.enabled`/`external.token.idp` (`##`-separated aliases) ↔ `storedTokenProviders` (`false` clears), and `post.logout.redirect.uris` (`+`, `##`-separated) ↔ OIDC settings, client scopes by name ↔ bindings by id; `PUT` merges onto a `GET`; a client created or imported without `fullScopeAllowed` gets Keycloak's `true`, not the native `false`. SAML clients read as `protocol: saml` without settings; writing a client of another protocol than `openid-connect` is refused (SAML attributes are not mapped yet) |
 | `POST /clients/{id}/client-secret` | `POST /clients/{id}/secret`: a fresh secret, `{"type": "secret", "value"}` |
 | `GET /clients/{id}/service-account-user` | same |
 | `GET /admin/realms/{realm}` | `GET` of the realm: `id`, `realm`, `displayName`, `enabled` |
@@ -59,6 +59,25 @@ Realm roles report the realm name as `containerId`. `GET /clients/{id}/client-se
 (`directAccessGrantsEnabled`) is not supported: it is accepted and reported as `false`. Only the
 first of several `operationTypes`/`resourceTypes` filters is applied. `userProfileMetadata` lists
 no groups and no validators.
+
+## Impersonation
+
+Applications that impersonate users through a widely used Keycloak extension exchange the
+actor's access token with `requested_subject` at the token endpoint and read two claims through
+session note mappers. The native impersonation (m18-grants.md) answers them unchanged:
+
+| The extension | keycloak-rs |
+|---------------|-------------|
+| client attribute `impersonation.token-exchange.enabled` | `OidcSettings::impersonation` (above) |
+| `realm-management: impersonation` | the same role, and the target's roles supervised by the actor's |
+| note `IMPERSONATOR_ID` on the target's session, read as `impersonator.id` | the same note on the impersonation session |
+| note `impersonation.target` on the actor's session, read as `impersonate_target` | the same note, derived while the impersonation session lasts |
+| a self-targeted exchange ends it | the same |
+| `act` in the target's tokens | `act: {"sub": <actor id>}` |
+
+The dedicated `…/protocol/openid-connect/impersonate` endpoint (m18-grants.md, off by default)
+takes `target` instead of `requested_subject`. Session note mappers are configured through the
+native API: Keycloak's protocol mappers are not imported yet.
 
 ## Realm import
 

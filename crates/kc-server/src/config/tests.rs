@@ -500,3 +500,18 @@ module_max_bytes = 1048576
         Ok(())
     });
 }
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn the_impersonation_endpoint_is_off_until_enabled() {
+    Jail::expect_with(|jail| {
+        assert!(!ServerConfig::default().impersonation.endpoint);
+        jail.set_env("KC_IMPERSONATION__ENDPOINT", "true");
+        let config: ServerConfig = ServerConfig::figment(None).extract()?;
+        assert!(config.impersonation.endpoint);
+        Ok(())
+    });
+}

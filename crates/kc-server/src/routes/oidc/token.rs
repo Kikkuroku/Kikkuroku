@@ -6,8 +6,8 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use kc_model::GrantType;
 use kc_oidc::grant::TokenAnswer;
-use kc_oidc::token_response_for;
 use kc_oidc::vocabulary::param;
+use kc_oidc::{OAuthResult, Params, token_response_for};
 
 use super::{Protocol, error_code, form, no_store, realm_labels, settle, with_cors};
 use crate::context::RealmRequest;
@@ -22,8 +22,19 @@ pub(crate) async fn token(
     headers: HeaderMap,
     body: Result<RawForm, RawFormRejection>,
 ) -> Result<Response, ApiError> {
-    let protocol = Protocol::load(&state, &request).await?;
-    let params = form(body);
+    answer(&state, request, &headers, form(body), oidc::TOKEN).await
+}
+
+/// Answers the token request `params` posted to `endpoint`, the path below the realm's
+/// protocol that client assertions and DPoP proofs may name.
+pub(super) async fn answer(
+    state: &AppState,
+    request: RealmRequest,
+    headers: &HeaderMap,
+    params: OAuthResult<Params>,
+    endpoint: &str,
+) -> Result<Response, ApiError> {
+    let protocol = Protocol::load(state, &request).await?;
     let grant = params
         .as_ref()
         .ok()
@@ -35,17 +46,17 @@ pub(crate) async fn token(
             Err(err) => return (None, Err(err)),
         };
         let client = match protocol
-            .client(&state, &request, &headers, &params, oidc::TOKEN)
+            .client(state, &request, headers, &params, endpoint)
             .await
         {
             Ok(client) => client,
             Err(err) => return (None, Err(err)),
         };
-        let dpop = match protocol.dpop(&request, &headers, oidc::TOKEN).await {
+        let dpop = match protocol.dpop(&request, headers, endpoint).await {
             Ok(dpop) => dpop,
             Err(err) => return (Some(client), Err(err)),
         };
-        let ctx = protocol.grant(&state, &request, &client, dpop.as_ref());
+        let ctx = protocol.grant(state, &request, &client, dpop.as_ref());
         let response = match state.oidc().tokens.answer(&ctx, &params).await {
             Ok(TokenAnswer::Tokens(response)) => {
                 token_response_for(&client, response, state.oidc().jwks.as_ref())
@@ -58,9 +69,9 @@ pub(crate) async fn token(
         (Some(client), response)
     }
     .await;
-    let realm = realm_labels(&state, &request);
+    let realm = realm_labels(state, &request);
     let settled = settle(request.tx, result).await;
     telemetry::token_request(grant, error_code(&settled), realm);
     let response = settled.map(|response| no_store(Json(response)));
-    Ok(with_cors(&headers, client.as_ref(), response))
+    Ok(with_cors(headers, client.as_ref(), response))
 }

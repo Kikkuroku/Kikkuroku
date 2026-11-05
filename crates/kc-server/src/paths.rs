@@ -44,6 +44,7 @@ pub(crate) const OIDC: &str = "/protocol/openid-connect";
 pub(crate) mod oidc {
     pub(crate) const CERTS: &str = "/certs";
     pub(crate) const TOKEN: &str = "/token";
+    pub(crate) const IMPERSONATE: &str = "/impersonate";
     pub(crate) const INTROSPECT: &str = "/token/introspect";
     pub(crate) const REVOKE: &str = "/revoke";
     pub(crate) const USERINFO: &str = "/userinfo";

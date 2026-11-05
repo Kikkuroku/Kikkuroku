@@ -132,6 +132,15 @@ impl UserSession {
         }
     }
 
+    /// The session with `notes` added, replacing notes of the same names.
+    #[must_use]
+    pub fn with_notes(self, notes: impl IntoIterator<Item = (String, String)>) -> Self {
+        Self {
+            notes: self.notes.into_iter().chain(notes).collect(),
+            ..self
+        }
+    }
+
     #[must_use]
     pub fn refreshed(self, now: Timestamp, expires_at: Timestamp) -> Self {
         Self {
@@ -271,6 +280,36 @@ mod tests {
     const AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64)";
     const BLANK: &str = " \t";
     const FILLER: &str = "x";
+    const NOTE: &str = "note";
+    const OTHER_NOTE: &str = "other";
+
+    fn session(start: Timestamp) -> UserSession {
+        UserSession::new(
+            UserSessionId::generate(),
+            TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
+            UserId::generate(),
+            SessionKind::Online,
+            start,
+            start + TimeDelta::hours(1),
+        )
+    }
+
+    #[test]
+    fn notes_are_added_and_replace_those_of_the_same_name() {
+        let noted = session(Utc::now())
+            .with_notes([(NOTE.to_owned(), AGENT.to_owned())])
+            .with_notes([
+                (NOTE.to_owned(), FILLER.to_owned()),
+                (OTHER_NOTE.to_owned(), AGENT.to_owned()),
+            ]);
+        assert_eq!(
+            noted.notes,
+            StringMap::from([
+                (NOTE.to_owned(), FILLER.to_owned()),
+                (OTHER_NOTE.to_owned(), AGENT.to_owned()),
+            ])
+        );
+    }
 
     #[test]
     fn user_agents_are_trimmed_and_cut() {
@@ -298,15 +337,7 @@ mod tests {
         let otp = Assurance::default()
             .with_level(AuthenticationLevel::new(2), later)
             .with_method(AuthenticationMethod::OneTimePassword);
-        let session = UserSession::new(
-            UserSessionId::generate(),
-            TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
-            UserId::generate(),
-            SessionKind::Online,
-            start,
-            start + TimeDelta::hours(1),
-        )
-        .signed_in(SignIn::Fresh(password.clone()), start);
+        let session = session(start).signed_in(SignIn::Fresh(password.clone()), start);
         assert_eq!(session.authenticated_at, start);
         assert_eq!(
             session.clone().signed_in(SignIn::SingleSignOn, later),

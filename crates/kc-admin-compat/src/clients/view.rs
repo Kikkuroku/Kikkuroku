@@ -112,6 +112,12 @@ fn keycloak_attributes(oidc: &Value, grants: &[String]) -> BTreeMap<String, Stri
                 Some(granted(grants, GrantType::TokenExchange).to_string()),
             ),
             (
+                attribute::IMPERSONATION_EXCHANGE,
+                member(oidc, client::IMPERSONATION)
+                    .as_str()
+                    .map(|mode| (mode == client::IMPERSONATION_ENABLED).to_string()),
+            ),
+            (
                 attribute::CIBA_GRANT,
                 Some(granted(grants, GrantType::Ciba).to_string()),
             ),

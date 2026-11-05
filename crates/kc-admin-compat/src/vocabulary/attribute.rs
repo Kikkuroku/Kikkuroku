@@ -3,6 +3,9 @@
 pub(crate) const ACCESS_TOKEN_LIFESPAN: &str = "access.token.lifespan";
 pub(crate) const DEVICE_GRANT: &str = "oauth2.device.authorization.grant.enabled";
 pub(crate) const TOKEN_EXCHANGE: &str = "standard.token.exchange.enabled";
+/// Whether token exchange may impersonate users (`requested_subject`): `true` or `false`, as a
+/// widely used Keycloak extension names it.
+pub(crate) const IMPERSONATION_EXCHANGE: &str = "impersonation.token-exchange.enabled";
 pub(crate) const JWT_AUTHORIZATION_GRANT: &str = "oauth2.jwt.authorization.grant.enabled";
 /// The aliases of the identity providers whose assertions the client may exchange,
 /// separated by `LIST_SEPARATOR`.

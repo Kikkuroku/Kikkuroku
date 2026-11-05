@@ -61,6 +61,13 @@ impl KcClient {
             .attribute(attribute::EXCHANGED_REFRESH_TOKENS)
             .and_then(|keycloak| translated(&attribute::EXCHANGED_REFRESH_TOKEN_MODES, keycloak))
             .map(Value::from);
+        let impersonation = self
+            .attribute(attribute::IMPERSONATION_EXCHANGE)
+            .map(|value| match value {
+                attribute::TRUE => client::IMPERSONATION_ENABLED,
+                _ => client::IMPERSONATION_DISABLED,
+            })
+            .map(Value::from);
         let require_dpop = self
             .attribute(attribute::DPOP_BOUND_ACCESS_TOKENS)
             .map(|value| Value::Bool(value == attribute::TRUE));
@@ -90,6 +97,7 @@ impl KcClient {
                 (client::STORED_TOKEN_PROVIDERS, stored_token_providers),
                 (client::ENCRYPTION, encryption),
                 (client::EXCHANGED_REFRESH_TOKENS, exchanged_refresh_tokens),
+                (client::IMPERSONATION, impersonation),
                 (client::REQUIRE_DPOP, require_dpop),
                 (
                     client::REQUIRE_CERTIFICATE_BINDING,

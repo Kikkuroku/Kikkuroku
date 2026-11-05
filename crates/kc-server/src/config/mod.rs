@@ -3,6 +3,7 @@ mod components;
 mod defaults;
 mod encryption;
 mod health;
+mod impersonation;
 mod jobs;
 mod listeners;
 mod outbound;
@@ -35,6 +36,7 @@ pub use self::encryption::{
     TransitPath,
 };
 pub use self::health::HealthConfig;
+pub use self::impersonation::ImpersonationConfig;
 pub use self::jobs::{JobsConfig, OutboxConfig};
 pub use self::listeners::{
     CertificateHeader, ClientCertificateConfig, ForwardedHeader, HttpConfig, ManagementConfig,
@@ -110,6 +112,7 @@ pub struct ServerConfig {
     pub client_certificates: Option<ClientCertificateConfig>,
     pub admin: AdminConfig,
     pub account: AccountConfig,
+    pub impersonation: ImpersonationConfig,
     pub password_hashing: PasswordHashingConfig,
     /// What every tenant may use unless its own limits, set through the admin API and applied
     /// at once on every instance, say otherwise; unset limits are unlimited.
@@ -196,6 +199,7 @@ impl Default for ServerConfig {
             client_certificates: None,
             admin: AdminConfig::default(),
             account: AccountConfig::default(),
+            impersonation: ImpersonationConfig::default(),
             password_hashing: PasswordHashingConfig::default(),
             limits: TenantLimits::default(),
             import: ImportConfig::default(),

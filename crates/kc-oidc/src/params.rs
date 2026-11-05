@@ -180,6 +180,23 @@ impl Params {
         }
     }
 
+    /// `self` without any value of `name`.
+    #[must_use]
+    pub fn without(self, name: &str) -> Self {
+        Self {
+            first: self
+                .first
+                .into_iter()
+                .filter(|(present, _)| present != name)
+                .collect(),
+            later: self
+                .later
+                .into_iter()
+                .filter(|(present, _)| present != name)
+                .collect(),
+        }
+    }
+
     pub fn get(&self, name: &str) -> Option<&str> {
         self.first.get(name).map(String::as_str)
     }
@@ -329,5 +346,21 @@ mod tests {
         .with(param::RESOURCE, REPLACEMENT);
         assert_eq!(params.values(param::RESOURCE), [REPLACEMENT]);
         assert_eq!(params.get(param::RESOURCE), Some(REPLACEMENT));
+    }
+
+    #[test]
+    fn without_removes_every_value_and_nothing_else() {
+        const ORDERS: &str = "https://orders.example";
+        const CLIENT: &str = "spa";
+        let params = Params::parse(pairs(&[
+            (param::RESOURCE, ORDERS),
+            (param::CLIENT_ID, CLIENT),
+            (param::RESOURCE, ORDERS),
+        ]))
+        .unwrap();
+        let removed = params.clone().without(param::RESOURCE);
+        assert_eq!(removed.values(param::RESOURCE), Vec::<&str>::new());
+        assert_eq!(removed.get(param::CLIENT_ID), Some(CLIENT));
+        assert_eq!(params.clone().without(param::SCOPE), params);
     }
 }

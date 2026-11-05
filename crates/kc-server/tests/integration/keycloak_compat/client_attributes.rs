@@ -31,7 +31,7 @@ const DEFAULT_CONTENT: &str = "A128CBC-HS256";
 
 impl Server {
     /// The Keycloak and the native view of the client `id`.
-    async fn both_views(&self, id: &str) -> (Value, Value) {
+    pub(super) async fn both_views(&self, id: &str) -> (Value, Value) {
         let keycloak = self
             .call(Method::GET, &format!("{KEYCLOAK}/clients/{id}"), None)
             .await;
@@ -44,7 +44,7 @@ impl Server {
         )
     }
 
-    async fn update_attributes(&self, id: &str, attributes: Value) {
+    pub(super) async fn update_attributes(&self, id: &str, attributes: Value) {
         let updated = self
             .call(
                 Method::PUT,

@@ -23,6 +23,7 @@ mod extensions;
 mod failover;
 mod federation_sync;
 mod http;
+mod impersonation;
 mod instances;
 mod invitations;
 mod journeys;

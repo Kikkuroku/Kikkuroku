@@ -12,6 +12,7 @@ mod client_encryption;
 mod client_policy;
 mod dpop;
 mod grants;
+mod impersonation;
 mod jwt_bearer;
 mod logout;
 mod mtls;

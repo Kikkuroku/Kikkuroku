@@ -10,6 +10,7 @@ pub mod dpop;
 pub mod endpoint;
 mod error;
 pub mod grant;
+mod impersonation;
 mod issue;
 pub mod logout;
 pub mod organization;
