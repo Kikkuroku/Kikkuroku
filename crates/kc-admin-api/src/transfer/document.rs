@@ -16,20 +16,22 @@ use serde_json::Value;
 use url::Url;
 
 use crate::representation::{
-    ClientAuthenticationRepresentation, ConsentRepresentation, IdentityProviderLinkRepresentation,
-    IdpMappingRepresentation, MembershipTypeRepresentation, OidcRepresentation,
-    OrganizationAdminRepresentation, ProtocolMapperRepresentation,
+    ClientAuthenticationRepresentation, ConsentRepresentation, ExtensionRepresentation,
+    IdentityProviderLinkRepresentation, IdpMappingRepresentation, MembershipTypeRepresentation,
+    OidcRepresentation, OrganizationAdminRepresentation, ProtocolMapperRepresentation,
     ProviderAuthenticationRepresentation, ProviderConfigRepresentation, RealmRepresentation,
     SamlRepresentation, ScopeBindingRepresentation, ScopeParameterRepresentation,
     TenantRepresentation, yes,
 };
 
 mod authorization;
+mod extensions;
 
 pub use self::authorization::{
     AuthorizationDocument, ProtectsDocument, ResourceDocument, ResourcePermissionDocument,
     ResourceScopeDocument, SelectionDocument,
 };
+pub use self::extensions::{ExtensionModuleDocument, ModuleBytes};
 
 const UNSUPPORTED_VERSION: &str = "unsupported format version";
 
@@ -72,6 +74,10 @@ pub struct RealmDocument {
     /// The realm's texts by locale and message key, replacing the built-in ones.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub localization: BTreeMap<Locale, StringMap>,
+    /// The WebAssembly components installed in the realm; secret settings only when secrets
+    /// are exported.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extensions: Vec<ExtensionRepresentation>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub client_scopes: Vec<ClientScopeDocument>,
     /// Realm roles.
@@ -97,6 +103,9 @@ pub struct RealmDocument {
     /// Fine-grained admin permissions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub permissions: Vec<PermissionDocument>,
+    /// The modules of the components, last as they are large.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extension_modules: Vec<ExtensionModuleDocument>,
 }
 
 /// A tenant with all of its realms, for moving tenants between installations.

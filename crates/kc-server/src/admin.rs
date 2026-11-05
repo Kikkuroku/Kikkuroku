@@ -86,7 +86,8 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
     .with_invitations(Arc::new(MailedInvitations::new(state.clone())))
     .with_user_mails(Arc::new(MailedUserNotices::new(state.clone())))
     .with_components(state.realm_components())
-    .with_default_limits(state.config().limits);
+    .with_default_limits(state.config().limits)
+    .with_document_limit(state.config().admin.document_max_bytes);
     kc_admin_api::router(match state.extensions().authorizer() {
         Some(authorizer) => admin.with_authorizer(authorizer),
         None => admin,

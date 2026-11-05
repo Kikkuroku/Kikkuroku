@@ -105,6 +105,33 @@ fn environment_overrides_file_and_defaults() {
     clippy::result_large_err,
     reason = "figment::Jail returns figment errors"
 )]
+fn health_settings_come_from_the_file_and_the_environment() {
+    Jail::expect_with(|jail| {
+        jail.create_file(CONFIG_FILE, "[health]\ninterval_secs = 10\n")?;
+        jail.set_env("KC_HEALTH__MAX_CLOCK_SKEW_MILLIS", "500");
+        let config: ServerConfig = ServerConfig::figment(Some(Path::new(CONFIG_FILE))).extract()?;
+        assert_eq!(
+            config.health,
+            HealthConfig {
+                interval_secs: NonZeroU64::new(10).unwrap(),
+                max_clock_skew_millis: NonZeroU64::new(500).unwrap(),
+                ..HealthConfig::default()
+            }
+        );
+        assert_eq!(HealthConfig::default().interval_secs.get(), 5);
+        assert_eq!(HealthConfig::default().max_clock_skew_millis.get(), 2_000);
+        assert_eq!(HealthConfig::default().pool_saturation_percent.get(), 90);
+        assert_eq!(HealthConfig::default().outbox_lag_secs.get(), 300);
+        assert_eq!(HealthConfig::default().component_failure_percent.get(), 50);
+        Ok(())
+    });
+}
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
 fn storage_encryption_keys_come_from_the_file_and_the_environment() {
     Jail::expect_with(|jail| {
         jail.create_file(

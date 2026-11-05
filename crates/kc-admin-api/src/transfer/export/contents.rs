@@ -6,10 +6,10 @@ use futures::{TryStreamExt, stream};
 use kc_core::Administration;
 use kc_model::authz::{AdminPermission, Grant, Policy, PolicyOwner, PolicyRule, Targets};
 use kc_model::{
-    Alias, AuthenticationFlowId, Client, ClientId, ClientScope, CredentialData, FederatedIdentity,
-    GrantType, Group, GroupId, IdentityProvider, IdentityProviderMapper, LocalizedTexts,
-    Organization, OrganizationMember, Realm, RealmContext, Role, RoleContainer, RoleId, SecretHash,
-    User, UserConsent, UserId, UserOrigin, Username,
+    Alias, AuthenticationFlowId, Client, ClientId, ClientScope, CredentialData, ExtensionModule,
+    FederatedIdentity, GrantType, Group, GroupId, IdentityProvider, IdentityProviderMapper,
+    LocalizedTexts, Organization, OrganizationMember, Realm, RealmContext, RealmExtension, Role,
+    RoleContainer, RoleId, SecretHash, User, UserConsent, UserId, UserOrigin, Username,
 };
 use kc_storage::{ClientQuery, Page, StorageResult, TenantTransaction, UserQuery};
 
@@ -49,6 +49,10 @@ pub struct Contents {
     pub localization: Vec<LocalizedTexts>,
     /// What the clients acting as resource servers hold.
     pub servers: BTreeMap<ClientId, ServerContents>,
+    /// The WebAssembly components installed in the realm.
+    pub extensions: Vec<RealmExtension>,
+    /// The modules they run.
+    pub modules: Vec<ExtensionModule>,
 }
 
 /// A local user with what a document shows of them.
@@ -133,6 +137,7 @@ impl Contents {
         .into_iter()
         .flatten()
         .collect();
+        let (extensions, modules) = super::extensions::load(tx, ctx).await?;
         Ok(Self {
             flows: tx
                 .authentication_flows()
@@ -156,6 +161,8 @@ impl Contents {
             roles,
             service_accounts,
             users,
+            extensions,
+            modules,
             realm,
             administration,
         })

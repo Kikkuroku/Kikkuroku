@@ -156,6 +156,13 @@ pub mod violation;
 
 pub mod document;
 
+/// The extension points a realm's component implements, by the use naming it.
+pub mod point {
+    pub const PROTOCOL_MAPPER: &str = "protocol-mapper";
+    pub const IDP_MAPPER: &str = "idp-mapper";
+    pub const PROFILE_VALIDATOR: &str = "profile-validator";
+}
+
 /// File extensions of documents.
 pub mod extension {
     pub const JSON: &str = "json";
@@ -183,6 +190,7 @@ pub mod derivation {
     pub const RESOURCE: &str = "imported-resource";
     pub const SERVER_POLICY: &str = "imported-server-policy";
     pub const RESOURCE_PERMISSION: &str = "imported-resource-permission";
+    pub const EXTENSION: &str = "imported-extension";
 }
 
 /// Entity tags of `ETag` and `If-Match` (RFC 9110 section 8.8.3).

@@ -13,10 +13,11 @@ use super::realm_route;
 use crate::api::{Api, Doc, get};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids};
-use crate::representation::IdentityProviderMapperRepresentation;
+use crate::representation::{IdentityProviderMapperRepresentation, IdpMappingRepresentation};
 use crate::request::{AdminRequest, Change, ManageIdentityProviders, ViewIdentityProviders};
+use crate::usage::{ComponentUse, check_uses};
 use crate::version::{Precondition, Versioned};
-use crate::vocabulary::{capture, document as member, segment, tag};
+use crate::vocabulary::{capture, document as member, point, segment, tag};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -115,6 +116,18 @@ async fn grantable<P: Sync>(
         .chain(group.map(|group| (mapping.at(member::GROUP), Reference::Group(group))))
         .collect();
     request.known(references).await?;
+    if let IdpMappingRepresentation::Custom { provider, config } = &body.mapping {
+        check_uses(
+            request,
+            [ComponentUse::new(
+                point::IDP_MAPPER,
+                provider,
+                config,
+                mapping,
+            )],
+        )
+        .await?;
+    }
     if let Some(role) = role {
         request.may_hand_out([role]).await?;
     }

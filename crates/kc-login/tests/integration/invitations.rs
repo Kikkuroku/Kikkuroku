@@ -237,7 +237,9 @@ impl Fixture {
                 .map(|&(name, value)| (name.to_owned(), value.to_owned())),
         );
         Box::pin(self.with_browser(jar, async |browser| {
-            self.service.answer(browser, session, form).await.unwrap()
+            Box::pin(self.service.answer(browser, session, form))
+                .await
+                .unwrap()
         }))
         .await
     }
