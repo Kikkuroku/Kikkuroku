@@ -174,7 +174,8 @@ or more actions, all required (`ManageOrganizationUsers`: organizations and user
 addressed realm or on the organization the path names.
 
 `view-events` reads admin events (`manage-events` implies it); `impersonation` allows the
-impersonation token exchange (m18-grants.md). `query-users` allows user queries
+impersonation token exchange (m18-grants.md) for users whose roles the holder all supervises
+(role supervision, below). `query-users` allows user queries
 (`POST /users/query` and `/count`), which then show only the users fine-grained permissions let
 the admin view (as in Keycloak, where `query-users` alone lists nobody); `view-users` and
 `manage-users` include it and show everyone. `query-groups`/`-clients`/`-realms` exist and are
