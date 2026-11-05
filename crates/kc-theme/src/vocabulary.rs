@@ -80,6 +80,16 @@ pub mod autocomplete {
     ];
 }
 
+/// The folders of an operator's theme directory.
+pub mod directory {
+    /// Templates, replacing the built-in ones of the same name.
+    pub const TEMPLATES: &str = "templates";
+    /// Files the pages load, replacing the built-in ones of the same name.
+    pub const STATIC: &str = "static";
+    /// Between a folder and a file name in the paths of theme files.
+    pub const SEPARATOR: &str = "/";
+}
+
 /// Files the pages load, by name.
 pub mod asset {
     pub const STYLESHEET: &str = "login.css";

@@ -22,7 +22,6 @@ use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
 use kc_oidc::registration::HostResolver;
 use kc_oidc::{KeySource, MapperRegistry};
 use kc_storage::Store;
-use kc_theme::{PageRenderer, Theme, UnavailableTheme};
 
 use crate::authentication_channel::HttpAuthenticationChannel;
 use crate::backchannel::HttpBackchannelNotifier;
@@ -42,6 +41,7 @@ use crate::paths::{OIDC, oidc};
 use crate::provider_http::ProviderHttp;
 use crate::smtp_tokens::HttpSmtpTokens;
 use crate::telemetry::EventCounter;
+use crate::theme::ThemeCell;
 use crate::webhook::{WEBHOOK_SINK, WebhookSink};
 
 /// The id realms name the logging listener by.
@@ -49,17 +49,6 @@ pub const LOG_LISTENER: &str = "log";
 
 fn built_in_id(id: &'static str) -> ProviderId {
     ProviderId::from_builtin(id)
-}
-
-/// The built-in theme, or a stand-in failing every page when it could not be built.
-fn built_in_theme() -> Arc<dyn PageRenderer> {
-    match Theme::built_in() {
-        Ok(theme) => Arc::new(theme),
-        Err(err) => {
-            tracing::error!(error = %err, "the built-in theme could not be built");
-            Arc::new(UnavailableTheme::new(&err))
-        }
-    }
 }
 
 /// The built-in e-mail templates, or a stand-in failing every e-mail when they could not be
@@ -99,7 +88,8 @@ pub struct OidcServices {
     pub keys: Arc<dyn KeySource>,
     pub jwks: Arc<dyn JwksResolver>,
     pub login: LoginService,
-    pub theme: Arc<dyn PageRenderer>,
+    /// The login pages' theme, replaced while the server runs when it has a directory.
+    pub theme: Arc<ThemeCell>,
     pub backchannel: Arc<dyn BackchannelNotifier>,
     /// Tells users' authentication devices about backchannel authentication requests.
     pub channel: Arc<dyn AuthenticationChannel>,
@@ -131,7 +121,7 @@ impl Default for OidcServices {
             )
             .with_federations(Extensions::default().federations())
             .with_password_verifiers(Extensions::default().password_verifiers()),
-            theme: built_in_theme(),
+            theme: Arc::new(ThemeCell::default()),
             backchannel: Arc::new(NoBackchannel),
             channel: Arc::new(NoAuthenticationChannel),
             client_notifier: Arc::new(NoClientNotifier),

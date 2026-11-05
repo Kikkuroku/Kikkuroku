@@ -14,6 +14,7 @@ mod storage;
 mod telemetry;
 #[cfg(test)]
 mod tests;
+mod theme;
 mod webhook;
 
 use std::collections::BTreeMap;
@@ -52,6 +53,7 @@ pub use self::public_url::PublicUrl;
 pub(crate) use self::reference::resolve as resolve_reference;
 pub use self::storage::{CacheConfig, CacheInvalidation, Migrations, PoolConfig, StorageConfig};
 pub use self::telemetry::{LogConfig, LogFormat, SampleRatio, TelemetryConfig};
+pub use self::theme::ThemeConfig;
 pub use self::webhook::{WebhookConfig, WebhookDeliveryConfig, WebhookSecret};
 
 /// Names of the configuration sources.
@@ -113,6 +115,7 @@ pub struct ServerConfig {
     pub admin: AdminConfig,
     pub account: AccountConfig,
     pub impersonation: ImpersonationConfig,
+    pub theme: ThemeConfig,
     pub password_hashing: PasswordHashingConfig,
     /// What every tenant may use unless its own limits, set through the admin API and applied
     /// at once on every instance, say otherwise; unset limits are unlimited.
@@ -200,6 +203,7 @@ impl Default for ServerConfig {
             admin: AdminConfig::default(),
             account: AccountConfig::default(),
             impersonation: ImpersonationConfig::default(),
+            theme: ThemeConfig::default(),
             password_hashing: PasswordHashingConfig::default(),
             limits: TenantLimits::default(),
             import: ImportConfig::default(),

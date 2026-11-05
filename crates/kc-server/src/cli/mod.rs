@@ -5,6 +5,7 @@
 mod migrate;
 mod rekey;
 mod serve;
+mod theme;
 mod transfer;
 
 use std::error::Error;
@@ -20,6 +21,7 @@ use tracing_appender::non_blocking::NonBlocking;
 use self::migrate::migrate;
 use self::rekey::{RekeyArgs, rekey};
 use self::serve::serve;
+use self::theme::{ThemeArgs, theme};
 use self::transfer::{ExportArgs, ImportArgs, export, import};
 use crate::components::ComponentCalls;
 use crate::extension::{self, Extension, Extensions};
@@ -53,6 +55,8 @@ enum Command {
     /// Apply the database migrations of this build and exit, ahead of a rolling update of
     /// instances that verify the schema.
     Migrate,
+    /// The operator's theme directory: list the built-in files, or copy some in to change them.
+    Theme(ThemeArgs),
 }
 
 /// Runs the command line with `extensions` compiled in.
@@ -67,7 +71,8 @@ pub fn main(extensions: &[Box<dyn Extension>]) -> ExitCode {
                 | Command::Export(_)
                 | Command::Schema
                 | Command::Rekey(_)
-                | Command::Migrate => tracing_appender::non_blocking(io::stderr()),
+                | Command::Migrate
+                | Command::Theme(_) => tracing_appender::non_blocking(io::stderr()),
             };
             tokio::runtime::Runtime::new()
                 .map_err(|err| Box::new(err) as BoxError)
@@ -130,6 +135,7 @@ async fn run_command(
         Command::Schema => print(&document_schema()).await,
         Command::Rekey(args) => rekey(config, args).await,
         Command::Migrate => migrate(config).await,
+        Command::Theme(args) => theme(&config, args).await,
     }
 }
 

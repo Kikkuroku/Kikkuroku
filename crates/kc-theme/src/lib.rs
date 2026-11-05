@@ -1,4 +1,5 @@
 mod assets;
+mod files;
 mod model;
 mod realm_style;
 pub mod vocabulary;
@@ -17,6 +18,7 @@ use url::Url;
 
 use crate::assets::below;
 pub use crate::assets::{Asset, Assets};
+pub use crate::files::{Ignored, ThemeFiles, built_in_files};
 use crate::model::{FormModel, PageModel};
 pub use crate::realm_style::{RealmStyle, image_path};
 use crate::vocabulary::{asset, locale, template};
@@ -179,6 +181,13 @@ impl fmt::Display for ThemeError {
 
 impl Error for ThemeError {}
 
+impl ThemeError {
+    /// Building a theme failed for `reason`, e.g. a task building it stopped.
+    pub fn new(reason: impl Error + Send + Sync + 'static) -> Self {
+        Self(Box::new(reason))
+    }
+}
+
 /// Stands in for a theme that could not be built: every page fails with why.
 #[derive(Debug)]
 pub struct UnavailableTheme(String);
@@ -204,7 +213,7 @@ impl PageRenderer for UnavailableTheme {
     }
 }
 
-const TEMPLATES: [(&str, &str); 39] = [
+pub(crate) const TEMPLATES: [(&str, &str); 39] = [
     (
         template::REGISTER,
         include_str!("../templates/register.html"),
@@ -344,12 +353,25 @@ const BUNDLES: [(&str, &str); 2] = [
 impl Theme {
     /// The templates and bundles compiled into the binary.
     pub fn built_in() -> Result<Self, ThemeError> {
+        Self::with_files(&ThemeFiles::default())
+    }
+
+    /// The built-in theme with the templates and assets `files` replace; a template that does
+    /// not parse is an error.
+    pub fn with_files(files: &ThemeFiles) -> Result<Self, ThemeError> {
+        let built_in =
+            environment(&TEMPLATES, Escaping::All, Undefined::Lenient).map_err(ThemeError::new)?;
+        let env = files
+            .templates()
+            .try_fold(built_in, |mut env, (name, source)| {
+                env.add_template_owned(name, source.to_owned())
+                    .map(|()| env)
+            })
+            .map_err(ThemeError::new)?;
         Ok(Self {
-            env: environment(&TEMPLATES, Escaping::All, Undefined::Lenient)
-                .map_err(|err| ThemeError(Box::new(err)))?,
-            catalog: Catalog::from_json(&BUNDLES, locale::FALLBACK)
-                .map_err(|err| ThemeError(Box::new(err)))?,
-            assets: Assets::built_in(),
+            env,
+            catalog: Catalog::from_json(&BUNDLES, locale::FALLBACK).map_err(ThemeError::new)?,
+            assets: Assets::built_in().replaced_by(files),
         })
     }
 }

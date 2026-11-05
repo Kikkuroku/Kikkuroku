@@ -9,5 +9,6 @@
 )]
 
 mod account_pages;
+mod operator_files;
 mod realm_theme;
 mod rendering;

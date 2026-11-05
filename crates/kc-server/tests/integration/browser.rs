@@ -912,6 +912,61 @@ async fn realms_without_images_have_none_to_serve() {
     }
 }
 
+const OPERATOR_CSS: &[u8] = b":root { --kc-seed: #0f766e; }";
+const OPERATOR_LOGIN: &str =
+    "{% extends \"base.html\" %}{% block content %}<p>Operator's login</p>{% endblock %}";
+
+#[tokio::test]
+async fn an_operator_theme_directory_replaces_built_in_files() {
+    let directory = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
+    let templates = directory.join(kc_theme::vocabulary::directory::TEMPLATES);
+    let statics = directory.join(kc_theme::vocabulary::directory::STATIC);
+    tokio::fs::create_dir_all(&templates).await.unwrap();
+    tokio::fs::create_dir_all(&statics).await.unwrap();
+    tokio::fs::write(templates.join("login.html"), OPERATOR_LOGIN)
+        .await
+        .unwrap();
+    tokio::fs::write(statics.join(asset::STYLESHEET), OPERATOR_CSS)
+        .await
+        .unwrap();
+    let config = kc_server::config::ThemeConfig {
+        directory: Some(directory.clone()),
+        ..kc_server::config::ThemeConfig::default()
+    };
+    let theme = std::sync::Arc::new(kc_server::theme::initial(&config).await.unwrap());
+    let setup = setup_with(|realm| realm).await;
+    let app = app(
+        AppState::new(setup.store.clone(), ServerConfig::default()).with_oidc(
+            kc_server::OidcServices {
+                theme,
+                ..kc_server::OidcServices::default()
+            },
+        ),
+    );
+
+    let page = login_page(&app).await;
+    assert!(
+        page.body.contains("<p>Operator's login</p>"),
+        "{}",
+        page.body
+    );
+    let body = page.body.replace(ESCAPED_SLASH, SLASH);
+    let href = body
+        .split(STYLESHEET_LINK)
+        .nth(1)
+        .and_then(|rest| rest.split(ATTRIBUTE_END).next())
+        .unwrap()
+        .to_owned();
+    assert_ne!(
+        href,
+        format!("{RESOURCES}/{}", theme_asset(asset::STYLESHEET).path())
+    );
+    let loaded = fetched(&app, href).await;
+    assert_eq!(loaded.headers[CACHE_CONTROL], IMMUTABLE);
+    assert_eq!(loaded.body.as_bytes(), OPERATOR_CSS);
+    tokio::fs::remove_dir_all(directory).await.unwrap();
+}
+
 const ENGLISH: &str = "en";
 const POLISH: &str = "pl";
 const POLISH_TITLE: &str = "Zaloguj się na swoje konto";
