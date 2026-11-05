@@ -6,6 +6,7 @@
     reason = "tests fail by panicking"
 )]
 
+mod examples;
 mod identity;
 mod mapper;
 mod observer;

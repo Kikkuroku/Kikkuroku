@@ -1,0 +1,177 @@
+//! The examples of the guest crate (`sdk/rust/examples`), as the server runs them.
+
+use std::sync::Arc;
+
+use kc_broker::{BrokeredIdentity, CustomIdpMapper, MappedUser};
+use kc_core::user_profile::{AsyncValidator, CustomViolation};
+use kc_model::{RealmContext, RealmId, StringMap, TenantContext, TenantId};
+use kc_oidc::{CustomMapper, MappedToken};
+use kc_wasm::{
+    Component, ComponentIdpMapper, ComponentMapper, ComponentRoute, ComponentSink,
+    ComponentValidator, HttpLimits, Limits, RouteRequest, Runtime, WasmErrorKind,
+};
+use serde_json::{Value, json};
+
+use crate::mapper::subject;
+use crate::support::{limits, settings};
+
+const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/examples");
+
+async fn example(runtime: &Runtime, name: &str) -> Arc<Component> {
+    let bytes = tokio::fs::read(format!("{EXAMPLES}/{name}.wasm"))
+        .await
+        .unwrap();
+    Arc::new(Component::load(runtime, name, bytes).await.unwrap())
+}
+
+fn realm() -> RealmContext {
+    TenantContext::new(TenantId::generate()).realm(RealmId::generate())
+}
+
+#[tokio::test]
+async fn attribute_claim_copies_an_attribute_into_a_claim() {
+    let runtime = Runtime::new(limits()).unwrap();
+    let component = example(&runtime, "attribute_claim").await;
+    assert!(component.maps_claims());
+    let mapper =
+        ComponentMapper::new(Arc::clone(&runtime), component, &json!({"prefix": "acme-"})).unwrap();
+
+    let token = mapper
+        .map(
+            &settings(&[("attribute", "team"), ("claim", "department")]),
+            MappedToken::default().with_value("sub", Value::from("alice")),
+            &subject(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(token.claims()["department"], "acme-red");
+    assert_eq!(token.claims()["sub"], "alice");
+
+    let missing = mapper
+        .map(&StringMap::new(), MappedToken::default(), &subject())
+        .await
+        .unwrap_err();
+    assert!(
+        missing.to_string().contains("required property"),
+        "the usage schema is checked first: {missing}"
+    );
+}
+
+#[tokio::test]
+async fn claim_attributes_copies_a_claim_into_an_attribute() {
+    let runtime = Runtime::new(limits()).unwrap();
+    let component = example(&runtime, "claim_attributes").await;
+    assert!(component.maps_identities());
+    let mapper = ComponentIdpMapper::new(Arc::clone(&runtime), component, &json!({})).unwrap();
+    let claims = json!({"sub": "42", "email": "jane@example.com", "groups": ["red", "blue"]});
+    let identity =
+        BrokeredIdentity::from_claims("corp".parse().unwrap(), claims.as_object().unwrap().clone())
+            .unwrap();
+
+    let user = mapper
+        .map(
+            realm(),
+            &settings(&[("claim", "groups"), ("attribute", "teams")]),
+            MappedUser::from_identity(&identity, true),
+            &identity,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        user.attributes.get("teams"),
+        Some(&vec!["red".to_owned(), "blue".to_owned()])
+    );
+}
+
+#[tokio::test]
+async fn email_domain_takes_addresses_of_its_domains() {
+    let runtime = Runtime::new(limits()).unwrap();
+    let component = example(&runtime, "email_domain").await;
+    assert!(component.validates_values());
+    assert!(component.check_installation(&json!({})).is_err());
+    let validator = ComponentValidator::new(
+        Arc::clone(&runtime),
+        component,
+        &json!({"domains": ["example.com"]}),
+    )
+    .unwrap();
+
+    assert_eq!(
+        validator
+            .check(realm(), &StringMap::new(), "jane@Example.com")
+            .await,
+        Ok(())
+    );
+    assert_eq!(
+        validator
+            .check(realm(), &StringMap::new(), "jane@example.org")
+            .await,
+        Err(CustomViolation::new("error-email-domain").with_parameters(["example.org".to_owned()]))
+    );
+}
+
+#[tokio::test]
+async fn admin_audit_sends_only_admin_events_where_it_may() {
+    let local = HttpLimits {
+        allow_http: true,
+        private_networks: true,
+        ..HttpLimits::default()
+    };
+    let runtime = Runtime::new(Limits {
+        http: local,
+        ..limits()
+    })
+    .unwrap();
+    let component = example(&runtime, "admin_audit").await;
+    assert!(component.delivers_events());
+    assert_eq!(component.secret_settings(), ["token".to_owned()].into());
+    let sink = ComponentSink::new(
+        Arc::clone(&runtime),
+        component,
+        &json!({"url": "https://127.0.0.1/audit", "token": "t0ken"}),
+    )
+    .unwrap();
+    let login = json!({"version": 1, "tenantId": "t", "realmId": "r", "type": "login",
+                       "event": {"id": "e-1"}});
+    let admin = json!({"version": 1, "tenantId": "t", "realmId": "r", "type": "admin",
+                       "event": {"id": "e-2"}});
+
+    sink.deliver(realm(), login.to_string()).await.unwrap();
+    let refused = sink.deliver(realm(), admin.to_string()).await.unwrap_err();
+    assert_eq!(refused.kind(), WasmErrorKind::Declined, "{refused}");
+    assert!(refused.to_string().contains("did not declare"), "{refused}");
+}
+
+#[tokio::test]
+async fn whoami_answers_who_calls() {
+    let runtime = Runtime::new(limits()).unwrap();
+    let component = example(&runtime, "whoami").await;
+    assert!(component.answers_requests());
+    let route = ComponentRoute::new(Arc::clone(&runtime), component, &json!({})).unwrap();
+    let realm = realm();
+    let request = |method: &str, path: &str, subject: Option<Value>| RouteRequest {
+        method: method.to_owned(),
+        path: path.to_owned(),
+        query: None,
+        headers: Vec::new(),
+        body: Vec::new(),
+        subject,
+    };
+    let caller = json!({"userId": "1", "username": "jane", "clientId": "web", "scope": "openid"});
+
+    let known = route
+        .handle(realm, request("GET", "/", Some(caller)))
+        .await
+        .unwrap();
+    assert_eq!(known.status, 200);
+    let body: Value = serde_json::from_slice(&known.body).unwrap();
+    assert_eq!(
+        body,
+        json!({"username": "jane", "clientId": "web", "realm": realm.realm_id().to_string()})
+    );
+    let status = |request| async { route.handle(realm, request).await.unwrap().status };
+    assert_eq!(status(request("GET", "/", None)).await, 401);
+    assert_eq!(status(request("POST", "/", None)).await, 405);
+    assert_eq!(status(request("GET", "/elsewhere", None)).await, 404);
+}

@@ -1,0 +1,5 @@
+doc-valid-idents = ["OpenID", "OpenAPI", "WebAuthn", "IdP", "OAuth", "PostgreSQL", "DPoP", "StartTLS", "OpenLDAP", ".."]
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true

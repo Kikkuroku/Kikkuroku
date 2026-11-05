@@ -1,0 +1,176 @@
+# Writing extensions
+
+Kikkuroku runs extensions as WebAssembly components: a component is a `.wasm` file the server
+compiles and calls through the interfaces of the WIT package `kikkuroku:extension` (`wit/`). A
+component sees only what a call passes in; it has no file system, environment or sockets, and
+sends HTTP only through the server. How the server runs components and why is in
+`docs/migration/m24-wasm-extensions.md`; this page is about writing them.
+
+## Extension points
+
+A component implements one or more extension points; for each, it exports the point's interface
+and lists the point in its metadata.
+
+| Point | Interface | Called | Answers |
+|---|---|---|---|
+| Protocol mapper | `protocol-mapper.map-claims` | while a token is built, for each mapper naming the component | the token's claims and audiences |
+| Identity provider mapper | `idp-mapper.map-identity` | when a brokered login creates or updates the account | the account: username, e-mail, names, attributes |
+| Profile validator | `profile-validator.check-value` | for each value of an attribute validated with the component | nothing, or a violation (message key and arguments) |
+| Event sink | `event-sink.deliver` | for each event of the realms naming it, at least once, after commit | nothing; `unavailable` is retried later |
+| Route | `route.handle` | for requests to `…/realms/{realm}/ext/{name}` and below | the HTTP answer |
+
+Every component also exports `plugin.describe`, answered once when the server loads it:
+
+- `name`, `version`;
+- `points`: exactly the points whose interfaces it exports;
+- `installation-schema`: the JSON Schema of its installation settings, with secret settings
+  marked `"writeOnly": true`;
+- `usage-schema`: the JSON Schema of the settings of each use (a mapper's or a validation's
+  settings), an object of string values;
+- `hosts`: the hosts it sends HTTP to, `*.example.com` for subdomains.
+
+Installation settings come with every call as a JSON document; the server checks them against
+the schema when they are written, and usage settings before every call.
+
+## Rust
+
+The guest crate `kikkuroku-extension` (`sdk/rust`) generates the bindings and reads the server's
+documents. A component is a `cdylib`:
+
+```toml
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+kikkuroku-extension = { git = "<this repository>" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+```
+
+At the crate's root, `kikkuroku_extension::bindings!` names the points, in the order
+`protocol_mapper, idp_mapper, profile_validator, event_sink, route`. It generates the module
+`plugin`, one module per point with the trait to implement and its records, and `export!`:
+
+```rust
+kikkuroku_extension::bindings!(protocol_mapper);
+
+use kikkuroku_extension::json;
+use kikkuroku_extension::payload::Subject;
+use kikkuroku_extension::types::Failure;
+use plugin::{ExtensionPoint, Metadata};
+use protocol_mapper::{Mapping, Token};
+
+struct Mapper;
+
+impl plugin::Guest for Mapper {
+    fn describe() -> Metadata {
+        Metadata {
+            name: "department".to_owned(),
+            version: "1.0.0".to_owned(),
+            points: vec![ExtensionPoint::ProtocolMapper],
+            installation_schema: None,
+            usage_schema: None,
+            hosts: Vec::new(),
+        }
+    }
+}
+
+impl protocol_mapper::Guest for Mapper {
+    fn map_claims(mapping: Mapping) -> Result<Token, Failure> {
+        let subject: Subject = json::parse(&mapping.subject)?;
+        let claims: serde_json::Map<_, _> = json::object(&mapping.token.claims)?
+            .into_iter()
+            .chain(subject.user.attribute("department").map(|department| {
+                ("department".to_owned(), department.into())
+            }))
+            .collect();
+        Ok(Token { claims: json::write(&claims)?, ..mapping.token })
+    }
+}
+
+export!(Mapper);
+```
+
+Build it with `cargo build --release --target wasm32-wasip2` (`rustup target add
+wasm32-wasip2`); `target/wasm32-wasip2/release/<crate>.wasm` is the component. A release profile
+with `lto = true`, `opt-level = "s"` and `strip = true` keeps it small (the examples are
+110–160 KiB).
+
+What the crate offers besides the bindings:
+
+- `json`: `parse` reads a document (installation settings, a subject) as your own type, `object`
+  and `write` read and write JSON objects such as claims, `setting` finds a usage setting.
+- `payload`: the server's documents as types: `Subject` (a token's user, client, roles, groups,
+  organizations, session), `Identity` (what an identity provider said), `Event` (an event as
+  webhooks receive it) and `Caller` (a route's token subject). Members later servers add are
+  ignored.
+- `failure`: `?` turns JSON errors into `invalid` and HTTP errors into `invalid` (refused
+  requests) or `unavailable`.
+- `logging`: lines for the server's log, which adds the tenant and the component.
+- `outbound`: `post_json` and `get` through the server, for event sinks and routes; `http::send`
+  for anything else.
+
+A component importing an interface its points do not have (`http` in a protocol mapper) is
+refused when it is loaded; the crate's bindings import only what the component uses.
+
+The examples in `sdk/rust/examples`, one per point, build with `cargo build --release --target
+wasm32-wasip2 --examples`; the server's tests run them (`crates/kc-wasm/tests/integration/
+examples.rs`, rebuilt by `sdk/rust/build-examples.sh`):
+
+| Example | Point | Does |
+|---|---|---|
+| `attribute_claim` | protocol mapper | copies a user attribute into a claim, with a prefix |
+| `claim_attributes` | identity provider mapper | copies what the provider claimed into an attribute |
+| `email_domain` | profile validator | takes e-mail addresses of the listed domains |
+| `admin_audit` | event sink | sends admin events to an audit service with a secret token |
+| `whoami` | route | answers who calls, from the request's access token |
+
+## Other languages
+
+Any toolchain producing a WebAssembly component for the WIT package works: point it at `wit/`
+and one of its worlds (`protocol-mapper-component`, `idp-mapper-component`,
+`profile-validator-component`, `event-sink-component`, `route-component`), or a world including
+several.
+
+## Failures
+
+A call answers `invalid` (the input cannot be handled; the same call fails the same way),
+`unavailable` (something the component depends on is down; a later call may pass) or `refused`
+(the component declines). A failing protocol mapper fails the token request, a failing identity
+provider mapper the login, and a failing validator refuses the value; an event sink's
+`unavailable` deliveries are retried, the others given up; a route answers `503` for
+`unavailable`, `504` past its wall time and `502` otherwise. A component that traps (a panic,
+running out of memory or time) counts as failed; its standard error, up to 4 KiB, is logged with
+the trap.
+
+## Limits
+
+Each call runs in a fresh instance with a memory limit, a CPU time and a wall time, and at most
+a few HTTP requests of bounded size, `https` only, to the declared hosts; tenants' components
+never reach private networks. The operator sets the limits (`[components]`,
+`[components.realms]`). Keep calls short: protocol mappers and validators run while users wait.
+
+## Installing
+
+- **The operator's components:** `<name>.wasm` in `components.directory` is the extension
+  `<name>`, in every realm; its installation settings are `[extensions.<name>]`
+  (`KC_EXTENSIONS__<NAME>__<KEY>`, `_` standing for `-`), secret ones may be `env:` or `file:`
+  references.
+- **A realm's components**, with `components.realms.enabled`: upload the module
+  (`POST /admin/v1/realms/{realm}/extension-modules`, `application/wasm`), then install it under a
+  name with its settings (`POST …/extensions`, `{"name", "module": "<hash>", "settings"}`).
+  Secret settings are never answered again.
+
+Then name the component where the realm uses it:
+
+- a protocol mapper: `{"mapping": {"type": "custom", "provider": "<name>", "config": {…}},
+  "targets": ["access_token"]}` on a client or client scope;
+- an identity provider mapper: `{"name": "…", "mapping": {"type": "custom", "provider":
+  "<name>", "config": {…}}}`;
+- a validation of a user profile attribute: `{"type": "custom", "validator": "<name>",
+  "config": {…}}`;
+- an event sink: the realm's event listeners (`PUT …/settings/events`, `{"listeners":
+  ["<name>"]}`);
+- a route: nothing; it answers at `…/realms/{realm}/ext/<name>/`.
+
+Realm and tenant documents carry a realm's components (`docs/migration/m9-export-import.md`).

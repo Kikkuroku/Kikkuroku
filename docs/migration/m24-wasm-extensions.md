@@ -414,9 +414,18 @@ its settings checked as on upload (m9-export-import.md, WebAssembly components).
   built by `crates/kc-wasm/tests/guests/build.sh` into `tests/fixtures/test-mapper.wasm`, which
   the tests load; its `behaviour` setting makes it loop, allocate, panic, answer garbage or
   decline, so the tests see every limit hold.
-- A guest crate for Rust (`kikkuroku-extension`, built on `wit-bindgen`) and examples in Rust
-  and JavaScript come with the first world. Other languages use their own component tooling
-  against `wit/`.
+- The guest crate for Rust, `kikkuroku-extension` (`sdk/rust`, a crate of its own outside the
+  workspace, built for `wasm32-wasip2`), embeds the WIT package and generates bindings with
+  `wit-bindgen` in the component's crate: `bindings!(protocol_mapper, route)` builds a world
+  including the named points' worlds. Each point's world exports `plugin`, whose generated export
+  macros share one name, so one crate cannot hold the bindings of every world; the macro's rules
+  are written by the crate's build script, one per set of points. The shared imports (`types`,
+  `log`, `http`) are generated once in the crate, so its helpers (JSON documents as types,
+  `Failure` from errors, logging, outbound requests) work with every component's bindings, and
+  a component imports only what it calls. The examples, one per point, are built into
+  `crates/kc-wasm/tests/fixtures/examples` (`sdk/rust/build-examples.sh`) and run by the host's
+  tests. Writing components: `docs/extensions.md`. Other languages use their own component
+  tooling against `wit/`.
 
 ## Measured
 
