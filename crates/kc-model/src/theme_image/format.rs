@@ -1,19 +1,7 @@
-//! The images of a realm's theme settings: its logo and the picture of its pages' panel.
-
-use std::fmt;
 use std::iter;
-use std::str::FromStr;
 
 use kc_media::MediaType;
 use serde::{Deserialize, Serialize};
-
-use crate::context::{RealmContext, impl_realm_scoped};
-use crate::error::ValidationError;
-use crate::ids::{RealmId, TenantId};
-
-const DIGEST: &str = "image digest";
-const DIGEST_CHARS: usize = 64;
-const NOT_A_DIGEST: &str = "is not 64 lowercase hexadecimal digits";
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 const JPEG_SIGNATURE: &[u8] = b"\xFF\xD8\xFF";
@@ -25,55 +13,6 @@ const SVG_ROOT: &str = "<svg";
 const PROCESSING_INSTRUCTION: (&str, &str) = ("<?", "?>");
 const COMMENT: (&str, &str) = ("<!--", "-->");
 const DECLARATION: (&str, &str) = ("<!", ">");
-
-/// The SHA-256 of an image's bytes as 64 lowercase hex digits: images are stored and addressed
-/// by it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct ImageDigest(String);
-
-impl ImageDigest {
-    pub fn parse(raw: &str) -> Result<Self, ValidationError> {
-        (raw.len() == DIGEST_CHARS
-            && raw
-                .chars()
-                .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)))
-        .then(|| Self(raw.to_owned()))
-        .ok_or_else(|| ValidationError::malformed(DIGEST, NOT_A_DIGEST))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for ImageDigest {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl FromStr for ImageDigest {
-    type Err = ValidationError;
-
-    fn from_str(raw: &str) -> Result<Self, Self::Err> {
-        Self::parse(raw)
-    }
-}
-
-impl TryFrom<String> for ImageDigest {
-    type Error = ValidationError;
-
-    fn try_from(raw: String) -> Result<Self, Self::Error> {
-        Self::parse(&raw)
-    }
-}
-
-impl From<ImageDigest> for String {
-    fn from(digest: ImageDigest) -> Self {
-        digest.0
-    }
-}
 
 /// The formats the pages show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -146,74 +85,9 @@ fn svg_root_first(text: &str) -> bool {
         .is_some_and(|after| after.starts_with(|c: char| c.is_whitespace() || c == '>'))
 }
 
-/// Where the theme shows an image.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
-#[serde(rename_all = "snake_case")]
-pub enum ImageSlot {
-    /// In place of the realm's name.
-    Logo,
-    /// The panel's picture, in place of the palette's.
-    Panel,
-}
-
-impl ImageSlot {
-    pub const ALL: [Self; 2] = [Self::Logo, Self::Panel];
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Logo => "logo",
-            Self::Panel => "panel",
-        }
-    }
-}
-
-/// An image of a realm's theme settings, stored once per realm under its digest.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ThemeImage {
-    pub tenant_id: TenantId,
-    pub realm_id: RealmId,
-    pub digest: ImageDigest,
-    pub image_type: ImageType,
-    pub content: Vec<u8>,
-}
-
-impl ThemeImage {
-    #[must_use]
-    pub fn new(
-        realm: RealmContext,
-        digest: ImageDigest,
-        image_type: ImageType,
-        content: Vec<u8>,
-    ) -> Self {
-        Self {
-            tenant_id: realm.tenant_id(),
-            realm_id: realm.realm_id(),
-            digest,
-            image_type,
-            content,
-        }
-    }
-}
-
-impl_realm_scoped!(ThemeImage => ThemeImage);
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const DIGEST_HEX: &str = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
-
-    #[test]
-    fn digests_are_64_lowercase_hex_digits() {
-        assert_eq!(ImageDigest::parse(DIGEST_HEX).unwrap().as_str(), DIGEST_HEX);
-        let shouted = DIGEST_HEX.to_ascii_uppercase();
-        let short = DIGEST_HEX.get(1..).unwrap();
-        let slashed = ["../", DIGEST_HEX.get(3..).unwrap()].concat();
-        for refused in [shouted.as_str(), short, slashed.as_str(), ""] {
-            assert!(ImageDigest::parse(refused).is_err(), "{refused}");
-        }
-    }
 
     #[test]
     fn raster_formats_are_known_by_their_signature() {
