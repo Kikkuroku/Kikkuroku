@@ -18,6 +18,7 @@ use serde_json::{Map, Value, json};
 use self::view::to_keycloak;
 use crate::context::Ctx;
 use crate::error::CompatError;
+use crate::import::mappers::{self, KcProtocolMapper};
 use crate::json::{into_members, member, present, text, with_members, without};
 use crate::native::Native;
 use crate::roles::page;
@@ -34,6 +35,9 @@ const SECRETS_ARE_HASHED: &str =
 pub(crate) struct KcClient {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     id: Option<String>,
+    /// Read from realm exports only.
+    #[serde(default, skip_serializing)]
+    protocol_mappers: Vec<KcProtocolMapper>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -174,6 +178,7 @@ impl KcClient {
         service_account_roles: RoleRefs,
     ) -> Result<ClientDocument, CompatError> {
         self.openid_connect()?;
+        let mappers = self.protocol_mappers.clone();
         let scope_names = self
             .default_client_scopes
             .iter()
@@ -189,6 +194,7 @@ impl KcClient {
         Ok(ClientDocument {
             roles,
             service_account_roles,
+            protocol_mappers: mappers::documents(&mappers)?,
             ..client
         })
     }

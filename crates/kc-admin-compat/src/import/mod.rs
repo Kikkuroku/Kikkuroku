@@ -1,5 +1,6 @@
 //! Keycloak's realm import (`POST /admin/realms`) as a native realm document import.
 
+pub(crate) mod mappers;
 mod representation;
 
 use axum::Json;

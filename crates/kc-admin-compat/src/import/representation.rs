@@ -15,6 +15,7 @@ use kc_model::vocabulary::{admin_cli, management};
 use kc_model::{Attributes, ClientIdentifier, GroupName, RealmName, RoleName, ScopeName};
 use serde::Deserialize;
 
+use super::mappers::{self, KcProtocolMapper};
 use crate::clients::KcClient;
 use crate::error::CompatError;
 use crate::roles::KcRole;
@@ -53,7 +54,7 @@ pub(crate) struct KcRealmImport {
     pub(crate) users: Vec<KcUserImport>,
 }
 
-/// Keycloak's `ClientScopeRepresentation`; protocol mappers are not imported.
+/// Keycloak's `ClientScopeRepresentation`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct KcClientScope {
@@ -64,6 +65,8 @@ pub(crate) struct KcClientScope {
     protocol: Option<String>,
     #[serde(default)]
     attributes: BTreeMap<String, String>,
+    #[serde(default)]
+    protocol_mappers: Vec<KcProtocolMapper>,
 }
 
 /// Keycloak's `RolesRepresentation`: realm roles, and client roles by `clientId`.
@@ -326,7 +329,7 @@ impl KcClientScope {
             consent: native.consent,
             include_in_token_scope: native.include_in_token_scope,
             parameter: native.parameter,
-            protocol_mappers: BTreeMap::new(),
+            protocol_mappers: mappers::documents(&self.protocol_mappers)?,
             scope_mappings: RoleRefs::default(),
         })
     }

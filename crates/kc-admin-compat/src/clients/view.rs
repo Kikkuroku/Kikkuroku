@@ -48,6 +48,7 @@ pub(super) fn to_keycloak(native: &Value, scope_names: &BTreeMap<String, String>
         default_client_scopes: Some(bound_scopes(native, client::DEFAULT, scope_names)),
         optional_client_scopes: Some(bound_scopes(native, client::OPTIONAL, scope_names)),
         attributes: Some(keycloak_attributes(oidc, &grants)),
+        protocol_mappers: Vec::new(),
     }
 }
 

@@ -89,12 +89,38 @@ transaction, so an import either completes or leaves nothing behind.
 | Keycloak export | Realm document |
 |-----------------|----------------|
 | `realm`, `displayName`, `enabled`, `sslRequired` (`all`, anything else is `external`), `organizationsEnabled` | `realm` |
-| `clientScopes` of OpenID Connect (`include.in.token.scope`, `display.on.consent.screen`, `consent.screen.text`, `parameterized.scope.type` `user-delegation`/`client-delegation`) | `clientScopes` (the delegation types as `parameter`), without mappers |
+| `clientScopes` of OpenID Connect (`include.in.token.scope`, `display.on.consent.screen`, `consent.screen.text`, `parameterized.scope.type` `user-delegation`/`client-delegation`) | `clientScopes` (the delegation types as `parameter`) with their `protocolMappers` (below) |
 | `roles.realm` with `composites` | `roles` |
-| `clients` as `POST /clients` takes them, with written secrets, and `roles.client` | `clients` with their `roles`; default and optional client scopes by name |
+| `clients` as `POST /clients` takes them, with written secrets, and `roles.client` | `clients` with their `roles` and `protocolMappers` (below); default and optional client scopes by name |
 | users with `serviceAccountClientId` | `serviceAccountRoles` of that client |
 | `groups` with `subGroups`, attributes and role mappings | `groups` |
 | `users` with credentials (exported PBKDF2/Argon2 hashes, or plain `value`s), required actions, groups and role mappings | `users`; plain passwords are checked against the new realm's password policy and hashed by the server |
+
+Protocol mappers of OpenID Connect move in by name (`kc-admin-compat/src/import/mappers`, one type
+per kind). `claim.name` (dots nest, `\.` escapes, as natively), `jsonType.label` (`String`, `long`,
+`int`, `boolean`, `JSON`) and `multivalued` become the claim. The tokens follow
+`access.token.claim`, `id.token.claim`, `userinfo.token.claim`, `lightweight.claim` and
+`introspection.token.claim`, which follows the access token when unset, as in Keycloak; only
+`"true"` is true.
+
+| Keycloak `protocolMapper` | Native mapping |
+|---------------------------|----------------|
+| `oidc-usermodel-attribute-mapper` (`user.attribute`) | `user_attribute` |
+| `oidc-usermodel-property-mapper` (`id`, `username`, `email`, `emailVerified`, `firstName`, `lastName`, `createdTimestamp`) | `user_property` |
+| `oidc-usersessionmodel-note-mapper` (`user.session.note`) | `session_note`; the note `AUTH_TIME` is `auth_time` |
+| `oidc-hardcoded-claim-mapper` (`claim.value`) | `hardcoded` |
+| `oidc-usermodel-realm-role-mapper`, `oidc-usermodel-client-role-mapper` (prefixes, `usermodel.clientRoleMapping.clientId`) | `realm_roles`, `client_roles` |
+| `oidc-group-membership-mapper` (`full.path`) | `groups` |
+| `oidc-audience-mapper` (`included.client.audience`, else `included.custom.audience`) | `client_audience`, `custom_audience` |
+| `oidc-hardcoded-role-mapper`, `oidc-role-name-mapper` (`role` as `name` or `clientId.name`, split at the last dot; `new.role.name`) | `hardcoded_role`, `role_rename` |
+| `oidc-organization-membership-mapper` (`addOrganizationId`, `addOrganizationAttributes`) | `organizations`, detailed when either is set |
+| `oidc-sub-mapper`, `oidc-full-name-mapper`, `oidc-address-mapper`, `oidc-acr-mapper`, `oidc-amr-mapper`, `oidc-audience-resolve-mapper`, `oidc-allowed-origins-mapper` | the same claims |
+
+`oidc-session-state-mapper` is left out, as tokens of a session always carry `sid`. So is
+`oidc-nonce-backwards-compatible-mapper`: access tokens carry no `nonce` here, a legacy feature not
+ported. SAML mappers are left out with their clients. Other kinds (script, pairwise subject,
+parameterized scope, claims parameter mappers) and configurations that do not translate fail the
+import, which names the mapper.
 
 `account`, `account-console`, `broker` and `security-admin-console` have no counterpart and are
 left out with their roles, and references to their roles are dropped. `realm-management` and
@@ -108,7 +134,7 @@ Differences to the previous call-by-call import:
 - A client's default or optional scope must be one of the export's client scopes or the realm's.
 
 Not imported yet: realm settings (token lifespans, sessions, login switches, password policy,
-brute force, events), protocol mappers of clients and client scopes, scope mappings, identity
+brute force, events), scope mappings, identity
 providers, user federation, flows, the user profile component, organizations, and the
 `realm-management` roles Keycloak has but keycloak-rs does not (`create-client`,
 `view-identity-providers`, `manage-identity-providers`, `view-authorization`,

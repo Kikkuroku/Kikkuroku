@@ -975,8 +975,8 @@ Needs: M8 (admin services), M9 (import), M18 (impersonation).
       with attributes and composites, groups, service-account role mappings, user profile) —
       `POST /admin/realms` translates scopes, roles, composites, clients (with secrets), groups,
       users (with exported hashes or plain passwords) and service-account mappings into a realm
-      document imported in one transaction; realm settings, mappers and the user profile are
-      open
+      document imported in one transaction, with the OpenID Connect protocol mappers of clients and
+      client scopes; realm settings, scope mappings and the user profile are open
 - [ ] Migration guide for applications: password grant → headless login or client credentials,
       wildcard redirect URIs → a fixed callback, polling admin events → event sinks
 
