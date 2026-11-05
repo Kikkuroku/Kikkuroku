@@ -98,6 +98,16 @@ pub(crate) const DEVICE: &str = "/device";
 /// Relative to a realm: answers to login pages.
 pub(crate) const LOGIN_ACTIONS: &str = "/login-actions";
 
+/// Relative to a realm: the files login pages load.
+pub(crate) const RESOURCES: &str = "/resources";
+
+/// Relative to [`RESOURCES`].
+pub(crate) mod resources {
+    /// The first characters of the hex SHA-256 digest of the file's content.
+    pub(crate) const DIGEST_SEGMENT: &str = "/{digest}";
+    pub(crate) const NAME_SEGMENT: &str = "/{name}";
+}
+
 /// Relative to [`LOGIN_ACTIONS`].
 pub(crate) mod login_actions {
     /// Confirms an RP-initiated logout.

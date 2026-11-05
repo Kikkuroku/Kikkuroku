@@ -66,6 +66,18 @@ A certificate authority generated per test (`rcgen`) issues the server's certifi
 - STARTTLS and implicit TLS with password authentication fail as `Tls`, not transient,
   without the authority, and deliver with it as a trust anchor (`test_connection` too).
 
+## Key encryption keys against OpenBao
+
+`crates/kc-server/tests/integration/key_encryption.rs` starts OpenBao in development mode per
+test (`openbao/openbao`, pinned, labelled `kikkuroku.tests`) with a Transit key and a policy
+allowing only its `encrypt` and `decrypt`:
+
+- a token from a file wraps data keys as the engine's ciphertext, bound to their context, and
+  older versions of the key still unwrap after it is rotated;
+- logins with a JWT (an ES256 key the `jwt` auth method trusts), over TLS with the
+  development CA as `ca_file`, are repeated once when the tokens are revoked;
+- a refused token is an encryption error, a server that is not there is unavailability.
+
 ## SAML against SimpleSAMLphp
 
 `crates/kc-server/tests/integration/saml_interop.rs` starts SimpleSAMLphp

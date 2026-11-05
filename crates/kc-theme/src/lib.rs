@@ -1,3 +1,4 @@
+mod assets;
 mod model;
 pub mod vocabulary;
 
@@ -13,8 +14,9 @@ use minijinja::{Environment, Value, context};
 use serde::Serialize;
 use url::Url;
 
+pub use crate::assets::{Asset, Assets};
 use crate::model::{FormModel, PageModel};
-use crate::vocabulary::{locale, template};
+use crate::vocabulary::{asset, locale, template};
 
 /// Submits the form post response.
 pub const FORM_POST_SCRIPT: &str = "document.forms[0].submit()";
@@ -25,10 +27,6 @@ pub const FRONTCHANNEL_LOGOUT_SCRIPT: &str =
 
 /// Submits the front-channel logout page's continue form once its iframes loaded.
 pub const FRONTCHANNEL_LOGOUT_FORM_SCRIPT: &str = "onload=function(){document.forms[0].submit()}";
-
-/// Runs WebAuthn ceremonies (`navigator.credentials`) for the security key, passkey and
-/// passkey autofill pages.
-pub const WEBAUTHN_SCRIPT: &str = include_str!("../static/webauthn.js");
 
 /// A page the server shows in the browser.
 #[derive(Debug, Clone, Copy)]
@@ -136,6 +134,9 @@ pub struct Audience<'a> {
     pub locale: &'a Locale,
     /// The realm's own texts for `locale`; they win over the theme's.
     pub texts: &'a StringMap,
+    /// The path of the realm's resources, where the pages' assets are (`{realm}/resources`),
+    /// so they load from the host showing the page.
+    pub resources: &'a str,
 }
 
 /// Turns views into HTML.
@@ -151,12 +152,17 @@ pub trait PageRenderer: Send + Sync {
 
     /// Locales the renderer has texts for.
     fn locales(&self) -> Vec<&str>;
+
+    /// The asset `name` its pages load.
+    fn asset(&self, name: &str) -> Option<&Asset>;
 }
 
-/// The built-in theme: minijinja templates with HTML auto-escaping and JSON message bundles.
+/// The built-in theme: minijinja templates with HTML auto-escaping, JSON message bundles and
+/// assets addressed by their content.
 pub struct Theme {
     env: Environment<'static>,
     catalog: Catalog,
+    assets: Assets,
 }
 
 #[derive(Debug)]
@@ -188,6 +194,10 @@ impl PageRenderer for UnavailableTheme {
 
     fn locales(&self) -> Vec<&str> {
         Vec::new()
+    }
+
+    fn asset(&self, _: &str) -> Option<&Asset> {
+        None
     }
 }
 
@@ -336,6 +346,7 @@ impl Theme {
                 .map_err(|err| ThemeError(Box::new(err)))?,
             catalog: Catalog::from_json(&BUNDLES, locale::FALLBACK)
                 .map_err(|err| ThemeError(Box::new(err)))?,
+            assets: Assets::built_in(),
         })
     }
 }
@@ -373,7 +384,10 @@ impl PageRenderer for Theme {
                     action => action,
                     links => Value::from(Serde(&links)),
                     script => script_of(view),
-                    webauthn_script => WEBAUTHN_SCRIPT,
+                    assets => context! {
+                        stylesheet => self.assets.url(audience.resources, asset::STYLESHEET),
+                        webauthn => self.assets.url(audience.resources, asset::WEBAUTHN),
+                    },
                     nonce => nonce,
                     token => token,
                 })
@@ -383,6 +397,10 @@ impl PageRenderer for Theme {
 
     fn locales(&self) -> Vec<&str> {
         self.catalog.locales()
+    }
+
+    fn asset(&self, name: &str) -> Option<&Asset> {
+        self.assets.get(name)
     }
 }
 

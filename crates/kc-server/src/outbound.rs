@@ -44,11 +44,23 @@ pub(crate) async fn limited_body(
 
 /// A client that never follows redirects and gives up on a request after `timeout`.
 pub(crate) fn client(timeout: Duration) -> reqwest::Result<reqwest::Client> {
+    builder(timeout).build()
+}
+
+/// A [`client`] that trusts `roots` for servers' certificates besides the system's.
+#[cfg(feature = "postgres")]
+pub(crate) fn client_trusting(
+    timeout: Duration,
+    roots: Vec<reqwest::Certificate>,
+) -> reqwest::Result<reqwest::Client> {
+    builder(timeout).tls_certs_merge(roots).build()
+}
+
+fn builder(timeout: Duration) -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .redirect(Policy::none())
         .timeout(timeout)
         .user_agent(USER_AGENT)
-        .build()
 }
 
 #[cfg(test)]

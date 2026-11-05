@@ -19,6 +19,8 @@ const NONE: &str = "'none'";
 const STRICT_DYNAMIC: &str = "'strict-dynamic'";
 /// Starts the source expression allowing the inline scripts and styles carrying a nonce.
 const NONCE_SOURCE: &str = "'nonce-";
+/// The page's own origin: its stylesheet comes from the realm's resources.
+const SELF: &str = "'self'";
 const QUOTE: &str = "'";
 const DIRECTIVE_END: char = ';';
 const DIRECTIVE_SEPARATOR: &str = "; ";
@@ -33,9 +35,9 @@ pub(crate) enum Scripts {
     Loaded,
 }
 
-/// The policy every page gets besides the realm's: only the scripts and styles carrying
-/// `nonce` run, and with [`Scripts::Loaded`] what they load; no plugins load, and no `<base>`
-/// redirects relative URLs.
+/// The policy every page gets besides the realm's: only the scripts carrying `nonce` run, and
+/// with [`Scripts::Loaded`] what they load; only stylesheets of the page's origin apply, no
+/// inline styles; no plugins load, and no `<base>` redirects relative URLs.
 pub(crate) fn page_policy(nonce: &str, scripts: Scripts) -> Option<(HeaderName, HeaderValue)> {
     let allowed = [NONCE_SOURCE, nonce, QUOTE].concat();
     let script_sources = match scripts {
@@ -44,7 +46,7 @@ pub(crate) fn page_policy(nonce: &str, scripts: Scripts) -> Option<(HeaderName, 
     };
     let policy = [
         (directive::SCRIPT_SRC, script_sources.as_str()),
-        (directive::STYLE_SRC, allowed.as_str()),
+        (directive::STYLE_SRC, SELF),
         (directive::OBJECT_SRC, NONE),
         (directive::BASE_URI, NONE),
     ]
@@ -98,12 +100,12 @@ mod tests {
 
     const NONCE: &str = "n0nce";
     const PAGE_POLICY: &str =
-        "script-src 'nonce-n0nce'; style-src 'nonce-n0nce'; object-src 'none'; base-uri 'none'";
+        "script-src 'nonce-n0nce'; style-src 'self'; object-src 'none'; base-uri 'none'";
 
-    const WIDGET_POLICY: &str = "script-src 'nonce-n0nce' 'strict-dynamic'; style-src 'nonce-n0nce'; object-src 'none'; base-uri 'none'";
+    const WIDGET_POLICY: &str = "script-src 'nonce-n0nce' 'strict-dynamic'; style-src 'self'; object-src 'none'; base-uri 'none'";
 
     #[test]
-    fn pages_allow_only_their_own_inline_scripts_and_styles() {
+    fn pages_allow_only_their_own_scripts_and_styles() {
         let (name, policy) = page_policy(NONCE, Scripts::Own).unwrap();
         assert_eq!(name, CONTENT_SECURITY_POLICY);
         assert_eq!(policy, PAGE_POLICY);

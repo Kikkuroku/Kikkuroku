@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use axum::Router;
@@ -7,6 +8,7 @@ use axum::http::{Request, StatusCode};
 use axum::routing::get;
 use chrono::Utc;
 use http_body_util::BodyExt;
+use kc_admin_api::representation::ExtensionPoint;
 use kc_authn::Provider;
 use kc_authn::builtin::AllowAccess;
 use kc_broker::preset::OidcIssuer;
@@ -17,6 +19,7 @@ use kc_federation::{FederatedUser, Lookup};
 use kc_media::MediaType;
 use kc_model::vocabulary::component;
 use kc_model::vocabulary::grant_type;
+use kc_model::vocabulary::{authenticator, required_action};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, Component, ComponentId, CustomComponent,
     GrantType, OidcSettings, ProviderId, RealmId, StoredSecret, Tenant, TenantId, User, UserId,
@@ -244,6 +247,38 @@ async fn extensions_add_routes_flow_steps_and_presets() {
             .names()
             .any(|name| *name == acme)
     );
+}
+
+#[tokio::test]
+async fn the_catalog_lists_the_providers_the_server_runs() {
+    let (_, state) = server().await;
+    let catalog = state.extensions().catalog();
+    let listed = |point| {
+        catalog
+            .ids(point)
+            .map(str::to_owned)
+            .collect::<BTreeSet<_>>()
+    };
+
+    let steps: BTreeSet<String> = state
+        .oidc()
+        .login
+        .engine()
+        .registry()
+        .providers()
+        .map(|(id, _)| id.to_string())
+        .collect();
+    assert_eq!(listed(ExtensionPoint::Authenticator), steps);
+    assert!(steps.contains(ALLOW), "the extension's step");
+    assert!(
+        steps.contains(authenticator::HUMAN_CHECK),
+        "a built-in step"
+    );
+    assert!(listed(ExtensionPoint::IdentityProviderPreset).contains(ACME_PRESET));
+    assert!(listed(ExtensionPoint::RequiredAction).contains(required_action::UPDATE_PASSWORD));
+    assert!(listed(ExtensionPoint::UserFederation).contains(component::LDAP));
+    assert!(listed(ExtensionPoint::LdapMapper).contains(component::mapper::MEMBERSHIP));
+    assert!(listed(ExtensionPoint::ProtocolMapper).is_empty());
 }
 
 #[tokio::test]

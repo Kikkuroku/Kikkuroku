@@ -75,6 +75,11 @@ impl Federations {
         }
     }
 
+    /// The provider ids of the kinds.
+    pub fn kinds(&self) -> impl Iterator<Item = &str> {
+        self.kinds.keys().map(String::as_str)
+    }
+
     fn kind(&self, component: &Component) -> Option<&dyn UserFederation> {
         self.kinds.get(component.provider()).map(AsRef::as_ref)
     }

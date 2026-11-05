@@ -1,6 +1,7 @@
 mod administration;
 mod components;
 mod defaults;
+mod encryption;
 mod health;
 mod jobs;
 mod listeners;
@@ -29,6 +30,10 @@ pub use self::administration::{
     AccountConfig, AdminClientConfig, AdminConfig, BootstrapConfig, ExistingRealms, ImportConfig,
 };
 pub use self::components::{ComponentsConfig, RealmComponentsConfig, RegistryConfig};
+pub use self::encryption::{
+    EncryptionConfig, KeyConfig, KeyId, KeySource, MAX_KEY_ID_CHARS, TransitAuth, TransitConfig,
+    TransitPath,
+};
 pub use self::health::HealthConfig;
 pub use self::jobs::{JobsConfig, OutboxConfig};
 pub use self::listeners::{
@@ -43,10 +48,7 @@ pub use self::passwords::PasswordHashingConfig;
 pub use self::public_url::PublicUrl;
 #[cfg(feature = "wasm")]
 pub(crate) use self::reference::resolve as resolve_reference;
-pub use self::storage::{
-    CacheConfig, CacheInvalidation, EncryptionConfig, KeyFileConfig, KeyId, MAX_KEY_ID_CHARS,
-    Migrations, PoolConfig, StorageConfig,
-};
+pub use self::storage::{CacheConfig, CacheInvalidation, Migrations, PoolConfig, StorageConfig};
 pub use self::telemetry::{LogConfig, LogFormat, SampleRatio, TelemetryConfig};
 pub use self::webhook::{WebhookConfig, WebhookDeliveryConfig, WebhookSecret};
 

@@ -18,7 +18,7 @@ mod invitations;
 pub mod jobs;
 mod jwks;
 #[cfg(feature = "postgres")]
-mod key_files;
+pub mod key_encryption;
 mod keys;
 pub mod limits;
 mod management;
@@ -206,6 +206,14 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
     let protocol = |path: &str| realm_route(&[OIDC, path]);
     Router::new()
         .route(&protocol(paths::oidc::CERTS), get(routes::certs))
+        .route(
+            &realm_route(&[
+                paths::RESOURCES,
+                paths::resources::DIGEST_SEGMENT,
+                paths::resources::NAME_SEGMENT,
+            ]),
+            get(routes::resources::asset),
+        )
         .route(
             &realm_route(&[paths::SAML, paths::saml::DESCRIPTOR]),
             get(routes::saml::descriptor),

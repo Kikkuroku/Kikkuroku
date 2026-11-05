@@ -5,7 +5,7 @@
 <p>{{ msg.termsText }}</p>
 <form method="post" action="{{ action }}">{{ form_token() }}
 <button type="submit" name="terms" value="accept">{{ msg.doAccept }}</button>
-<button type="submit" name="terms" value="decline">{{ msg.doDecline }}</button>
+<button type="submit" name="terms" value="decline" class="secondary">{{ msg.doDecline }}</button>
 </form>
 {{ cancel_action(links, action) }}
 {% endblock %}

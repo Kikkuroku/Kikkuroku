@@ -5,37 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>{% block title %}{{ realm.title }}{% endblock %}</title>
-<style nonce="{{ nonce }}">
-:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: Canvas; }
-main { width: min(24rem, 92vw); padding: 2rem; border: 1px solid color-mix(in srgb, CanvasText 15%, transparent); border-radius: 0.75rem; }
-h1 { font-size: 1.1rem; margin: 0 0 0.25rem; }
-h2 { font-size: 1.4rem; margin: 0 0 1.5rem; }
-label { display: block; margin: 1rem 0 0.25rem; font-size: 0.9rem; }
-input { width: 100%; box-sizing: border-box; padding: 0.6rem; font-size: 1rem; }
-button { margin-top: 1.5rem; width: 100%; padding: 0.7rem; font-size: 1rem; cursor: pointer; }
-.alert { padding: 0.75rem; border-radius: 0.5rem; background: color-mix(in srgb, #d33 18%, Canvas); margin-bottom: 1rem; }
-.hint { font-size: 0.85rem; opacity: 0.8; word-break: break-all; }
-.qr svg { width: 12rem; height: auto; background: #fff; padding: 0.5rem; }
-.locales { display: flex; gap: 0.75rem; font-size: 0.85rem; margin-bottom: 1rem; }
-.locales [aria-current] { font-weight: 600; text-decoration: none; }
-.choices { border: 0; padding: 0; margin: 1rem 0 0; }
-.choices label { display: flex; gap: 0.5rem; align-items: center; margin: 0.25rem 0; }
-.choices input, .choice input { width: auto; }
-.choice { display: flex; gap: 0.5rem; align-items: center; }
-</style>
+<link rel="stylesheet" href="{{ assets.stylesheet }}">
 </head>
 <body>
+<div class="page">
 <main>
-<h1>{{ realm.title }}</h1>
 {% if links is defined and links.locales %}
 <nav class="locales" aria-label="{{ msg.languages }}">
 {% for choice in links.locales %}<a href="{{ choice.url }}" hreflang="{{ choice.tag }}" lang="{{ choice.tag }}"{% if choice.current %} aria-current="true"{% endif %}>{{ msg["locale_" ~ choice.tag] or choice.tag }}</a>
 {% endfor %}</nav>
 {% endif %}
 {% block content %}{% endblock %}
-{% if links is defined and links.another_way %}<form method="post" action="{{ action }}">{{ form_token() }}<button type="submit" name="try_another_way" value="true">{{ msg.doTryAnotherWay }}</button></form>
-{% endif %}{% if links is defined and links.restart %}<form method="post" action="{{ action }}">{{ form_token() }}<button type="submit" name="restart" value="true">{{ msg.doRestartLogin }}</button></form>
+{% if links is defined and links.another_way %}<form method="post" action="{{ action }}">{{ form_token() }}<button type="submit" name="try_another_way" value="true" class="secondary">{{ msg.doTryAnotherWay }}</button></form>
+{% endif %}{% if links is defined and links.restart %}<form method="post" action="{{ action }}">{{ form_token() }}<button type="submit" name="restart" value="true" class="secondary">{{ msg.doRestartLogin }}</button></form>
 {% endif %}</main>
+<aside class="hero"><h1>{{ realm.title }}</h1></aside>
+</div>
 </body>
 </html>

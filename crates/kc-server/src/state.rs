@@ -3,11 +3,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kc_admin_api::components::RealmComponents;
-use kc_authn::{FlowEngine, HumanChecks, RequiredActions, builtin};
-use kc_broker::{
-    Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, SamlConnector,
-    with_first_login_steps, with_link_action,
-};
+use kc_authn::FlowEngine;
+use kc_broker::{Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, SamlConnector};
 use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{EventListener, EventPublisher, EventSink, LoggingListener};
 use kc_email::{
@@ -128,11 +125,8 @@ impl Default for OidcServices {
             keys: Arc::new(CachedKeys::new(KEY_RING_CAPACITY)),
             jwks: Arc::new(NoRemoteJwks),
             login: LoginService::new(
-                FlowEngine::new(with_first_login_steps(builtin::with_human_checks(
-                    builtin::built_in(),
-                    HumanChecks::default(),
-                ))),
-                with_link_action(RequiredActions::built_in()),
+                FlowEngine::new(Extensions::default().flow_steps()),
+                Extensions::default().all_required_actions(),
             )
             .with_federations(Extensions::default().federations())
             .with_password_verifiers(Extensions::default().password_verifiers()),
@@ -200,8 +194,8 @@ impl OidcServices {
         let jwks: Arc<dyn JwksResolver> =
             jwks.map_or(defaults.jwks.clone(), |remote| Arc::new(remote));
         let login = LoginService::new(
-            FlowEngine::new(extensions.registry(with_first_login_steps(builtin::built_in()))),
-            extensions.required_actions(with_link_action(RequiredActions::built_in())),
+            FlowEngine::new(extensions.flow_steps()),
+            extensions.all_required_actions(),
         )
         .with_client_keys(Arc::clone(&jwks))
         .with_federations(extensions.federations())
