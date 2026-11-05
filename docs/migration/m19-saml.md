@@ -28,9 +28,29 @@ SHA-1 and DSA signatures; AES-CBC, 3DES and RSA PKCS #1 v1.5 encryption; encrypt
 unsolicited responses to the broker; signed or cached metadata and metadata URLs fetched again;
 attribute consuming services. The sections below list their own differences.
 
-**Not done yet:** interop tests against reference service provider and identity provider
-containers (deferred, like tests against a real Keycloak); realm documents carrying the
-identifier secret of persistent name IDs; uniqueness of IdP-initiated SSO names in documents.
+**Not done yet:** realm documents carrying the identifier secret of persistent name IDs;
+uniqueness of IdP-initiated SSO names in documents.
+
+### Interoperability
+
+`crates/kc-server/tests/integration/saml_interop.rs` runs SimpleSAMLphp 1.19
+(`kenchan0130/simplesamlphp`, pinned) as the reference implementation, in a container per test.
+The test plays the browser between the two, following redirects and posted forms with each
+side's cookies, so the container never reaches the server:
+
+- **The realm as service provider.** SimpleSAMLphp's identity provider answers a signed
+  HTTP-Redirect authentication request with a signed assertion posted back. The user is
+  identified by the `uid` attribute (its name IDs are transient), and `email`, `givenName` and
+  `sn` fill the new account's profile. An answer signed by another key than the configured
+  certificate is refused.
+- **The realm as identity provider.** SimpleSAMLphp's service provider signs its
+  authentication and logout requests, and the client requires its certificate. The realm's
+  signed response carries the e-mail address as `mail` to the service provider's
+  assertion consumer. A logout started there ends the realm's session (the next login asks for
+  the password again) and is answered at its logout endpoint.
+
+SimpleSAMLphp's certificate expired in 2020; both sides take it. A configured certificate only
+carries the key the realm trusts: its validity period is not checked, as in Keycloak.
 
 ## XML security (`kc-xmlsec`)
 

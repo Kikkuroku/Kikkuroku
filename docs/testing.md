@@ -78,6 +78,13 @@ allowing only its `encrypt` and `decrypt`:
   development CA as `ca_file`, are repeated once when the tokens are revoked;
 - a refused token is an encryption error, a server that is not there is unavailability.
 
+## SAML against SimpleSAMLphp
+
+`crates/kc-server/tests/integration/saml_interop.rs` starts SimpleSAMLphp
+(`kenchan0130/simplesamlphp`, pinned, labelled `kikkuroku.tests`) per test, as identity provider
+of one realm and service provider of another, and drives both through the browser's side of
+the bindings (m19-saml.md, interoperability).
+
 ## Property tests
 
 [`proptest`](https://docs.rs/proptest) is a workspace dev-dependency. Each crate keeps its

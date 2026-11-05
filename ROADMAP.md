@@ -795,11 +795,11 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
       are claims for the generic claim mappers; SLO both ways over front-channel bindings;
       SP metadata at `…/broker/{alias}/endpoint/descriptor`; encrypted assertions decrypted
       with the realm's RSA-OAEP keys)*
-- [ ] Interop tests against a reference SP and IdP container; fuzz every XML entry point;
+- [x] Interop tests against a reference SP and IdP container; fuzz every XML entry point;
       signature-wrapping corpus
       *(fuzz harnesses for XML, both bindings, broker responses, provider logout requests and
-      SP metadata; XSW1–XSW8 corpus against the broker's response checks; interop containers
-      not yet)*
+      SP metadata; XSW1–XSW8 corpus against the broker's response checks; SimpleSAMLphp as
+      identity and service provider: SSO both ways, signed requests, SP-initiated logout)*
 - [x] `docs/migration/m19-saml.md`
 
 ### M20 — Authorization Services (reduced)
