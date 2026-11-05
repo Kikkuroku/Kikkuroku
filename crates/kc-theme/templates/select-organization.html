@@ -5,7 +5,7 @@
 <p>{{ msg.selectOrganizationText }}</p>
 <form method="post" action="{{ action }}">{{ form_token() }}
 {% for organization in page.organizations %}
-<button type="submit" name="organization" value="{{ organization.alias }}">{{ organization.name }}</button>
+<button type="submit" name="organization" value="{{ organization.alias }}" class="secondary">{{ organization.name }}</button>
 {% endfor %}
 </form>
 {% endblock %}

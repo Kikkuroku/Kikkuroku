@@ -46,7 +46,7 @@ use crate::client_certificates::ClientCertificates;
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{
-    DEVICE, LOGIN_ACTIONS, fetch_metadata, login_actions, param as path_param, separator,
+    DEVICE, LOGIN_ACTIONS, RESOURCES, fetch_metadata, login_actions, param as path_param, separator,
 };
 use crate::state::AppState;
 
@@ -188,6 +188,15 @@ impl Site {
             path,
         ]
         .concat()
+    }
+
+    /// The path of the realm's resources: below the issuer's path, so the pages' assets load
+    /// from whichever host of the tenant shows the page.
+    fn resources(&self) -> String {
+        let path = Url::parse(&self.issuer)
+            .map(|issuer| issuer.path().trim_end_matches(separator::PATH).to_owned())
+            .unwrap_or_default();
+        [path.as_str(), RESOURCES].concat()
     }
 
     /// Where the forms of `session`'s page `step` post to.
@@ -899,10 +908,12 @@ pub(super) fn html(
     status: StatusCode,
     view: View<'_>,
 ) -> Response {
+    let resources = site.resources();
     let audience = Audience {
         realm: &site.realm,
         locale: &texts.locale,
         texts: &texts.texts,
+        resources: &resources,
     };
     let Ok(nonce) = random_token(CSP_NONCE_BYTES) else {
         tracing::error!("no randomness for the page's nonce");

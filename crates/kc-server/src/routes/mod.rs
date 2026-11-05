@@ -13,6 +13,7 @@ pub(crate) mod logout;
 pub(crate) mod mail;
 pub(crate) mod oidc;
 pub(crate) mod registration;
+pub(crate) mod resources;
 pub(crate) mod saml;
 
 use axum::extract::{FromRef, State};

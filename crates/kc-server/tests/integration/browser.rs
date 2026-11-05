@@ -4,7 +4,10 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
+use axum::http::header::{
+    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE,
+    X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::{HeaderMap, Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
@@ -20,6 +23,8 @@ use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
 use kc_storage::{LoginEventQuery, Store};
+use kc_theme::PageRenderer;
+use kc_theme::vocabulary::asset;
 use tower::ServiceExt;
 use url::Url;
 
@@ -621,17 +626,104 @@ async fn passkey_login_pages_allow_only_the_hashed_webauthn_script() {
     )
     .await;
     assert_eq!(passkeys.status, StatusCode::OK);
-    assert!(passkeys.body.contains(kc_theme::WEBAUTHN_SCRIPT));
+    let script = theme_asset(asset::WEBAUTHN).path();
+    assert!(
+        passkeys
+            .body
+            .replace(ESCAPED_SLASH, SLASH)
+            .contains(&format!(r#"<script src="{RESOURCES}/{script}" nonce=""#))
+    );
     assert!(
         script_policy(&passkeys),
         "the script carries the nonce the policy allows"
     );
     let plain = login(server().await).await;
-    assert!(!plain.body.contains(SCRIPT_TAG));
+    assert!(!plain.body.contains(SCRIPT_TAG), "no script runs");
     assert!(
-        script_policy(&plain),
-        "the page's styles carry the nonce, and no script runs"
+        !plain.body.contains(NONCE_ATTRIBUTE),
+        "nothing inline needs the nonce"
     );
+}
+
+const RESOURCES: &str = "/t/acme/realms/main/resources";
+const STYLESHEET_LINK: &str = r#"<link rel="stylesheet" href=""#;
+const IMMUTABLE: &str = "public, max-age=31536000, immutable";
+const STYLE_SELF: &str = "style-src 'self'";
+
+fn theme_asset(name: &str) -> kc_theme::Asset {
+    kc_theme::Theme::built_in()
+        .unwrap()
+        .asset(name)
+        .unwrap()
+        .clone()
+}
+
+#[tokio::test]
+async fn login_pages_load_their_stylesheet_from_the_realm_s_resources_by_digest() {
+    let app = server().await;
+    let query = encoded(&[
+        (param::CLIENT_ID, "spa"),
+        (param::RESPONSE_TYPE, response_type::CODE),
+        (param::REDIRECT_URI, REDIRECT_URI),
+        (param::CODE_CHALLENGE, &s256_challenge(VERIFIER)),
+        (param::CODE_CHALLENGE_METHOD, pkce::S256),
+    ]);
+    let page = send(
+        &app,
+        Request::get(format!("{PROTOCOL}/auth?{query}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(page.status, StatusCode::OK);
+    let body = page.body.replace(ESCAPED_SLASH, SLASH);
+    let href = body
+        .split(STYLESHEET_LINK)
+        .nth(1)
+        .and_then(|rest| rest.split(ATTRIBUTE_END).next())
+        .unwrap()
+        .to_owned();
+    let stylesheet = theme_asset(asset::STYLESHEET);
+    assert_eq!(href, format!("{RESOURCES}/{}", stylesheet.path()));
+    assert!(
+        page.headers
+            .get_all(CONTENT_SECURITY_POLICY)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .any(|value| value.contains(STYLE_SELF))
+    );
+
+    let get = |path: String| {
+        let app = app.clone();
+        async move { send(&app, Request::get(path).body(Body::empty()).unwrap()).await }
+    };
+    let loaded = get(href).await;
+    assert_eq!(loaded.status, StatusCode::OK);
+    assert_eq!(
+        loaded.headers[CONTENT_TYPE],
+        MediaType::Css.as_str(),
+        "{:?}",
+        loaded.headers
+    );
+    assert_eq!(loaded.headers[CACHE_CONTROL], IMMUTABLE);
+    assert_eq!(loaded.headers[X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert_eq!(loaded.body.as_bytes(), stylesheet.content());
+
+    let other_release = get(format!(
+        "{RESOURCES}/0123456789abcdef/{}",
+        asset::STYLESHEET
+    ))
+    .await;
+    assert_eq!(
+        other_release.status,
+        StatusCode::OK,
+        "a page of another release"
+    );
+    assert_eq!(other_release.headers[CACHE_CONTROL], "no-cache");
+    assert_eq!(other_release.body.as_bytes(), stylesheet.content());
+
+    let missing = get(format!("{RESOURCES}/{}/missing.css", stylesheet.digest())).await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
 }
 
 const ENGLISH: &str = "en";

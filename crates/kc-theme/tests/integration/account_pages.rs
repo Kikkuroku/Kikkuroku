@@ -31,6 +31,7 @@ fn render(view: View<'_>, locale: &str) -> String {
                 realm: &realm,
                 locale: &locale,
                 texts: &StringMap::new(),
+                resources: "/t/acme/realms/main/resources",
             },
             NONCE,
         )
