@@ -180,7 +180,7 @@ realm_tables! {
     ClientInitialAccess { Id, Secret, CreatedAt, ExpiresAt, Count, Remaining }
     RevokedTokens { TokenId, ExpiresAt }
     LocalizedTexts { Locale, Texts }
-    ThemeImages { Digest, ImageType, Content }
+    ThemeImages { OrganizationId, Digest, ImageType, Content }
     RealmKeys { Id, Kid, Algorithm, Status, Priority, Material, Certificate, CreatedAt }
     UserSessions {
         Id, UserId, Kind, StartedAt, AuthenticatedAt, ExpiresAt, State, BrokerProvider,

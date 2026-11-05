@@ -1,6 +1,6 @@
-use kc_model::Realm;
 use kc_model::realm::{Layout, SeedColor, ThemeSettings};
 use kc_model::validation::{Refused, Validated, validated};
+use kc_model::{ImageDigest, Realm};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -74,38 +74,39 @@ impl SettingsGroup for ThemeSettingsRepresentation {
                 .seed
                 .as_ref()
                 .map(|seed| seed.as_str().to_owned()),
-            logo: realm
-                .theme
-                .logo
-                .as_ref()
-                .map(|logo| logo.as_str().to_owned()),
-            panel: realm
-                .theme
-                .panel
-                .as_ref()
-                .map(|panel| panel.as_str().to_owned()),
+            logo: shown(realm.theme.logo.as_ref()),
+            panel: shown(realm.theme.panel.as_ref()),
         }
     }
 
     fn apply(self, realm: Realm) -> Validated<Realm> {
-        let seed = self.seed.as_deref().map(SeedColor::parse).transpose();
-        let refusals = seed
-            .as_ref()
-            .err()
-            .map(|error| Refused::new(field::SEED, error.reason().clone()));
+        let seed = seed(self.seed.as_deref());
         let theme = ThemeSettings {
             layout: self.layout.into(),
-            seed: seed.ok().flatten(),
+            seed: seed.as_ref().ok().cloned().flatten(),
             ..realm.theme.clone()
         };
-        validated(Realm { theme, ..realm }, refusals)
+        validated(Realm { theme, ..realm }, seed.err())
     }
+}
+
+/// The colour `raw` names, if any; anything but `#` and six hex digits is refused on `seed`.
+pub(crate) fn seed(raw: Option<&str>) -> Result<Option<SeedColor>, Refused> {
+    raw.map(SeedColor::parse)
+        .transpose()
+        .map_err(|error| Refused::new(field::SEED, error.reason().clone()))
+}
+
+/// The hex digits of `digest`, as representations show images.
+pub(crate) fn shown(digest: Option<&ImageDigest>) -> Option<String> {
+    digest.map(|digest| digest.as_str().to_owned())
 }
 
 #[cfg(test)]
 mod tests {
+    use kc_model::realm::ImageSlots;
     use kc_model::validation::FieldPath;
-    use kc_model::{ImageDigest, ImageSlot, RealmId, TenantContext, TenantId};
+    use kc_model::{ImageSlot, RealmId, TenantContext, TenantId};
 
     use super::*;
 

@@ -73,14 +73,38 @@ Keycloak delegates single organizations through fine-grained admin permissions (
 a member can be made an admin of its own organization, so a customer's administrators manage
 their organization from their application, with tokens of the realm itself:
 
-- `view` reads the organization, its members and its groups; `manage` also manages the groups
-  and their members, removes members and appoints or dismisses admins of the organization.
+- `view` reads the organization, its members, its groups and its theme; `manage` also manages
+  the groups and their members, removes members, appoints or dismisses admins of the
+  organization and changes its theme.
   Neither can change the organization (domains, identity providers), delete it, add existing
   users, change membership types or grant roles.
 - Admins act through tokens of the administered realm whose client has full scope; the
   administration cannot be narrowed by a client's role scope like admin roles can, so clients
   without full scope do not carry it. Tokens of the admin realms never do.
 - The administration ends with the membership. Admin events record the admin as the actor.
+
+## Organization themes
+
+Keycloak picks a theme per organization only through extensions. Here an organization has typed
+theme settings over its realm's (m7-browser-login.md, decision 6), so a customer's logins show
+its brand:
+
+- `Organization::theme` (`OrganizationTheme`): `layout`, `seed`, `logo` and `panel`, each optional.
+  What it leaves unset is the realm's (`OrganizationTheme::over`).
+- `GET/PUT /organizations/{organization}/theme` reads and replaces the layout and colour. The
+  images show read-only and a `PUT` keeps them; a `PUT` with nothing returns everything to the
+  realm.
+- `PUT/DELETE …/theme/{logo,panel}` upload and remove images, with the realm's checks (format by
+  `Content-Type` and first bytes, at most 2 MiB).
+  - Images are stored for their owner (`ImageOwner::Organization`, the column
+    `theme_images.organization_id`) and deleted with the organization.
+  - Changing one deletes the organization's images its theme shows no more; the realm's images
+    are untouched.
+- Reading needs `view-organizations` or the organization's `view`; changing needs
+  `manage-organizations` or its `manage`, so organization admins brand their own organization
+  and no other.
+- Pages show the organization's theme at logins for it in the next change; realm documents do
+  not carry themes.
 
 ## Invitations
 

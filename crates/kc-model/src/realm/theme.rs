@@ -27,17 +27,32 @@ pub struct ThemeSettings {
     pub panel: Option<ImageDigest>,
 }
 
-impl ThemeSettings {
-    pub const fn image(&self, slot: ImageSlot) -> Option<&ImageDigest> {
+/// Settings that show an image in each slot, or none.
+pub trait ImageSlots: Sized {
+    fn image(&self, slot: ImageSlot) -> Option<&ImageDigest>;
+
+    /// The settings with `image` in `slot`, or nothing there.
+    #[must_use]
+    fn with_image(self, slot: ImageSlot, image: Option<ImageDigest>) -> Self;
+
+    /// The digests of every image the settings show.
+    fn images(&self) -> BTreeSet<ImageDigest> {
+        ImageSlot::ALL
+            .into_iter()
+            .filter_map(|slot| self.image(slot).cloned())
+            .collect()
+    }
+}
+
+impl ImageSlots for ThemeSettings {
+    fn image(&self, slot: ImageSlot) -> Option<&ImageDigest> {
         match slot {
             ImageSlot::Logo => self.logo.as_ref(),
             ImageSlot::Panel => self.panel.as_ref(),
         }
     }
 
-    /// The settings with `image` in `slot`, or nothing there.
-    #[must_use]
-    pub fn with_image(self, slot: ImageSlot, image: Option<ImageDigest>) -> Self {
+    fn with_image(self, slot: ImageSlot, image: Option<ImageDigest>) -> Self {
         match slot {
             ImageSlot::Logo => Self {
                 logo: image,
@@ -48,14 +63,6 @@ impl ThemeSettings {
                 ..self
             },
         }
-    }
-
-    /// The digests of every image the settings show.
-    pub fn images(&self) -> BTreeSet<ImageDigest> {
-        ImageSlot::ALL
-            .into_iter()
-            .filter_map(|slot| self.image(slot).cloned())
-            .collect()
     }
 }
 

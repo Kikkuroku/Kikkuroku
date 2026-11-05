@@ -30,6 +30,7 @@ mod localization;
 mod openapi;
 mod organization_admins;
 mod organization_groups;
+mod organization_theme;
 mod organizations;
 mod password_policy;
 mod permissions;

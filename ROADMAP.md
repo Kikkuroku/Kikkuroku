@@ -635,8 +635,9 @@ Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: extras.
       branding resolved from the organization over the client, membership events,
       `CustomMapper::needs()`; open decision on a typed organization hierarchy
       *(`CustomMapper::needs()`, membership events, the organization attribute condition and
-      the routing options done; hierarchy decided: flat, see open decision 20; branding follows
-      the realm's typed theme settings of M7, decision 6)*
+      the routing options done; hierarchy decided: flat, see open decision 20; branding: typed
+      organization themes over the realm's with their own images, administered by
+      `/organizations/{id}/theme`; logins showing them are open)*
 
 ### M16 — User profile & LDAP federation
 

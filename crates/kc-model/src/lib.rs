@@ -126,6 +126,7 @@ pub use names::{
 pub use organization::{
     IdentityProviderLink, InvitationStatus, InvitationTarget, MembershipType, Organization,
     OrganizationAdmin, OrganizationDomain, OrganizationInvitation, OrganizationMember,
+    OrganizationTheme,
 };
 pub use outgoing_email::OutgoingEmail;
 pub use outgoing_event::OutgoingEvent;
@@ -153,7 +154,7 @@ pub use session::{
 };
 pub use state::{LoginFailures, SingleUseEntry};
 pub use tenant::{AliasMode, Tenant, TenantAddress, TenantDomains};
-pub use theme_image::{ImageDigest, ImageSlot, ImageType, ThemeImage};
+pub use theme_image::{ImageDigest, ImageOwner, ImageSlot, ImageType, ThemeImage};
 pub use user::{
     FederatedIdentity, FederationLink, GrantOwner, User, UserConsent, UserEmail, UserOrigin,
 };

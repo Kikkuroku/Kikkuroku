@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use async_trait::async_trait;
 use kc_model::{
     Alias, Attributes, DomainName, EntityKind, IdentityProviderId, MembershipType, Organization,
-    OrganizationDomain, OrganizationId, OrganizationMember, RealmContext, UserId,
+    OrganizationDomain, OrganizationId, OrganizationMember, OrganizationTheme, RealmContext,
+    UserId,
 };
 use kc_storage::{OrganizationRepository, Page, StorageError, StorageResult};
 use sea_query::{Condition, Expr, ExprTrait, Iden, Order, SelectStatement};
@@ -68,6 +69,8 @@ struct Settings {
     description: Option<String>,
     redirect_url: Option<Url>,
     attributes: Attributes,
+    #[serde(default)]
+    theme: OrganizationTheme,
 }
 
 impl From<&Organization> for Settings {
@@ -77,6 +80,7 @@ impl From<&Organization> for Settings {
             description: organization.description.clone(),
             redirect_url: organization.redirect_url.clone(),
             attributes: organization.attributes.clone(),
+            theme: organization.theme.clone(),
         }
     }
 }
@@ -117,6 +121,7 @@ fn organization(row: &PgRow) -> OpResult<Organization> {
             .map(|(domain, row)| (domain, row.into()))
             .collect(),
         identity_providers: json(row, Computed::IdentityProviders)?,
+        theme: settings.theme,
     })
 }
 

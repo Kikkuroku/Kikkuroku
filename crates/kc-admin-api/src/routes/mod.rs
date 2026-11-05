@@ -29,7 +29,7 @@ mod scope_mappings;
 mod sessions;
 mod settings;
 mod tenants;
-mod theme_images;
+mod theme;
 mod transfers;
 mod user_federation;
 mod user_mails;
@@ -62,7 +62,7 @@ fn api() -> Api {
         .merge(transfers::routes())
         .merge(tenants::routes())
         .merge(settings::routes())
-        .merge(theme_images::routes())
+        .merge(theme::routes())
         .merge(clients::routes())
         .merge(initial_access::routes())
         .merge(client_scopes::routes())

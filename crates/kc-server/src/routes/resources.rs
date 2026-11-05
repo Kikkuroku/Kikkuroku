@@ -7,7 +7,8 @@ use axum::http::header::{
 };
 use axum::response::{IntoResponse, Response};
 use kc_media::MediaType;
-use kc_model::ImageSlot;
+use kc_model::realm::ImageSlots;
+use kc_model::{ImageOwner, ImageSlot};
 use kc_theme::RealmStyle;
 use serde::Deserialize;
 
@@ -93,7 +94,7 @@ async fn theme_image(
     let image = request
         .tx
         .theme_images()
-        .get(request.realm.context(), current)
+        .get(request.realm.context(), ImageOwner::Realm, current)
         .await?;
     Ok(image.map_or_else(
         || StatusCode::NOT_FOUND.into_response(),

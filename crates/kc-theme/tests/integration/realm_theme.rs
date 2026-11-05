@@ -1,6 +1,6 @@
 //! The realm's typed theme settings on its pages: the layout and the realm's stylesheet.
 
-use kc_model::realm::{Layout, SeedColor, ThemeSettings};
+use kc_model::realm::{ImageSlots, Layout, SeedColor, ThemeSettings};
 use kc_model::{
     ImageDigest, ImageSlot, Locale, Realm, RealmId, StringMap, TenantContext, TenantId,
 };
