@@ -73,6 +73,8 @@ pub(crate) mod event {
 }
 
 pub(crate) mod attribute;
+/// Keycloak's protocol mappers.
+pub(crate) mod mapper;
 
 /// Keycloak's realm export, as far as an import reads it.
 pub(crate) mod import {

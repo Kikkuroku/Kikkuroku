@@ -3,6 +3,7 @@
 mod client_attributes;
 mod impersonation;
 mod password_policy;
+mod protocol_mappers;
 
 use axum::Router;
 use axum::body::Body;
@@ -891,7 +892,9 @@ fn keycloak_export(realm: &str, client_secret: &str) -> Value {
             {"name": "email", "protocol": "openid-connect", "attributes": {"include.in.token.scope": "true"}},
             {"name": "orders", "description": "Order access", "protocol": "openid-connect",
              "attributes": {"display.on.consent.screen": "true", "consent.screen.text": "Your orders"},
-             "protocolMappers": [{"name": "audience", "protocolMapper": "oidc-audience-mapper"}]},
+             "protocolMappers": [{"name": "audience", "protocolMapper": "oidc-audience-mapper",
+                                  "config": {"included.custom.audience": "https://orders.example",
+                                             "access.token.claim": "true"}}]},
             {"name": "role_list", "protocol": "saml", "attributes": {}},
             {"name": "act-for:user", "protocol": "openid-connect",
              "attributes": {"is.parameterized.scope": "true", "parameterized.scope.type": "user-delegation"}},
