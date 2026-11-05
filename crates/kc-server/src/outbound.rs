@@ -56,7 +56,8 @@ pub(crate) fn client_trusting(
     builder(timeout).tls_certs_merge(roots).build()
 }
 
-fn builder(timeout: Duration) -> reqwest::ClientBuilder {
+/// The builder of [`client`], for clients that follow some redirects.
+pub(crate) fn builder(timeout: Duration) -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .redirect(Policy::none())
         .timeout(timeout)

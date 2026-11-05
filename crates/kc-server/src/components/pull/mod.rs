@@ -3,16 +3,20 @@
 //! runs the same bytes.
 
 mod challenge;
+mod error;
+mod manifest;
 mod reference;
 mod registry;
+mod vocabulary;
 
 use std::fmt;
 use std::time::Duration;
 
-use futures::{StreamExt, TryStreamExt, stream};
+use futures::future::try_join_all;
 
+use self::error::PullError;
 use self::reference::ComponentReference;
-use self::registry::{Credentials, PullError, Registry};
+use self::registry::{Credentials, Registry};
 use crate::config::{ComponentsConfig, RegistryConfig};
 use crate::extension::ExtensionError;
 
@@ -25,35 +29,39 @@ const COMPONENT_BYTES: usize = 64 << 20;
 const UNDERSCORE: char = '_';
 const HYPHEN: &str = "-";
 
-/// The components `config` installs by reference, pulled: the extension each is, `_` in its
-/// name standing for `-`, and its bytes.
+/// The components `config` installs by reference, pulled at once: the extension each is, `_`
+/// in its name standing for `-`, and its bytes, in the configuration's order.
 pub(super) async fn pulled(
     config: &ComponentsConfig,
 ) -> Result<Vec<(String, Vec<u8>)>, ExtensionError> {
-    stream::iter(&config.install)
-        .then(|(name, reference)| async move {
-            let failed = |error: &dyn fmt::Display| {
-                ExtensionError::new(format!("component {name}: {error}"))
-            };
-            let reference: ComponentReference =
-                reference.parse().map_err(|error: String| failed(&error))?;
-            let registry = config
-                .registries
-                .values()
-                .find(|registry| registry.host == reference.registry());
-            let bytes = attempted(registry, &reference)
-                .await
-                .map_err(|error| failed(&error))?;
-            tracing::info!(
-                component = %name,
-                reference = %reference,
-                bytes = bytes.len(),
-                "pulled a component"
-            );
-            Ok((name.to_lowercase().replace(UNDERSCORE, HYPHEN), bytes))
-        })
-        .try_collect()
-        .await
+    try_join_all(config.install.iter().map(|(name, reference)| async move {
+        let failed =
+            |error: &dyn fmt::Display| ExtensionError::new(format!("component {name}: {error}"));
+        let reference: ComponentReference =
+            reference.parse().map_err(|error: String| failed(&error))?;
+        let bytes = attempted(registry_of(config, &reference), &reference)
+            .await
+            .map_err(|error| failed(&error))?;
+        tracing::info!(
+            component = %name,
+            reference = %reference,
+            bytes = bytes.len(),
+            "pulled a component"
+        );
+        Ok((name.to_lowercase().replace(UNDERSCORE, HYPHEN), bytes))
+    }))
+    .await
+}
+
+/// The configured registry `reference` pulls from; host names match whatever their case.
+fn registry_of<'a>(
+    config: &'a ComponentsConfig,
+    reference: &ComponentReference,
+) -> Option<&'a RegistryConfig> {
+    config
+        .registries
+        .values()
+        .find(|registry| registry.host.eq_ignore_ascii_case(reference.registry()))
 }
 
 /// `reference` pulled, transient failures retried with growing pauses.
@@ -84,5 +92,29 @@ async fn attempted(
             }
             pulled => return pulled,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registries_are_found_whatever_the_case_of_their_host() {
+        let config: ComponentsConfig = serde_json::from_value(serde_json::json!({
+            "registries": {"ghcr": {"host": "ghcr.io", "username": "acme", "password": "secret"}}
+        }))
+        .unwrap();
+        let reference: ComponentReference = format!("GHCR.io/acme/x@sha256:{}", "0".repeat(64))
+            .parse()
+            .unwrap();
+        assert_eq!(
+            registry_of(&config, &reference).map(|registry| registry.host.as_str()),
+            Some("ghcr.io")
+        );
+        let other: ComponentReference = format!("quay.io/acme/x@sha256:{}", "0".repeat(64))
+            .parse()
+            .unwrap();
+        assert!(registry_of(&config, &other).is_none());
     }
 }
