@@ -39,6 +39,9 @@ lookaround or backreferences.
 Installation settings come with every call as a JSON document; the server checks them against
 the schema when they are written, and usage settings before every call.
 
+The operator's components are listed by name at each point they implement in `providers` of
+`GET /v1/server-info` (m4-server.md, provider registry).
+
 ## Rust
 
 The guest crate `kikkuroku-extension` (`sdk/rust`) generates the bindings and reads the server's

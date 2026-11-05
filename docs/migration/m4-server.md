@@ -51,5 +51,43 @@ domains are the operator's, outside the server.
   ([m3-crypto.md](m3-crypto.md#secrets-at-rest-m22)).
 - Errors use the OAuth shape `{"error", "error_description"}`.
 
-Not done yet: provider registry (introduced with the first pluggable providers in M6/M7).
 Prometheus metrics, OpenTelemetry and the management port came with M10.
+
+## Provider registry
+
+Keycloak keeps one registry of `ProviderFactory` instances per SPI. The admin console reads it
+from `serverinfo` (`providers`, with each provider's operational info and configuration
+properties) to offer what can be configured.
+
+Here every extension point has a registry of its own, typed by the trait its providers
+implement: flow steps (`kc_authn::Registry`), required actions, protocol and identity provider
+mappers, identity provider connectors and presets, profile validators, human checks, kinds of
+user federation, LDAP mappers, event listeners and sinks, health checks and realm routes. The
+server builds each from its built-in providers and from `Extensions` (compiled-in extensions
+and the operator's components alike).
+
+`Extensions::catalog()` lists the ids configuration may name at each point (`ProviderCatalog`,
+keyed by `ExtensionPoint`). It is built from the same registries the server runs on, and
+`GET /v1/server-info` of the system tenant answers it as `providers`:
+
+```json
+"providers": {
+  "authenticator": ["auth-cookie", "auth-otp-form", "…"],
+  "protocol-mapper": ["acme-tier"],
+  "user-federation": ["ldap"],
+  "ldap-mapper": ["full-name", "membership", "…"]
+}
+```
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| SPI | extension point: a trait, and an `ExtensionPoint` in the catalog |
+| `ProviderFactory` id | the `ProviderId` a provider is registered under; one registered under a built-in id replaces it |
+| `serverinfo.providers` | `providers` of `GET /v1/server-info`: the ids per point, without configuration metadata |
+| `componentTypes` with `ProviderConfigProperty` lists | none: typed settings in the API's OpenAPI document; a component's settings come with its schemas (m24-wasm-extensions.md) |
+
+What configuration names by type rather than by id is not listed: the built-in protocol and
+identity provider mappings, the built-in profile rules and the OpenID Connect, OAuth 2.0 and SAML
+identity providers are variants of typed representations, documented in the OpenAPI document.
+Components that realms install are not either, being their realms' own: the components admin
+API lists them per realm.

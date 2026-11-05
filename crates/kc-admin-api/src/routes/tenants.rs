@@ -113,7 +113,8 @@ pub(super) fn routes() -> Api {
 async fn server_info(
     request: OperatorRequest<ViewTenants>,
 ) -> Result<Json<ServerInfoRepresentation>, AdminError> {
-    let info = ServerInfoRepresentation::of(request.state.authenticators());
+    let info =
+        ServerInfoRepresentation::of(request.state.authenticators(), request.state.providers());
     request.close().await?;
     Ok(Json(info))
 }

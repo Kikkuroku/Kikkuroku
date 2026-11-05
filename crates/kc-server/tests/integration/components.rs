@@ -12,6 +12,7 @@ use axum::http::{Request, StatusCode};
 use axum::routing::post;
 use chrono::Utc;
 use http_body_util::BodyExt;
+use kc_admin_api::representation::ExtensionPoint;
 use kc_core::user_profile::{
     AttributeChanges, NewUser, ProfileContext, ProfileTarget, UserProfile,
 };
@@ -213,6 +214,16 @@ async fn the_operator_s_component_answers_below_its_name_in_every_realm() {
     let body = response.into_body().collect().await.unwrap().to_bytes();
     let answer: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(answer["prefix"], "acme-");
+}
+
+#[tokio::test]
+async fn the_operator_s_components_are_listed_at_their_extension_points() {
+    let directory = Directory::new().await;
+    let state = served(&directory, "claim", &ComponentCalls::default()).await;
+    let catalog = state.extensions().catalog();
+    for point in [ExtensionPoint::ProtocolMapper, ExtensionPoint::RealmRoute] {
+        assert!(catalog.ids(point).any(|id| id == COMPONENT), "{point:?}");
+    }
 }
 
 #[tokio::test]
