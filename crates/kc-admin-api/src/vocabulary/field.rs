@@ -144,6 +144,7 @@ pub const AUTHENTICATED: &str = "authenticated";
 pub const HOSTS: &str = "hosts";
 pub const LIMIT: &str = "limit";
 pub const SCOPES: &str = "scopes";
+pub const SEED: &str = "seed";
 pub const PROFILES: &str = "profiles";
 pub const EXECUTORS: &str = "executors";
 pub const SECRET_LIFESPAN: &str = "lifespanSeconds";

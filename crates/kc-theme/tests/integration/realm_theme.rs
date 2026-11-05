@@ -1,0 +1,87 @@
+//! The realm's typed theme settings on its pages: the layout and the realm's stylesheet.
+
+use kc_model::realm::{Layout, SeedColor, ThemeSettings};
+use kc_model::{Locale, Realm, RealmId, StringMap, TenantContext, TenantId};
+use kc_theme::vocabulary::asset;
+use kc_theme::{Audience, PageRenderer, RealmStyle, Theme, View};
+
+const RESOURCES: &str = "/t/acme/realms/main/resources";
+const NONCE: &str = "n0nce";
+const TEAL: &str = "#0f766e";
+const SPLIT: &str = r#"data-layout="split""#;
+const BACKGROUND: &str = r#"data-layout="background""#;
+
+fn realm(theme: ThemeSettings) -> Realm {
+    Realm {
+        theme,
+        ..Realm::new(
+            RealmId::generate(),
+            TenantContext::new(TenantId::generate()),
+            "main".parse().unwrap(),
+        )
+    }
+}
+
+fn render(realm: &Realm) -> String {
+    let locale = Locale::parse("en").unwrap();
+    Theme::built_in()
+        .unwrap()
+        .render(
+            View::LoggedOut,
+            Audience {
+                realm,
+                locale: &locale,
+                texts: &StringMap::new(),
+                resources: RESOURCES,
+            },
+            NONCE,
+        )
+        .unwrap()
+        .replace("&#x2f;", "/")
+}
+
+fn stylesheets(html: &str) -> usize {
+    html.matches(r#"<link rel="stylesheet""#).count()
+}
+
+#[test]
+fn pages_follow_the_split_layout_by_default_with_the_themes_styles_alone() {
+    let html = render(&realm(ThemeSettings::default()));
+    assert!(html.contains(SPLIT), "{html}");
+    assert_eq!(stylesheets(&html), 1);
+    assert!(!html.contains(asset::REALM_STYLESHEET));
+}
+
+#[test]
+fn pages_follow_the_realms_layout_and_load_its_stylesheet_after_the_themes() {
+    let theme = ThemeSettings {
+        layout: Layout::Background,
+        seed: Some(SeedColor::parse(TEAL).unwrap()),
+    };
+    let style = RealmStyle::of(&theme).unwrap();
+    let html = render(&realm(theme));
+
+    assert!(html.contains(BACKGROUND), "{html}");
+    assert_eq!(stylesheets(&html), 2);
+    let realm_link = format!(
+        r#"<link rel="stylesheet" href="{RESOURCES}/{}">"#,
+        style.path()
+    );
+    let themes = html.find(asset::STYLESHEET).unwrap();
+    let realms = html.find(&realm_link).unwrap();
+    assert!(
+        themes < realms,
+        "the realm's properties win over the theme's"
+    );
+    assert!(!html.contains("<style"), "no inline styles");
+}
+
+#[test]
+fn the_theme_styles_every_layout_from_tokens() {
+    let theme = Theme::built_in().unwrap();
+    let css = std::str::from_utf8(theme.asset(asset::STYLESHEET).unwrap().content()).unwrap();
+    for layout in [Layout::Centered, Layout::Background, Layout::Minimal] {
+        let selector = format!(r#"[data-layout="{}"]"#, layout.as_str());
+        assert!(css.contains(&selector), "{selector}");
+    }
+}

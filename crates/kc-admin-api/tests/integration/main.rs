@@ -48,6 +48,7 @@ mod subtree_delegation;
 mod supervision;
 mod tenant_transfers;
 mod tenants;
+mod theme_settings;
 mod transfers;
 mod user_federation;
 mod user_profile;

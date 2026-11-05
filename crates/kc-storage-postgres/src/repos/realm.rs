@@ -3,7 +3,7 @@ use kc_model::realm::{
     AccountSettings, BruteForceProtection, ClientPolicies, CredentialPolicies, EmailUsage,
     EventSettings, FlowBindings, Localization, LoginSettings, OAuthPolicies, RealmDefaults,
     RegistrationPolicies, SecurityHeaders, SessionSettings, SmtpSettings, SubgroupAttributes,
-    TlsRequirement, TokenSettings, UserProfileConfig,
+    ThemeSettings, TlsRequirement, TokenSettings, UserProfileConfig,
 };
 use kc_model::{AcrLevels, EntityKind, Realm, RealmContext, RealmName, Secret};
 use kc_storage::{RealmRepository, StorageError, StorageResult};
@@ -74,6 +74,8 @@ struct Settings {
     #[serde(default)]
     client_policies: ClientPolicies,
     #[serde(default)]
+    theme: ThemeSettings,
+    #[serde(default)]
     identifier_secret: Option<Secret>,
 }
 
@@ -103,6 +105,7 @@ impl From<&Realm> for Settings {
             account: realm.account.clone(),
             client_registration: realm.client_registration.clone(),
             client_policies: realm.client_policies.clone(),
+            theme: realm.theme.clone(),
             identifier_secret: realm.identifier_secret.clone(),
         }
     }
@@ -133,6 +136,7 @@ fn realm(row: &PgRow) -> OpResult<Realm> {
         account: settings.account,
         client_registration: settings.client_registration,
         client_policies: settings.client_policies,
+        theme: settings.theme,
         identifier_secret: settings.identifier_secret,
         flows: FlowBindings {
             browser: optional_id(row, Realms::BrowserFlow)?,

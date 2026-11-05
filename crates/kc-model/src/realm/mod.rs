@@ -13,6 +13,7 @@ mod otp;
 mod password;
 mod registration;
 mod sessions;
+mod theme;
 mod tokens;
 mod user_profile;
 mod webauthn;
@@ -43,6 +44,7 @@ pub use self::registration::{
 pub use self::sessions::{
     ClientSessionLimits, OfflineSessionLimits, RememberMe, SessionLimits, SessionSettings,
 };
+pub use self::theme::{Layout, SeedColor, ThemeSettings};
 pub use self::tokens::{
     ActionTokenLifespans, RefreshTokenPolicy, SignatureAlgorithm, TokenSettings,
 };
@@ -92,6 +94,8 @@ pub struct Realm {
     pub client_registration: RegistrationPolicies,
     #[serde(default)]
     pub client_policies: ClientPolicies,
+    #[serde(default)]
+    pub theme: ThemeSettings,
     /// The key of the realm's pairwise identifiers of users, such as SAML persistent name
     /// IDs; the realm gets one when it is created.
     #[serde(default)]
@@ -129,6 +133,7 @@ impl Realm {
             account: AccountSettings::default(),
             client_registration: RegistrationPolicies::default(),
             client_policies: ClientPolicies::default(),
+            theme: ThemeSettings::default(),
             identifier_secret: None,
         }
     }

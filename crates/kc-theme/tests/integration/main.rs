@@ -9,4 +9,5 @@
 )]
 
 mod account_pages;
+mod realm_theme;
 mod rendering;

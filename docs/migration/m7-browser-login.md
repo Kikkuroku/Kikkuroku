@@ -96,6 +96,26 @@
   whose digest is not the file's (a page of another release, during a rolling update) gets this
   release's file with `no-cache` rather than a 404; an unknown name gets a 404. Keycloak serves
   `/resources/{version}/{type}/{theme}/…` once per installation, cached for a year.
+- Realms choose their look with typed settings only (open decision 6): `Realm::theme`
+  (`ThemeSettings`), in the admin API at `/settings/theme` (`{"layout", "seed"}`), stored with
+  the realm's other settings.
+  - `layout` puts `data-layout` on the page, and the theme's stylesheet arranges it:
+    - `split` (default): the form beside the panel, the panel a band above it below 60rem;
+    - `centered`: the form on a card amid the panel's ground, the realm's name above it;
+    - `background`: the same card over the panel's whole picture;
+    - `minimal`: the form alone, the realm's name a label on the form's edge.
+  - `seed` (`#rrggbb`, kept lowercase, nothing else accepted, so nothing but a colour reaches
+    CSS) becomes the realm's stylesheet. It is generated from the settings, addressed by a digest
+    of its content and served at `…/resources/{digest}/realm.css` after the theme's. It holds
+    one layer, `kc.realm`, which comes after the theme's layers, so its properties win over the
+    theme's while unlayered stylesheets still win over it. Without a seed, pages link no
+    stylesheet of the realm.
+  - Changing the settings changes the digest, so browsers load the new stylesheet with the next
+    page. A path whose digest is not the current one gets the current stylesheet with
+    `no-cache`, or an empty one when the realm sets no colour, rather than a 404. Such a path
+    comes from a page rendered before a change, or by an instance whose cache has not seen it
+    yet.
+  - The logo and the panel image follow.
 - The default `Referrer-Policy` is `same-origin` (Keycloak: `no-referrer`): with `no-referrer`
   browsers send `Origin: null` on the login forms, and the realm's pages never leak a referrer to
   other sites either way.

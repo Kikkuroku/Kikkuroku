@@ -14,7 +14,10 @@ use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, s256_challenge};
 use kc_media::MediaType;
-use kc_model::realm::{CredentialPolicies, EventSettings, Localization, LoginEventStorage};
+use kc_model::realm::{
+    CredentialPolicies, EventSettings, Layout, Localization, LoginEventStorage, SeedColor,
+    ThemeSettings,
+};
 use kc_model::{
     Client, ClientId, ClientIdentifier, Credential, CredentialData, CredentialId, EventKind,
     GrantType, Locale, OidcSettings, Realm, RealmId, Tenant, TenantId, User, UserId,
@@ -23,8 +26,8 @@ use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
 use kc_storage::{LoginEventQuery, Store};
-use kc_theme::PageRenderer;
 use kc_theme::vocabulary::asset;
+use kc_theme::{PageRenderer, RealmStyle};
 use tower::ServiceExt;
 use url::Url;
 
@@ -724,6 +727,86 @@ async fn login_pages_load_their_stylesheet_from_the_realm_s_resources_by_digest(
 
     let missing = get(format!("{RESOURCES}/{}/missing.css", stylesheet.digest())).await;
     assert_eq!(missing.status, StatusCode::NOT_FOUND);
+}
+
+const TEAL: &str = "#0f766e";
+const CENTERED: &str = r#"data-layout="centered""#;
+const OTHER_DIGEST: &str = "0123456789abcdef";
+const REVALIDATE: &str = "no-cache";
+
+async fn login_page(app: &Router) -> Response {
+    let query = encoded(&[
+        (param::CLIENT_ID, "spa"),
+        (param::RESPONSE_TYPE, response_type::CODE),
+        (param::REDIRECT_URI, REDIRECT_URI),
+        (param::CODE_CHALLENGE, &s256_challenge(VERIFIER)),
+        (param::CODE_CHALLENGE_METHOD, pkce::S256),
+    ]);
+    send(
+        app,
+        Request::get(format!("{PROTOCOL}/auth?{query}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+}
+
+async fn fetched(app: &Router, path: String) -> Response {
+    send(app, Request::get(path).body(Body::empty()).unwrap()).await
+}
+
+#[tokio::test]
+async fn login_pages_follow_the_realm_s_layout_and_load_its_stylesheet() {
+    let theme = ThemeSettings {
+        layout: Layout::Centered,
+        seed: Some(SeedColor::parse(TEAL).unwrap()),
+    };
+    let style = RealmStyle::of(&theme).unwrap();
+    let app = server_with(|realm| Realm { theme, ..realm }).await;
+
+    let page = login_page(&app).await;
+    assert_eq!(page.status, StatusCode::OK);
+    let body = page.body.replace(ESCAPED_SLASH, SLASH);
+    assert!(body.contains(CENTERED), "{body}");
+    let href = format!("{RESOURCES}/{}", style.path());
+    assert!(body.contains(&format!("{STYLESHEET_LINK}{href}")), "{body}");
+
+    let loaded = fetched(&app, href).await;
+    assert_eq!(loaded.status, StatusCode::OK);
+    assert_eq!(loaded.headers[CONTENT_TYPE], MediaType::Css.as_str());
+    assert_eq!(loaded.headers[CACHE_CONTROL], IMMUTABLE);
+    assert_eq!(loaded.headers[X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert_eq!(loaded.body, style.content());
+
+    let outdated = fetched(
+        &app,
+        format!("{RESOURCES}/{OTHER_DIGEST}/{}", asset::REALM_STYLESHEET),
+    )
+    .await;
+    assert_eq!(outdated.status, StatusCode::OK, "a page of other settings");
+    assert_eq!(outdated.headers[CACHE_CONTROL], REVALIDATE);
+    assert_eq!(outdated.body, style.content());
+}
+
+#[tokio::test]
+async fn realms_that_set_no_colour_link_no_stylesheet_and_serve_an_empty_one() {
+    let app = server().await;
+    let page = login_page(&app).await;
+    assert!(
+        !page.body.contains(asset::REALM_STYLESHEET),
+        "{}",
+        page.body
+    );
+
+    let stale = fetched(
+        &app,
+        format!("{RESOURCES}/{OTHER_DIGEST}/{}", asset::REALM_STYLESHEET),
+    )
+    .await;
+    assert_eq!(stale.status, StatusCode::OK);
+    assert_eq!(stale.headers[CONTENT_TYPE], MediaType::Css.as_str());
+    assert_eq!(stale.headers[CACHE_CONTROL], REVALIDATE);
+    assert_eq!(stale.body, "");
 }
 
 const ENGLISH: &str = "en";

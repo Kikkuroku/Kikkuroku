@@ -1,5 +1,6 @@
 mod assets;
 mod model;
+mod realm_style;
 pub mod vocabulary;
 
 use std::error::Error;
@@ -14,8 +15,10 @@ use minijinja::{Environment, Value, context};
 use serde::Serialize;
 use url::Url;
 
+use crate::assets::below;
 pub use crate::assets::{Asset, Assets};
 use crate::model::{FormModel, PageModel};
+pub use crate::realm_style::RealmStyle;
 use crate::vocabulary::{asset, locale, template};
 
 /// Submits the form post response.
@@ -376,6 +379,7 @@ impl PageRenderer for Theme {
                     realm => context! {
                         name => realm.name.as_str(),
                         title => title,
+                        layout => realm.theme.layout.as_str(),
                         remember_me => matches!(realm.sessions.remember_me, RememberMe::Enabled(_)),
                     },
                     locale => audience.locale.as_str(),
@@ -387,6 +391,8 @@ impl PageRenderer for Theme {
                     assets => context! {
                         stylesheet => self.assets.url(audience.resources, asset::STYLESHEET),
                         webauthn => self.assets.url(audience.resources, asset::WEBAUTHN),
+                        realm_stylesheet => RealmStyle::of(&realm.theme)
+                            .map(|style| below(audience.resources, &style.path())),
                     },
                     nonce => nonce,
                     token => token,

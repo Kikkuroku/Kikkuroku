@@ -37,6 +37,7 @@ pub mod settings {
     pub const OAUTH: &str = "oauth";
     pub const CLIENT_REGISTRATION: &str = "client-registration";
     pub const CLIENT_POLICIES: &str = "client-policies";
+    pub const THEME: &str = "theme";
 }
 
 /// Path parameters read by name; the others are fields of the path structs capturing them.

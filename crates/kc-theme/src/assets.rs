@@ -9,7 +9,7 @@ use crate::vocabulary::asset;
 
 /// The hex digits of a content's SHA-256 digest an asset's path carries.
 const DIGEST_CHARS: usize = 16;
-const PATH_SEPARATOR: &str = "/";
+pub(crate) const PATH_SEPARATOR: &str = "/";
 
 /// A file the pages load. Its path carries a digest of its content, so browsers may keep it
 /// for good: changed content comes at another path.
@@ -27,7 +27,7 @@ impl Asset {
             name,
             media_type,
             content,
-            digest: sha256_hex(content).chars().take(DIGEST_CHARS).collect(),
+            digest: digest_of(content),
         }
     }
 
@@ -51,6 +51,11 @@ impl Asset {
     pub fn path(&self) -> String {
         [self.digest.as_str(), PATH_SEPARATOR, self.name].concat()
     }
+}
+
+/// The first hex digits of the SHA-256 of `content`, which addresses it.
+pub(crate) fn digest_of(content: &[u8]) -> String {
+    sha256_hex(content).chars().take(DIGEST_CHARS).collect()
 }
 
 /// The assets of the built-in theme, by name.
@@ -85,7 +90,12 @@ impl Assets {
     /// The address of `name` below `resources`, or an empty one for an unknown asset.
     pub(crate) fn url(&self, resources: &str, name: &str) -> String {
         self.get(name)
-            .map(|asset| [resources, PATH_SEPARATOR, &asset.path()].concat())
+            .map(|asset| below(resources, &asset.path()))
             .unwrap_or_default()
     }
+}
+
+/// `path` below a realm's `resources`.
+pub(crate) fn below(resources: &str, path: &str) -> String {
+    [resources, PATH_SEPARATOR, path].concat()
 }
