@@ -62,7 +62,7 @@ pub(super) async fn install(
         tx,
         run.quotas,
         Quota::Extensions,
-        more(planned.created.len()),
+        more(planned.added_installations()),
     )
     .await?;
     let bytes = planned

@@ -289,6 +289,45 @@ async fn imported_components_count_against_the_tenant_s_quotas() {
 }
 
 #[tokio::test]
+async fn installations_a_pruning_import_removes_make_room_for_its_new_ones() {
+    // Pruning removes what imports installed, so the component comes in by a document first.
+    let harness = limited(TenantLimits {
+        extensions: Some(Limit::At(1)),
+        ..TenantLimits::default()
+    })
+    .await;
+    let admin = harness.admin().await;
+    installed(&harness, &admin).await;
+    let document = exported(&harness, &admin, "?secrets=true").await;
+    let removed = harness
+        .delete(&admin_path(&format!("{EXTENSIONS}/{NAME}")), &admin)
+        .await;
+    assert_eq!(removed.status, StatusCode::NO_CONTENT, "{}", removed.body);
+    let first = harness
+        .post(
+            &admin_path("/imports?strategy=overwrite"),
+            &admin,
+            document.clone(),
+        )
+        .await;
+    assert_eq!(entries(&first.body, "created"), [NAME], "{}", first.body);
+    let mut renamed = document;
+    renamed["extensions"][0]["name"] = json!(IMPORTED);
+
+    let imported = harness
+        .post(
+            &admin_path("/imports?strategy=overwrite&prune=true"),
+            &admin,
+            renamed,
+        )
+        .await;
+
+    assert_eq!(imported.status, StatusCode::OK, "{}", imported.body);
+    assert_eq!(entries(&imported.body, "created"), [IMPORTED]);
+    assert_eq!(entries(&imported.body, "deleted"), [NAME]);
+}
+
+#[tokio::test]
 async fn tenant_documents_move_their_realms_components() {
     let harness = harness().await;
     let admin = harness.admin().await;

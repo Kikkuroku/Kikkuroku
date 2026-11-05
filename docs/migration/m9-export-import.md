@@ -221,7 +221,9 @@ document instead, so a realm or tenant moves with them:
   are refused. Imported installations get ids derived from their name, and `prune=true` deletes
   those the document leaves out, never installations made through the admin API.
 - Imports count against the tenant's `extensions` and `extensionModuleBytes` quotas, dry runs
-  too. A server running no components of realms refuses documents with installations.
+  too: the installations an import creates, less those its pruning removes in the same
+  transaction, and the bytes of the modules it adds. A server running no components of realms
+  refuses documents with installations.
 - The admin endpoints take documents of at most `admin.document_max_bytes`
   (`KC_ADMIN__DOCUMENT_MAX_BYTES`, 16 MiB: the largest default module in base64 and the
   realm) and parse them off the runtime's threads. The command line and the startup import read
