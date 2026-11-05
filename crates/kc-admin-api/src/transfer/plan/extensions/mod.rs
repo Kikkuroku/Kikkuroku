@@ -47,6 +47,12 @@ pub(crate) struct PlannedExtensions {
 }
 
 impl PlannedExtensions {
+    /// How many more installations the realm holds once the plan is written: the ones it
+    /// creates less the ones it prunes in the same transaction.
+    pub(crate) fn added_installations(&self) -> usize {
+        self.created.len().saturating_sub(self.deleted.len())
+    }
+
     pub(crate) fn writes(&self) -> bool {
         !(self.modules.is_empty()
             && self.created.is_empty()
