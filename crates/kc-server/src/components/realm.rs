@@ -24,12 +24,11 @@ use tokio::sync::Semaphore;
 use super::answering::{ComponentRoutes, failure};
 use super::observed::Observed;
 use super::operator::{ComponentEvents, limits};
-use super::{MIB, RealmProviders, RealmRoutes, RouteFailure, RouteHandler};
+use super::{ComponentOrigin, MIB, RealmProviders, RealmRoutes, RouteFailure, RouteHandler};
 use crate::ServerConfig;
 use crate::email_events::EMAIL_LISTENER;
 use crate::extension::{ExtensionError, Extensions};
 use crate::state::LOG_LISTENER;
-use crate::telemetry::ComponentOrigin;
 use crate::webhook::WEBHOOK_SINK;
 
 const MISMATCHED: &str = "the module's bytes do not hash to its name";
@@ -50,6 +49,7 @@ pub fn realms(
     let observed = Observed {
         origin: ComponentOrigin::Realm,
         realm_labels: server.telemetry.realm_labels,
+        calls: extensions.component_calls().clone(),
     };
     let realm_limits = Limits {
         cpu: Duration::from_millis(realms.cpu_millis.get()),

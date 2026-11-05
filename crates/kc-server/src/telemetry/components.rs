@@ -3,12 +3,7 @@ use std::time::Duration;
 use metrics::Label;
 
 use super::names::{label, metric, value};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ComponentOrigin {
-    Operator,
-    Realm,
-}
+use crate::components::ComponentOrigin;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ComponentCall<'a> {

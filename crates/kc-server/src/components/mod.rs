@@ -22,6 +22,7 @@ use crate::transfer::ImportProviders;
 
 #[cfg(feature = "wasm")]
 mod answering;
+mod calls;
 #[cfg(feature = "wasm")]
 mod observed;
 #[cfg(feature = "wasm")]
@@ -30,6 +31,8 @@ mod operator;
 mod realm;
 mod routes;
 
+pub use self::calls::ComponentCalls;
+pub(crate) use self::calls::{CallCounts, ComponentOrigin};
 #[cfg(feature = "wasm")]
 pub use self::operator::load;
 #[cfg(feature = "wasm")]
@@ -155,6 +158,7 @@ pub fn realms(config: &ServerConfig, _: &Extensions) -> Result<RealmProviders, E
 #[cfg(not(feature = "wasm"))]
 pub fn load(
     config: &ServerConfig,
+    _: &ComponentCalls,
 ) -> std::future::Ready<Result<Vec<Box<dyn Extension>>, ExtensionError>> {
     std::future::ready(match config.components.directory {
         Some(_) => Err(ExtensionError::new(NOT_BUILT_IN)),

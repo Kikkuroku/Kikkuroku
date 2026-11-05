@@ -415,10 +415,11 @@ impl AppState {
         Duration::from_secs(self.config.health.interval_secs.get())
     }
 
-    /// A monitor of the storage and the extensions' checks, publishing to [`Self::health`];
-    /// add the cache, pool and jobs of the instance before spawning it.
+    /// A monitor of the storage, the extensions' checks and, when the server runs any, its
+    /// components, publishing to [`Self::health`]; add the cache, pool and jobs of the instance
+    /// before spawning it.
     pub fn health_monitor(&self) -> HealthMonitor {
-        HealthMonitor::new(
+        let monitor = HealthMonitor::new(
             self.shared_store(),
             self.health.clone(),
             self.config.health.clone(),
@@ -430,7 +431,12 @@ impl AppState {
         ))
         .with_event_outbox(Duration::from_secs(
             self.config.jobs.events.interval_secs.get(),
-        ))
+        ));
+        let components = &self.config.components;
+        (components.directory.is_some() || components.realms.enabled)
+            .then(|| self.extensions.component_calls().clone())
+            .into_iter()
+            .fold(monitor, HealthMonitor::with_components)
     }
 
     /// The issuer identifier of `realm`.

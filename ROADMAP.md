@@ -882,8 +882,9 @@ Needs: M10; ideally M7–M13 in place.
       failover delays an instance instead of failing its writes)*
 - [x] Health monitor: probes read a report published by a background monitor; only instance
       faults (storage, draining, extension checks, clock skew against the storage's clock) gate
-      readiness; cache bypass, pool saturation, stopped jobs and event outbox lag are reported
-      as degraded; liveness fails only when the monitor stalls; the public port gets no reasons
+      readiness; cache bypass, pool saturation, stopped jobs, event outbox lag and components
+      (calls waiting for a slot, failing operator components) are reported as degraded;
+      liveness fails only when the monitor stalls; the public port gets no reasons
 
 ### M22 — Hardening & release 1.0
 

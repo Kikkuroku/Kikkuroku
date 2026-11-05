@@ -10,6 +10,7 @@ use super::HealthCheck;
 use super::report::{CheckReport, Gate};
 use super::rounds::Round;
 use super::vocabulary;
+use crate::components::CallCounts;
 use crate::jobs::FollowsInvalidations;
 use crate::telemetry::PoolStatistics;
 
@@ -103,6 +104,40 @@ pub(super) fn job(name: &str, handle: &AbortHandle, stopping: bool) -> CheckRepo
     }
 }
 
+/// Degraded when calls waited for a slot, or at least `threshold` percent of the operator's
+/// calls failed; the failures of realms' components are their tenants' concern.
+pub(super) fn components(operator: CallCounts, realms: CallCounts, threshold: u32) -> CheckReport {
+    let waited = (operator.waited > 0 || realms.waited > 0).then(|| {
+        format!(
+            "{} {} {}{}{} {}",
+            vocabulary::SLOTS_TAKEN,
+            vocabulary::OPERATOR,
+            operator.waited,
+            vocabulary::LIST,
+            vocabulary::REALMS,
+            realms.waited
+        )
+    });
+    let failed = operator
+        .failed
+        .saturating_mul(WHOLE)
+        .checked_div(operator.calls)
+        .filter(|failed| operator.failed > 0 && *failed >= u64::from(threshold))
+        .map(|failed| {
+            format!(
+                "{} {failed}{}",
+                vocabulary::OPERATOR_FAILED,
+                vocabulary::PERCENT
+            )
+        });
+    let reasons: Vec<String> = waited.into_iter().chain(failed).collect();
+    if reasons.is_empty() {
+        CheckReport::up(vocabulary::COMPONENTS, Gate::Report)
+    } else {
+        CheckReport::degraded(vocabulary::COMPONENTS, reasons.join(vocabulary::REASONS))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,5 +169,24 @@ mod tests {
             status(Some(round(second, STALLED_AFTER + second)), now),
             Status::Degraded
         );
+    }
+
+    #[test]
+    fn components_degrade_when_calls_wait_or_the_operator_s_fail() {
+        let counts = |calls, failed, waited| CallCounts {
+            calls,
+            failed,
+            waited,
+        };
+        let status = |operator, realms| components(operator, realms, 50).status();
+
+        assert_eq!(
+            status(CallCounts::default(), CallCounts::default()),
+            Status::Up
+        );
+        assert_eq!(status(counts(10, 4, 0), counts(10, 10, 0)), Status::Up);
+        assert_eq!(status(counts(10, 5, 0), counts(0, 0, 0)), Status::Degraded);
+        assert_eq!(status(counts(10, 0, 1), counts(0, 0, 0)), Status::Degraded);
+        assert_eq!(status(counts(0, 0, 0), counts(3, 0, 2)), Status::Degraded);
     }
 }

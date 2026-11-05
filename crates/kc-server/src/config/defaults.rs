@@ -91,3 +91,4 @@ pub(super) const HEALTH_INTERVAL_SECS: NonZeroU64 = nonzero_u64(5);
 pub(super) const MAX_CLOCK_SKEW_MILLIS: NonZeroU64 = nonzero_u64(2_000);
 pub(super) const POOL_SATURATION_PERCENT: NonZeroU32 = nonzero_u32(90);
 pub(super) const OUTBOX_LAG_SECS: NonZeroU64 = nonzero_u64(300);
+pub(super) const COMPONENT_FAILURE_PERCENT: NonZeroU32 = nonzero_u32(50);

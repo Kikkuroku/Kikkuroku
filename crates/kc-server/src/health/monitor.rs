@@ -14,6 +14,7 @@ use super::checks::{self, StorageCheck};
 use super::clock::ClockSkew;
 use super::report::{CheckReport, Gate, HealthReport};
 use super::{HealthCheck, vocabulary};
+use crate::components::{ComponentCalls, ComponentOrigin};
 use crate::config::HealthConfig;
 use crate::jobs::FollowsInvalidations;
 use crate::telemetry::PoolStatistics;
@@ -32,6 +33,7 @@ pub struct HealthMonitor {
     pool: Option<Arc<dyn PoolStatistics>>,
     jobs: Vec<(&'static str, AbortHandle)>,
     event_rounds_every: Option<Duration>,
+    components: Option<ComponentCalls>,
     board: HealthBoard,
     config: HealthConfig,
 }
@@ -56,6 +58,7 @@ impl HealthMonitor {
             pool: None,
             jobs: Vec::new(),
             event_rounds_every: None,
+            components: None,
             board,
             config,
         }
@@ -66,6 +69,15 @@ impl HealthMonitor {
     pub fn with_event_outbox(self, every: Duration) -> Self {
         Self {
             event_rounds_every: Some(every),
+            ..self
+        }
+    }
+
+    /// Watches the calls of the instance's components, counted in `calls`.
+    #[must_use]
+    pub fn with_components(self, calls: ComponentCalls) -> Self {
+        Self {
+            components: Some(calls),
             ..self
         }
     }
@@ -178,6 +190,13 @@ impl HealthMonitor {
                         tokio::time::Instant::now(),
                         Duration::from_secs(self.config.outbox_lag_secs.get()),
                         every.saturating_mul(STALLED_ROUNDS),
+                    )
+                }))
+                .chain(self.components.iter().map(|calls| {
+                    checks::components(
+                        calls.take(ComponentOrigin::Operator),
+                        calls.take(ComponentOrigin::Realm),
+                        self.config.component_failure_percent.get(),
                     )
                 }));
         HealthReport::of(gating.into_iter().chain(clock).chain(reported).collect())

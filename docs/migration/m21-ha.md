@@ -164,7 +164,11 @@ balancer at once. Report-only checks are `DEGRADED` and leave the instance in ro
 - **event-outbox**: the oldest event waited longer than `health.outbox_lag_secs` (default 300) at
   the end of this instance's last delivery round, or no round ended for three intervals of
   `jobs.events.interval_secs` (sinks that hang, a job stuck in a round). Every instance delivers,
-  so each reports what it sees.
+  so each reports what it sees;
+- **components** (with WebAssembly components only): since the last round, calls found every
+  slot of the operator's or the realms' runtime taken, or at least
+  `health.component_failure_percent` (default 50) of the calls of the operator's components
+  failed; failures of realms' components never count (m24-wasm-extensions.md).
 
 | Endpoint | `503` when |
 |---|---|

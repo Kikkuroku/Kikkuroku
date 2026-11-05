@@ -27,11 +27,12 @@ use kc_model::{
     UserOrigin, Violation,
 };
 use kc_oidc::vocabulary::param;
-use kc_server::components;
+use kc_server::components::{self, ComponentCalls};
 use kc_server::config::{CacheConfig, ComponentsConfig, JobsConfig, OutboxConfig, StorageConfig};
 use kc_server::extension::configure;
 use kc_server::jobs::EventOutboxJob;
-use kc_server::{AppState, Extension, OidcServices, ServerConfig, app, open_store};
+use kc_server::telemetry::Metrics;
+use kc_server::{AppState, Extension, OidcServices, ServerConfig, app, management_app, open_store};
 use serde_json::{Value, json};
 use tokio::fs;
 use tokio::net::TcpListener;
@@ -91,9 +92,14 @@ impl Drop for Directory {
 /// A server with the component, and the tenant `acme` whose realm `main` has a confidential
 /// client whose access tokens the component maps with `behaviour`.
 async fn server(directory: &Directory, behaviour: &str) -> Router {
+    app(served(directory, behaviour, &ComponentCalls::default()).await)
+}
+
+/// The state of [`server`], counting the component's calls in `calls`.
+async fn served(directory: &Directory, behaviour: &str, calls: &ComponentCalls) -> AppState {
     let api_key = format!("file:{}", directory.path().join("api-key").display());
     let config = directory.config(json!({"prefix": "acme-", "api_key": api_key}));
-    let loaded = components::load(&config).await.unwrap();
+    let loaded = components::load(&config, calls).await.unwrap();
     let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
     let extensions = configure(&config, &all).unwrap();
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
@@ -160,9 +166,9 @@ async fn server(directory: &Directory, behaviour: &str) -> Router {
         .unwrap();
     tx.commit().await.unwrap();
     let oidc = OidcServices::extended(&config, &extensions).unwrap();
-    app(AppState::new(store, config)
+    AppState::new(store, config)
         .with_oidc(oidc)
-        .with_extensions(extensions))
+        .with_extensions(extensions)
 }
 
 async fn token_request(app: &Router) -> (StatusCode, Value) {
@@ -227,6 +233,44 @@ async fn a_component_maps_access_tokens_with_its_settings_from_the_configuration
 }
 
 #[tokio::test]
+async fn failing_calls_of_the_operator_s_components_degrade_the_components_check() {
+    let directory = Directory::new().await;
+    let calls = ComponentCalls::default();
+    let state = served(&directory, "panic", &calls).await;
+    let (status, _) = token_request(&app(state.clone())).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+
+    state
+        .health_monitor()
+        .with_components(calls)
+        .round(false)
+        .await;
+
+    let management = management_app(state, Metrics::install().unwrap());
+    let response = management
+        .oneshot(Request::get("/health").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK, "report-only");
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let report: Value = serde_json::from_slice(&body).unwrap();
+    let check = report["checks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|check| check["name"] == "components")
+        .cloned()
+        .unwrap_or(Value::Null);
+    assert_eq!(check["status"], "DEGRADED", "{report}");
+    assert!(
+        check["reason"]
+            .as_str()
+            .is_some_and(|reason| reason.contains("100%")),
+        "{report}"
+    );
+}
+
+#[tokio::test]
 async fn a_failing_component_fails_the_token_request() {
     let directory = Directory::new().await;
     let app = server(&directory, "panic").await;
@@ -240,7 +284,9 @@ async fn a_failing_component_fails_the_token_request() {
 async fn components_without_the_settings_they_require_stop_the_server() {
     let directory = Directory::new().await;
     let config = directory.config(json!({}));
-    let loaded = components::load(&config).await.unwrap();
+    let loaded = components::load(&config, &ComponentCalls::default())
+        .await
+        .unwrap();
     let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
     let refused = configure(&config, &all).unwrap_err().to_string();
     assert!(refused.contains(COMPONENT), "{refused}");
@@ -255,7 +301,9 @@ async fn components_without_the_settings_they_require_stop_the_server() {
 async fn a_component_checks_profile_values_of_realms_naming_it() {
     let directory = Directory::new().await;
     let config = directory.config(json!({"prefix": "unused"}));
-    let loaded = components::load(&config).await.unwrap();
+    let loaded = components::load(&config, &ComponentCalls::default())
+        .await
+        .unwrap();
     let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
     let validators = configure(&config, &all).unwrap().validators();
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
@@ -360,7 +408,9 @@ async fn a_component_receives_the_outbox_s_events_over_http() {
         },
         ..configured
     };
-    let loaded = components::load(&config).await.unwrap();
+    let loaded = components::load(&config, &ComponentCalls::default())
+        .await
+        .unwrap();
     let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
     let extensions = configure(&config, &all).unwrap();
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
