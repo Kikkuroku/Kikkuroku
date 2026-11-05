@@ -16,6 +16,9 @@ pub struct HealthConfig {
     pub pool_saturation_percent: NonZeroU32,
     /// Seconds the event outbox may lag behind before it counts as degraded.
     pub outbox_lag_secs: NonZeroU64,
+    /// Share of the calls of the operator's components between two rounds that failed before
+    /// they count as degraded.
+    pub component_failure_percent: NonZeroU32,
 }
 
 impl Default for HealthConfig {
@@ -25,6 +28,7 @@ impl Default for HealthConfig {
             max_clock_skew_millis: defaults::MAX_CLOCK_SKEW_MILLIS,
             pool_saturation_percent: defaults::POOL_SATURATION_PERCENT,
             outbox_lag_secs: defaults::OUTBOX_LAG_SECS,
+            component_failure_percent: defaults::COMPONENT_FAILURE_PERCENT,
         }
     }
 }

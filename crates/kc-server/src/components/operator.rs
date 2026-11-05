@@ -16,28 +16,31 @@ use serde_json::Value;
 use tokio::fs;
 use tokio_stream::wrappers::ReadDirStream;
 
-use super::MIB;
 use super::answering::ComponentRoutes;
 use super::observed::Observed;
+use super::{ComponentCalls, ComponentOrigin, MIB};
 use crate::ServerConfig;
 use crate::config::{ComponentsConfig, resolve_reference};
 use crate::event_payload::EventPayload;
 use crate::extension::{Extension, ExtensionConfig, ExtensionError, Extensions};
-use crate::telemetry::ComponentOrigin;
 
 const COMPONENT_EXTENSION: &str = "wasm";
 const HIDDEN_PREFIX: &str = ".";
 const POINT_SEPARATOR: &str = ",";
 
-/// The components of the configured directory, by file name, compiled; none without a
-/// directory.
-pub async fn load(config: &ServerConfig) -> Result<Vec<Box<dyn Extension>>, ExtensionError> {
+/// The components of the configured directory, by file name, compiled, their calls counted in
+/// `calls`; none without a directory.
+pub async fn load(
+    config: &ServerConfig,
+    calls: &ComponentCalls,
+) -> Result<Vec<Box<dyn Extension>>, ExtensionError> {
     let Some(directory) = &config.components.directory else {
         return Ok(Vec::new());
     };
     let observed = Observed {
         origin: ComponentOrigin::Operator,
         realm_labels: config.telemetry.realm_labels,
+        calls: calls.clone(),
     };
     let runtime = Runtime::observed(limits(&config.components), Arc::new(observed))
         .map_err(ExtensionError::new)?;

@@ -2,6 +2,7 @@
 #![cfg(feature = "wasm")]
 
 mod admin;
+mod health;
 mod mappers;
 mod routes;
 mod sinks;
