@@ -84,6 +84,38 @@ fn login_pages_are_localized_and_escaped() {
     assert!(!html.contains("<style"), "no inline styles");
 }
 
+/// Whether `word` spells a length or a duration (`1px`, `0.5rem`, `90ms`) or a hex color.
+fn literal(word: &str) -> bool {
+    let word = word.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '#' && c != '.');
+    let hex = word.strip_prefix('#').is_some_and(|digits| {
+        matches!(digits.len(), 3 | 4 | 6 | 8) && digits.chars().all(|c| c.is_ascii_hexdigit())
+    });
+    let measured = ["px", "rem", "em", "ms"].iter().any(|unit| {
+        word.strip_suffix(unit).is_some_and(|number| {
+            !number.is_empty() && number.chars().all(|c| c.is_ascii_digit() || c == '.')
+        })
+    });
+    hex || measured
+}
+
+#[test]
+fn every_design_value_of_the_stylesheet_is_a_token() {
+    let theme = Theme::built_in().unwrap();
+    let css = std::str::from_utf8(theme.asset(asset::STYLESHEET).unwrap().content()).unwrap();
+    let rules = css.split("@layer kc.base").nth(1).unwrap();
+    let literals: Vec<&str> = rules
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("@media"))
+        .flat_map(str::split_whitespace)
+        .filter(|word| literal(word))
+        .collect();
+    assert!(
+        literals.is_empty(),
+        "values outside the tokens: {literals:?}"
+    );
+    assert!(css.contains("@layer kc.tokens, kc.base, kc.components;"));
+}
+
 #[test]
 fn assets_are_addressed_by_a_digest_of_their_content() {
     let theme = Theme::built_in().unwrap();
@@ -415,8 +447,12 @@ fn choosing_an_organization_offers_each_of_them() {
     };
     let html = flow(&page);
     assert!(html.contains("Choose an organization"));
-    assert!(html.contains(r#"name="organization" value="acme">Acme &lt;Rockets&gt;</button>"#));
-    assert!(html.contains(r#"name="organization" value="globex">Globex</button>"#));
+    assert!(html.contains(
+        r#"name="organization" value="acme" class="secondary">Acme &lt;Rockets&gt;</button>"#
+    ));
+    assert!(
+        html.contains(r#"name="organization" value="globex" class="secondary">Globex</button>"#)
+    );
 }
 
 const TOKEN_FIELD: &str = r#"<input type="hidden" name="form_token" value="t0ken">"#;
@@ -522,7 +558,7 @@ fn pages_offer_other_ways_and_list_them() {
         }],
     });
     assert!(listed.contains(&format!(
-        r#"name="authenticator" value="{step}">Recovery code</button>"#
+        r#"name="authenticator" value="{step}" class="secondary">Recovery code</button>"#
     )));
     assert!(listed.contains(TOKEN_FIELD));
 }

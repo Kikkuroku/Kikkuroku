@@ -5,6 +5,6 @@
 <p>{{ msg.joinOrganizationText | replace("{0}", page.organization) }}</p>
 <form method="post" action="{{ action }}">{{ form_token() }}
 <button type="submit" name="join" value="accept">{{ msg.doJoin }}</button>
-<button type="submit" name="join" value="decline">{{ msg.doDecline }}</button>
+<button type="submit" name="join" value="decline" class="secondary">{{ msg.doDecline }}</button>
 </form>
 {% endblock %}

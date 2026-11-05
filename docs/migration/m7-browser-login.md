@@ -77,6 +77,17 @@
   `'strict-dynamic'` to their `script-src`, so the vendor's script (loaded with the nonce) can
   load its own, and the realm policy lets them frame the check's origins (see
   [m11-email.md](m11-email.md)). Keycloak sends only the realm's headers.
+- The built-in theme follows Material 3: on a wide screen the form and a panel drawn from the
+  palette with the realm's name, below 60rem the panel as a band over the form; filled fields,
+  pill-shaped buttons (`secondary` outlined, `danger` in the error colour), Material's
+  checkboxes and radios. The stylesheet has three cascade layers (`kc.tokens`, `kc.base`,
+  `kc.components`). Every design value is a custom property of the first (`--kc-*`: colours,
+  type scale, spacing, shapes, sizes, motion), and the colour roles are tones of one seed
+  (`--kc-seed`, `oklch(from …)`) for light and dark schemes (`light-dark()`). Styles outside
+  the layers win over them, so a stylesheet loaded after the theme's re-brands the pages by
+  setting properties (`:root { --kc-seed: #0f766e; }`) without fighting selectors. Keycloak's
+  themes are FreeMarker templates (or Keycloakify bundles) reading Keycloak's own data model;
+  they do not load here.
 - The theme's stylesheet and WebAuthn script are compiled into the binary and served at
   `…/realms/{realm}/resources/{digest}/{name}`: `{digest}` is the start (16 hex digits) of the
   SHA-256 of the file, so the answer is `Cache-Control: public, max-age=31536000, immutable`

@@ -8,16 +8,18 @@
 <link rel="stylesheet" href="{{ assets.stylesheet }}">
 </head>
 <body>
+<div class="page">
 <main>
-<h1>{{ realm.title }}</h1>
 {% if links is defined and links.locales %}
 <nav class="locales" aria-label="{{ msg.languages }}">
 {% for choice in links.locales %}<a href="{{ choice.url }}" hreflang="{{ choice.tag }}" lang="{{ choice.tag }}"{% if choice.current %} aria-current="true"{% endif %}>{{ msg["locale_" ~ choice.tag] or choice.tag }}</a>
 {% endfor %}</nav>
 {% endif %}
 {% block content %}{% endblock %}
-{% if links is defined and links.another_way %}<form method="post" action="{{ action }}">{{ form_token() }}<button type="submit" name="try_another_way" value="true">{{ msg.doTryAnotherWay }}</button></form>
-{% endif %}{% if links is defined and links.restart %}<form method="post" action="{{ action }}">{{ form_token() }}<button type="submit" name="restart" value="true">{{ msg.doRestartLogin }}</button></form>
+{% if links is defined and links.another_way %}<form method="post" action="{{ action }}">{{ form_token() }}<button type="submit" name="try_another_way" value="true" class="secondary">{{ msg.doTryAnotherWay }}</button></form>
+{% endif %}{% if links is defined and links.restart %}<form method="post" action="{{ action }}">{{ form_token() }}<button type="submit" name="restart" value="true" class="secondary">{{ msg.doRestartLogin }}</button></form>
 {% endif %}</main>
+<aside class="hero"><h1>{{ realm.title }}</h1></aside>
+</div>
 </body>
 </html>

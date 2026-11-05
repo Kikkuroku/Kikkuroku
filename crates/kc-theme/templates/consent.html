@@ -6,6 +6,6 @@
 <ul>{% for scope in page.scopes %}<li>{{ scope }}</li>{% endfor %}</ul>
 <form method="post" action="{{ action }}">{{ form_token() }}
 <button type="submit" name="consent" value="accept">{{ msg.doAccept }}</button>
-<button type="submit" name="consent" value="deny">{{ msg.doDeny }}</button>
+<button type="submit" name="consent" value="deny" class="secondary">{{ msg.doDeny }}</button>
 </form>
 {% endblock %}

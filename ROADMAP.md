@@ -267,7 +267,14 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 **UI templates** (`kc-theme`)
 - [x] `PageRenderer` port + built-in renderer (decision 4): typed view model per `Page`, base
       layout, autoescape, embedded hashed static assets *(stylesheet and WebAuthn script at
-      `…/realms/{realm}/resources/{digest}/{name}`, immutable; `style-src 'self'`)*
+      `…/realms/{realm}/resources/{digest}/{name}`, immutable; `style-src 'self'`; Material 3
+      look in cascade layers, every design value a `--kc-*` property, the colours tones of one
+      `--kc-seed`)*
+- [ ] Layouts `split`, `centered`, `minimal`, `background`, and the realm's typed theme settings
+      (layout, seed colour, logo, panel image; decision 6) in a stylesheet of the realm's,
+      served by digest
+- [ ] Operator theme directory: components, layouts and CSS replaced file by file, reloaded
+      live; `kc-server theme eject <component>` copies a built-in one to start from
 - [x] Pages: login, identity-first username and password, OTP with credential choice, configure
       TOTP (server-side QR code as SVG)
 - [x] Pages: update password, update profile, terms, consent, logout confirmation, error/info,
@@ -619,8 +626,8 @@ Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: extras.
       branding resolved from the organization over the client, membership events,
       `CustomMapper::needs()`; open decision on a typed organization hierarchy
       *(`CustomMapper::needs()`, membership events, the organization attribute condition and
-      the routing options done; hierarchy decided: flat, see open decision 20; branding waits
-      for M7's branding settings, open decision 6)*
+      the routing options done; hierarchy decided: flat, see open decision 20; branding follows
+      the realm's typed theme settings of M7, decision 6)*
 
 ### M16 — User profile & LDAP federation
 
@@ -1063,7 +1070,10 @@ transient brokered users; LDAP no-import mode; admin and account GUIs.
 5. Message catalogs (M7): Fluent (`fluent-bundle`, plurals) vs flat key/value files. Proposal:
    Fluent; realm `LocalizedTexts` override single messages.
 6. Branding (M7): typed branding settings per realm (name, logo, colours) vs uploadable
-   templates and CSS. Proposal: typed settings for 1.0, template overrides later.
+   templates and CSS. Decided: realms get typed settings only (layout, seed colour, logo, panel
+   image); the operator replaces components, layouts and CSS from a theme directory, reloaded
+   live. Tenants' own templates would run with the page's nonce on a shared origin, so there
+   are none.
 7. SSO cookie (M7): opaque secret hashed on the user session (revocable, no key involved) vs a
    signed identity token as in Keycloak. Decided: opaque.
 8. Admin authorization (M8): typed admin roles on a built-in `realm-management` client plus

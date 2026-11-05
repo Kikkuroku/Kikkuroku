@@ -1,17 +1,587 @@
-:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: Canvas; }
-main { width: min(24rem, 92vw); padding: 2rem; border: 1px solid color-mix(in srgb, CanvasText 15%, transparent); border-radius: 0.75rem; }
-h1 { font-size: 1.1rem; margin: 0 0 0.25rem; }
-h2 { font-size: 1.4rem; margin: 0 0 1.5rem; }
-label { display: block; margin: 1rem 0 0.25rem; font-size: 0.9rem; }
-input { width: 100%; box-sizing: border-box; padding: 0.6rem; font-size: 1rem; }
-button { margin-top: 1.5rem; width: 100%; padding: 0.7rem; font-size: 1rem; cursor: pointer; }
-.alert { padding: 0.75rem; border-radius: 0.5rem; background: color-mix(in srgb, #d33 18%, Canvas); margin-bottom: 1rem; }
-.hint { font-size: 0.85rem; opacity: 0.8; word-break: break-all; }
-.qr svg { width: 12rem; height: auto; background: #fff; padding: 0.5rem; }
-.locales { display: flex; gap: 0.75rem; font-size: 0.85rem; margin-bottom: 1rem; }
-.locales [aria-current] { font-weight: 600; text-decoration: none; }
-.choices { border: 0; padding: 0; margin: 1rem 0 0; }
-.choices label { display: flex; gap: 0.5rem; align-items: center; margin: 0.25rem 0; }
-.choices input, .choice input { width: auto; }
-.choice { display: flex; gap: 0.5rem; align-items: center; }
+/*
+ * The built-in theme of the login pages, after Material 3: two panes on a wide screen (the
+ * form, and a panel drawn from the palette), one column below that.
+ *
+ * Every design value is a custom property of the `kc.tokens` layer and the rules of the other
+ * layers only read them. Styles outside these layers win over all of them, so a stylesheet
+ * loaded after this one re-brands the pages by setting properties alone:
+ *
+ *   :root { --kc-seed: #0f766e; }                    one color, every role follows
+ *   :root { --kc-hero-image: url("panel.jpg"); }     a picture for the panel
+ *   :root { --kc-button-shape: 0.25rem; }            square buttons
+ *
+ * The color roles are tones of `--kc-seed` (and of its hue turned for the tertiary washes),
+ * one for light and one for dark schemes; `--kc-color-scheme: light` keeps the light ones.
+ */
+@layer kc.tokens, kc.base, kc.components;
+
+@layer kc.tokens {
+  :root {
+    --kc-color-scheme: light dark;
+    --kc-seed: #0c56d0;
+    --kc-seed-error: #b3261e;
+    --kc-tertiary-turn: 60;
+
+    /* Tones of the seed, as Material's tonal palettes name them. */
+    --kc-primary-30: oklch(from var(--kc-seed) 0.38 c h);
+    --kc-primary-40: oklch(from var(--kc-seed) 0.47 c h);
+    --kc-primary-80: oklch(from var(--kc-seed) 0.82 calc(c * 0.55) h);
+    --kc-primary-90: oklch(from var(--kc-seed) 0.91 calc(c * 0.3) h);
+    --kc-tertiary-80: oklch(from var(--kc-seed) 0.82 calc(c * 0.45) calc(h - var(--kc-tertiary-turn)));
+    --kc-neutral-hue: oklch(from var(--kc-seed) l 0.012 h);
+
+    /* Roles. */
+    --kc-color-primary: light-dark(var(--kc-primary-40), var(--kc-primary-80));
+    --kc-color-on-primary: light-dark(#ffffff, oklch(from var(--kc-seed) 0.26 calc(c * 0.6) h));
+    --kc-color-surface: light-dark(oklch(from var(--kc-neutral-hue) 0.985 c h), oklch(from var(--kc-neutral-hue) 0.17 c h));
+    --kc-color-surface-container-highest: light-dark(oklch(from var(--kc-neutral-hue) 0.915 calc(c * 1.4) h), oklch(from var(--kc-neutral-hue) 0.29 calc(c * 1.4) h));
+    --kc-color-on-surface: light-dark(oklch(from var(--kc-neutral-hue) 0.2 c h), oklch(from var(--kc-neutral-hue) 0.92 c h));
+    --kc-color-on-surface-variant: light-dark(oklch(from var(--kc-neutral-hue) 0.42 calc(c * 2) h), oklch(from var(--kc-neutral-hue) 0.8 calc(c * 2) h));
+    --kc-color-outline: light-dark(oklch(from var(--kc-neutral-hue) 0.58 calc(c * 2) h), oklch(from var(--kc-neutral-hue) 0.62 calc(c * 2) h));
+    --kc-color-outline-variant: light-dark(oklch(from var(--kc-neutral-hue) 0.85 calc(c * 2) h), oklch(from var(--kc-neutral-hue) 0.36 calc(c * 2) h));
+    --kc-color-error: light-dark(var(--kc-seed-error), oklch(from var(--kc-seed-error) 0.82 calc(c * 0.4) h));
+    --kc-color-on-error: light-dark(#ffffff, oklch(from var(--kc-seed-error) 0.28 c h));
+    --kc-color-error-container: light-dark(oklch(from var(--kc-seed-error) 0.93 calc(c * 0.25) h), oklch(from var(--kc-seed-error) 0.32 calc(c * 0.6) h));
+    --kc-color-on-error-container: light-dark(oklch(from var(--kc-seed-error) 0.3 c h), oklch(from var(--kc-seed-error) 0.92 calc(c * 0.2) h));
+    --kc-color-code: var(--kc-color-surface-container-highest);
+    --kc-color-qr-background: #ffffff;
+
+    /* State layers: a wash of the content color over the container. */
+    --kc-state-hover: 8%;
+    --kc-state-pressed: 12%;
+    --kc-disabled-opacity: 0.38;
+
+    /* Typography, Material's type scale. */
+    --kc-font-family: Roboto, "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --kc-font-family-mono: "Roboto Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --kc-font-display-small: 400 2.25rem / 2.75rem var(--kc-font-family);
+    --kc-font-headline-small: 400 1.5rem / 2rem var(--kc-font-family);
+    --kc-font-title-medium: 500 1rem / 1.5rem var(--kc-font-family);
+    --kc-font-body-large: 400 1rem / 1.5rem var(--kc-font-family);
+    --kc-font-body-medium: 400 0.875rem / 1.25rem var(--kc-font-family);
+    --kc-font-body-small: 400 0.75rem / 1rem var(--kc-font-family);
+    --kc-font-label-large: 500 0.875rem / 1.25rem var(--kc-font-family);
+    --kc-font-label-medium: 500 0.75rem / 1rem var(--kc-font-family);
+    --kc-tracking-body-large: 0.03125rem;
+    --kc-tracking-body-medium: 0.015625rem;
+    --kc-tracking-label: 0.00625rem;
+
+    /* Spacing, Material's 4px grid. */
+    --kc-space-1: 0.25rem;
+    --kc-space-2: 0.5rem;
+    --kc-space-3: 0.75rem;
+    --kc-space-4: 1rem;
+    --kc-space-6: 1.5rem;
+    --kc-space-8: 2rem;
+    --kc-space-10: 2.5rem;
+
+    /* Shape. */
+    --kc-button-shape: 624.9375rem;
+    --kc-field-shape: 0.25rem 0.25rem 0 0;
+    --kc-alert-shape: 0.25rem;
+    --kc-code-shape: 0.25rem;
+    --kc-qr-shape: 0.75rem;
+    --kc-hero-shape: 1.75rem;
+    --kc-checkbox-shape: 0.125rem;
+    --kc-radio-shape: 50%;
+
+    /* Lines and motion. */
+    --kc-outline-width: 1px;
+    --kc-field-indicator-width: 1px;
+    --kc-field-indicator-focus-width: 2px;
+    --kc-selection-control-width: 2px;
+    --kc-focus-ring: 0 0 0 3px color-mix(in srgb, var(--kc-color-primary) 40%, transparent);
+    --kc-easing: cubic-bezier(0.4, 0, 0.2, 1);
+    --kc-duration: 90ms;
+
+    /* Layout; the split itself is at 60rem, which a media query cannot read from a property. */
+    --kc-form-column-max: 38.75rem;
+    --kc-pane-width: 25rem;
+    --kc-pane-padding: var(--kc-space-10) var(--kc-space-8);
+    --kc-pane-gap: var(--kc-space-6);
+    --kc-pane-align: center;
+    --kc-pane-align-band: flex-start;
+    --kc-pane-padding-band: var(--kc-space-6) var(--kc-space-6) var(--kc-space-10);
+    --kc-hero-band-height: 11rem;
+    --kc-hero-inset: var(--kc-space-4);
+    --kc-hero-padding: var(--kc-space-10);
+    --kc-hero-padding-band: var(--kc-space-6);
+
+    /* Components. */
+    --kc-field-height: 3.5rem;
+    --kc-field-padding-inline: var(--kc-space-4);
+    --kc-field-label-gap: var(--kc-space-1);
+    --kc-textarea-height: 7.5rem;
+    --kc-button-height: 3rem;
+    --kc-button-padding-inline: var(--kc-space-6);
+    --kc-checkbox-size: 1.125rem;
+    --kc-radio-dot: 0.5rem;
+    --kc-edge-softness: 0.5px;
+    --kc-state-layer-spread: 0.6875rem;
+    --kc-checkbox-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M3.6 9.4l3.4 3.4 7.4-7.6' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='square'/%3E%3C/svg%3E");
+    --kc-control-label-gap: var(--kc-space-3);
+    --kc-qr-size: 12rem;
+    --kc-qr-padding: var(--kc-space-3);
+    --kc-codes-columns: 2;
+    --kc-list-indent: var(--kc-space-6);
+
+    /* The panel: three soft blooms of the palette over a diagonal ground, and three hairline
+       rings off the top corner. Its tones hold in both schemes: the panel is brand surface.
+       Anything `background-image` takes replaces it, e.g. a picture. */
+    --kc-hero-ground: var(--kc-primary-30);
+    --kc-hero-top: var(--kc-primary-40);
+    --kc-hero-wash: 44%;
+    --kc-hero-wash-1: var(--kc-tertiary-80);
+    --kc-hero-wash-2: var(--kc-primary-80);
+    --kc-hero-wash-3: var(--kc-primary-90);
+    --kc-hero-on: var(--kc-primary-90);
+    --kc-hero-ring: color-mix(in srgb, var(--kc-primary-90) 13%, transparent);
+    --kc-hero-image:
+      radial-gradient(circle at 82% 14%,
+        transparent 0 21%, var(--kc-hero-ring) 21% calc(21% + 1px),
+        transparent calc(21% + 1px) 33%, var(--kc-hero-ring) 33% calc(33% + 1px),
+        transparent calc(33% + 1px) 48%, var(--kc-hero-ring) 48% calc(48% + 1px),
+        transparent calc(48% + 1px) 100%),
+      radial-gradient(110% 80% at 6% 2%, color-mix(in srgb, var(--kc-hero-wash-1) var(--kc-hero-wash), transparent) 0%, transparent 62%),
+      radial-gradient(80% 64% at 96% 16%, color-mix(in srgb, var(--kc-hero-wash-2) var(--kc-hero-wash), transparent) 0%, transparent 64%),
+      radial-gradient(116% 96% at 62% 112%, color-mix(in srgb, var(--kc-hero-wash-3) var(--kc-hero-wash), transparent) 0%, transparent 58%),
+      linear-gradient(158deg, var(--kc-hero-top) 0%, var(--kc-hero-ground) 100%);
+  }
+}
+
+@layer kc.base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  :root {
+    color-scheme: var(--kc-color-scheme);
+    block-size: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-block-size: 100%;
+    font: var(--kc-font-body-medium);
+    letter-spacing: var(--kc-tracking-body-medium);
+    color: var(--kc-color-on-surface);
+    background: var(--kc-color-surface);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  p,
+  ol,
+  ul {
+    margin: 0;
+  }
+
+  a {
+    color: var(--kc-color-primary);
+    font: var(--kc-font-label-large);
+    letter-spacing: var(--kc-tracking-label);
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--kc-focus-ring);
+  }
+
+  code {
+    display: inline-block;
+    font-family: var(--kc-font-family-mono);
+    padding: var(--kc-space-1) var(--kc-space-2);
+    border-radius: var(--kc-code-shape);
+    background: var(--kc-color-code);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0s !important;
+    }
+  }
+
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline: var(--kc-outline-width) solid CanvasText;
+    }
+  }
+}
+
+@layer kc.components {
+  /* The canvas: the panel as a band over the form, beside it on a wide screen. */
+  .page {
+    display: grid;
+    min-block-size: 100dvh;
+    grid-template-areas: "hero" "form";
+    grid-template-rows: var(--kc-hero-band-height) 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  @media (min-width: 60rem) {
+    .page {
+      grid-template-areas: "form hero";
+      grid-template-columns: minmax(0, var(--kc-form-column-max)) minmax(0, 1fr);
+      grid-template-rows: 1fr;
+    }
+  }
+
+  .hero {
+    grid-area: hero;
+    display: flex;
+    align-items: flex-end;
+    min-inline-size: 0;
+    margin: var(--kc-hero-inset);
+    padding: var(--kc-hero-padding);
+    border-radius: var(--kc-hero-shape);
+    background-color: var(--kc-hero-ground);
+    background-image: var(--kc-hero-image);
+    background-size: cover;
+    background-position: center;
+    color: var(--kc-hero-on);
+  }
+
+  .hero h1 {
+    font: var(--kc-font-display-small);
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 59.99rem) {
+    .hero {
+      padding: var(--kc-hero-padding-band);
+    }
+
+    .hero h1 {
+      font: var(--kc-font-headline-small);
+    }
+
+    main {
+      --kc-pane-align: var(--kc-pane-align-band);
+      --kc-pane-padding: var(--kc-pane-padding-band);
+    }
+  }
+
+  main {
+    grid-area: form;
+    display: flex;
+    flex-direction: column;
+    justify-content: var(--kc-pane-align);
+    gap: var(--kc-pane-gap);
+    inline-size: 100%;
+    max-inline-size: calc(var(--kc-pane-width) + 2 * var(--kc-space-8));
+    margin-inline: auto;
+    padding: var(--kc-pane-padding);
+  }
+
+  main > form {
+    display: flex;
+    flex-direction: column;
+  }
+
+  h2 {
+    font: var(--kc-font-headline-small);
+  }
+
+  h3 {
+    font: var(--kc-font-title-medium);
+    margin-block-start: var(--kc-space-4);
+  }
+
+  ol,
+  ul {
+    display: grid;
+    gap: var(--kc-space-2);
+    padding-inline-start: var(--kc-list-indent);
+  }
+
+  li::marker {
+    color: var(--kc-color-on-surface-variant);
+  }
+
+  /* Fields: the label above, Material's filled container below it, one line along the bottom
+     that thickens and takes the primary color on focus. */
+  label,
+  legend {
+    display: block;
+    font: var(--kc-font-label-medium);
+    letter-spacing: var(--kc-tracking-label);
+    color: var(--kc-color-on-surface-variant);
+    margin-block: var(--kc-space-4) var(--kc-field-label-gap);
+  }
+
+  input:not([type="checkbox"], [type="radio"], [type="hidden"]),
+  select,
+  textarea {
+    inline-size: 100%;
+    min-block-size: var(--kc-field-height);
+    padding-inline: var(--kc-field-padding-inline);
+    font: var(--kc-font-body-large);
+    letter-spacing: var(--kc-tracking-body-large);
+    color: var(--kc-color-on-surface);
+    background: var(--kc-color-surface-container-highest);
+    border: 0;
+    border-block-end: var(--kc-field-indicator-width) solid var(--kc-color-on-surface-variant);
+    border-radius: var(--kc-field-shape);
+    transition:
+      background-color var(--kc-duration) var(--kc-easing),
+      border-color var(--kc-duration) var(--kc-easing);
+  }
+
+  textarea {
+    min-block-size: var(--kc-textarea-height);
+    padding-block: var(--kc-space-3);
+    resize: vertical;
+  }
+
+  input:not([type="checkbox"], [type="radio"], [type="hidden"]):hover,
+  select:hover,
+  textarea:hover {
+    background: color-mix(in srgb, var(--kc-color-on-surface) var(--kc-state-hover), var(--kc-color-surface-container-highest));
+  }
+
+  input:not([type="checkbox"], [type="radio"], [type="hidden"]):focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    box-shadow: none;
+    border-block-end-width: var(--kc-field-indicator-focus-width);
+    border-block-end-color: var(--kc-color-primary);
+  }
+
+  input:user-invalid,
+  select:user-invalid,
+  textarea:user-invalid,
+  [aria-invalid="true"] {
+    border-block-end-color: var(--kc-color-error);
+  }
+
+  ::placeholder {
+    color: var(--kc-color-on-surface-variant);
+  }
+
+  /* Selection controls: Material's outlined box and ring, filled with the primary color once
+     selected. The checkbox's mark is cut out of the fill, so the page's surface shows through
+     it in either scheme; a hover lays a round state layer around the control. */
+  input[type="checkbox"],
+  input[type="radio"] {
+    appearance: none;
+    inline-size: var(--kc-checkbox-size);
+    block-size: var(--kc-checkbox-size);
+    margin: 0;
+    flex: none;
+    border: var(--kc-selection-control-width) solid var(--kc-color-on-surface-variant);
+    border-radius: var(--kc-checkbox-shape);
+    background: transparent;
+    cursor: pointer;
+    transition:
+      background-color var(--kc-duration) var(--kc-easing),
+      border-color var(--kc-duration) var(--kc-easing),
+      box-shadow var(--kc-duration) var(--kc-easing);
+  }
+
+  input[type="radio"] {
+    border-radius: var(--kc-radio-shape);
+  }
+
+  input[type="checkbox"]:hover,
+  input[type="radio"]:hover {
+    box-shadow: 0 0 0 var(--kc-state-layer-spread) color-mix(in srgb, var(--kc-color-on-surface) var(--kc-state-hover), transparent);
+  }
+
+  input[type="checkbox"]:focus-visible,
+  input[type="radio"]:focus-visible {
+    box-shadow: var(--kc-focus-ring);
+  }
+
+  input[type="checkbox"]:checked {
+    border-color: var(--kc-color-primary);
+    background-color: var(--kc-color-primary);
+    mask: var(--kc-checkbox-mark) center / 100% no-repeat exclude, linear-gradient(black 0 0);
+  }
+
+  input[type="radio"]:checked {
+    border-color: var(--kc-color-primary);
+    background: radial-gradient(circle, var(--kc-color-primary) 0 calc(var(--kc-radio-dot) / 2), transparent calc(var(--kc-radio-dot) / 2 + var(--kc-edge-softness)));
+  }
+
+  input[type="checkbox"]:disabled,
+  input[type="radio"]:disabled {
+    cursor: default;
+    opacity: var(--kc-disabled-opacity);
+  }
+
+  .choice,
+  label:has(> input:is([type="checkbox"], [type="radio"])) {
+    display: flex;
+    align-items: center;
+    gap: var(--kc-control-label-gap);
+    font: var(--kc-font-body-medium);
+    letter-spacing: var(--kc-tracking-body-medium);
+    color: var(--kc-color-on-surface);
+    margin-block: var(--kc-space-4) 0;
+  }
+
+  fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-inline-size: 0;
+  }
+
+  legend {
+    padding: 0;
+  }
+
+  /* Buttons: Material's filled button at the width of the form; `secondary` is the outlined
+     one, `danger` the filled one in the error color. Hover and press lay a state layer of the
+     content color over the container. */
+  button {
+    inline-size: 100%;
+    min-block-size: var(--kc-button-height);
+    margin-block-start: var(--kc-space-6);
+    padding-inline: var(--kc-button-padding-inline);
+    font: var(--kc-font-label-large);
+    letter-spacing: var(--kc-tracking-label);
+    color: var(--kc-color-on-primary);
+    background-color: var(--kc-color-primary);
+    border: var(--kc-outline-width) solid transparent;
+    border-radius: var(--kc-button-shape);
+    cursor: pointer;
+    transition: background-color var(--kc-duration) var(--kc-easing);
+  }
+
+  button:hover {
+    background-image: linear-gradient(color-mix(in srgb, currentColor var(--kc-state-hover), transparent) 0 100%);
+  }
+
+  button:active {
+    background-image: linear-gradient(color-mix(in srgb, currentColor var(--kc-state-pressed), transparent) 0 100%);
+  }
+
+  button:disabled {
+    cursor: default;
+    opacity: var(--kc-disabled-opacity);
+  }
+
+  button + button {
+    margin-block-start: var(--kc-space-3);
+  }
+
+  button.secondary {
+    color: var(--kc-color-primary);
+    background-color: transparent;
+    border-color: var(--kc-color-outline);
+  }
+
+  button.danger {
+    color: var(--kc-color-on-error);
+    background-color: var(--kc-color-error);
+  }
+
+  main > form:has(> button.secondary:only-of-type) button {
+    margin-block-start: 0;
+  }
+
+  .alert {
+    padding: var(--kc-space-4);
+    font: var(--kc-font-body-medium);
+    letter-spacing: var(--kc-tracking-body-medium);
+    color: var(--kc-color-on-error-container);
+    background: var(--kc-color-error-container);
+    border-radius: var(--kc-alert-shape);
+  }
+
+  form .alert {
+    margin-block-start: var(--kc-space-2);
+  }
+
+  .hint {
+    margin-block-start: var(--kc-space-3);
+    font: var(--kc-font-body-small);
+    color: var(--kc-color-on-surface-variant);
+    overflow-wrap: anywhere;
+  }
+
+  .qr svg {
+    display: block;
+    inline-size: var(--kc-qr-size);
+    block-size: auto;
+    margin-block: var(--kc-space-3);
+    padding: var(--kc-qr-padding);
+    background: var(--kc-color-qr-background);
+    border-radius: var(--kc-qr-shape);
+  }
+
+  .codes {
+    grid-template-columns: repeat(var(--kc-codes-columns), minmax(0, 1fr));
+  }
+
+  .locales {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--kc-space-4);
+  }
+
+  .locales a {
+    font: var(--kc-font-label-medium);
+    color: var(--kc-color-on-surface-variant);
+  }
+
+  .locales [aria-current] {
+    color: var(--kc-color-primary);
+  }
+
+  /* Other ways in: a divider carrying its caption, then outlined buttons. */
+  .identity-providers {
+    display: grid;
+    gap: var(--kc-space-4);
+  }
+
+  .identity-providers > p {
+    display: flex;
+    align-items: center;
+    gap: var(--kc-space-3);
+    font: var(--kc-font-body-small);
+    color: var(--kc-color-on-surface-variant);
+  }
+
+  .identity-providers > p::before,
+  .identity-providers > p::after {
+    content: "";
+    flex: 1;
+    border-block-start: var(--kc-outline-width) solid var(--kc-color-outline-variant);
+  }
+
+  .identity-providers ul {
+    list-style: none;
+    padding: 0;
+    gap: var(--kc-space-3);
+  }
+
+  .identity-providers a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: var(--kc-button-height);
+    color: var(--kc-color-on-surface);
+    border: var(--kc-outline-width) solid var(--kc-color-outline);
+    border-radius: var(--kc-button-shape);
+    transition: background-color var(--kc-duration) var(--kc-easing);
+  }
+
+  .identity-providers a:hover {
+    text-decoration: none;
+    background: color-mix(in srgb, var(--kc-color-on-surface) var(--kc-state-hover), transparent);
+  }
+}
