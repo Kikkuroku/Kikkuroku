@@ -32,6 +32,11 @@ path = "examples/admin_audit.rs"
 crate-type = ["cdylib"]
 
 [[example]]
+name = "kafka-events"
+path = "examples/kafka_events.rs"
+crate-type = ["cdylib"]
+
+[[example]]
 name = "whoami"
 path = "examples/whoami.rs"
 crate-type = ["cdylib"]

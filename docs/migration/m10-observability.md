@@ -237,5 +237,5 @@ adapt.
 | no request id | `X-Request-Id`: taken from the request when it is printable ASCII without spaces and at most 128 characters, else a new UUIDv7; sent back on every answer of the public listener |
 | secrets masked case by case | `Debug` of types holding secrets prints `***`: `Secret`, `SecretHash` (its algorithm only), OAuth request parameters (`Params`: only non-secret parameters such as `client_id`, `scope`, `redirect_uri` show their values), login forms (`Form`: field names only), signed tokens and token responses, the device authorization's codes, the identity cookie and imported Keycloak password hashes. Each has a test |
 
-Not done yet: Kafka, which comes as an example component sending over the Kafka REST API
-(m24-wasm-extensions.md) instead of a producer in the server.
+Kafka comes as the example component `kafka_events`, which produces through the Kafka REST API
+(m24-wasm-extensions.md, "Kafka"), instead of a producer in the server.

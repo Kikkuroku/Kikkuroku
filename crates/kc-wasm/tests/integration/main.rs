@@ -8,6 +8,7 @@
 
 mod examples;
 mod identity;
+mod kafka_events;
 mod mapper;
 mod observer;
 mod route;

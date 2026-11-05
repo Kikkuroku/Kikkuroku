@@ -18,7 +18,7 @@ use crate::support::{limits, settings};
 
 const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/examples");
 
-async fn example(runtime: &Runtime, name: &str) -> Arc<Component> {
+pub(crate) async fn example(runtime: &Runtime, name: &str) -> Arc<Component> {
     let bytes = tokio::fs::read(format!("{EXAMPLES}/{name}.wasm"))
         .await
         .unwrap();
