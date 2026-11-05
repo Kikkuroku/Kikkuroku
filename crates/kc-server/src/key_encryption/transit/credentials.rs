@@ -11,8 +11,9 @@ use tokio::sync::Mutex;
 use tokio::time::Instant;
 use url::Url;
 
+use super::failure::Failure;
+use super::server::Server;
 use super::vocabulary::RENEWED_AFTER;
-use super::{Failure, Server};
 use crate::config::TransitPath;
 
 /// Gives the tokens requests to the engine carry.
@@ -79,14 +80,9 @@ impl JwtLogin {
             jwt: jwt.trim(),
         };
         let answer: LoginAnswer = server.post(&self.login, None, &login).await?;
-        let (part, whole) = RENEWED_AFTER;
-        let renewed_after =
-            Duration::from_secs(answer.auth.lease_duration).saturating_mul(part) / whole;
         Ok(Session {
             token: Secret::new(answer.auth.client_token),
-            renew_at: (answer.auth.lease_duration > 0)
-                .then(|| Instant::now().checked_add(renewed_after))
-                .flatten(),
+            renew_at: renewal_at(answer.auth.lease_duration, Instant::now()),
         })
     }
 }
@@ -121,6 +117,14 @@ impl Credentials for JwtLogin {
     }
 }
 
+/// When a token leased for `lease_secs` from `now` is renewed: once two thirds of the lease
+/// passed; `None` for a token that does not expire, or whose renewal lies past any instant.
+fn renewal_at(lease_secs: u64, now: Instant) -> Option<Instant> {
+    let (part, whole) = RENEWED_AFTER;
+    let after = Duration::from_secs(lease_secs).saturating_mul(part) / whole;
+    (lease_secs > 0).then(|| now.checked_add(after)).flatten()
+}
+
 /// The text of `file`.
 async fn read(file: &PathBuf) -> Result<Zeroizing<String>, Failure> {
     tokio::fs::read_to_string(file)
@@ -145,4 +149,53 @@ struct Auth {
     client_token: String,
     /// Seconds the token lives; 0 for a token that does not expire.
     lease_duration: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use uuid::Uuid;
+
+    use super::*;
+
+    #[test]
+    fn tokens_are_renewed_after_two_thirds_of_their_lease() {
+        let now = Instant::now();
+        assert_eq!(renewal_at(0, now), None, "a token that does not expire");
+        assert_eq!(renewal_at(3, now), Some(now + Duration::from_secs(2)));
+        assert_eq!(renewal_at(3600, now), Some(now + Duration::from_secs(2400)));
+        assert!(
+            renewal_at(u64::MAX, now).is_none_or(|at| at > now),
+            "far ahead, or never when no instant is that far"
+        );
+    }
+
+    #[tokio::test]
+    async fn token_files_are_read_trimmed_and_missing_ones_refused() {
+        let file = std::env::temp_dir().join(Uuid::now_v7().to_string());
+        tokio::fs::write(&file, "s.token\n").await.unwrap();
+        assert_eq!(read(&file).await.unwrap().trim(), "s.token");
+        tokio::fs::remove_file(&file).await.unwrap();
+        assert!(matches!(read(&file).await, Err(Failure::Rejected(_))));
+    }
+
+    #[tokio::test]
+    async fn a_refused_token_ends_its_session_and_a_new_login_may_do() {
+        let login = JwtLogin::new(
+            Url::parse("https://openbao.example/v1/auth/kubernetes/login").unwrap(),
+            TransitPath::try_from("kikkuroku".to_owned()).unwrap(),
+            PathBuf::from("/run/jwt"),
+        );
+        let token = Secret::new("s.old");
+        *login.session.lock().await = Some(Session {
+            token: token.clone(),
+            renew_at: None,
+        });
+        assert!(login.refused(&Secret::new("s.other")).await);
+        assert!(
+            login.session.lock().await.is_some(),
+            "another token leaves it"
+        );
+        assert!(login.refused(&token).await);
+        assert!(login.session.lock().await.is_none());
+    }
 }
