@@ -1,6 +1,7 @@
 #![cfg(feature = "keycloak-compat")]
 
 mod client_attributes;
+mod password_policy;
 
 use axum::Router;
 use axum::body::Body;

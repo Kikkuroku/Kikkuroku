@@ -35,6 +35,22 @@ pub fn password_violations(
     password: &str,
     user: &User,
 ) -> Vec<PolicyViolation> {
+    rule_violations(
+        policy,
+        password,
+        Some(user.username.as_str()),
+        user.email.as_ref().map(|email| email.address.as_str()),
+    )
+}
+
+/// Every rule of `policy` that `password` breaks, comparing it with `login` and `email` where
+/// given; the rules about them hold without them.
+pub(crate) fn rule_violations(
+    policy: &PasswordPolicy,
+    password: &str,
+    login: Option<&str>,
+    email: Option<&str>,
+) -> Vec<PolicyViolation> {
     let count = |matches: fn(&char) -> bool| {
         u32::try_from(password.chars().filter(matches).count()).unwrap_or(u32::MAX)
     };
@@ -69,14 +85,9 @@ pub fn password_violations(
             count(|c| !c.is_alphanumeric() && !c.is_whitespace()),
             |min| PolicyViolation::Special { min },
         ),
-        (policy.not_username && contains(user.username.as_str()))
+        (policy.not_username && login.is_some_and(contains))
             .then_some(PolicyViolation::ContainsUsername),
-        (policy.not_email
-            && user
-                .email
-                .as_ref()
-                .is_some_and(|email| contains(email.address.as_str())))
-        .then_some(PolicyViolation::ContainsEmail),
+        (policy.not_email && email.is_some_and(contains)).then_some(PolicyViolation::ContainsEmail),
         policy
             .pattern
             .as_deref()

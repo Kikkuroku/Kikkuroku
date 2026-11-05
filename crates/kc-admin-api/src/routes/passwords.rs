@@ -1,6 +1,9 @@
 use axum::Json;
 use axum::http::StatusCode;
-use kc_core::{PasswordChange, PolicyViolation, change_password, password_violations};
+use kc_core::{
+    PasswordChange, PasswordSubject, PolicyViolation, UncheckedRule, change_password,
+    check_password,
+};
 use kc_federation::{FederationErrorKind, PasswordHandling};
 use kc_model::validation::{Refusals, Refused};
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
@@ -54,25 +57,43 @@ async fn validate_password(
     Body(body): Body<PasswordCheck>,
 ) -> Result<Json<PasswordVerdict>, AdminError> {
     let user = password_owner(&request, path.user).await?;
-    let violations = policy_errors(&request.realm, &user, body.password.expose());
+    let verdict = verdict(
+        &request.realm,
+        body.password.expose(),
+        PasswordSubject::Account(&user),
+    );
     request.close().await?;
-    Ok(Json(PasswordVerdict {
-        violations: violations.iter().map(Into::into).collect(),
-    }))
+    Ok(Json(verdict))
 }
 
-/// Every way `password` breaks the realm's password policy for `user`.
-fn policy_errors(realm: &Realm, user: &User, password: &str) -> Refusals {
-    password
+/// What the realm's password policy makes of `password` for `subject`.
+pub(super) fn verdict(
+    realm: &Realm,
+    password: &str,
+    subject: PasswordSubject<'_>,
+) -> PasswordVerdict {
+    let (refusals, unchecked) = checked(realm, password, subject);
+    PasswordVerdict {
+        violations: refusals.iter().map(Into::into).collect(),
+        unchecked: unchecked.into_iter().map(Into::into).collect(),
+    }
+}
+
+/// Every way `password` breaks the realm's password policy for `subject`, an empty password
+/// included, and the rules the check leaves undecided.
+fn checked(
+    realm: &Realm,
+    password: &str,
+    subject: PasswordSubject<'_>,
+) -> (Refusals, Vec<UncheckedRule>) {
+    let checked = check_password(&realm.credentials.password, password, subject);
+    let refusals = password
         .is_empty()
         .then(|| Refused::new(field::PASSWORD, Refusal::MissingPassword))
         .into_iter()
-        .chain(
-            password_violations(&realm.credentials.password, password, user)
-                .into_iter()
-                .map(violation_error),
-        )
-        .collect()
+        .chain(checked.violations.into_iter().map(violation_error))
+        .collect();
+    (refusals, checked.unchecked)
 }
 
 /// Replaces the user's password after checking it against the realm's password policy. A
@@ -169,7 +190,7 @@ async fn provider_password(
     user: &User,
     password: &str,
 ) -> Result<(), AdminError> {
-    let violations = policy_errors(&request.realm, user, password);
+    let (violations, _) = checked(&request.realm, password, PasswordSubject::Account(user));
     if !violations.is_empty() {
         return Err(AdminError::validation(violations));
     }

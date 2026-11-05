@@ -94,3 +94,10 @@ pub(crate) mod violation {
         pub(crate) const HISTORY: &str = "must not be one of the last {0} passwords";
     }
 }
+
+/// Ids of the password policy's rules, as Keycloak names its password policies.
+pub(crate) mod password_rule {
+    pub(crate) const NOT_USERNAME: &str = "notUsername";
+    pub(crate) const NOT_EMAIL: &str = "notEmail";
+    pub(crate) const HISTORY: &str = "passwordHistory";
+}

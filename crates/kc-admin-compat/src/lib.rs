@@ -11,6 +11,7 @@ mod import;
 mod json;
 mod mappings;
 mod native;
+mod password_policy;
 mod profile;
 mod realm;
 mod roles;
@@ -33,5 +34,6 @@ pub fn router<S: Clone + Send + Sync + 'static>(native: Router, prefix: &str) ->
         .merge(clients::routes(prefix))
         .merge(realm::routes(prefix))
         .merge(profile::routes(prefix))
+        .merge(password_policy::routes(prefix))
         .with_state(native)
 }

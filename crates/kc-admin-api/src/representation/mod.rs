@@ -21,6 +21,7 @@ mod key;
 mod limits;
 mod localization;
 mod organization;
+mod password_check;
 mod protocol_mapper;
 mod realm;
 mod resource_server;
@@ -97,6 +98,9 @@ pub use self::organization::{
     MembershipTypeRepresentation, OrganizationAdminRepresentation,
     OrganizationMemberRepresentation, OrganizationRepresentation,
 };
+pub use self::password_check::{
+    PasswordCheck, PasswordPolicyCheck, PasswordVerdict, UncheckedRuleRepresentation,
+};
 pub use self::protocol_mapper::{
     ClaimRepresentation, ClaimTypeRepresentation, MappingRepresentation,
     OrganizationDetailRepresentation, OrganizationFormatRepresentation,
@@ -127,9 +131,9 @@ pub use self::tenant::{
     AliasModeRepresentation, DomainsRepresentation, NewTenant, TenantAdmin, TenantRepresentation,
 };
 pub use self::user::{
-    AttributeAccessRepresentation, AttributeMetadataRepresentation, Count, PasswordCheck,
-    PasswordHashImport, PasswordReset, PasswordVerdict, ProfileMetadataRepresentation,
-    UserOriginRepresentation, UserRepresentation, profile_error,
+    AttributeAccessRepresentation, AttributeMetadataRepresentation, Count, PasswordHashImport,
+    PasswordReset, ProfileMetadataRepresentation, UserOriginRepresentation, UserRepresentation,
+    profile_error,
 };
 pub use self::user_federation::{
     LdapBindRepresentation, LdapConnectionRepresentation, LdapMapperRepresentation,

@@ -31,6 +31,7 @@ mod openapi;
 mod organization_admins;
 mod organization_groups;
 mod organizations;
+mod password_policy;
 mod permissions;
 mod protocol_mappers;
 mod quotas;

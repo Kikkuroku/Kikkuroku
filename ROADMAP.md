@@ -954,6 +954,10 @@ Needs: M8 (admin services), M9 (import), M18 (impersonation).
       composites, credentials, admin events and the user profile; Keycloak semantics (`Location`
       on create, bare arrays, `first`/`max` without cap, partial `PUT`, `DELETE` with a body,
       OAuth-style errors), translated in process onto the native API (feature `keycloak-compat`)
+- [x] The password-policy check a widely used Keycloak extension serves
+      (`POST /realms/{realm}/password-policy/validate`), over native checks for an account
+      (`/users/{id}/password/validate`) or a login (`/settings/password-policy/validate`) that
+      name the rules they leave undecided
 - [ ] Differential tests: the same requests against Keycloak 26 (testcontainers) and keycloak-rs,
       responses compared
 - [ ] Import of a Keycloak realm JSON subset (clients with given secrets, scopes and mappers, roles

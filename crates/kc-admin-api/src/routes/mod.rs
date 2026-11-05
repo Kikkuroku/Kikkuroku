@@ -18,6 +18,7 @@ mod login_failures;
 mod memberships;
 mod organizations;
 mod owners;
+mod password_policy;
 mod passwords;
 mod protocol_mappers;
 mod realm;
@@ -72,6 +73,7 @@ fn api() -> Api {
         .merge(user_mails::routes())
         .merge(user_queries::routes())
         .merge(passwords::routes())
+        .merge(password_policy::routes())
         .merge(credentials::routes())
         .merge(login_failures::routes())
         .merge(sessions::routes())
