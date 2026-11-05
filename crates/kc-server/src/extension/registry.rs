@@ -16,11 +16,11 @@ use kc_core::{EventListener, EventPublisher, EventSink};
 use kc_crypto::{HashVerifier, HashVerifiers};
 use kc_federation::{Federations, UserFederation};
 use kc_federation_ldap::{LdapMappers, LdapUserFederation, MapperKind};
+use kc_model::ProviderId;
 use kc_model::vocabulary::component;
-use kc_model::{ProviderId, TenantLimits};
 use kc_oidc::{CustomMapper, MapperRegistry};
 
-use crate::components::RouteHandler;
+use crate::components::{ComponentCalls, RouteHandler};
 use crate::health::HealthCheck;
 use crate::paths::{EXTENSIONS, realm_route};
 use crate::state::AppState;
@@ -49,6 +49,7 @@ pub struct Extensions {
     routes: Vec<(String, MethodRouter<AppState>)>,
     component_routes: Vec<(ProviderId, Arc<dyn RouteHandler>)>,
     health_checks: Vec<(ProviderId, Arc<dyn HealthCheck>)>,
+    component_calls: ComponentCalls,
 }
 
 impl Extensions {
@@ -250,6 +251,20 @@ impl Extensions {
         &self.health_checks
     }
 
+    /// Counts the calls of the server's components in `calls`.
+    #[must_use]
+    pub(crate) fn with_component_calls(self, component_calls: ComponentCalls) -> Self {
+        Self {
+            component_calls,
+            ..self
+        }
+    }
+
+    /// Where the calls of the server's components are counted.
+    pub(crate) fn component_calls(&self) -> &ComponentCalls {
+        &self.component_calls
+    }
+
     /// Decides admin requests instead of the role-based authorization.
     #[must_use]
     pub fn with_admin_authorizer(self, authorizer: Arc<dyn AdminAuthorizer>) -> Self {
@@ -378,7 +393,7 @@ impl Extensions {
             presets: self.presets(),
             validators: self.validators(),
             verifiers: self.password_verifiers(),
-            default_limits: TenantLimits::default(),
+            ..ImportProviders::default()
         }
     }
 

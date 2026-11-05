@@ -21,6 +21,17 @@ dependencies), enough for backtraces with file and line. With full debug info a 
 binary took about 800 MB and a workspace test run about 55 GB of `target/`; for a debugger
 session, build with `CARGO_PROFILE_DEV_DEBUG=true`.
 
+## PostgreSQL
+
+The PostgreSQL tests (`kc-storage-postgres/tests/conformance.rs`) need Docker. The test process
+starts one server and gives every test a fresh database on it, owned by the non-superuser
+`kc_app`; with `KC_TEST_DATABASE_URL` (a superuser URL) they use that server instead and start
+nothing. Tests that pause or stop their server, and the standby test, start servers of their
+own, removed when the test ends. Nothing drops a static, so the shared server stops itself after
+20 minutes and Docker removes it then. Every container they start is labelled
+`kikkuroku.tests`, so what a killed run left goes with
+`docker rm -f $(docker ps -aq --filter label=kikkuroku.tests)`.
+
 ## API contracts
 
 `kc-openapi`'s `testkit` feature checks answers against an OpenAPI document

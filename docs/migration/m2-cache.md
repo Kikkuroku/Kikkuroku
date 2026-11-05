@@ -46,6 +46,13 @@ Instances that share one storage tell each other which scopes a commit outdated:
   lost: after each PostgreSQL reconnect (100 ms doubling up to 30 s), for unreadable payloads
   (e.g. during a rolling upgrade with a new format) and for `LocalBus` subscribers that fell
   behind. Entries cached while the listener was down are therefore dropped once it is back.
+- While the instance does not hear the bus, reads bypass the cache (`Coherence::Bypassed`):
+  from the start of `apply_invalidations` until the first `All`, from a `BusNotice::Lost`
+  (the PostgreSQL listener lost its connection or went silent) until the `All` after the
+  reconnect, and for good once the subscription ended. The instance keeps answering, from the
+  storage, instead of serving entries another instance may have changed; the bypass shows in
+  the health report. An instance that never applies invalidations keeps using its cache, bound
+  by the time to live.
 - Server: `[cache] invalidation = "local" | "postgres"` (`KC_CACHE__INVALIDATION`), by
   default the storage's own: `postgres` with the PostgreSQL storage, which several instances
   share, `local` with the memory storage, which serves one process. `postgres` needs the

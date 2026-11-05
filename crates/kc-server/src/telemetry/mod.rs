@@ -24,7 +24,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 #[cfg(feature = "wasm")]
-pub(crate) use self::components::{ComponentCall, ComponentOrigin, component_call};
+pub(crate) use self::components::{ComponentCall, component_call};
 pub(crate) use self::events::EventCounter;
 use self::names::{label, metric, value};
 pub use self::prometheus::{CacheStatistics, Metrics, PoolStatistics};

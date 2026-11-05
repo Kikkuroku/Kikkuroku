@@ -20,6 +20,13 @@ pub enum Invalidation {
     Revocations(TenantId, RealmId),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BusNotice {
+    Invalidated(Invalidation),
+    /// Invalidations may be missed until the next [`Invalidation::All`].
+    Lost,
+}
+
 /// Carries invalidations between the instances that share one storage.
 #[async_trait]
 pub trait InvalidationBus: Send + Sync + fmt::Debug + 'static {
@@ -27,11 +34,12 @@ pub trait InvalidationBus: Send + Sync + fmt::Debug + 'static {
     /// the publishing instance included.
     async fn publish(&self, invalidations: &[Invalidation]) -> Result<(), BusError>;
 
-    /// The invalidations published from now on. The stream starts with [`Invalidation::All`]
-    /// and repeats it whenever invalidations may have been lost (reconnects, slow consumers),
-    /// so a subscriber never keeps an entry it was not told about. It does not fail; it ends
-    /// only when the bus shuts down.
-    fn subscribe(&self) -> BoxStream<'static, Invalidation>;
+    /// What the bus tells from now on. The stream starts with [`Invalidation::All`] once it
+    /// hears the bus and repeats it whenever invalidations may have been lost (reconnects, slow
+    /// consumers), so a subscriber never keeps an entry it was not told about; it says
+    /// [`BusNotice::Lost`] as soon as it stops hearing the bus. It does not fail; it ends only
+    /// when the bus shuts down.
+    fn subscribe(&self) -> BoxStream<'static, BusNotice>;
 }
 
 #[derive(Debug)]

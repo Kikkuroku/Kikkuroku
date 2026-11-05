@@ -21,6 +21,7 @@ use self::migrate::migrate;
 use self::rekey::{RekeyArgs, rekey};
 use self::serve::serve;
 use self::transfer::{ExportArgs, ImportArgs, export, import};
+use crate::components::ComponentCalls;
 use crate::extension::{self, Extension, Extensions};
 use crate::telemetry::init_tracing;
 use crate::{ServerConfig, components};
@@ -91,7 +92,8 @@ async fn run(
     if let Some(concurrency) = config.password_hashing.concurrency {
         kc_core::limit_password_work(concurrency);
     }
-    let configured = match components::load(&config).await {
+    let calls = ComponentCalls::default();
+    let configured = match components::load(&config, &calls).await {
         Ok(components) => {
             let all: Vec<&dyn Extension> = extensions
                 .iter()
@@ -99,6 +101,7 @@ async fn run(
                 .map(AsRef::as_ref)
                 .collect();
             extension::configure(&config, &all)
+                .map(|configured| configured.with_component_calls(calls))
         }
         Err(err) => Err(err),
     };
@@ -118,8 +121,8 @@ async fn run_command(
     match command {
         Command::Serve => Box::pin(serve(config, extensions)).await,
         Command::Import(args) => {
-            let providers = extensions
-                .import_providers()
+            let providers = components::realms(&config, &extensions)?
+                .imports(extensions.import_providers())
                 .with_default_limits(config.limits);
             Box::pin(import(config, args, &providers)).await
         }

@@ -5,6 +5,7 @@
 mod authorization;
 mod authz;
 mod entities;
+mod extensions;
 mod ids;
 mod leftovers;
 mod names;
@@ -14,9 +15,15 @@ mod select;
 mod selection;
 mod steps;
 mod texts;
+mod uses;
 mod written;
 
 pub(crate) use self::entities::{imported_target, representation};
+pub(crate) use self::extensions::{
+    Inspection, Installations, PlannedExtensions, plan_extensions, verified_modules,
+    written_modules,
+};
+pub(crate) use self::uses::component_uses;
 
 use kc_broker::Presets;
 use kc_core::user_profile::ValidatorRegistry;
@@ -28,9 +35,9 @@ use kc_model::{
     AdminPermissionId, Alias, Client, ClientId, ClientIdentifier, ClientScope, ClientScopeId,
     Credential, FederatedIdentity, Group, GroupId, IdentityProvider, IdentityProviderId,
     IdentityProviderMapper, IdentityProviderMapperId, Locale, LocalizedTexts, Organization,
-    OrganizationMember, PermissionName, PolicyId, PolicyName, Realm, RealmName, ResourceId,
-    ResourcePermissionId, ResourceScopeId, Role, RoleId, RoleName, ScopeName, Secret, Timestamp,
-    User, UserConsent, UserId, Username,
+    OrganizationMember, PermissionName, PolicyId, PolicyName, ProviderId, Realm, RealmName,
+    ResourceId, ResourcePermissionId, ResourceScopeId, Role, RoleId, RoleName, ScopeName, Secret,
+    Timestamp, User, UserConsent, UserId, Username,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -63,8 +70,8 @@ pub enum Pruning {
     #[default]
     Keep,
     /// Delete the client scopes, realm roles, clients, client roles, groups, identity providers,
-    /// policies and permissions an import created; users, localized texts, organizations with
-    /// their groups and entities created otherwise always stay.
+    /// policies, permissions and WebAssembly components an import created; users, localized
+    /// texts, organizations with their groups and entities created otherwise always stay.
     DeleteImported,
 }
 
@@ -96,6 +103,22 @@ pub struct Entries {
     pub skipped: Vec<Entry>,
     /// The realm's entities an import created and the document leaves out.
     pub deleted: Vec<Entry>,
+}
+
+impl Entries {
+    /// These entries followed by `next`, those of a later part of the same import.
+    #[must_use]
+    pub fn followed_by(self, next: Self) -> Self {
+        let joined =
+            |first: Vec<Entry>, second: Vec<Entry>| first.into_iter().chain(second).collect();
+        Self {
+            created: joined(self.created, next.created),
+            updated: joined(self.updated, next.updated),
+            unchanged: joined(self.unchanged, next.unchanged),
+            skipped: joined(self.skipped, next.skipped),
+            deleted: joined(self.deleted, next.deleted),
+        }
+    }
 }
 
 /// One change of an import. Composites, scope mappings and overwritten entities follow once
@@ -215,6 +238,10 @@ pub enum Entry {
     },
     Permission {
         name: PermissionName,
+    },
+    /// A WebAssembly component installed in the realm.
+    Extension {
+        name: ProviderId,
     },
 }
 

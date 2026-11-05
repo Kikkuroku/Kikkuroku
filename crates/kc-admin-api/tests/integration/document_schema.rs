@@ -2,6 +2,7 @@ use kc_admin_api::transfer::{RealmDocument, document_schema};
 use serde_json::json;
 
 const DRAFT_2020_12: &str = "https://json-schema.org/draft/2020-12/schema";
+const HASH: &str = "ZBm6rBZP8r7Z7XL4IRpJMhvlwqrv2A7wYRNW1YukXQA";
 
 #[test]
 fn the_schema_describes_closed_documents_with_every_member() {
@@ -25,6 +26,8 @@ fn the_schema_describes_closed_documents_with_every_member() {
         "permissions": [{"name": "audit",
                          "grant": {"users": {"targets": "all", "access": ["view"]}},
                          "policies": ["readers"]}],
+        "extensions": [{"name": "greeter", "module": HASH}],
+        "extensionModules": [{"hash": HASH, "module": "AGFzbQ=="}],
     }))
     .unwrap();
     let members: Vec<String> = serde_json::to_value(&document)

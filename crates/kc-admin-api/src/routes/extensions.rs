@@ -6,7 +6,7 @@ use chrono::TimeDelta;
 use kc_crypto::fingerprint;
 use kc_model::validation::{FieldPath, Refused};
 use kc_model::{
-    AdminResource, ExtensionModule, ExtensionSettings, Invalid, ModuleHash, ProviderId,
+    AdminResource, ExtensionModule, ExtensionSettings, Invalid, ModuleHash, ProviderId, Quota,
     RealmExtension, RealmExtensionId, SaturatingTime,
 };
 use schemars::JsonSchema;
@@ -17,6 +17,7 @@ use crate::api::{Api, Doc, WASM_MODULE, get, post};
 use crate::components::InspectedComponent;
 use crate::error::AdminError;
 use crate::extract::{Body, Ids, WasmModule};
+use crate::quota::admit;
 use crate::representation::{ExtensionModuleRepresentation, ExtensionRepresentation};
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
 use crate::version::{Precondition, Versioned};
@@ -139,8 +140,9 @@ async fn inspected<P>(
     Ok((module, component))
 }
 
-/// Stores the uploaded module once its component compiles and describes itself; modules
-/// uploaded more than an hour ago that no installation runs go.
+/// Stores the uploaded module once its component compiles and describes itself, within the
+/// tenant's quota of module bytes; modules uploaded more than an hour ago that no installation
+/// runs go first.
 async fn upload(
     request: AdminRequest<ManageRealm>,
     WasmModule(bytes): WasmModule,
@@ -163,6 +165,21 @@ async fn upload(
             request.now.saturating_sub(UNUSED_MODULES_KEPT),
         )
         .await?;
+    if extensions
+        .get_module(request.context(), &hash)
+        .await?
+        .is_none()
+    {
+        let quotas = request.state.quotas(&request.tenant);
+        let more = u64::try_from(size).unwrap_or(u64::MAX);
+        admit(
+            request.tx.as_ref(),
+            quotas,
+            Quota::ExtensionModuleBytes,
+            more,
+        )
+        .await?;
+    }
     extensions
         .put_module(ExtensionModule::new(
             request.context(),
@@ -225,6 +242,8 @@ async fn create(
     let settings = body
         .settings(component.as_ref(), &ExtensionSettings::default())
         .map_err(AdminError::validation)?;
+    let quotas = request.state.quotas(&request.tenant);
+    admit(request.tx.as_ref(), quotas, Quota::Extensions, 1).await?;
     let created = request
         .tx
         .extensions()

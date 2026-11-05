@@ -880,6 +880,11 @@ Needs: M10; ideally M7–M13 in place.
       Keycloak's multi-cluster v1 and v2 against one primary with a synchronous standby in
       another site; connections that lead to a standby are refused, so a stale address after a
       failover delays an instance instead of failing its writes)*
+- [x] Health monitor: probes read a report published by a background monitor; only instance
+      faults (storage, draining, extension checks, clock skew against the storage's clock) gate
+      readiness; cache bypass, pool saturation, stopped jobs, event outbox lag and components
+      (calls waiting for a slot, failing operator components) are reported as degraded;
+      liveness fails only when the monitor stalls; the public port gets no reasons
 
 ### M22 — Hardening & release 1.0
 
@@ -987,15 +992,18 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
 - [x] Calls of components counted by extension point, origin and outcome
       (`kc_component_calls_total`, `kc_component_call_duration_seconds`; realms' components
       named only with `telemetry.realm_labels`)
-- [ ] Tenants' components: settings per use checked when written, limits and quotas per
-      tenant
+- [x] Tenants' components: settings per use checked when written (protocol mappers, identity
+      provider mappers and profile validations naming an installation, through the admin API)
+      and imported (the mappers of realm and tenant documents, dry runs included)
+- [x] Tenants' components: quotas per tenant (installations, stored module bytes)
+- [ ] Tenants' components: limits per tenant
 - [x] Realm routes as components (world `route-component`, the server's own request and
       response records): the operator's and realms' components answer at
       `…/realms/{realm}/ext/{name}`, with the token's subject; credentials withheld, cookies and
       the server's security headers dropped, answers sandboxed by CSP
 - [ ] Authenticators and required actions as components (after M7 decision 6)
 - [x] Guest crate for Rust, examples in Rust and JavaScript, author documentation
-- [ ] Tenants' components in tenant documents (export/import)
+- [x] Tenants' components in tenant documents (export/import)
 - [x] Fuzzing of the host boundary; threat model entry (M22) *(`component_schema`,
       `component_calls` and `component_load` targets; `docs/threat-model.md`)*
 

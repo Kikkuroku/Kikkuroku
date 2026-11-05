@@ -3,6 +3,7 @@
 
 use kc_core::user_profile::ValidatorRegistry;
 use std::collections::BTreeMap;
+use std::fmt;
 
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_broker::Presets;
@@ -19,6 +20,7 @@ use super::document::{FormatVersion, RealmDocument, TenantDocument};
 use super::export::ExportOptions;
 use super::plan::{ImportPolicy, ImportStrategy, Pruning};
 use super::run::{ImportRun, Run, export_realm, import_into, import_new};
+use crate::components::RealmComponents;
 use crate::error::AdminError;
 use crate::representation::TenantRepresentation;
 use crate::state::Tenancy;
@@ -34,7 +36,7 @@ pub struct TenantImportReport {
 }
 
 /// How a tenant import is performed besides what it imports.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct TenantImport<'a> {
     /// What happens to the blueprint's entities the realm documents name.
     pub strategy: ImportStrategy,
@@ -47,7 +49,19 @@ pub struct TenantImport<'a> {
     pub validators: &'a ValidatorRegistry,
     /// The limits of a tenant whose document sets none of its own.
     pub default_limits: TenantLimits,
+    /// What compiles the modules of the realms' WebAssembly components.
+    pub components: &'a dyn RealmComponents,
     pub now: Timestamp,
+}
+
+impl fmt::Debug for TenantImport<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct(stringify!(TenantImport))
+            .field(stringify!(strategy), &self.strategy)
+            .field(stringify!(default_limits), &self.default_limits)
+            .field(stringify!(now), &self.now)
+            .finish_non_exhaustive()
+    }
 }
 
 /// What `tenant` holds as a document another installation can import: its settings and every
@@ -128,7 +142,7 @@ pub async fn import_tenant(
         tenant,
     };
     let (tenant, admin) = provision(store, provisioning).await?;
-    match filled(store, &tenant, &admin, document, import).await {
+    match Box::pin(filled(store, &tenant, &admin, document, import)).await {
         Ok(realms) => {
             let report = TenantImportReport {
                 tenant: TenantRepresentation::from(&tenant),
@@ -228,6 +242,7 @@ async fn filled(
         presets: import.presets,
         validators: import.validators,
         quotas: tenant.limits.over(import.default_limits).quotas(),
+        components: import.components,
         now: import.now,
     };
     let policy = ImportPolicy {
@@ -239,9 +254,16 @@ async fn filled(
     let reports = stream::iter(document.realms.iter().enumerate())
         .then(|(index, realm)| async move {
             let imported = if realm.realm.name.as_ref() == Some(&admin.name) {
-                import_into(open, admin.clone(), realm, policy, run).await
+                Box::pin(import_into(open, admin.clone(), realm, policy, run)).await
             } else {
-                import_new(open, tenant.context(), realm, import.strategy, run).await
+                Box::pin(import_new(
+                    open,
+                    tenant.context(),
+                    realm,
+                    import.strategy,
+                    run,
+                ))
+                .await
             };
             imported
                 .map(|imported| imported.report)
