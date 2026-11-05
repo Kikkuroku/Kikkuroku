@@ -15,7 +15,7 @@ mod otp;
 mod password;
 mod registration;
 mod sessions;
-mod theme;
+pub(crate) mod theme;
 mod tokens;
 mod user_profile;
 mod webauthn;

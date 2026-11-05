@@ -1,4 +1,5 @@
 mod invitation;
+mod theme;
 
 use std::collections::BTreeMap;
 
@@ -6,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 pub use self::invitation::{InvitationStatus, InvitationTarget, OrganizationInvitation};
+pub use self::theme::OrganizationTheme;
 use crate::Attributes;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::ids::{IdentityProviderId, OrganizationId, RealmId, TenantId, UserId};
@@ -24,6 +26,9 @@ pub struct Organization {
     pub attributes: Attributes,
     pub domains: BTreeMap<DomainName, OrganizationDomain>,
     pub identity_providers: BTreeMap<IdentityProviderId, IdentityProviderLink>,
+    /// The organization's look at logins for it.
+    #[serde(default)]
+    pub theme: OrganizationTheme,
 }
 
 impl Organization {
@@ -46,6 +51,7 @@ impl Organization {
             attributes: Attributes::new(),
             domains: BTreeMap::new(),
             identity_providers: BTreeMap::new(),
+            theme: OrganizationTheme::default(),
         }
     }
 

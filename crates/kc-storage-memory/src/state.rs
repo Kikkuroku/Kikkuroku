@@ -12,16 +12,18 @@ use kc_model::{
     ClientInitialAccessId, ClientScope, ClientScopeId, ClientSession, Component, ComponentId,
     Credential, CredentialId, EntityKind, EventId, ExtensionModule, FederatedIdentity, GrantOwner,
     Group, GroupId, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
-    IdentityProviderMapperId, ImageDigest, Locale, LocalizedTexts, LoginEvent, LoginFailures,
+    IdentityProviderMapperId, ImageOwner, Locale, LocalizedTexts, LoginEvent, LoginFailures,
     ModuleHash, Organization, OrganizationDomain, OrganizationId, OrganizationInvitation,
     OrganizationInvitationId, OrganizationMember, OutgoingEmail, OutgoingEmailId, OutgoingEvent,
     OutgoingEventId, PolicyId, Realm, RealmExtension, RealmExtensionId, RealmId, RealmKey,
     RealmKeyId, RealmScoped, RequiredAction, RequiredActionId, ResourceId, ResourcePermissionId,
-    ResourceScopeId, RevokedToken, Role, RoleContainer, RoleId, SingleUseEntry, TenantScoped,
-    ThemeImage, User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
+    ResourceScopeId, RevokedToken, Role, RoleContainer, RoleId, SingleUseEntry, TenantScoped, User,
+    UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
 };
 use kc_storage::vocabulary::field;
 use kc_storage::{StorageError, StorageResult};
+
+use crate::theme_image::ThemeImages;
 
 /// Everything one tenant owns, as persistent maps: cloning is O(1) and every write produces a
 /// new value sharing structure with the old one.
@@ -55,7 +57,7 @@ pub(crate) struct TenantState {
     pub(crate) client_initial_access: OrdMap<ClientInitialAccessId, ClientInitialAccess>,
     pub(crate) revoked_tokens: OrdMap<(RealmId, String), RevokedToken>,
     pub(crate) localizations: OrdMap<(RealmId, Locale), LocalizedTexts>,
-    pub(crate) theme_images: OrdMap<(RealmId, ImageDigest), ThemeImage>,
+    pub(crate) theme_images: ThemeImages,
     pub(crate) keys: OrdMap<RealmKeyId, RealmKey>,
     pub(crate) user_sessions: OrdMap<UserSessionId, UserSession>,
     pub(crate) client_sessions: OrdMap<(UserSessionId, ClientId), ClientSession>,
@@ -203,7 +205,15 @@ impl TenantState {
             client_initial_access: keep(&self.client_initial_access, |_, a| live(a.realm_id)),
             revoked_tokens: keep(&self.revoked_tokens, |(realm, _), _| live(*realm)),
             localizations: keep(&self.localizations, |(realm, _), _| live(*realm)),
-            theme_images: keep(&self.theme_images, |(realm, _), _| live(*realm)),
+            theme_images: keep(&self.theme_images, |(realm, owner, _), _| {
+                live(*realm)
+                    && match owner {
+                        ImageOwner::Realm => true,
+                        ImageOwner::Organization(organization) => {
+                            organizations.contains_key(organization)
+                        }
+                    }
+            }),
             keys: keep(&self.keys, |_, k| live(k.realm_id)),
             client_sessions: keep(&self.client_sessions, |(user_session, client), _| {
                 user_sessions.contains_key(user_session) && clients.contains_key(client)

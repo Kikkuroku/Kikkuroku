@@ -155,6 +155,28 @@ async fn organization_admins_read_but_do_not_change_their_organization() {
 }
 
 #[tokio::test]
+async fn organization_admins_brand_their_own_organization_only() {
+    let c = Customers::new().await;
+    let alice = c.acme_manager().await;
+    let set = c
+        .harness
+        .put(&at(&c.acme, "/theme"), &alice, json!({"seed": "#0f766e"}))
+        .await;
+    assert_eq!(set.status, StatusCode::OK, "{}", set.body);
+    assert_eq!(set.body, json!({"seed": "#0f766e"}));
+    let elsewhere = c
+        .harness
+        .put(&at(&c.globex, "/theme"), &alice, json!({"seed": "#0f766e"}))
+        .await;
+    assert_eq!(elsewhere.status, StatusCode::FORBIDDEN);
+    let realm = c
+        .harness
+        .put(&admin_path("/settings/theme"), &alice, json!({}))
+        .await;
+    assert_eq!(realm.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
 async fn organization_admins_manage_groups_and_members_within_their_organization() {
     let c = Customers::new().await;
     let alice = c.acme_manager().await;

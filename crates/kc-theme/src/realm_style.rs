@@ -79,7 +79,7 @@ pub fn image_path(digest: &ImageDigest, slot: ImageSlot) -> String {
 
 #[cfg(test)]
 mod tests {
-    use kc_model::realm::{Layout, SeedColor};
+    use kc_model::realm::{ImageSlots, Layout, SeedColor};
 
     use super::*;
 

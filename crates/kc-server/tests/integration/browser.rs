@@ -14,6 +14,7 @@ use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, s256_challenge};
 use kc_media::MediaType;
+use kc_model::realm::ImageSlots;
 use kc_model::realm::{
     CredentialPolicies, EventSettings, Layout, Localization, LoginEventStorage, SeedColor,
     ThemeSettings,
@@ -22,7 +23,7 @@ use kc_model::{
     Client, ClientId, ClientIdentifier, Credential, CredentialData, CredentialId, EventKind,
     GrantType, Locale, OidcSettings, Realm, RealmId, Tenant, TenantId, User, UserId,
 };
-use kc_model::{ImageDigest, ImageSlot, ImageType, ThemeImage};
+use kc_model::{ImageDigest, ImageOwner, ImageSlot, ImageType, ThemeImage};
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
@@ -830,7 +831,13 @@ async fn showing(images: &[(ImageSlot, ImageType, &[u8])]) -> (Router, Vec<Image
         .iter()
         .map(|(slot, image_type, content)| {
             let digest = kc_crypto::sha256_hex(content).parse().unwrap();
-            let image = ThemeImage::new(realm.context(), digest, *image_type, content.to_vec());
+            let image = ThemeImage::new(
+                realm.context(),
+                ImageOwner::Realm,
+                digest,
+                *image_type,
+                content.to_vec(),
+            );
             (*slot, image)
         })
         .collect();

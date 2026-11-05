@@ -21,6 +21,7 @@ mod key;
 mod limits;
 mod localization;
 mod organization;
+mod organization_theme;
 mod password_check;
 mod protocol_mapper;
 mod realm;
@@ -98,6 +99,7 @@ pub use self::organization::{
     MembershipTypeRepresentation, OrganizationAdminRepresentation,
     OrganizationMemberRepresentation, OrganizationRepresentation,
 };
+pub use self::organization_theme::OrganizationThemeRepresentation;
 pub use self::password_check::{
     PasswordCheck, PasswordPolicyCheck, PasswordVerdict, UncheckedRuleRepresentation,
 };

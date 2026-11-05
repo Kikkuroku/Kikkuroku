@@ -44,7 +44,7 @@ pub use self::registration::{
 pub use self::sessions::{
     ClientSessionLimits, OfflineSessionLimits, RememberMe, SessionLimits, SessionSettings,
 };
-pub use self::theme::{Layout, SeedColor, ThemeSettings};
+pub use self::theme::{ImageSlots, Layout, SeedColor, ThemeSettings};
 pub use self::tokens::{
     ActionTokenLifespans, RefreshTokenPolicy, SignatureAlgorithm, TokenSettings,
 };
