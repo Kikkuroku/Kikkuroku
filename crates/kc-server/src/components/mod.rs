@@ -1,6 +1,7 @@
-//! WebAssembly components: the operator's, each `<name>.wasm` file of `components.directory` an
-//! extension named `<name>` set up from `[extensions.<name>]` like compiled-in ones, and those
-//! realms install through the admin API.
+//! WebAssembly components: the operator's, each `<name>.wasm` file of `components.directory` and
+//! each component `[components.install]` pulls by reference an extension named `<name>` set up
+//! from `[extensions.<name>]` like compiled-in ones, and those realms install through the admin
+//! API.
 
 use std::fmt;
 use std::sync::Arc;
@@ -28,6 +29,8 @@ mod observed;
 #[cfg(feature = "wasm")]
 mod operator;
 #[cfg(feature = "wasm")]
+mod pull;
+#[cfg(feature = "wasm")]
 mod realm;
 mod routes;
 
@@ -43,8 +46,8 @@ pub use self::routes::{RealmRoutes, RouteFailure, RouteHandler, RouteRequest, Ro
 const MIB: usize = 1 << 20;
 
 #[cfg(not(feature = "wasm"))]
-const NOT_BUILT_IN: &str =
-    "components.directory is set, but this server was built without the `wasm` feature";
+const NOT_BUILT_IN: &str = "components.directory or components.install is set, but this server \
+                            was built without the `wasm` feature";
 #[cfg(not(feature = "wasm"))]
 const REALMS_NOT_BUILT_IN: &str =
     "components.realms.enabled is set, but this server was built without the `wasm` feature";
@@ -154,14 +157,19 @@ pub fn realms(config: &ServerConfig, _: &Extensions) -> Result<RealmProviders, E
     }
 }
 
-/// The components of the configured directory, compiled; none without a directory.
+/// The components of the configured directory and those installed by reference, compiled;
+/// none without either.
 #[cfg(not(feature = "wasm"))]
 pub fn load(
     config: &ServerConfig,
     _: &ComponentCalls,
 ) -> std::future::Ready<Result<Vec<Box<dyn Extension>>, ExtensionError>> {
-    std::future::ready(match config.components.directory {
-        Some(_) => Err(ExtensionError::new(NOT_BUILT_IN)),
-        None => Ok(Vec::new()),
-    })
+    let components = &config.components;
+    std::future::ready(
+        if components.directory.is_some() || !components.install.is_empty() {
+            Err(ExtensionError::new(NOT_BUILT_IN))
+        } else {
+            Ok(Vec::new())
+        },
+    )
 }

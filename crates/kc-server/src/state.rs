@@ -433,7 +433,9 @@ impl AppState {
             self.config.jobs.events.interval_secs.get(),
         ));
         let components = &self.config.components;
-        (components.directory.is_some() || components.realms.enabled)
+        (components.directory.is_some()
+            || !components.install.is_empty()
+            || components.realms.enabled)
             .then(|| self.extensions.component_calls().clone())
             .into_iter()
             .fold(monitor, HealthMonitor::with_components)

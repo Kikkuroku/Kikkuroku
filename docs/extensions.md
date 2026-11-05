@@ -223,6 +223,11 @@ never reach private networks. The operator sets the limits (`[components]`,
   `<name>`, in every realm; its installation settings are `[extensions.<name>]`
   (`KC_EXTENSIONS__<NAME>__<KEY>`, `_` standing for `-`), secret ones may be `env:` or `file:`
   references.
+- **By reference**, as Grafana installs plugins: `[components.install]` maps `<name>` to an OCI
+  reference pinned by digest (`ghcr.io/acme/kafka-events:1.0.0@sha256:…`), pulled when the
+  server starts, with credentials in `[components.registries.<name>]`. Push a component with
+  `wkg oci push` or `oras push` (one `application/wasm` layer); see
+  `docs/migration/m24-wasm-extensions.md`, "Installing by reference".
 - **A realm's components**, with `components.realms.enabled`: upload the module
   (`POST /admin/v1/realms/{realm}/extension-modules`, `application/wasm`), then install it under a
   name with its settings (`POST …/extensions`, `{"name", "module": "<hash>", "settings"}`).

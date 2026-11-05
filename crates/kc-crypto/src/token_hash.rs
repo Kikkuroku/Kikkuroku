@@ -1,4 +1,5 @@
 use aws_lc_rs::digest::{SHA256, SHA384, SHA512, digest};
+use data_encoding::HEXLOWER;
 use kc_model::KeyAlgorithm;
 
 use crate::encoding::base64url;
@@ -32,6 +33,11 @@ pub fn token_hash(algorithm: KeyAlgorithm, value: &str) -> String {
 /// A SHA-256 fingerprint of `content`, base64url-encoded: equal for equal content only.
 pub fn fingerprint(content: &[u8]) -> String {
     base64url(digest(&SHA256, content).as_ref())
+}
+
+/// The SHA-256 of `content` in lowercase hexadecimal, as OCI digests spell it.
+pub fn sha256_hex(content: &[u8]) -> String {
+    HEXLOWER.encode(digest(&SHA256, content).as_ref())
 }
 
 /// The PKCE `S256` challenge of `verifier` (RFC 7636 section 4.2).

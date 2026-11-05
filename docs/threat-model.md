@@ -47,6 +47,7 @@ Into the component go:
 
 | Threat | Mitigation | Shown by |
 |---|---|---|
+| Tampered components | <ul><li>Components installed by reference are pinned by the digest of their manifest, which is checked, and its Wasm layer by its own.</li><li>Registries are reached over `https` unless the operator marks one `insecure`, and redirects stay within the scheme.</li><li>Pulled components are at most 64 MiB, kept in memory, and pulled again by every start.</li><li>Registry credentials are references to files or variables.</li></ul> | `component_references` tests; `pull` unit tests |
 | Escaping the sandbox | <ul><li>wasmtime with Cranelift; host code without `unsafe` (`unsafe_code = "forbid"`).</li><li>WASI without files, environment, sockets or name lookups.</li><li>The server's interfaces are the only ones linked; a component importing anything else is refused when loaded.</li></ul> | `kc-wasm` tests; `component_load` fuzz target |
 | CPU exhaustion | <ul><li>A CPU budget per call in epoch ticks; the call yields to tokio at every tick.</li><li>A wall time around the whole call, and slots bounding concurrent calls.</li><li>The host's own work on an answer is linear in its size: claims are replaced in one step, headers are bounded, and settings schemas match regular expressions with the linear-time `regex` engine (no lookaround or backreferences).</li></ul> | `kc-wasm` tests (`loop`); `settings` tests (a backtracking pattern over 100,000 characters) |
 | Memory exhaustion | <ul><li>A memory limit per instance; growing past it traps.</li><li>The pooling allocator is sized to concurrency × memory, with instances and tables bounded per component.</li><li>A settings schema is at most 64 KiB, with at most 32 regular expressions of 64 KiB each, compiled and while matching.</li></ul> | `kc-wasm` tests (`allocate`); `settings` tests |
@@ -105,3 +106,5 @@ Three fuzz targets cover the boundary ([testing](testing.md#fuzzing)):
 - **Answers bounded only by the component's memory.** Large claims, attributes, verdict messages
   and route bodies within the HTTP limit shape only the component's own realm.
 - **wasmtime's own vulnerabilities.** Keeping it current is part of the supply-chain work in M22.
+- **Who published a component.** A digest proves the bytes are the ones pinned, not who built
+  them. Signatures (cosign) come with the supply-chain work of M22.

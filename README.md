@@ -129,7 +129,8 @@ collector with `cargo run -p kc-server --features otel` and
 
 WebAssembly components (`docs/migration/m24-wasm-extensions.md`, WIT package in `wit/`): with
 `cargo run -p kc-server --features wasm` and `KC_COMPONENTS__DIRECTORY=/etc/kc/components`, each
-`<name>.wasm` there is an extension named `<name>` that provides, under that id, the protocol
+`<name>.wasm` there is an extension named `<name>` (or, pulled from an OCI registry by a
+reference pinned by digest, each entry of `[components.install]`) that provides, under that id, the protocol
 mapper, identity provider mapper, profile validator, event sink and routes
 (`…/realms/{realm}/ext/<name>/…`) it implements, configured like compiled-in extensions in `[extensions.<name>]` (`KC_EXTENSIONS__<NAME>__<KEY>`,
 secret settings as `env:` or `file:` references). With `KC_COMPONENTS__REALMS__ENABLED=true`
