@@ -91,6 +91,8 @@ pub async fn realm_crud_and_cascade(store: &dyn Store) {
             theme: ThemeSettings {
                 layout: Layout::Background,
                 seed: Some(parse("#0f766e")),
+                logo: Some(parse(&"a".repeat(64))),
+                panel: None,
             },
             ..realm
         })

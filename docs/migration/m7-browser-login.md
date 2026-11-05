@@ -115,7 +115,27 @@
     `no-cache`, or an empty one when the realm sets no colour, rather than a 404. Such a path
     comes from a page rendered before a change, or by an instance whose cache has not seen it
     yet.
-  - The logo and the panel image follow.
+  - Two images complete the settings: `logo`, shown in place of the realm's name (the name
+    becomes its `alt` text), and `panel`, the panel's picture in place of the palette's, under a
+    scrim (`--kc-hero-scrim`) that keeps the name legible.
+    - They are uploaded at `PUT …/settings/theme/{logo,panel}` (the image's bytes, as PNG,
+      JPEG, WebP or SVG, at most 2 MiB) and removed with `DELETE`. Their digests show read-only
+      in `/settings/theme`, and a `PUT` of the settings keeps them. The `Content-Type` has to
+      name the format the first bytes show; for SVG, the first element after the prolog has to
+      be `svg`. Anything else gets a 415.
+    - They are stored in the realm's storage (`ThemeImageRepository`, the table `theme_images`
+      with row-level security), once per realm under their SHA-256, and deleted with the realm.
+      Changing or removing an image deletes the realm's images the settings no longer show, in
+      the same transaction, so a realm keeps at most two.
+    - Pages load them from the realm's own resources, never from another host, so the page
+      policy stays `'self'` and browsers tell no third party about the login:
+      `…/resources/{sha256}/logo` (an `<img>`), and the panel through the realm's stylesheet
+      (`url("../{sha256}/panel")`, relative to it).
+    - Each answer has `nosniff` and `Content-Security-Policy: default-src 'none'; …; sandbox`,
+      so an SVG opened on its own runs no script. A path naming another digest (a page shown
+      before a change) gets the slot's current image with `no-cache`; a slot without an image is
+      a 404.
+    - Realm documents (M9) do not carry the theme settings or the images.
 - The default `Referrer-Policy` is `same-origin` (Keycloak: `no-referrer`): with `no-referrer`
   browsers send `Origin: null` on the login forms, and the realm's pages never leak a referrer to
   other sites either way.

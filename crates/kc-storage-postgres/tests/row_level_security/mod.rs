@@ -18,15 +18,15 @@ use kc_model::{
     CustomComponent, Event, EventId, EventKind, ExtensionModule, ExtensionSettings,
     FederatedIdentity, FederationLink, FlowKind, Group, GroupId, IdentityProvider,
     IdentityProviderId, IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId,
-    IdpClaimToAttribute, IdpMapping, KeyAlgorithm, KeyMaterial, LocalizedTexts, LoginEvent,
-    LoginFailures, MembershipType, ModuleHash, OidcProviderConfig, Organization,
+    IdpClaimToAttribute, IdpMapping, ImageType, KeyAlgorithm, KeyMaterial, LocalizedTexts,
+    LoginEvent, LoginFailures, MembershipType, ModuleHash, OidcProviderConfig, Organization,
     OrganizationDomain, OrganizationId, OrganizationInvitation, OrganizationInvitationId,
     OutgoingEmail, OutgoingEmailId, OutgoingEvent, OutgoingEventId, PolicyId,
     ProviderClientAuthentication, Realm, RealmExtension, RealmExtensionId, RealmId, RealmKey,
     RealmKeyId, RequiredAction, RequiredActionId, ResourceId, ResourcePermissionId,
     ResourceScopeId, RevokedToken, Role, RoleId, ScopeBinding, Secret, SecretHash, SessionKind,
-    SingleUseEntry, Tenant, TenantDomains, TenantId, Timestamp, User, UserConsent, UserId,
-    UserOrigin, UserSession, UserSessionId,
+    SingleUseEntry, Tenant, TenantDomains, TenantId, ThemeImage, Timestamp, User, UserConsent,
+    UserId, UserOrigin, UserSession, UserSessionId,
 };
 use kc_storage::Store;
 use kc_storage_postgres::vocabulary::setting;
@@ -428,6 +428,15 @@ pub(crate) async fn seed(store: &TestStore, name: &str) -> TenantId {
         .unwrap();
     tx.localizations()
         .put(LocalizedTexts::new(context, parse("en")).with("welcome", "Welcome"))
+        .await
+        .unwrap();
+    tx.theme_images()
+        .put(ThemeImage::new(
+            context,
+            parse(&"e".repeat(64)),
+            ImageType::Png,
+            b"\x89PNG\r\n\x1a\n".to_vec(),
+        ))
         .await
         .unwrap();
     let auditors = tx

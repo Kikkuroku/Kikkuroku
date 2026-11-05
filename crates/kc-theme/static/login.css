@@ -109,6 +109,14 @@
     --kc-hero-padding: var(--kc-space-10);
     --kc-hero-padding-band: var(--kc-space-6);
 
+    /* The realm's logo, in place of its name. */
+    --kc-logo-height: 3rem;
+    --kc-logo-height-band: 2.25rem;
+    --kc-logo-height-label: 1.75rem;
+
+    /* Under a picture of the realm's in the panel, so the realm's name stays legible. */
+    --kc-hero-scrim: linear-gradient(to top, color-mix(in srgb, black 55%, transparent), transparent 60%);
+
     /* The card the form sits on in the centered and background layouts. */
     --kc-card-shape: 1.75rem;
     --kc-card-padding: var(--kc-space-10) var(--kc-space-8);
@@ -267,6 +275,13 @@
     overflow-wrap: anywhere;
   }
 
+  .hero .logo {
+    display: block;
+    block-size: var(--kc-logo-height);
+    inline-size: auto;
+    max-inline-size: 100%;
+  }
+
   /* The realm's other layouts (`data-layout`): the realm's name over the form, in the middle
      of the page; the form on a card over the panel's ground or its whole picture, or alone. */
   .page:is([data-layout="centered"], [data-layout="background"], [data-layout="minimal"]) {
@@ -317,6 +332,14 @@
     text-align: start;
   }
 
+  .page:is([data-layout="centered"], [data-layout="background"]) .hero .logo {
+    margin-inline: auto;
+  }
+
+  .page[data-layout="minimal"] .hero .logo {
+    block-size: var(--kc-logo-height-label);
+  }
+
   .page:is([data-layout="centered"], [data-layout="background"]) main {
     padding: var(--kc-card-padding);
     border-radius: var(--kc-card-shape);
@@ -331,6 +354,10 @@
 
     .hero h1 {
       font: var(--kc-font-headline-small);
+    }
+
+    .hero .logo {
+      block-size: var(--kc-logo-height-band);
     }
 
     .page {

@@ -23,10 +23,14 @@ pub enum MediaType {
     JavaScript,
     /// The Prometheus text exposition format.
     PrometheusText,
+    Png,
+    Jpeg,
+    Webp,
+    Svg,
 }
 
 impl MediaType {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 17] = [
         Self::Json,
         Self::ProblemJson,
         Self::Yaml,
@@ -40,6 +44,10 @@ impl MediaType {
         Self::Css,
         Self::JavaScript,
         Self::PrometheusText,
+        Self::Png,
+        Self::Jpeg,
+        Self::Webp,
+        Self::Svg,
     ];
 
     /// The `Content-Type` the server sends, with its parameters.
@@ -69,6 +77,10 @@ impl MediaType {
             Self::Css => "text/css",
             Self::JavaScript => "text/javascript",
             Self::PrometheusText => "text/plain",
+            Self::Png => "image/png",
+            Self::Jpeg => "image/jpeg",
+            Self::Webp => "image/webp",
+            Self::Svg => "image/svg+xml",
         }
     }
 
@@ -116,7 +128,8 @@ mod tests {
             MediaType::of(MediaType::Html.as_str()),
             Some(MediaType::Html)
         );
-        assert_eq!(MediaType::of("image/png"), None);
+        assert_eq!(MediaType::of("image/png"), Some(MediaType::Png));
+        assert_eq!(MediaType::of("image/gif"), None);
     }
 
     #[test]

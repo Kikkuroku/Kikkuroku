@@ -65,6 +65,8 @@ pub mod capture {
     /// An identity provider by alias.
     pub const ALIAS: &str = "{alias}";
     pub const MESSAGE: &str = "{message}";
+    /// An image of the realm's theme: `logo` or `panel`.
+    pub const IMAGE: &str = "{image}";
     pub const GROUP: &str = "{group}";
     pub const USER: &str = "{user}";
     pub const CREDENTIAL: &str = "{credential}";

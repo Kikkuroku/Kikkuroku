@@ -13,8 +13,8 @@ use kc_storage::{
     OrganizationRepository, OutgoingEmailRepository, OutgoingEventRepository, PolicyRepository,
     RealmRepository, RequiredActionRepository, ResourcePermissionRepository, ResourceRepository,
     ResourceScopeRepository, RevokedTokenRepository, RoleRepository, SingleUseRepository,
-    StorageError, StorageResult, TenantTransaction, UserConsentRepository, UserRepository,
-    UserSessionRepository,
+    StorageError, StorageResult, TenantTransaction, ThemeImageRepository, UserConsentRepository,
+    UserRepository, UserSessionRepository,
 };
 
 use crate::atomic::transition;
@@ -190,6 +190,10 @@ impl TenantTransaction for MemoryTenantTransaction {
     }
 
     fn localizations(&self) -> &dyn LocalizationRepository {
+        self
+    }
+
+    fn theme_images(&self) -> &dyn ThemeImageRepository {
         self
     }
 

@@ -221,6 +221,24 @@ fn resource_routes() -> Router<AppState> {
             ]),
             get(routes::resources::realm_stylesheet),
         )
+        .route(
+            &realm_route(&[
+                paths::RESOURCES,
+                paths::resources::DIGEST_SEGMENT,
+                paths::SEPARATOR,
+                kc_model::ImageSlot::Logo.as_str(),
+            ]),
+            get(routes::resources::logo),
+        )
+        .route(
+            &realm_route(&[
+                paths::RESOURCES,
+                paths::resources::DIGEST_SEGMENT,
+                paths::SEPARATOR,
+                kc_model::ImageSlot::Panel.as_str(),
+            ]),
+            get(routes::resources::panel),
+        )
 }
 
 /// The impersonation endpoint, when the configuration serves it.

@@ -33,6 +33,7 @@ mod resource_servers;
 mod roles;
 mod sessions;
 mod tenancy;
+mod theme_images;
 mod tokens;
 mod transactions;
 mod users;
@@ -67,6 +68,7 @@ pub use self::resource_servers::*;
 pub use self::roles::*;
 pub use self::sessions::*;
 pub use self::tenancy::*;
+pub use self::theme_images::*;
 pub use self::tokens::*;
 pub use self::transactions::*;
 pub use self::users::*;
@@ -116,6 +118,7 @@ macro_rules! conformance_tests {
             user_profile_round_trips,
             acr_mappings_round_trip,
             localized_texts,
+            theme_images,
             client_initial_access,
             revoked_tokens,
             realm_keys,

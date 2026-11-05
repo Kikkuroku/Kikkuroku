@@ -10,7 +10,8 @@ use kc_storage::{
     OrganizationRepository, OutgoingEmailRepository, OutgoingEventRepository, PolicyRepository,
     RealmRepository, RequiredActionRepository, ResourcePermissionRepository, ResourceRepository,
     ResourceScopeRepository, RevokedTokenRepository, RoleRepository, SingleUseRepository,
-    StorageResult, TenantTransaction, UserConsentRepository, UserRepository, UserSessionRepository,
+    StorageResult, TenantTransaction, ThemeImageRepository, UserConsentRepository, UserRepository,
+    UserSessionRepository,
 };
 
 use super::CachedTenantTransaction;
@@ -99,6 +100,10 @@ impl TenantTransaction for CachedTenantTransaction {
 
     fn localizations(&self) -> &dyn LocalizationRepository {
         self
+    }
+
+    fn theme_images(&self) -> &dyn ThemeImageRepository {
+        self.inner.theme_images()
     }
 
     fn keys(&self) -> &dyn KeyRepository {
