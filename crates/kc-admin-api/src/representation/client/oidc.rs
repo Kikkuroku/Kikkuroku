@@ -64,7 +64,7 @@ pub struct OidcRepresentation {
     /// Asked for when a request names no `acr` values.
     pub default_acr_values: Vec<AcrValue>,
     /// `enabled` lets the client exchange tokens of administrators holding `impersonation` for
-    /// tokens of the users they act for.
+    /// tokens of the users they act for, users whose roles the administrators all supervise.
     #[serde(default)]
     pub impersonation: ImpersonationRepresentation,
     /// `same_session` lets token exchange give the client refresh tokens bound to the subject

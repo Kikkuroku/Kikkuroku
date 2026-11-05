@@ -13,6 +13,7 @@ use crate::access::granted_roles;
 use crate::claims::{RoleGrant, SubjectRequest, TokenSubject};
 use crate::endpoint::ActiveToken;
 use crate::error::{OAuthResult, Reason};
+use crate::impersonation::as_mapped;
 use crate::issue::{Issuance, TokenResponse};
 use crate::organization::OrganizationSelection;
 use crate::params::Params;
@@ -46,6 +47,11 @@ pub async fn load_subject(
     organizations: &OrganizationSelection,
 ) -> OAuthResult<TokenSubject> {
     let realm = ctx.realm.context();
+    let noted = match session {
+        Some(session) => as_mapped(ctx.tx, realm, session, ctx.issuer.now).await?,
+        None => None,
+    };
+    let session = noted.as_ref().or(session);
     let effective = effective_roles(ctx.tx, realm, user.id).await?;
     let granted = granted_roles(ctx.tx, realm, ctx.client, scopes, effective).await?;
     let grant = ctx

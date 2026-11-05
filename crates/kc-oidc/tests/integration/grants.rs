@@ -115,7 +115,7 @@ impl Fixture {
     }
 
     /// Whether `token` is an active access token at `now`.
-    async fn active(&self, token: &str, now: Timestamp) -> bool {
+    pub(super) async fn active(&self, token: &str, now: Timestamp) -> bool {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let keys = StoredKeys
             .key_ring(tx.as_ref(), self.realm.context())
@@ -492,7 +492,7 @@ pub(super) async fn login(f: &Fixture, now: Timestamp, extra_scopes: &[&str]) ->
     .await
 }
 
-async fn issue_code(f: &Fixture, login: &Login, now: Timestamp) -> String {
+pub(super) async fn issue_code(f: &Fixture, login: &Login, now: Timestamp) -> String {
     store_code(f, code_for(login), now).await
 }
 
@@ -1037,190 +1037,6 @@ async fn devices_poll_until_the_user_approves() {
         reason(f.token(&tv, &poll(), now).await),
         Reason::ExpiredDeviceCode
     );
-}
-
-#[tokio::test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one scenario from a refused impersonation to its end"
-)]
-async fn token_exchange_impersonates_users_for_clients_that_allow_it() {
-    use kc_model::vocabulary::management;
-    use kc_model::{
-        Audience, AudienceClaim, ImpersonationExchange, MapperContainer, Mapping, ProtocolMapper,
-        TokenTarget,
-    };
-    use kc_oidc::vocabulary::exchanged_token_type;
-
-    let f = Fixture::new().await;
-    let now = Utc::now();
-    let (backend, _) = backend(&f, now).await;
-    let allowing = |client: &Client, impersonation| Client {
-        protocol: kc_model::ClientProtocol::OpenIdConnect(Box::new(OidcSettings {
-            grant_types: [GrantType::TokenExchange].into(),
-            impersonation,
-            ..client.oidc().unwrap().clone()
-        })),
-        ..client.clone()
-    };
-    let backend = f
-        .create(async |tx| {
-            tx.clients()
-                .update(allowing(&backend, ImpersonationExchange::Enabled))
-                .await
-                .unwrap()
-        })
-        .await;
-    let login = login(&f, now, &[]).await;
-    let spa = f
-        .create(async |tx| {
-            tx.clients()
-                .update(login.client.clone().with_mapper(
-                    "backend audience".parse().unwrap(),
-                    ProtocolMapper::new(
-                        Mapping::Audience(AudienceClaim {
-                            audience: Audience::Client(backend.id),
-                        }),
-                        [TokenTarget::AccessToken],
-                    ),
-                ))
-                .await
-                .unwrap()
-        })
-        .await;
-    let login = Login {
-        client: spa,
-        ..login
-    };
-    let bob = f
-        .create(async |tx| {
-            tx.users()
-                .create(User::new(
-                    UserId::generate(),
-                    f.realm.context(),
-                    "bob".parse().unwrap(),
-                    now,
-                ))
-                .await
-                .unwrap()
-        })
-        .await;
-    let code = issue_code(&f, &login, now).await;
-    let subject = f
-        .token(&login.client, &code_params(&code, VERIFIER), now)
-        .await
-        .unwrap()
-        .access_token;
-    let exchange = async |client: &Client, requested: &str| {
-        let params = [
-            (param::GRANT_TYPE, GrantType::TokenExchange.as_str()),
-            (param::SUBJECT_TOKEN, subject.as_str()),
-            (
-                param::SUBJECT_TOKEN_TYPE,
-                exchanged_token_type::ACCESS_TOKEN,
-            ),
-            (param::REQUESTED_SUBJECT, requested),
-        ];
-        f.token(client, &params, now).await
-    };
-
-    let without_role = exchange(&backend, "bob").await.unwrap_err();
-    assert_eq!(without_role.reason(), &Reason::ImpersonationRefused);
-    f.create(async |tx| {
-        tx.users()
-            .grant_role(
-                f.realm.context(),
-                login.user.id,
-                kc_core::built_in_client_role(
-                    f.realm.id,
-                    management::CLIENT_ID,
-                    management::role::IMPERSONATION,
-                ),
-            )
-            .await
-            .unwrap();
-    })
-    .await;
-    let unknown = exchange(&backend, "nobody").await.unwrap_err();
-    assert_eq!(unknown.reason(), &Reason::ImpersonationRefused);
-
-    let impersonated = exchange(&backend, "bob").await.unwrap();
-    let token: AccessToken = verify(&impersonated.access_token, f.keys().await.as_ref()).unwrap();
-    assert_eq!(
-        token.claims[claim::SUBJECT],
-        Value::String(bob.id.to_string())
-    );
-    assert_eq!(
-        token.act,
-        Some(kc_oidc::Actor {
-            sub: login.user.id,
-            client_id: None,
-            act: None,
-        })
-    );
-    let impersonation_session = token.sid.unwrap();
-    assert_ne!(impersonation_session, login.session.id);
-    assert!(f.active(&impersonated.access_token, now).await);
-    let chained = [
-        (param::GRANT_TYPE, GrantType::TokenExchange.as_str()),
-        (param::SUBJECT_TOKEN, impersonated.access_token.as_str()),
-        (
-            param::SUBJECT_TOKEN_TYPE,
-            exchanged_token_type::ACCESS_TOKEN,
-        ),
-    ];
-    assert_eq!(
-        reason(f.token(&backend, &chained, now).await),
-        Reason::DelegatedSubjectToken,
-        "tokens of an impersonation are not exchanged again"
-    );
-
-    let stopped = exchange(&backend, &login.user.id.to_string())
-        .await
-        .unwrap();
-    let token: AccessToken = verify(&stopped.access_token, f.keys().await.as_ref()).unwrap();
-    assert_eq!(token.act, None);
-    assert_eq!(token.sid, Some(login.session.id));
-    let ended = f
-        .create(async |tx| {
-            tx.user_sessions()
-                .get(f.realm.context(), impersonation_session, now)
-                .await
-                .unwrap()
-        })
-        .await;
-    assert_eq!(ended, None);
-    assert!(!f.active(&impersonated.access_token, now).await);
-
-    let backend = f
-        .create(async |tx| {
-            tx.clients()
-                .update(allowing(&backend, ImpersonationExchange::Disabled))
-                .await
-                .unwrap()
-        })
-        .await;
-    let disabled = exchange(&backend, "bob").await.unwrap_err();
-    assert_eq!(disabled.reason(), &Reason::ImpersonationDisabled);
-
-    let backend = f
-        .create(async |tx| {
-            tx.clients()
-                .update(allowing(&backend, ImpersonationExchange::Enabled))
-                .await
-                .unwrap()
-        })
-        .await;
-    let again = exchange(&backend, "bob").await.unwrap();
-    assert!(f.active(&again.access_token, now).await);
-    f.create(async |tx| {
-        tx.user_sessions()
-            .delete(f.realm.context(), login.session.id)
-            .await
-            .unwrap();
-    })
-    .await;
-    assert!(!f.active(&again.access_token, now).await);
 }
 
 const DPOP_KEY: &str = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I";

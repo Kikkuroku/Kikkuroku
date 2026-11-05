@@ -48,6 +48,8 @@ pub mod param {
     pub const DPOP_JKT: &str = "dpop_jkt";
     /// The user a token exchange impersonates (as in Keycloak): an id or a username.
     pub const REQUESTED_SUBJECT: &str = "requested_subject";
+    /// The user an impersonation request acts as: an id or a username.
+    pub const TARGET: &str = "target";
     pub const DEVICE_CODE: &str = "device_code";
     pub const USER_CODE: &str = "user_code";
     /// The JWT a JWT bearer grant presents (RFC 7523 section 2.1).
@@ -292,6 +294,16 @@ pub mod note {
     pub const DELEGATE: &str = "delegate";
     /// The client id of the client whose service account the delegate is.
     pub const DELEGATE_CLIENT: &str = "delegate-client";
+}
+
+/// User session notes about impersonation, for session note mappers to show.
+pub mod impersonation_note {
+    /// On a session someone else acts in: the actor's id.
+    pub const IMPERSONATOR_ID: &str = "IMPERSONATOR_ID";
+    /// On a session someone else acts in: the actor's username.
+    pub const IMPERSONATOR_USERNAME: &str = "IMPERSONATOR_USERNAME";
+    /// On an actor's session while the session they act in lasts: the id of its user.
+    pub const TARGET: &str = "impersonation.target";
 }
 
 /// Scopes requested with an argument, as `name:argument`.

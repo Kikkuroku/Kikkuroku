@@ -201,6 +201,19 @@ fn registration_routes() -> Router<AppState> {
         )
 }
 
+/// The impersonation endpoint, when the configuration serves it.
+fn impersonation_routes(state: &AppState) -> Router<AppState> {
+    let routes = Router::new();
+    if state.config().impersonation.endpoint {
+        routes.route(
+            &realm_route(&[OIDC, paths::oidc::IMPERSONATE]),
+            post(oidc::impersonate),
+        )
+    } else {
+        routes
+    }
+}
+
 /// What clients and resource servers call; answered at every host of the tenant.
 fn machine_routes(state: &AppState) -> Router<AppState> {
     let protocol = |path: &str| realm_route(&[OIDC, path]);
@@ -260,6 +273,7 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
             post(login::headless_start),
         )
         .merge(registration_routes())
+        .merge(impersonation_routes(state))
         .route(
             &protocol(paths::oidc::HEADLESS_CONTINUE),
             post(login::headless_continue),

@@ -958,6 +958,11 @@ Needs: M8 (admin services), M9 (import), M18 (impersonation).
       (`POST /realms/{realm}/password-policy/validate`), over native checks for an account
       (`/users/{id}/password/validate`) or a login (`/settings/password-policy/validate`) that
       name the rules they leave undecided
+- [x] Impersonation as a widely used Keycloak extension does it: the client attribute
+      `impersonation.token-exchange.enabled`, session notes `IMPERSONATOR_ID`/
+      `IMPERSONATOR_USERNAME` on the impersonation session and a derived `impersonation.target`
+      on the actor's, and `POST …/protocol/openid-connect/impersonate` behind
+      `impersonation.endpoint`; the actor must supervise the target's roles
 - [ ] Differential tests: the same requests against Keycloak 26 (testcontainers) and keycloak-rs,
       responses compared
 - [ ] Import of a Keycloak realm JSON subset (clients with given secrets, scopes and mappers, roles

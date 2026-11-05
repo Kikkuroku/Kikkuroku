@@ -416,19 +416,46 @@ Keycloak's impersonation (admin endpoint `/users/{id}/impersonation` and token e
   confidential; the subject token must be for the client and belong to a user session.
 - The token's user needs `realm-management: impersonation` (part of `realm-admin`).
 - `requested_subject` is a user id or username of an enabled user that is not a service account.
-  Unknown, disabled and forbidden subjects all get `access_denied`, so the exchange tells nothing
-  about which accounts exist; a client without the setting gets `unauthorized_client`.
+- The actor has to supervise every role the target holds (role supervision, m8-admin-api.md:
+  direct mappings and those of the target's groups and their ancestors, without the default
+  role), so impersonating never reaches roles the actor could not hand out. Keycloak lets any
+  holder of `impersonation` act as anyone, administrators included; here a realm that wants that
+  lets a role supervise the others.
+- Unknown, disabled, unsupervised and forbidden subjects all get `access_denied`, so the exchange
+  tells nothing about which accounts exist; a client without the setting gets
+  `unauthorized_client`.
 - The exchange creates a session of the subject (`UserSession::impersonated_by` names the actor and
   their session) that expires with the actor's session; tokens of that session carry
   `act: {"sub": <actor id>}` (RFC 8693 section 4.1). An impersonation token cannot start another
   impersonation.
 - A new impersonation ends the actor's previous one (`UserSession::impersonating`), and requesting
-  oneself ends it and returns a token of the actor's own session.
+  oneself ends it and returns a token of the actor's own session. Ending needs neither the
+  `impersonation` role nor a supervised target, so an actor who lost the role can still stop.
 - Only an access token is issued: impersonation refuses other requested token types.
 - Tokens of an impersonation session are only valid while the actor's session exists and still
   names it (`impersonating`), so the actor's logout, a new impersonation or its end invalidate
   them at once, on every endpoint that checks tokens (userinfo, introspection, exchange, admin
   API).
+- Session notes for session note mappers (`kc_oidc::vocabulary::impersonation_note`):
+  - The impersonation session keeps Keycloak's `IMPERSONATOR_ID` and `IMPERSONATOR_USERNAME`.
+  - While the actor impersonates, their session reads `impersonation.target`, the target's id.
+    That note is never stored: it is derived when tokens are mapped, from the impersonation
+    session the actor's session names, and only while that session lasts. A note stored at the
+    start would outlive an impersonation session that expired or was deleted on its own; the
+    impersonation session does not move with the actor's refreshes.
+
+### Impersonation endpoint
+
+With `impersonation.endpoint = true` (`KC_IMPERSONATION__ENDPOINT=true`, off by default) the
+server also answers `POST /realms/{realm}/protocol/openid-connect/impersonate`. This is a token
+exchange in another shape: `subject_token` (the actor's access token) and `target` (a user id or
+username), plus whatever else the token endpoint takes (client authentication, `scope`,
+`audience`, `resource`, a DPoP proof). `target` becomes `requested_subject`, `grant_type` and
+`subject_token_type` are set, and the request is answered exactly like the token endpoint, with
+the same checks, errors and events. Client assertions may name this endpoint, the token
+endpoint or the issuer, and DPoP proofs this endpoint's URL. A request without `target` gets
+`invalid_request`. Instances only serve it when configured, so all instances behind one
+address should share the setting.
 
 ## Introspection of lightweight access tokens
 
