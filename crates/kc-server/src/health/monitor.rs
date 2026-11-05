@@ -144,33 +144,7 @@ impl HealthMonitor {
     }
 
     async fn probe(&self, stopping: bool) -> HealthReport {
-        let storage: Arc<dyn HealthCheck> = Arc::new(StorageCheck(Arc::clone(&self.store)));
-        let named = [(vocabulary::STORAGE, &storage)].into_iter().chain(
-            self.checks
-                .iter()
-                .map(|(name, check)| (name.as_str(), check)),
-        );
-        let gating = join_all(named.map(|(name, check)| async move {
-            let outcome = tokio::time::timeout(CHECK_TIMEOUT, check.check())
-                .await
-                .unwrap_or_else(|_| Err(vocabulary::TIMED_OUT.to_owned()));
-            CheckReport::of(name, Gate::Readiness, outcome)
-        }))
-        .await;
-        let clock = match &self.clock {
-            Some(clock) => Some(
-                tokio::time::timeout(CHECK_TIMEOUT, clock.check())
-                    .await
-                    .unwrap_or_else(|_| {
-                        CheckReport::down(
-                            vocabulary::CLOCK,
-                            Gate::Readiness,
-                            vocabulary::TIMED_OUT.to_owned(),
-                        )
-                    }),
-            ),
-            None => None,
-        };
+        let (gating, clock) = tokio::join!(self.gating(), self.clock());
         let now = std::time::Instant::now();
         let reported =
             self.cache
@@ -200,5 +174,94 @@ impl HealthMonitor {
                     )
                 }));
         HealthReport::of(gating.into_iter().chain(clock).chain(reported).collect())
+    }
+
+    /// The checks gating readiness, the storage's and the extensions', run at once, each for at
+    /// most [`CHECK_TIMEOUT`].
+    async fn gating(&self) -> Vec<CheckReport> {
+        let storage: Arc<dyn HealthCheck> = Arc::new(StorageCheck(Arc::clone(&self.store)));
+        let named = [(vocabulary::STORAGE, &storage)].into_iter().chain(
+            self.checks
+                .iter()
+                .map(|(name, check)| (name.as_str(), check)),
+        );
+        join_all(named.map(|(name, check)| async move {
+            let outcome = tokio::time::timeout(CHECK_TIMEOUT, check.check())
+                .await
+                .unwrap_or_else(|_| Err(vocabulary::TIMED_OUT.to_owned()));
+            CheckReport::of(name, Gate::Readiness, outcome)
+        }))
+        .await
+    }
+
+    /// The clock against the shared one, for at most [`CHECK_TIMEOUT`]. It runs alongside
+    /// [`Self::gating`], so a round takes one timeout at most even when the database hangs,
+    /// which the liveness stall budget counts on.
+    async fn clock(&self) -> Option<CheckReport> {
+        let clock = self.clock.as_ref()?;
+        Some(
+            tokio::time::timeout(CHECK_TIMEOUT, clock.check())
+                .await
+                .unwrap_or_else(|_| {
+                    CheckReport::down(
+                        vocabulary::CLOCK,
+                        Gate::Readiness,
+                        vocabulary::TIMED_OUT.to_owned(),
+                    )
+                }),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use async_trait::async_trait;
+    use chrono::{DateTime, Utc};
+    use kc_storage_memory::MemoryStore;
+
+    use super::super::clock::DatabaseClock;
+    use super::*;
+
+    /// A dependency that never answers.
+    struct Hanging;
+
+    #[async_trait]
+    impl HealthCheck for Hanging {
+        async fn check(&self) -> Result<(), String> {
+            std::future::pending().await
+        }
+    }
+
+    #[async_trait]
+    impl DatabaseClock for Hanging {
+        async fn now(&self) -> Result<DateTime<Utc>, String> {
+            std::future::pending().await
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_round_takes_one_timeout_however_many_checks_hang() {
+        let monitor = HealthMonitor::new(
+            Arc::new(MemoryStore::new()),
+            HealthBoard::default(),
+            HealthConfig::default(),
+        )
+        .with_checks(vec![(
+            ProviderId::from_builtin("hanging"),
+            Arc::new(Hanging),
+        )])
+        .with_clock(ClockSkew::new(Arc::new(Hanging), Duration::from_secs(1)));
+
+        let started = Instant::now();
+        let report = monitor.probe(false).await;
+
+        assert_eq!(started.elapsed(), CHECK_TIMEOUT);
+        let timed_out: Vec<&str> = report
+            .checks()
+            .iter()
+            .filter(|check| check.reason() == Some(vocabulary::TIMED_OUT))
+            .map(CheckReport::name)
+            .collect();
+        assert_eq!(timed_out, ["hanging", vocabulary::CLOCK]);
     }
 }
