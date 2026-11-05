@@ -125,6 +125,11 @@ impl SettingsSchema {
         &self.document
     }
 
+    /// The top-level properties.
+    pub fn properties(&self) -> &BTreeSet<String> {
+        &self.properties
+    }
+
     /// The top-level properties marked `"writeOnly": true`.
     pub fn secrets(&self) -> &BTreeSet<String> {
         &self.secrets

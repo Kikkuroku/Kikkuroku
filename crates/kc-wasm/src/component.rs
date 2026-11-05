@@ -32,6 +32,7 @@ use crate::bindings::route::exports::kikkuroku::extension::route::{
 use crate::described;
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
 use crate::host::HostState;
+use crate::hosts;
 use crate::observer::Call;
 use crate::outbound::Calls;
 use crate::point::ExtensionPoint;
@@ -113,10 +114,12 @@ impl Component {
         };
         matching(&declared, exports)?;
         let schema = |text: Option<String>| text.as_deref().map(SettingsSchema::parse).transpose();
+        let installation = schema(metadata.installation_schema)?;
+        hosts::checked(&metadata.hosts, installation.as_ref())?;
         Ok(Self {
             name,
             loaded: Arc::new(Loaded {
-                installation: schema(metadata.installation_schema)?,
+                installation,
                 usage: schema(metadata.usage_schema)?,
                 declared_name: metadata.name,
                 version: metadata.version,
@@ -189,7 +192,8 @@ impl Component {
         self.loaded.routes.is_some()
     }
 
-    /// The hosts the component declared it sends HTTP requests to.
+    /// The hosts the component declared it sends HTTP requests to; `{setting}` stands for the
+    /// host of the URL in that installation setting.
     pub fn hosts(&self) -> &[String] {
         &self.loaded.hosts
     }
@@ -238,9 +242,16 @@ impl Component {
         }
     }
 
-    /// Whether `settings` are installation settings the component takes.
+    /// Whether `settings` are installation settings the component takes, the hosts it names
+    /// among them included.
     pub fn check_installation(&self, settings: &Value) -> WasmResult<()> {
-        settings::check(self.loaded.installation.as_ref(), settings)
+        settings::check(self.loaded.installation.as_ref(), settings)?;
+        self.granted_hosts(settings).map(drop)
+    }
+
+    /// The hosts the component may send HTTP requests to when installed with `installation`.
+    pub(crate) fn granted_hosts(&self, installation: &Value) -> WasmResult<Arc<[String]>> {
+        hosts::granted(&self.loaded.hosts, installation)
     }
 
     /// Whether `settings` are settings of one use the component takes.
@@ -305,7 +316,7 @@ impl Component {
     pub(crate) async fn deliver(
         &self,
         runtime: &Runtime,
-        tenant: &str,
+        (tenant, hosts): (&str, &Arc<[String]>),
         delivery: &Delivery,
     ) -> WasmResult<Result<(), Failure>> {
         let indices = self
@@ -315,7 +326,7 @@ impl Component {
             .ok_or_else(|| absent("event sink"))?;
         let calls = Calls::new(
             runtime.client().clone(),
-            Arc::clone(&self.loaded.hosts),
+            Arc::clone(hosts),
             runtime.limits().http,
         );
         within(runtime, async {
@@ -335,13 +346,13 @@ impl Component {
     pub(crate) async fn handle(
         &self,
         runtime: &Runtime,
-        tenant: &str,
+        (tenant, hosts): (&str, &Arc<[String]>),
         request: &RouteRequest,
     ) -> WasmResult<Result<RouteResponse, Failure>> {
         let indices = self.loaded.routes.as_ref().ok_or_else(|| absent("route"))?;
         let calls = Calls::new(
             runtime.client().clone(),
-            Arc::clone(&self.loaded.hosts),
+            Arc::clone(hosts),
             runtime.limits().http,
         );
         within(runtime, async {

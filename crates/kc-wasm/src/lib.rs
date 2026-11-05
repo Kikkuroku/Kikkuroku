@@ -7,6 +7,7 @@ mod component;
 mod described;
 mod error;
 mod host;
+mod hosts;
 mod identity;
 mod mapper;
 mod observer;

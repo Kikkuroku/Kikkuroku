@@ -44,7 +44,9 @@ interface plugin {
         installation-schema: option<json>,
         /// JSON Schema of the settings of each use, an object of string values.
         usage-schema: option<json>,
-        /// Hosts the component sends HTTP requests to; `*.example.com` covers its subdomains.
+        /// Hosts the component sends HTTP requests to; `*.example.com` covers its subdomains,
+        /// and `{setting}` stands for the host of the URL in that installation setting, so
+        /// whoever installs the component chooses where it sends.
         hosts: list<string>,
     }
 

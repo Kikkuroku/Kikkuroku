@@ -39,6 +39,7 @@ pub struct ComponentRoute {
     runtime: Arc<Runtime>,
     component: Arc<Component>,
     installation: String,
+    hosts: Arc<[String]>,
 }
 
 impl ComponentRoute {
@@ -51,6 +52,7 @@ impl ComponentRoute {
         component.check_installation(installation)?;
         Ok(Self {
             runtime,
+            hosts: component.granted_hosts(installation)?,
             component,
             installation: installation.to_string(),
         })
@@ -81,7 +83,7 @@ impl ComponentRoute {
         let limit = self.runtime.limits().http.response_bytes;
         let answered = self
             .component
-            .handle(&self.runtime, &tenant, &call)
+            .handle(&self.runtime, (&tenant, &self.hosts), &call)
             .await
             .and_then(|answer| answer.map_err(|failure| declined(&failure)))
             .and_then(|response| answered(response, limit));

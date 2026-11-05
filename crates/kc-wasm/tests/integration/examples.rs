@@ -113,7 +113,7 @@ async fn email_domain_takes_addresses_of_its_domains() {
 }
 
 #[tokio::test]
-async fn admin_audit_sends_only_admin_events_where_it_may() {
+async fn admin_audit_sends_only_admin_events_to_its_url() {
     let local = HttpLimits {
         allow_http: true,
         private_networks: true,
@@ -126,22 +126,30 @@ async fn admin_audit_sends_only_admin_events_where_it_may() {
     .unwrap();
     let component = example(&runtime, "admin_audit").await;
     assert!(component.delivers_events());
+    assert_eq!(component.hosts(), ["{url}"]);
     assert_eq!(component.secret_settings(), ["token".to_owned()].into());
-    let sink = ComponentSink::new(
-        Arc::clone(&runtime),
-        component,
-        &json!({"url": "https://127.0.0.1/audit", "token": "t0ken"}),
-    )
-    .unwrap();
+    let installed = |url: &str| {
+        ComponentSink::new(
+            Arc::clone(&runtime),
+            Arc::clone(&component),
+            &json!({"url": url, "token": "t0ken"}),
+        )
+    };
+    let sink = installed("https://127.0.0.1:1/audit").unwrap();
     let login = json!({"version": 1, "tenantId": "t", "realmId": "r", "type": "login",
                        "event": {"id": "e-1"}});
     let admin = json!({"version": 1, "tenantId": "t", "realmId": "r", "type": "admin",
                        "event": {"id": "e-2"}});
 
     sink.deliver(realm(), login.to_string()).await.unwrap();
-    let refused = sink.deliver(realm(), admin.to_string()).await.unwrap_err();
-    assert_eq!(refused.kind(), WasmErrorKind::Declined, "{refused}");
-    assert!(refused.to_string().contains("did not declare"), "{refused}");
+    let unreachable = sink.deliver(realm(), admin.to_string()).await.unwrap_err();
+    assert_eq!(
+        unreachable.kind(),
+        WasmErrorKind::Unavailable,
+        "the host of its url is granted, and nothing listens there: {unreachable}"
+    );
+    let unusable = installed("https://").unwrap_err();
+    assert_eq!(unusable.kind(), WasmErrorKind::Settings, "{unusable}");
 }
 
 #[tokio::test]

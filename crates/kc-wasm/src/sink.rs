@@ -18,6 +18,7 @@ pub struct ComponentSink {
     runtime: Arc<Runtime>,
     component: Arc<Component>,
     installation: String,
+    hosts: Arc<[String]>,
 }
 
 impl ComponentSink {
@@ -30,6 +31,7 @@ impl ComponentSink {
         component.check_installation(installation)?;
         Ok(Self {
             runtime,
+            hosts: component.granted_hosts(installation)?,
             component,
             installation: installation.to_string(),
         })
@@ -50,7 +52,7 @@ impl ComponentSink {
         let started = Instant::now();
         let delivered = self
             .component
-            .deliver(&self.runtime, &tenant, &delivery)
+            .deliver(&self.runtime, (&tenant, &self.hosts), &delivery)
             .await
             .and_then(|answer| answer.map_err(|failure| declined(&failure)));
         self.component.report(

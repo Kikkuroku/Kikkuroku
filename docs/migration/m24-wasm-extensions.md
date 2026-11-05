@@ -78,7 +78,12 @@ world exports `plugin.describe`, which answers once, at installation:
   `$schema`) are not resolved. It holds at most 32 regular expressions (`pattern`,
   `patternProperties`), which use the linear-time `regex` engine: no lookaround or
   backreferences, 64 KiB each compiled;
-- the hosts it calls over HTTP, at most 64.
+- the hosts it calls over HTTP, at most 64. `{url}` stands for the host of the URL in the
+  installation setting `url`, so whoever installs a component chooses where it sends, as with a
+  Grafana data source, and a published component is configured, not rebuilt. Such a setting
+  must be a property of the installation schema that is not secret (its host would show in
+  descriptions and errors). Set, it must hold a URL with a host, or the installation is refused;
+  not set, it grants nothing.
 
 Calls pass what the trait passes: the tenant, realm and request id, the installation settings,
 the settings of this use, and the subject (a mapper's token and user, a validator's value, an
@@ -219,7 +224,8 @@ module counts, installed or waiting for its installation.
   never holds a worker thread.
 - Outbound HTTP goes through the host's client: `https` only (`components.allow_http` allows
   `http` for development), the hosts the component declared in `plugin.describe` (`hosts`: names,
-  addresses, or `*.example.com` for subdomains), no redirects, no proxy, the size and time limits
+  addresses, `*.example.com` for subdomains, or `{setting}` for the host its installation sets),
+  no redirects, no proxy, the size and time limits
   above, at most 64 headers. Names resolve to public addresses only: loopback, private,
   link-local (the cloud metadata address among them), shared, reserved, documentation,
   multicast and unspecified addresses are refused, IPv4 addresses mapped into IPv6 too, and a
