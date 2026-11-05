@@ -12,6 +12,8 @@ mod vocabulary {
     pub(super) const REALMS: &str = "realms";
     pub(super) const CLIENTS: &str = "clients";
     pub(super) const USERS: &str = "users";
+    pub(super) const EXTENSIONS: &str = "extensions";
+    pub(super) const EXTENSION_MODULE_BYTES: &str = "extensionModuleBytes";
 }
 
 /// Refuses as a conflict unless the tenant of `tx` may hold `more` more of `quota`.
@@ -31,6 +33,8 @@ fn refusal(reached: QuotaReached) -> Refusal {
         Quota::Realms => vocabulary::REALMS,
         Quota::Clients => vocabulary::CLIENTS,
         Quota::Users => vocabulary::USERS,
+        Quota::Extensions => vocabulary::EXTENSIONS,
+        Quota::ExtensionModuleBytes => vocabulary::EXTENSION_MODULE_BYTES,
     };
     Refusal::QuotaReached {
         quota: quota.to_owned(),

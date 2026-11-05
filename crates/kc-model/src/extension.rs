@@ -90,14 +90,19 @@ pub struct ExtensionSettings {
 impl ExtensionSettings {
     /// All settings as one JSON object, the secrets in plain text, as the extension reads them.
     pub fn exposed(&self) -> Value {
-        Value::Object(
-            self.values
-                .clone()
-                .into_iter()
-                .chain(self.secrets.iter().map(|(name, secret)| {
+        Value::Object(self.plain())
+    }
+
+    /// All settings, the secrets in plain text.
+    pub fn plain(&self) -> Map<String, Value> {
+        self.values
+            .clone()
+            .into_iter()
+            .chain(
+                self.secrets.iter().map(|(name, secret)| {
                     (name.clone(), Value::String(secret.expose().to_owned()))
-                }))
-                .collect(),
-        )
+                }),
+            )
+            .collect()
     }
 }

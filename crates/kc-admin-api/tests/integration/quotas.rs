@@ -8,7 +8,7 @@ const MASTER: &str = "master";
 const QUOTA_REACHED: &str = "error-quota-reached";
 
 /// Sets `acme`'s limits through the operators' API.
-async fn limit_acme(harness: &Harness, limits: Value) {
+pub(crate) async fn limit_acme(harness: &Harness, limits: Value) {
     let operator = harness
         .token(SYSTEM, ADMIN_REALM, &[management::role::MANAGE_TENANTS])
         .await;
@@ -42,7 +42,7 @@ fn client(client_id: &str) -> Value {
     json!({"clientId": client_id, "oidc": {"redirectUris": ["https://app.example.com/callback"]}})
 }
 
-fn assert_quota_reached(answer: &Response) {
+pub(crate) fn assert_quota_reached(answer: &Response) {
     assert_eq!(answer.status, StatusCode::CONFLICT, "{}", answer.body);
     assert_eq!(answer.body["code"], QUOTA_REACHED);
 }

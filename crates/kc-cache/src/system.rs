@@ -5,7 +5,7 @@ use std::sync::Arc;
 use arc_swap::ArcSwap;
 use async_trait::async_trait;
 use imbl::OrdSet;
-use kc_model::{DomainName, Tenant, TenantId, TenantName};
+use kc_model::{DomainName, Tenant, TenantId, TenantName, Timestamp};
 use kc_storage::{JobLeaseRepository, Page, StorageResult, SystemTransaction, TenantRepository};
 
 use crate::epochs::{EpochScope, Epochs};
@@ -77,6 +77,10 @@ impl SystemTransaction for CachedSystemTransaction {
 
     fn job_leases(&self) -> &dyn JobLeaseRepository {
         self.inner.job_leases()
+    }
+
+    async fn clock(&self) -> StorageResult<Timestamp> {
+        self.inner.clock().await
     }
 
     async fn commit(self: Box<Self>) -> StorageResult<()> {

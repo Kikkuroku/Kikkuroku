@@ -90,11 +90,18 @@ pub async fn extensions(store: &dyn Store) {
             .collect::<Vec<_>>(),
         ["audit", "mapper"]
     );
+    assert_eq!(extensions.count(f.realm).await.unwrap(), 2);
+    assert_eq!(extensions.module_bytes(f.realm).await.unwrap(), 6);
 
     extensions
         .put_module(module(&second, b"\0asm-2"))
         .await
         .unwrap();
+    assert_eq!(
+        extensions.module_bytes(f.realm).await.unwrap(),
+        12,
+        "every stored module counts, installed or not"
+    );
     let updated = extensions
         .update(RealmExtension {
             module: second.clone(),
@@ -198,5 +205,9 @@ pub async fn extensions(store: &dyn Store) {
     );
     assert_eq!(extensions.get_module(other, &second).await.unwrap(), None);
     assert_eq!(extensions.list(other).await.unwrap(), []);
+    assert_eq!(extensions.count(other).await.unwrap(), 0);
+    assert_eq!(extensions.module_bytes(other).await.unwrap(), 0);
+    assert_eq!(extensions.count(f.realm).await.unwrap(), 1);
+    assert_eq!(extensions.module_bytes(f.realm).await.unwrap(), 6);
     tx.commit().await.unwrap();
 }

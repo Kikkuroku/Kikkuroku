@@ -151,6 +151,18 @@ impl ExtensionRepository for MemoryTenantTransaction {
         }))
     }
 
+    async fn count(&self, realm: RealmContext) -> StorageResult<u64> {
+        let realm = self.scope(realm)?;
+        Ok(self.read(|state| {
+            let held = state
+                .extensions
+                .values()
+                .filter(|extension| extension.realm_id == realm)
+                .count();
+            u64::try_from(held).unwrap_or(u64::MAX)
+        }))
+    }
+
     async fn update(&self, extension: RealmExtension) -> StorageResult<RealmExtension> {
         let extension = self.owned(extension)?;
         self.write(|state| state.updated_extension(extension.clone()))
@@ -176,6 +188,18 @@ impl ExtensionRepository for MemoryTenantTransaction {
     ) -> StorageResult<Option<ExtensionModule>> {
         let realm = self.scope(realm)?;
         Ok(self.read(|state| state.extension_modules.get(&(realm, hash.clone())).cloned()))
+    }
+
+    async fn module_bytes(&self, realm: RealmContext) -> StorageResult<u64> {
+        let realm = self.scope(realm)?;
+        Ok(self.read(|state| {
+            state
+                .extension_modules
+                .iter()
+                .filter(|((module_realm, _), _)| *module_realm == realm)
+                .map(|(_, module)| u64::try_from(module.bytes.len()).unwrap_or(u64::MAX))
+                .fold(0_u64, u64::saturating_add)
+        }))
     }
 
     async fn delete_unused_modules(

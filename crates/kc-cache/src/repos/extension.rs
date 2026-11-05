@@ -8,7 +8,7 @@ use crate::key::Lookup;
 use crate::transaction::CachedTenantTransaction;
 
 /// Installations are cached with their realm; modules, read only when a component is compiled,
-/// are not.
+/// and counts, read against quotas, are not.
 #[async_trait]
 impl ExtensionRepository for CachedTenantTransaction {
     async fn create(&self, extension: RealmExtension) -> StorageResult<RealmExtension> {
@@ -38,6 +38,10 @@ impl ExtensionRepository for CachedTenantTransaction {
         .await
     }
 
+    async fn count(&self, realm: RealmContext) -> StorageResult<u64> {
+        self.inner.extensions().count(realm).await
+    }
+
     async fn update(&self, extension: RealmExtension) -> StorageResult<RealmExtension> {
         self.touch(extension.realm_context());
         self.inner.extensions().update(extension).await
@@ -59,6 +63,10 @@ impl ExtensionRepository for CachedTenantTransaction {
         hash: &ModuleHash,
     ) -> StorageResult<Option<ExtensionModule>> {
         self.inner.extensions().get_module(realm, hash).await
+    }
+
+    async fn module_bytes(&self, realm: RealmContext) -> StorageResult<u64> {
+        self.inner.extensions().module_bytes(realm).await
     }
 
     async fn delete_unused_modules(

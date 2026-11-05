@@ -146,8 +146,8 @@ Rules:
   organization. The organization may come from the same document or the realm. Like everything
   else about users, memberships are only written for new users.
 - `prune=true` deletes client scopes, realm roles, clients (with their roles and service
-  account), roles of overwritten clients, groups, identity providers, policies and permissions
-  that the document leaves out, but only those an import created: an entity whose id is the one
+  account), roles of overwritten clients, groups, identity providers, policies, permissions and
+  WebAssembly components that the document leaves out, but only those an import created: an entity whose id is the one
   derived from its natural key. The blueprint's entities, everything created through the admin
   API, and entities renamed since their import always stay, and so does what the document nests
   below an entity it skips. A group is deleted only with all of its subgroups, so a group
@@ -187,6 +187,48 @@ Rules:
   memberships, links and consents come only with users the import creates.
 - Which identity provider owns a role grant or membership (m14-brokering.md) is not part of
   documents: imported grants are explicit ones, which synchronizing logins do not take away.
+
+## WebAssembly components
+
+Keycloak's realm files carry no providers: a provider is a JAR the operator deploys on every
+node. The components realms install (m24-wasm-extensions.md) are part of their realm's
+document instead, so a realm or tenant moves with them:
+
+- `extensions` holds the installations as `GET …/extensions` answers them (name, module hash,
+  `enabled`, settings, `secretSettings`); `?secrets=true` adds the secret settings in plain
+  text among the settings, as the component needs them. `extensionModules`, last in the
+  document, holds the modules the installations run: `{"hash", "module"}`, the bytes in base64.
+  Modules uploaded but not installed are not exported.
+- An import writes the components before anything else in its transaction, so that the realm's
+  profile validators among them check the document's users. Every module's hash is computed
+  again from its bytes, and a module larger than `components.realms.module_max_bytes` is
+  refused (`extensionModules[i].hash`, `extensionModules[i].module`). An installation names a
+  module of the document or one the realm holds; its module is compiled and asked to describe
+  itself, the name must not be a provider the server has, and the settings are checked against
+  the component's schema, as `POST …/extensions` does (`extensions[i].module`,
+  `extensions[i].name`, `extensions[i].settings`).
+- The protocol mappers of the client scopes and clients an import writes, and the mappers of its
+  identity providers, that name one of the realm's installations (the document's included) are
+  checked as the admin API checks them: the component must implement the mapper's point and
+  take its settings, else the import is refused at
+  `clients[i].protocolMappers.{name}.mapping.provider` or `….mapping.config`
+  (`clientScopes[i]…`, `identityProviders[i].mappers.{name}.mapping…`), with the planner's other
+  errors. Entities a `skip` import keeps are not checked; documents carry no user profile, so
+  custom validations are checked only through the admin API.
+- `strategy` decides over installations the realm holds under the same name; overwriting keeps
+  the secret settings the document leaves out, so a document exported without secrets
+  imports back into its realm. A new installation needs its secrets: without them its settings
+  are refused. Imported installations get ids derived from their name, and `prune=true` deletes
+  those the document leaves out, never installations made through the admin API.
+- Imports count against the tenant's `extensions` and `extensionModuleBytes` quotas, dry runs
+  too. A server running no components of realms refuses documents with installations.
+- The admin endpoints take documents of at most `admin.document_max_bytes`
+  (`KC_ADMIN__DOCUMENT_MAX_BYTES`, 16 MiB: the largest default module in base64 and the
+  realm) and parse them off the runtime's threads. The command line and the startup import read
+  files of any size.
+- HA: the import stores modules and installations in the store; every instance compiles a
+  module from the stored bytes when it first runs it, and the cache hears of the installations
+  through the invalidation bus, as after `POST …/extensions`.
 
 ## Tenants
 
