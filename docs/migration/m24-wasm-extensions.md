@@ -312,8 +312,12 @@ it unset, uploads are refused.
   must pass the component's usage schema, else it is refused at `mapping.config` or
   `…validations[i].config`. The component is compiled once per module, as for an upload. A
   disabled installation is checked too; providers the server has and unknown names are not, as
-  before. Realm imports do not check them yet, and changing an installation does not recheck
-  the uses naming it; each call still checks them.
+  before. Realm and tenant imports check the protocol mappers and identity provider mappers
+  they write the same way, after installing the document's components, so a mapper may name a
+  component the same document installs; refusals name the mapping in the document
+  (`clients[i].protocolMappers.{name}.mapping.config`), on dry runs too, and mappers of
+  entities a `skip` import keeps are not checked. Changing an installation does not recheck the
+  uses naming it; each call still checks them.
 - **Admin events** record uploads (`extension-modules/{hash}`) and installations
   (`extensions/{name}`) with their representations, which hold no secret.
 - **HA:** modules and installations live in the store; every instance compiles what it needs

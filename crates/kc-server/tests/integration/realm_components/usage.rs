@@ -1,7 +1,7 @@
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 
-use super::{NAME, Server, enabled, realm_path, server};
+use super::{NAME, REALM, Server, enabled, realm_path, server};
 
 const LABEL: &str = "tier";
 
@@ -98,4 +98,40 @@ async fn settings_of_each_use_of_a_realm_s_component_are_checked_when_written() 
     assert_eq!(unknown_behaviour, refused);
     let unknown_setting = written(&admin, "colour", &json!({"colour": "red"})).await;
     assert_eq!(unknown_setting, refused);
+}
+
+/// The fields importing into the realm a client whose protocol mapper names the installation
+/// with `config` is refused at; a dry run.
+async fn imported(admin: &Server, config: &Value) -> (StatusCode, Vec<Value>) {
+    let document = json!({"version": 1, "realm": {"name": REALM},
+                          "clients": [{"clientId": "imported",
+                                       "oidc": {"redirectUris": ["https://app.example.com/cb"]},
+                                       "protocolMappers": {LABEL: {"mapping": custom(config)}}}]});
+    let (status, body) = admin
+        .json(Method::POST, &realm_path("imports?dryRun=true"), &document)
+        .await;
+    let fields = body["errors"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|error| error["field"].clone())
+        .collect();
+    (status, fields)
+}
+
+#[tokio::test]
+async fn settings_of_each_use_of_a_realm_s_component_are_checked_when_imported() {
+    let admin = server(enabled).await;
+    admin.install(&json!({"prefix": "acme-"})).await;
+
+    let good = imported(&admin, &json!({"behaviour": "claim", "claim": "tier"})).await;
+    assert_eq!(good, (StatusCode::OK, Vec::new()));
+    let refused = imported(&admin, &json!({"behaviour": "teleport"})).await;
+    assert_eq!(
+        refused,
+        (
+            StatusCode::BAD_REQUEST,
+            vec![json!("clients[0].protocolMappers.tier.mapping.config")]
+        )
+    );
 }

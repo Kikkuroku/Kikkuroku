@@ -1,7 +1,12 @@
-use futures::{StreamExt, TryStreamExt, stream};
-use kc_model::validation::{FieldPath, Refused};
-use kc_model::{Invalid, ProviderId, StringMap};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
+use futures::{StreamExt, TryStreamExt, stream};
+use kc_model::validation::{FieldPath, Refusals, Refused, validated};
+use kc_model::{Invalid, ProviderId, RealmContext, StringMap};
+use kc_storage::TenantTransaction;
+
+use crate::components::{InspectedComponent, RealmComponents};
 use crate::error::AdminError;
 use crate::request::AdminRequest;
 use crate::vocabulary::field;
@@ -49,61 +54,107 @@ fn malformed(at: FieldPath, reason: &str) -> Refused {
     )
 }
 
-/// Refuses the uses naming one of the realm's installations whose component does not
-/// implement the use's extension point or whose usage schema refuses its settings; providers
-/// the server provides and unknown ones pass.
+/// A realm's installations as a transaction holds them, and the runtime that compiles their
+/// components.
+#[derive(Clone, Copy)]
+pub(crate) struct RealmInstallations<'a> {
+    pub(crate) tx: &'a dyn TenantTransaction,
+    pub(crate) realm: RealmContext,
+    pub(crate) components: &'a dyn RealmComponents,
+}
+
+impl RealmInstallations<'_> {
+    /// Refuses the uses naming one of the installations whose component does not implement the
+    /// use's extension point or whose usage schema refuses its settings; providers the server
+    /// provides and unknown ones pass. Each provider is looked up and compiled once.
+    pub(crate) async fn refusals(
+        self,
+        uses: impl IntoIterator<Item = ComponentUse<'_>>,
+    ) -> Result<Refusals, AdminError> {
+        let uses: Vec<ComponentUse<'_>> = uses.into_iter().collect();
+        let names: BTreeSet<&ProviderId> = uses
+            .iter()
+            .map(|component_use| component_use.provider)
+            .collect();
+        let providers: BTreeMap<&ProviderId, Provider> = stream::iter(names)
+            .then(|name| async move { Ok::<_, AdminError>((name, self.provider(name).await?)) })
+            .try_collect()
+            .await?;
+        Ok(uses
+            .iter()
+            .filter_map(|component_use| {
+                providers
+                    .get(component_use.provider)
+                    .and_then(|provider| provider.refusal(component_use))
+            })
+            .collect())
+    }
+
+    async fn provider(self, name: &ProviderId) -> Result<Provider, AdminError> {
+        if self.components.provides(name) {
+            return Ok(Provider::Unchecked);
+        }
+        let extensions = self.tx.extensions();
+        let Some(extension) = extensions.get_by_name(self.realm, name).await? else {
+            return Ok(Provider::Unchecked);
+        };
+        let Some(module) = extensions.get_module(self.realm, &extension.module).await? else {
+            return Ok(Provider::Unusable(field::UNKNOWN_MODULE.to_owned()));
+        };
+        let inspected = self
+            .components
+            .inspect(&extension.module, module.bytes)
+            .await;
+        Ok(
+            inspected.map_or_else(Provider::Unusable, |component| Provider::Component {
+                points: component.description().points,
+                component,
+            }),
+        )
+    }
+}
+
+/// What a use's provider is to the realm.
+enum Provider {
+    /// The server's own, or none of the realm's installations.
+    Unchecked,
+    /// An installation whose component the server does not run, and why.
+    Unusable(String),
+    Component {
+        points: Vec<String>,
+        component: Arc<dyn InspectedComponent>,
+    },
+}
+
+impl Provider {
+    fn refusal(&self, component_use: &ComponentUse<'_>) -> Option<Refused> {
+        let provider = || component_use.at.at(component_use.provider_member);
+        match self {
+            Self::Unchecked => None,
+            Self::Unusable(reason) => Some(malformed(provider(), reason)),
+            Self::Component { points, .. }
+                if !points.iter().any(|point| point == component_use.point) =>
+            {
+                Some(malformed(provider(), field::UNSUPPORTED_POINT))
+            }
+            Self::Component { component, .. } => component
+                .check_usage(component_use.config)
+                .err()
+                .map(|reason| malformed(component_use.at.at(field::CONFIG), &reason)),
+        }
+    }
+}
+
+/// Fails with the refusals of [`RealmInstallations::refusals`] for the request's realm.
 pub(crate) async fn check_uses<P>(
     request: &AdminRequest<P>,
     uses: impl IntoIterator<Item = ComponentUse<'_>>,
 ) -> Result<(), AdminError> {
-    let refusals: Vec<Refused> = stream::iter(uses)
-        .then(|component_use| refusal(request, component_use))
-        .try_filter_map(|refused| std::future::ready(Ok(refused)))
-        .try_collect()
-        .await?;
-    if refusals.is_empty() {
-        Ok(())
-    } else {
-        Err(AdminError::validation(refusals))
-    }
-}
-
-async fn refusal<P>(
-    request: &AdminRequest<P>,
-    component_use: ComponentUse<'_>,
-) -> Result<Option<Refused>, AdminError> {
-    let components = request.state.components();
-    if components.provides(component_use.provider) {
-        return Ok(None);
-    }
-    let extensions = request.tx.extensions();
-    let Some(extension) = extensions
-        .get_by_name(request.context(), component_use.provider)
-        .await?
-    else {
-        return Ok(None);
+    let installations = RealmInstallations {
+        tx: request.tx.as_ref(),
+        realm: request.context(),
+        components: request.state.components(),
     };
-    let provider = component_use.at.at(component_use.provider_member);
-    let Some(module) = extensions
-        .get_module(request.context(), &extension.module)
-        .await?
-    else {
-        return Ok(Some(malformed(provider, field::UNKNOWN_MODULE)));
-    };
-    let component = match components.inspect(&extension.module, module.bytes).await {
-        Ok(component) => component,
-        Err(reason) => return Ok(Some(malformed(provider, &reason))),
-    };
-    if !component
-        .description()
-        .points
-        .iter()
-        .any(|point| point == component_use.point)
-    {
-        return Ok(Some(malformed(provider, field::UNSUPPORTED_POINT)));
-    }
-    Ok(component
-        .check_usage(component_use.config)
-        .err()
-        .map(|reason| malformed(component_use.at.at(field::CONFIG), &reason)))
+    let refusals = installations.refusals(uses).await?;
+    validated((), refusals).map_err(AdminError::validation)
 }

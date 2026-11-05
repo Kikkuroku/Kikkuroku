@@ -9,7 +9,7 @@ use kc_broker::Presets;
 use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{Administration, RealmBlueprint, create_realm, default_keys};
 use kc_crypto::{HashVerifiers, PasswordHashing};
-use kc_model::validation::Refused;
+use kc_model::validation::{Refused, both, validated};
 use kc_model::{FieldPath, Invalid, Quota, Quotas, Realm, RealmId, TenantContext, Timestamp};
 use kc_storage::TenantTransaction;
 
@@ -19,12 +19,14 @@ use super::components::install;
 use super::document::RealmDocument;
 use super::export::{Contents, ExportOptions, export};
 use super::plan::{
-    ImportPolicy, ImportStrategy, Plan, Pruning, Step, imported_target, plan, representation,
+    ImportPolicy, ImportStrategy, Plan, Pruning, Step, component_uses, imported_target, plan,
+    representation,
 };
 use super::snapshot::Snapshot;
 use crate::components::RealmComponents;
 use crate::error::AdminError;
 use crate::quota::admit;
+use crate::usage::RealmInstallations;
 use crate::vocabulary::document as member;
 
 /// Whether an import writes what it plans.
@@ -76,7 +78,8 @@ impl fmt::Debug for ImportRun<'_> {
 }
 
 /// Writes what `document` holds into `realm` within `tx`: its WebAssembly components first, so
-/// that the realm's validators among them check the users' profiles.
+/// that the realm's validators among them check the users' profiles and the mappers it writes
+/// are checked against the installations they name.
 pub async fn import_into(
     tx: &dyn TenantTransaction,
     realm: Realm,
@@ -86,6 +89,14 @@ pub async fn import_into(
 ) -> Result<Imported, AdminError> {
     let installed = Box::pin(install(tx, realm.context(), document, policy, run)).await?;
     let snapshot = Snapshot::load(tx, realm, document).await?;
+    let installations = RealmInstallations {
+        tx,
+        realm: snapshot.realm.context(),
+        components: run.components,
+    };
+    let uses = installations
+        .refusals(component_uses(document, &snapshot, policy.strategy))
+        .await?;
     let validators = checked_users(tx, &snapshot.realm, document, run.validators, run.now).await;
     let planned = plan(
         document,
@@ -95,7 +106,8 @@ pub async fn import_into(
         &validators,
         run.verifiers,
         run.now,
-    )?;
+    );
+    let ((), planned) = both(validated((), uses), planned)?;
     let imported = performed(tx, planned, run).await?;
     Ok(Imported {
         report: ImportReport {

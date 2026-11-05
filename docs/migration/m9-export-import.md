@@ -207,6 +207,14 @@ document instead, so a realm or tenant moves with them:
   itself, the name must not be a provider the server has, and the settings are checked against
   the component's schema, as `POST …/extensions` does (`extensions[i].module`,
   `extensions[i].name`, `extensions[i].settings`).
+- The protocol mappers of the client scopes and clients an import writes, and the mappers of its
+  identity providers, that name one of the realm's installations (the document's included) are
+  checked as the admin API checks them: the component must implement the mapper's point and
+  take its settings, else the import is refused at
+  `clients[i].protocolMappers.{name}.mapping.provider` or `….mapping.config`
+  (`clientScopes[i]…`, `identityProviders[i].mappers.{name}.mapping…`), with the planner's other
+  errors. Entities a `skip` import keeps are not checked; documents carry no user profile, so
+  custom validations are checked only through the admin API.
 - `strategy` decides over installations the realm holds under the same name; overwriting keeps
   the secret settings the document leaves out, so a document exported without secrets
   imports back into its realm. A new installation needs its secrets: without them its settings
