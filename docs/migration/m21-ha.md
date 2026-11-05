@@ -137,7 +137,10 @@ quoted, bracketed IPv6 addresses (`for="[2001:db8::7]:4711"`) are read.
 Keycloak's `/health/ready` (Quarkus SmallRye Health) pings the database on every probe. Here a
 background monitor (`health.interval_secs`, default 5 s) runs every check, each within 5 s, and
 publishes one report; the probes only read it, so a crowd of kubelets and load balancers never
-reaches the database and a slow database never makes a probe time out.
+reaches the database and a slow database never makes a probe time out. The checks of a round run
+at once, the clock's included, so a round takes 5 s at most even when every dependency hangs:
+liveness fails only when no round ended for three intervals and 5 s, never because the
+database is gone.
 
 Every check reports `UP`, `DEGRADED` or `DOWN` and whether it gates readiness. Only faults of this
 instance gate readiness, because the load balancer can route around them:
