@@ -37,6 +37,9 @@ pub(crate) mod segment {
     pub(crate) const USER_PROFILE: &str = "user-profile";
     /// The native import of a realm document.
     pub(crate) const REALM_IMPORTS: &str = "realm-imports";
+    /// The password policy: the extension's resource and the native settings group alike.
+    pub(crate) const PASSWORD_POLICY: &str = "password-policy";
+    pub(crate) const VALIDATE: &str = "validate";
 }
 
 pub(crate) mod profile;
@@ -123,6 +126,8 @@ pub(crate) mod param {
     pub(crate) const CLIENT_ID: &str = "clientId";
     pub(crate) const FIRST: &str = "first";
     pub(crate) const MAX: &str = "max";
+    pub(crate) const USERNAME: &str = "username";
+    pub(crate) const EXACT: &str = "exact";
     /// Continues a native keyset listing.
     pub(crate) const CURSOR: &str = "cursor";
     /// Native filters with the same name and meaning in both APIs.

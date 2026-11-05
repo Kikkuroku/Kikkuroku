@@ -51,6 +51,7 @@ and creates no user. `serviceAccountClientId` is not filled in.
 | `POST /admin/realms` (a realm export) | the import below |
 | `GET/PUT /users/profile` (`UPConfig`) | `GET/PUT /settings/user-profile`: validators as Keycloak's name→config map ↔ typed native validations (unknown validators become `custom`), `selector.scopes` ↔ `selector`, `unmanagedAttributePolicy` (absent: disabled), annotations as strings |
 | `GET /users/{id}?userProfileMetadata=true` | `GET /users/{id}/profile`: `userProfileMetadata.attributes` with `required` and `readOnly` |
+| `POST /realms/{realm}/password-policy/validate` (`{"password", "username"?}`, the path a widely used Keycloak extension serves, outside the admin paths) | the account `username` names (`GET /users?username=…&exact=true`): `POST /users/{id}/password/validate`, needs `manage-users` on it; a login no account has, or none: `POST /settings/password-policy/validate`, needs `query-users`. Answers the extension's `{"valid", "violations": [{"messageKey", "parameters"}], "skipped": [policy ids]}`, `200` when valid, else `422`; no `password`: `400` |
 | `GET /admin-events` (`operationTypes`, `resourceTypes`, `authUser`, `dateFrom`, `dateTo` as `yyyy-MM-dd` or epoch milliseconds, `first`, `max`) | `GET /admin-events`, page by cursor: the `first` events are read and skipped, as offsets do; types upper case, `time` in milliseconds, `authDetails` from the actor |
 
 Realm roles report the realm name as `containerId`. `GET /clients/{id}/client-secret` answers

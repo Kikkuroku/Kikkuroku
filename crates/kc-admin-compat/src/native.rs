@@ -39,6 +39,15 @@ pub(crate) struct Read<T> {
     pub(crate) version: Option<HeaderValue>,
 }
 
+/// The part of `uri`'s path before `marker`: the tenant's prefix, empty when tenants come from
+/// the host.
+fn prefix_before<'a>(uri: &'a Uri, marker: &str) -> &'a str {
+    uri.path()
+        .find(marker)
+        .and_then(|at| uri.path().get(..at))
+        .unwrap_or_default()
+}
+
 impl Native {
     /// The native API behind the Keycloak-style request to `uri`, which addresses `realm`.
     pub(crate) fn new(router: Router, uri: &Uri, headers: &HeaderMap, realm: &str) -> Self {
@@ -47,13 +56,27 @@ impl Native {
 
     /// The tenant's native admin API (`.../admin/v1`) behind the Keycloak-style request to `uri`.
     pub(crate) fn admin(router: Router, uri: &Uri, headers: &HeaderMap) -> Self {
+        let compat_realms = [SEPARATOR, segment::ADMIN, SEPARATOR, segment::REALMS].concat();
+        Self::below_prefix(router, prefix_before(uri, &compat_realms), headers)
+    }
+
+    /// The native admin API of `realm` behind a request to one of the realm's own resources
+    /// (`…/realms/{realm}/…`, outside Keycloak's admin paths), which an extension served there.
+    pub(crate) fn for_realm_resource(
+        router: Router,
+        uri: &Uri,
+        headers: &HeaderMap,
+        realm: &str,
+    ) -> Self {
+        let realms = [SEPARATOR, segment::REALMS, SEPARATOR].concat();
+        Self::below_prefix(router, prefix_before(uri, &realms), headers)
+            .realms()
+            .realm(realm)
+    }
+
+    /// The native admin API of the tenant whose routes start with `prefix`.
+    fn below_prefix(router: Router, prefix: &str, headers: &HeaderMap) -> Self {
         let compat_admin = [SEPARATOR, segment::ADMIN].concat();
-        let compat_realms = [compat_admin.as_str(), SEPARATOR, segment::REALMS].concat();
-        let prefix = uri
-            .path()
-            .find(&compat_realms)
-            .and_then(|at| uri.path().get(..at))
-            .unwrap_or_default();
         let base = [
             prefix,
             SEPARATOR,

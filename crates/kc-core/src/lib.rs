@@ -8,6 +8,7 @@ pub mod events;
 pub mod holders;
 pub mod keys;
 pub mod password_change;
+pub mod password_check;
 pub mod password_policy;
 mod password_work;
 pub mod provisioning;
@@ -39,6 +40,7 @@ pub use password_change::{
     PasswordChange, PasswordChangeError, change_password, hash_password, import_password_hash,
     password_expired,
 };
+pub use password_check::{PasswordSubject, PasswordVerdict, UncheckedRule, check_password};
 pub use password_policy::{PolicyViolation, password_violations};
 pub use password_work::{PasswordWorkLoad, limit_password_work, password_work, password_work_load};
 pub use provisioning::{
