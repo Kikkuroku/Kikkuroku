@@ -2566,6 +2566,7 @@ name = "kc-model"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "kc-media",
  "proptest",
  "regex",
  "schemars 1.2.3",

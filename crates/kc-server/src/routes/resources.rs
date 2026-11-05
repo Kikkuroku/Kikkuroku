@@ -2,13 +2,17 @@
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS};
+use axum::http::header::{
+    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS,
+};
 use axum::response::{IntoResponse, Response};
 use kc_media::MediaType;
+use kc_model::ImageSlot;
 use kc_theme::RealmStyle;
 use serde::Deserialize;
 
 use crate::context::RealmRequest;
+use crate::error::ApiError;
 use crate::state::AppState;
 
 /// For the asset a path's digest names: browsers keep it for good.
@@ -17,6 +21,8 @@ const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 /// rolling update: browsers ask again.
 const REVALIDATE: &str = "no-cache";
 const NOSNIFF: &str = "nosniff";
+/// For a realm's images: nothing in one, such as an SVG's script, runs when it is opened alone.
+const SANDBOX: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
 #[derive(Deserialize)]
 pub(crate) struct Target {
@@ -57,6 +63,48 @@ pub(crate) async fn realm_stylesheet(
         .map(|style| style.content().to_owned())
         .unwrap_or_default();
     file(MediaType::Css, caching(current), content)
+}
+
+pub(crate) async fn logo(
+    request: RealmRequest,
+    Path(version): Path<Version>,
+) -> Result<Response, ApiError> {
+    theme_image(request, &version, ImageSlot::Logo).await
+}
+
+pub(crate) async fn panel(
+    request: RealmRequest,
+    Path(version): Path<Version>,
+) -> Result<Response, ApiError> {
+    theme_image(request, &version, ImageSlot::Panel).await
+}
+
+/// The realm's image in `slot`, a 404 without one. A page shown before the image changed names
+/// another digest; it gets the current image, not kept.
+async fn theme_image(
+    request: RealmRequest,
+    version: &Version,
+    slot: ImageSlot,
+) -> Result<Response, ApiError> {
+    let Some(current) = request.realm.theme.image(slot) else {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    };
+    let image = request
+        .tx
+        .theme_images()
+        .get(request.realm.context(), current)
+        .await?;
+    Ok(image.map_or_else(
+        || StatusCode::NOT_FOUND.into_response(),
+        |image| {
+            let file = file(
+                image.image_type.media_type(),
+                caching(image.digest.as_str() == version.digest),
+                image.content,
+            );
+            ([(CONTENT_SECURITY_POLICY, SANDBOX)], file).into_response()
+        },
+    ))
 }
 
 const fn caching(current: bool) -> &'static str {

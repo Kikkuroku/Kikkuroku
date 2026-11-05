@@ -22,6 +22,7 @@ use kc_model::{
     Client, ClientId, ClientIdentifier, Credential, CredentialData, CredentialId, EventKind,
     GrantType, Locale, OidcSettings, Realm, RealmId, Tenant, TenantId, User, UserId,
 };
+use kc_model::{ImageDigest, ImageSlot, ImageType, ThemeImage};
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
@@ -760,6 +761,7 @@ async fn login_pages_follow_the_realm_s_layout_and_load_its_stylesheet() {
     let theme = ThemeSettings {
         layout: Layout::Centered,
         seed: Some(SeedColor::parse(TEAL).unwrap()),
+        ..ThemeSettings::default()
     };
     let style = RealmStyle::of(&theme).unwrap();
     let app = server_with(|realm| Realm { theme, ..realm }).await;
@@ -807,6 +809,107 @@ async fn realms_that_set_no_colour_link_no_stylesheet_and_serve_an_empty_one() {
     assert_eq!(stale.headers[CONTENT_TYPE], MediaType::Css.as_str());
     assert_eq!(stale.headers[CACHE_CONTROL], REVALIDATE);
     assert_eq!(stale.body, "");
+}
+
+const LOGO_SVG: &[u8] =
+    b"<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>";
+const PANEL_JPEG: &[u8] = b"\xFF\xD8\xFF\xE0\0\x10JFIF";
+const SANDBOXED: &str = "sandbox";
+
+/// The server with the realm showing `images`, stored as they are.
+async fn showing(images: &[(ImageSlot, ImageType, &[u8])]) -> (Router, Vec<ImageDigest>) {
+    let setup = setup_with(|realm| realm).await;
+    let tx = setup.store.begin(setup.tenant.context()).await.unwrap();
+    let realm = tx
+        .realms()
+        .get(setup.realm.context())
+        .await
+        .unwrap()
+        .unwrap();
+    let stored: Vec<(ImageSlot, ThemeImage)> = images
+        .iter()
+        .map(|(slot, image_type, content)| {
+            let digest = kc_crypto::sha256_hex(content).parse().unwrap();
+            let image = ThemeImage::new(realm.context(), digest, *image_type, content.to_vec());
+            (*slot, image)
+        })
+        .collect();
+    for (_, image) in &stored {
+        tx.theme_images().put(image.clone()).await.unwrap();
+    }
+    let theme = stored
+        .iter()
+        .fold(realm.theme.clone(), |theme, (slot, image)| {
+            theme.with_image(*slot, Some(image.digest.clone()))
+        });
+    let digests = stored.into_iter().map(|(_, image)| image.digest).collect();
+    tx.realms().update(Realm { theme, ..realm }).await.unwrap();
+    tx.commit().await.unwrap();
+    (setup.app, digests)
+}
+
+#[tokio::test]
+async fn login_pages_show_the_realm_s_logo_and_panel_picture_from_its_resources() {
+    let (app, digests) = showing(&[
+        (ImageSlot::Logo, ImageType::Svg, LOGO_SVG),
+        (ImageSlot::Panel, ImageType::Jpeg, PANEL_JPEG),
+    ])
+    .await;
+    let (logo, panel) = (&digests[0], &digests[1]);
+
+    let page = login_page(&app).await;
+    let body = page.body.replace(ESCAPED_SLASH, SLASH);
+    let logo_href = format!("{RESOURCES}/{}/logo", logo.as_str());
+    assert!(
+        body.contains(&format!(r#"<img class="logo" src="{logo_href}""#)),
+        "{body}"
+    );
+    let href = body
+        .split(STYLESHEET_LINK)
+        .nth(2)
+        .and_then(|rest| rest.split(ATTRIBUTE_END).next())
+        .unwrap()
+        .to_owned();
+    let style = fetched(&app, href).await;
+    assert!(
+        style
+            .body
+            .contains(&format!(r#"url("../{}/panel")"#, panel.as_str())),
+        "{}",
+        style.body
+    );
+
+    let loaded = fetched(&app, logo_href).await;
+    assert_eq!(loaded.status, StatusCode::OK);
+    assert_eq!(loaded.headers[CONTENT_TYPE], MediaType::Svg.as_str());
+    assert_eq!(loaded.headers[CACHE_CONTROL], IMMUTABLE);
+    assert_eq!(loaded.headers[X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert!(
+        loaded.headers[CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap()
+            .contains(SANDBOXED),
+        "no script of an SVG runs"
+    );
+    assert_eq!(loaded.body.as_bytes(), LOGO_SVG);
+
+    let outdated = fetched(&app, format!("{RESOURCES}/{OTHER_DIGEST}/logo")).await;
+    assert_eq!(outdated.status, StatusCode::OK);
+    assert_eq!(outdated.headers[CACHE_CONTROL], REVALIDATE);
+    assert_eq!(outdated.body.as_bytes(), LOGO_SVG);
+    let picture = fetched(&app, format!("{RESOURCES}/{}/panel", panel.as_str())).await;
+    assert_eq!(picture.headers[CONTENT_TYPE], MediaType::Jpeg.as_str());
+}
+
+#[tokio::test]
+async fn realms_without_images_have_none_to_serve() {
+    let (app, _) = showing(&[]).await;
+    let page = login_page(&app).await;
+    assert!(!page.body.contains(r#"class="logo""#));
+    for slot in ["logo", "panel"] {
+        let missing = fetched(&app, format!("{RESOURCES}/{OTHER_DIGEST}/{slot}")).await;
+        assert_eq!(missing.status, StatusCode::NOT_FOUND, "{slot}");
+    }
 }
 
 const ENGLISH: &str = "en";

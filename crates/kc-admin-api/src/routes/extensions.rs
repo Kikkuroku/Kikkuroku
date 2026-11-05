@@ -13,7 +13,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::realm_route;
-use crate::api::{Api, Doc, WASM_MODULE, get, post};
+use crate::api::{Api, Binary, Doc, WASM_MODULE, get, post};
 use crate::components::InspectedComponent;
 use crate::error::AdminError;
 use crate::extract::{Body, Ids, WasmModule};
@@ -25,18 +25,6 @@ use crate::vocabulary::{capture, field, segment, tag};
 
 /// How long an uploaded module waits for an installation before later uploads delete it.
 const UNUSED_MODULES_KEPT: TimeDelta = TimeDelta::hours(1);
-
-struct ModuleBytes;
-
-impl JsonSchema for ModuleBytes {
-    fn schema_name() -> std::borrow::Cow<'static, str> {
-        stringify!(ModuleBytes).into()
-    }
-
-    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        schemars::json_schema!({"type": "string", "format": "binary"})
-    }
-}
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct ModulePath {
@@ -55,7 +43,7 @@ pub(super) fn routes() -> Api {
             post(
                 upload,
                 Doc::new("Upload a WebAssembly component's module")
-                    .body_in::<ModuleBytes>(WASM_MODULE)
+                    .body_in::<Binary>(WASM_MODULE)
                     .created::<ExtensionModuleRepresentation>(),
             ),
         )

@@ -1,7 +1,9 @@
 //! The realm's typed theme settings on its pages: the layout and the realm's stylesheet.
 
 use kc_model::realm::{Layout, SeedColor, ThemeSettings};
-use kc_model::{Locale, Realm, RealmId, StringMap, TenantContext, TenantId};
+use kc_model::{
+    ImageDigest, ImageSlot, Locale, Realm, RealmId, StringMap, TenantContext, TenantId,
+};
 use kc_theme::vocabulary::asset;
 use kc_theme::{Audience, PageRenderer, RealmStyle, Theme, View};
 
@@ -57,6 +59,7 @@ fn pages_follow_the_realms_layout_and_load_its_stylesheet_after_the_themes() {
     let theme = ThemeSettings {
         layout: Layout::Background,
         seed: Some(SeedColor::parse(TEAL).unwrap()),
+        ..ThemeSettings::default()
     };
     let style = RealmStyle::of(&theme).unwrap();
     let html = render(&realm(theme));
@@ -74,6 +77,24 @@ fn pages_follow_the_realms_layout_and_load_its_stylesheet_after_the_themes() {
         "the realm's properties win over the theme's"
     );
     assert!(!html.contains("<style"), "no inline styles");
+}
+
+#[test]
+fn a_logo_stands_in_for_the_realm_s_name_with_the_name_as_its_text() {
+    let logo = ImageDigest::parse(&"a".repeat(64)).unwrap();
+    let html = render(&realm(
+        ThemeSettings::default().with_image(ImageSlot::Logo, Some(logo.clone())),
+    ));
+    let image = format!(
+        r#"<h1><img class="logo" src="{RESOURCES}/{}/logo" alt="main"></h1>"#,
+        logo.as_str()
+    );
+    assert!(html.contains(&image), "{html}");
+    assert_eq!(
+        stylesheets(&html),
+        1,
+        "a logo needs no stylesheet of the realm"
+    );
 }
 
 #[test]

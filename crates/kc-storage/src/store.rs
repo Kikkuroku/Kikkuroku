@@ -15,7 +15,7 @@ use crate::repository::{
     OutgoingEventRepository, PolicyRepository, RealmRepository, RequiredActionRepository,
     ResourcePermissionRepository, ResourceRepository, ResourceScopeRepository,
     RevokedTokenRepository, RoleRepository, SingleUseRepository, TenantRepository,
-    UserConsentRepository, UserRepository, UserSessionRepository,
+    ThemeImageRepository, UserConsentRepository, UserRepository, UserSessionRepository,
 };
 
 #[async_trait]
@@ -52,6 +52,7 @@ pub trait TenantTransaction: Send + Sync + Debug {
     fn client_initial_access(&self) -> &dyn ClientInitialAccessRepository;
     fn revoked_tokens(&self) -> &dyn RevokedTokenRepository;
     fn localizations(&self) -> &dyn LocalizationRepository;
+    fn theme_images(&self) -> &dyn ThemeImageRepository;
     fn keys(&self) -> &dyn KeyRepository;
     fn user_sessions(&self) -> &dyn UserSessionRepository;
     fn client_sessions(&self) -> &dyn ClientSessionRepository;

@@ -107,7 +107,7 @@ fn content_format(headers: &HeaderMap) -> Option<DocumentFormat> {
     media_type(headers).and_then(DocumentFormat::of)
 }
 
-fn media_type(headers: &HeaderMap) -> Option<MediaType> {
+pub(crate) fn media_type(headers: &HeaderMap) -> Option<MediaType> {
     headers
         .get(CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())

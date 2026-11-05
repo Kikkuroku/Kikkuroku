@@ -17,6 +17,14 @@ pub struct ThemeSettingsRepresentation {
     /// `#` and six hexadecimal digits; absent: the theme's colour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed: Option<String>,
+    /// The SHA-256 of the logo, shown in place of the realm's name. Read-only: replaced and
+    /// removed at `…/settings/theme/logo`, kept by a `PUT` of the settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+    /// The SHA-256 of the panel's picture. Read-only: replaced and removed at
+    /// `…/settings/theme/panel`, kept by a `PUT` of the settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel: Option<String>,
 }
 
 /// `split`: the form beside the panel, the panel a band above it on a narrow screen;
@@ -66,6 +74,16 @@ impl SettingsGroup for ThemeSettingsRepresentation {
                 .seed
                 .as_ref()
                 .map(|seed| seed.as_str().to_owned()),
+            logo: realm
+                .theme
+                .logo
+                .as_ref()
+                .map(|logo| logo.as_str().to_owned()),
+            panel: realm
+                .theme
+                .panel
+                .as_ref()
+                .map(|panel| panel.as_str().to_owned()),
         }
     }
 
@@ -78,6 +96,7 @@ impl SettingsGroup for ThemeSettingsRepresentation {
         let theme = ThemeSettings {
             layout: self.layout.into(),
             seed: seed.ok().flatten(),
+            ..realm.theme.clone()
         };
         validated(Realm { theme, ..realm }, refusals)
     }
@@ -86,13 +105,44 @@ impl SettingsGroup for ThemeSettingsRepresentation {
 #[cfg(test)]
 mod tests {
     use kc_model::validation::FieldPath;
-    use kc_model::{RealmId, TenantContext, TenantId};
+    use kc_model::{ImageDigest, ImageSlot, RealmId, TenantContext, TenantId};
 
     use super::*;
 
     const TEAL: &str = "#0f766e";
     const SHOUTED_TEAL: &str = "#0F766E";
     const NOT_A_COLOUR: &str = "teal";
+
+    fn representation() -> ThemeSettingsRepresentation {
+        ThemeSettingsRepresentation {
+            layout: LayoutRepresentation::Split,
+            seed: None,
+            logo: None,
+            panel: None,
+        }
+    }
+
+    #[test]
+    fn images_are_read_only_here() {
+        let logo = ImageDigest::parse(&"a".repeat(64)).unwrap();
+        let realm = Realm {
+            theme: ThemeSettings::default().with_image(ImageSlot::Logo, Some(logo.clone())),
+            ..realm()
+        };
+        let applied = ThemeSettingsRepresentation {
+            logo: Some("b".repeat(64)),
+            panel: Some("c".repeat(64)),
+            ..representation()
+        }
+        .apply(realm)
+        .unwrap();
+        assert_eq!(applied.theme.logo, Some(logo.clone()));
+        assert_eq!(applied.theme.panel, None);
+        assert_eq!(
+            ThemeSettingsRepresentation::read(&applied).logo,
+            Some(logo.as_str().to_owned())
+        );
+    }
 
     fn realm() -> Realm {
         Realm::new(
@@ -107,6 +157,7 @@ mod tests {
         let given = ThemeSettingsRepresentation {
             layout: LayoutRepresentation::Background,
             seed: Some(SHOUTED_TEAL.to_owned()),
+            ..representation()
         };
         let applied = given.apply(realm()).unwrap();
         assert_eq!(applied.theme.layout, Layout::Background);
@@ -115,6 +166,7 @@ mod tests {
             ThemeSettingsRepresentation {
                 layout: LayoutRepresentation::Background,
                 seed: Some(TEAL.to_owned()),
+                ..representation()
             }
         );
     }
@@ -123,7 +175,7 @@ mod tests {
     fn a_missing_colour_leaves_the_themes() {
         let applied = ThemeSettingsRepresentation {
             layout: LayoutRepresentation::Minimal,
-            seed: None,
+            ..representation()
         }
         .apply(realm())
         .unwrap();
@@ -133,8 +185,8 @@ mod tests {
     #[test]
     fn colours_that_are_not_hex_are_refused_on_the_seed() {
         let refused = ThemeSettingsRepresentation {
-            layout: LayoutRepresentation::Split,
             seed: Some(NOT_A_COLOUR.to_owned()),
+            ..representation()
         }
         .apply(realm())
         .unwrap_err();

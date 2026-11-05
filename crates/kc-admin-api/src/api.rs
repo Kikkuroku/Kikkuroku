@@ -28,6 +28,27 @@ pub(crate) const SAML_METADATA: kc_openapi::Media = kc_openapi::Media(&[
 /// WebAssembly components come as their binary modules.
 pub(crate) const WASM_MODULE: kc_openapi::Media = kc_openapi::Media(&[MediaType::Wasm.as_str()]);
 
+/// The images of a realm's theme come in the formats its pages show.
+pub(crate) const THEME_IMAGE: kc_openapi::Media = kc_openapi::Media(&[
+    MediaType::Png.as_str(),
+    MediaType::Jpeg.as_str(),
+    MediaType::Webp.as_str(),
+    MediaType::Svg.as_str(),
+]);
+
+/// A body of raw bytes, in the media type an operation names.
+pub(crate) struct Binary;
+
+impl schemars::JsonSchema for Binary {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        stringify!(Binary).into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({"type": "string", "format": "binary"})
+    }
+}
+
 /// What an operation requires of its caller.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Requirement {

@@ -3,7 +3,10 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
+use std::collections::BTreeSet;
+
 use crate::error::ValidationError;
+use crate::theme_image::{ImageDigest, ImageSlot};
 
 const SEED: &str = "seed colour";
 const HASH: char = '#';
@@ -18,6 +21,42 @@ pub struct ThemeSettings {
     pub layout: Layout,
     /// The colour the pages' palette is computed from; `None`: the theme's.
     pub seed: Option<SeedColor>,
+    /// Shown in place of the realm's name.
+    pub logo: Option<ImageDigest>,
+    /// The panel's picture, in place of the palette's.
+    pub panel: Option<ImageDigest>,
+}
+
+impl ThemeSettings {
+    pub const fn image(&self, slot: ImageSlot) -> Option<&ImageDigest> {
+        match slot {
+            ImageSlot::Logo => self.logo.as_ref(),
+            ImageSlot::Panel => self.panel.as_ref(),
+        }
+    }
+
+    /// The settings with `image` in `slot`, or nothing there.
+    #[must_use]
+    pub fn with_image(self, slot: ImageSlot, image: Option<ImageDigest>) -> Self {
+        match slot {
+            ImageSlot::Logo => Self {
+                logo: image,
+                ..self
+            },
+            ImageSlot::Panel => Self {
+                panel: image,
+                ..self
+            },
+        }
+    }
+
+    /// The digests of every image the settings show.
+    pub fn images(&self) -> BTreeSet<ImageDigest> {
+        ImageSlot::ALL
+            .into_iter()
+            .filter_map(|slot| self.image(slot).cloned())
+            .collect()
+    }
 }
 
 /// How the login pages arrange the form and the realm's panel.
@@ -127,6 +166,21 @@ mod tests {
         assert_eq!(settings, ThemeSettings::default());
         assert_eq!(settings.layout, Layout::Split);
         assert_eq!(settings.seed, None);
+    }
+
+    #[test]
+    fn images_go_in_their_slots_and_one_may_fill_both() {
+        let digest = |letter: char| ImageDigest::parse(&letter.to_string().repeat(64)).unwrap();
+        let settings = ThemeSettings::default()
+            .with_image(ImageSlot::Logo, Some(digest('a')))
+            .with_image(ImageSlot::Panel, Some(digest('a')));
+        assert_eq!(settings.image(ImageSlot::Logo), Some(&digest('a')));
+        assert_eq!(settings.images(), BTreeSet::from([digest('a')]));
+        let replaced = settings
+            .with_image(ImageSlot::Panel, Some(digest('b')))
+            .with_image(ImageSlot::Logo, None);
+        assert_eq!(replaced.image(ImageSlot::Logo), None);
+        assert_eq!(replaced.images(), BTreeSet::from([digest('b')]));
     }
 
     #[test]

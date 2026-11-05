@@ -27,6 +27,7 @@ mod role;
 mod server_policy;
 mod session;
 mod tenant;
+mod theme_image;
 mod user;
 
 use crate::sealing::SecretColumn;

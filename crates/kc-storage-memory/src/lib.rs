@@ -29,6 +29,7 @@ mod session;
 mod state;
 mod store;
 mod system;
+mod theme_image;
 mod transaction;
 mod user;
 

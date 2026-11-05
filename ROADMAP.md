@@ -274,10 +274,11 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       `…/realms/{realm}/resources/{digest}/{name}`, immutable; `style-src 'self'`; Material 3
       look in cascade layers, every design value a `--kc-*` property, the colours tones of one
       `--kc-seed`)*
-- [ ] Layouts `split`, `centered`, `minimal`, `background`, and the realm's typed theme settings
+- [x] Layouts `split`, `centered`, `minimal`, `background`, and the realm's typed theme settings
       (layout, seed colour, logo, panel image; decision 6) in a stylesheet of the realm's,
-      served by digest *(layouts and the seed colour done: `/settings/theme`, `realm.css` in
-      the `kc.realm` layer; the logo and the panel image are open)*
+      served by digest *(`/settings/theme`, `realm.css` in the `kc.realm` layer; logo and panel
+      picture uploaded to `…/settings/theme/{logo,panel}`, stored per realm by SHA-256 and served
+      from the realm's resources, sandboxed)*
 - [ ] Operator theme directory: components, layouts and CSS replaced file by file, reloaded
       live; `kc-server theme eject <component>` copies a built-in one to start from
 - [x] Pages: login, identity-first username and password, OTP with credential choice, configure

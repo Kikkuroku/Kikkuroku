@@ -9,7 +9,7 @@ use std::fmt;
 use kc_authn::{Message, Page};
 use kc_i18n::{Catalog, Escaping, Undefined, environment};
 use kc_model::realm::RememberMe;
-use kc_model::{Locale, Realm, StringMap};
+use kc_model::{ImageSlot, Locale, Realm, StringMap};
 use minijinja::value::Serde;
 use minijinja::{Environment, Value, context};
 use serde::Serialize;
@@ -18,7 +18,7 @@ use url::Url;
 use crate::assets::below;
 pub use crate::assets::{Asset, Assets};
 use crate::model::{FormModel, PageModel};
-pub use crate::realm_style::RealmStyle;
+pub use crate::realm_style::{RealmStyle, image_path};
 use crate::vocabulary::{asset, locale, template};
 
 /// Submits the form post response.
@@ -393,6 +393,9 @@ impl PageRenderer for Theme {
                         webauthn => self.assets.url(audience.resources, asset::WEBAUTHN),
                         realm_stylesheet => RealmStyle::of(&realm.theme)
                             .map(|style| below(audience.resources, &style.path())),
+                        logo => realm.theme.logo.as_ref().map(|logo| {
+                            below(audience.resources, &image_path(logo, ImageSlot::Logo))
+                        }),
                     },
                     nonce => nonce,
                     token => token,

@@ -13,8 +13,8 @@ use kc_storage::{
     OutgoingEventRepository, PolicyRepository, RealmRepository, RequiredActionRepository,
     ResourcePermissionRepository, ResourceRepository, ResourceScopeRepository,
     RevokedTokenRepository, RoleRepository, SingleUseRepository, StorageError, StorageResult,
-    SystemTransaction, TenantRepository, TenantTransaction, UserConsentRepository, UserRepository,
-    UserSessionRepository,
+    SystemTransaction, TenantRepository, TenantTransaction, ThemeImageRepository,
+    UserConsentRepository, UserRepository, UserSessionRepository,
 };
 use sea_query::{Condition, Func, Query, SelectStatement};
 use sqlx::PgConnection;
@@ -234,6 +234,10 @@ impl TenantTransaction for PgTenantTransaction {
     }
 
     fn localizations(&self) -> &dyn LocalizationRepository {
+        self
+    }
+
+    fn theme_images(&self) -> &dyn ThemeImageRepository {
         self
     }
 

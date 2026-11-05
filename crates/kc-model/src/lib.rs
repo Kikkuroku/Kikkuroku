@@ -44,6 +44,7 @@ mod serde_util;
 mod session;
 mod state;
 mod tenant;
+mod theme_image;
 pub mod time;
 mod user;
 pub mod validation;
@@ -152,6 +153,7 @@ pub use session::{
 };
 pub use state::{LoginFailures, SingleUseEntry};
 pub use tenant::{AliasMode, Tenant, TenantAddress, TenantDomains};
+pub use theme_image::{ImageDigest, ImageSlot, ImageType, ThemeImage};
 pub use user::{
     FederatedIdentity, FederationLink, GrantOwner, User, UserConsent, UserEmail, UserOrigin,
 };

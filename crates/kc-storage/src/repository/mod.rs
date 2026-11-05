@@ -34,6 +34,7 @@ mod revocation;
 mod role;
 mod session;
 mod tenant;
+mod theme_image;
 mod user;
 
 pub use self::authentication::{AuthenticationFlowRepository, RequiredActionRepository};
@@ -61,6 +62,7 @@ pub use self::revocation::RevokedTokenRepository;
 pub use self::role::RoleRepository;
 pub use self::session::{ClientSessionRepository, UserSessionRepository};
 pub use self::tenant::TenantRepository;
+pub use self::theme_image::ThemeImageRepository;
 pub use self::user::{
     CredentialRepository, FederatedIdentityRepository, UserConsentRepository, UserRepository,
 };
