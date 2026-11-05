@@ -22,6 +22,7 @@ impl RealmDocument {
             version: super::FormatVersion::V1,
             realm: realm.clone(),
             localization: BTreeMap::new(),
+            extensions: Vec::new(),
             client_scopes: Vec::new(),
             roles: Vec::new(),
             clients: Vec::new(),
@@ -31,6 +32,7 @@ impl RealmDocument {
             organizations: Vec::new(),
             policies: Vec::new(),
             permissions: Vec::new(),
+            extension_modules: Vec::new(),
         }
     }
 
@@ -86,17 +88,10 @@ impl ImportReport {
     /// This report followed by `next`, an import into the same realm after it.
     #[must_use]
     pub fn followed_by(self, next: Self) -> Self {
-        let joined = |first: Vec<_>, second: Vec<_>| first.into_iter().chain(second).collect();
         Self {
             realm: next.realm,
             dry_run: self.dry_run || next.dry_run,
-            entries: super::Entries {
-                created: joined(self.entries.created, next.entries.created),
-                updated: joined(self.entries.updated, next.entries.updated),
-                unchanged: joined(self.entries.unchanged, next.entries.unchanged),
-                skipped: joined(self.entries.skipped, next.entries.skipped),
-                deleted: joined(self.entries.deleted, next.entries.deleted),
-            },
+            entries: self.entries.followed_by(next.entries),
         }
     }
 }

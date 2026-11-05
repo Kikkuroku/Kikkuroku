@@ -16,6 +16,7 @@ use crate::representation::settings::{
 use crate::request::{
     AdminRequest, Change, ManageEvents, ManageRealm, Permission, ViewEvents, ViewRealm,
 };
+use crate::usage::check_uses;
 use crate::version::{Precondition, Versioned};
 use crate::vocabulary::{segment, tag};
 use schemars::JsonSchema;
@@ -87,6 +88,7 @@ async fn replace<G: SettingsGroup, M: Permission>(
     precondition.check(&G::read(&request.realm))?;
     body.verify(request.tx.as_ref(), request.context(), &request.actor)
         .await?;
+    check_uses(&request, body.component_uses()).await?;
     let updated = body.apply(request.realm.clone())?;
     let stored = request.tx.realms().update(updated).await?;
     let response = G::read(&stored);

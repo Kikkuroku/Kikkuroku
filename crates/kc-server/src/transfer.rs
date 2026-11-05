@@ -7,10 +7,12 @@ use std::fmt;
 use std::fs::Metadata;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use futures::{StreamExt, TryStreamExt, future, stream};
 use kc_admin_api::AdminError;
 use kc_admin_api::Tenancy;
+use kc_admin_api::components::{NoRealmComponents, RealmComponents};
 use kc_admin_api::transfer::{
     DocumentError, DocumentFormat, ExportOptions, ImportPolicy, ImportReport, ImportRun,
     ImportStrategy, Pruning, RealmDocument, Run, TenantDocument, TenantImport, USERS_PER_IMPORT,
@@ -194,7 +196,7 @@ async fn tenant(store: &dyn Store, name: &str) -> Result<Tenant, TransferError> 
 }
 
 /// What imports build identity providers from, check user profiles with and count against.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ImportProviders {
     pub presets: Presets,
     pub validators: ValidatorRegistry,
@@ -202,16 +204,30 @@ pub struct ImportProviders {
     pub verifiers: HashVerifiers,
     /// The limits of tenants without their own.
     pub default_limits: TenantLimits,
+    /// What compiles the modules of realms' WebAssembly components.
+    pub components: Arc<dyn RealmComponents>,
+}
+
+impl fmt::Debug for ImportProviders {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct(stringify!(ImportProviders))
+            .field(stringify!(presets), &self.presets)
+            .field(stringify!(validators), &self.validators)
+            .field(stringify!(verifiers), &self.verifiers)
+            .field(stringify!(default_limits), &self.default_limits)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Default for ImportProviders {
-    /// The built-in presets, validators and password verifiers.
+    /// The built-in presets, validators and password verifiers, and no realms' components.
     fn default() -> Self {
         Self {
             presets: Presets::built_in(),
             validators: ValidatorRegistry::new(),
             verifiers: HashVerifiers::built_in(),
             default_limits: TenantLimits::default(),
+            components: Arc::new(NoRealmComponents),
         }
     }
 }
@@ -326,6 +342,7 @@ pub async fn import_tenant_document(
         presets: &providers.presets,
         validators: &providers.validators,
         default_limits: providers.default_limits,
+        components: providers.components.as_ref(),
         now,
     };
     let tenancy = crate::admin::tenancy(config);
@@ -372,6 +389,7 @@ async fn imported(
         presets: &providers.presets,
         validators: &providers.validators,
         quotas: tenant.limits.over(providers.default_limits).quotas(),
+        components: providers.components.as_ref(),
         now,
     };
     let existing = match &document.realm.name {

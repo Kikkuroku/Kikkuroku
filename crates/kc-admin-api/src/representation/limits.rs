@@ -27,6 +27,12 @@ pub struct LimitsRepresentation {
     /// default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub users: Option<QuotaRepresentation>,
+    /// Components it may install across its realms; unset: the server's default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extensions: Option<QuotaRepresentation>,
+    /// Bytes of component modules it may store across its realms; unset: the server's default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extension_module_bytes: Option<QuotaRepresentation>,
 }
 
 /// How many may be held at most, or `"unlimited"`.
@@ -109,6 +115,8 @@ impl From<&TenantLimits> for LimitsRepresentation {
             realms: limits.realms.map(Into::into),
             clients: limits.clients.map(Into::into),
             users: limits.users.map(Into::into),
+            extensions: limits.extensions.map(Into::into),
+            extension_module_bytes: limits.extension_module_bytes.map(Into::into),
         }
     }
 }
@@ -121,6 +129,8 @@ impl From<LimitsRepresentation> for TenantLimits {
             realms: limits.realms.map(Into::into),
             clients: limits.clients.map(Into::into),
             users: limits.users.map(Into::into),
+            extensions: limits.extensions.map(Into::into),
+            extension_module_bytes: limits.extension_module_bytes.map(Into::into),
         }
     }
 }

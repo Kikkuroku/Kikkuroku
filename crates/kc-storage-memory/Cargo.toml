@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 arc-swap.workspace = true
 async-trait.workspace = true
+chrono.workspace = true
 imbl.workspace = true
 kc-model.workspace = true
 kc-storage.workspace = true

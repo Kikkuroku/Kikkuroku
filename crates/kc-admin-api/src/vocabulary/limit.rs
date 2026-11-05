@@ -3,6 +3,9 @@ use std::time::Duration;
 use kc_model::duration::days;
 use kc_model::{Length, Range};
 
+/// The largest realm or tenant document imports take unless the server says otherwise: room for
+/// the largest module realms upload by default, in base64, besides the realm.
+pub const DOCUMENT_BYTES: usize = 16 * 1024 * 1024;
 pub const DEFAULT_PAGE_SIZE: u32 = 100;
 pub const MIN_PAGE_SIZE: u32 = 1;
 pub const MAX_PAGE_SIZE: u32 = 1_000;

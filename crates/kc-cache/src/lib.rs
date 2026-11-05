@@ -1,4 +1,5 @@
 mod bus;
+mod coherence;
 mod dirty;
 mod epochs;
 mod key;
@@ -10,7 +11,8 @@ mod system;
 mod transaction;
 mod unpublished;
 
-pub use bus::{BusError, BusErrorKind, Invalidation, InvalidationBus};
+pub use bus::{BusError, BusErrorKind, BusNotice, Invalidation, InvalidationBus};
+pub use coherence::Coherence;
 pub use local::LocalBus;
 pub use shared::{CacheConfig, CacheStats};
 pub use store::CachedStore;
