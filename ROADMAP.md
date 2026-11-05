@@ -84,9 +84,10 @@ server-rendered pages in M7.
 - [x] Argon2id password hashing with rehash detection; SHA-256 client secret hashing
 - [x] TOTP/HOTP (RFC test vectors), single-use codes, provisioning URIs
 - [x] Default realm keys (RS256, HS512) at provisioning
-- [ ] Key material encryption at rest, X.509 certificates, key import, JWE *(X.509 certificates
+- [x] Key material encryption at rest, X.509 certificates, key import, JWE *(X.509 certificates
       done in M17: parsing, chain validation, `x5c` on JWKs; asymmetric realm keys carry
-      self-signed certificates since M19; key material sealed at rest in PostgreSQL since M22;
+      self-signed certificates since M19; key material sealed at rest in PostgreSQL since M22,
+      with key encryption keys in files or in an OpenBao or Vault Transit engine;
       `POST /keys/imports` imports PKCS #8 keys with their certificates and HMAC secrets; JWE
       with RSA-OAEP(-256) and AES-CBC-HMAC/GCM reads encrypted request objects and encrypts ID
       tokens and user info for clients, with their dynamic registration metadata)*
@@ -905,8 +906,9 @@ Needs: everything planned for 1.0.
 - [ ] Key and secret encryption at rest (closes part of the M3 open item): envelope encryption
       behind a `KeyEncryptionKey` port (file, cloud KMS); also SMTP, LDAP and IdP secrets
       *(PostgreSQL seals every `Secret` with per-tenant AES-256-GCM-SIV data keys wrapped by key
-      files, `storage.encryption`; `kc-server rekey` rewraps data keys, rotates them and seals
-      what was stored in the open; a cloud KMS key to come)*
+      files or by a key of an OpenBao or Vault Transit engine, `storage.encryption`;
+      `kc-server rekey` rewraps data keys, rotates them and seals what was stored in the open;
+      the KMS of cloud providers to come)*
 - [x] Secret references in configuration (`file:`, `env:`) for bootstrap and database secrets
       (and the webhook secret)
 - [x] Helm chart: deployment, main and management services, HPA, PDB, ServiceMonitor, migration

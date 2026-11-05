@@ -57,6 +57,21 @@ app.kubernetes.io/component: server
 /run/secrets/kikkuroku
 {{- end }}
 
+{{/* Whether a key of a Transit engine wraps the data keys. */}}
+{{- define "kikkuroku.transit" -}}
+{{- if and .Values.encryption.enabled .Values.encryption.transit.address }}true{{ end }}
+{{- end }}
+
+{{/* Where the token the pods log in to the Transit engine with is mounted. */}}
+{{- define "kikkuroku.transitTokenPath" -}}
+/var/run/secrets/openbao
+{{- end }}
+
+{{/* Where the authority of the Transit engine's certificate is mounted. */}}
+{{- define "kikkuroku.transitCaPath" -}}
+/run/secrets/openbao-ca
+{{- end }}
+
 {{- define "kikkuroku.configPath" -}}
 /etc/kikkuroku
 {{- end }}
@@ -66,7 +81,17 @@ app.kubernetes.io/component: server
 {{- $secrets := include "kikkuroku.secretsPath" . }}
 {{- $storage := dict "kind" "postgres" "url" (printf "file:%s/database-url" $secrets) "migrations" (ternary "verify" "apply" .Values.migrations.job) }}
 {{- if .Values.encryption.enabled }}
-{{- $_ := set $storage "encryption" (dict "key" (dict "id" (toString .Values.encryption.keyId) "file" (printf "%s/key-encryption-key" $secrets))) }}
+{{- $key := dict "id" (toString .Values.encryption.keyId) "file" (printf "%s/key-encryption-key" $secrets) }}
+{{- with .Values.encryption.transit }}
+{{- if .address }}
+{{- $auth := dict "method" "jwt" "mount" .authMount "role" .role "jwt_file" (printf "%s/token" (include "kikkuroku.transitTokenPath" $)) }}
+{{- $transit := dict "address" .address "mount" .mount "key" .key "auth" $auth }}
+{{- with .namespace }}{{ $_ := set $transit "namespace" . }}{{ end }}
+{{- if .caSecret }}{{ $_ := set $transit "ca_file" (printf "%s/ca.crt" (include "kikkuroku.transitCaPath" $)) }}{{ end }}
+{{- $key = dict "id" (toString $.Values.encryption.keyId) "transit" $transit }}
+{{- end }}
+{{- end }}
+{{- $_ := set $storage "encryption" (dict "key" $key) }}
 {{- end }}
 {{- $owned := dict "http" (dict "bind" "0.0.0.0:8080") "management" (dict "bind" "0.0.0.0:9000") "storage" $storage "bootstrap" (dict "admin_username" .Values.bootstrap.adminUsername) }}
 {{- $sized := dict "storage" (dict "pool" (dict "max_connections" (include "kikkuroku.poolSize" . | int))) }}

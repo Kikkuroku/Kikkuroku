@@ -24,8 +24,8 @@ Decisions:
 - New realms get RS256 and HS512 keys (`kc_core::default_keys`); generation is impure and
   happens at the edge, the realm blueprint stays pure.
 
-Not done yet: key encryption keys in a cloud KMS. Encryption keys arrived with
-M19, key material and the other secrets are sealed at rest since M22, see below.
+Encryption keys arrived with M19. Key material and the other secrets are sealed at rest since
+M22, with key encryption keys in files or in the Transit engine of OpenBao or Vault; see below.
 X.509 certificates arrived with M17 and realm key certificates with M19, see below.
 
 ## Realm key certificates (M19)
@@ -239,7 +239,7 @@ writes, transparently to the core and the other backends:
 | Sealed | every `kc_model::Secret` a row holds: the realm's SMTP password and `XOAUTH2` client secret, its identifier secret, identity provider client secrets and private keys, LDAP bind passwords, OTP seeds, realm key material, stored brokered tokens, the subject and bodies of queued e-mails (action links, codes), and the secret notes of logins |
 | Cipher | AES-256-GCM-SIV (RFC 8452) with a random 96-bit nonce per value (`kc_crypto::SealingKey`); a repeated nonce reveals no more than that two values were equal |
 | Data keys | one per tenant, versioned (`data_keys`), made on the tenant's first transaction and stored only wrapped |
-| Key encryption keys | outside the database, behind the `kc_storage::KeyEncryptionKey` port; the server reads them from files |
+| Key encryption keys | outside the database, behind the `kc_storage::KeyEncryptionKey` port: key files the server reads, or keys of a Transit engine (OpenBao, Vault) that never leave it |
 | Stored form | `$kc-sealed$v1$<data key version>$<base64url(nonce, ciphertext, tag)>` |
 | Binding | a sealed value opens only for `kc-sealed$v1$<tenant id>$<data key version>`, a wrapped data key unwraps only for `kc-data-key$v1$<tenant id>$<version>`: values copied into another tenant's rows do not open |
 
@@ -282,7 +282,56 @@ PostgreSQL's key files, a root-owned file may be readable by its group, which is
 mounts a secret for a pod's `fsGroup`. A key's id is
 stored next to every data key it wraps, so a key keeps its id: up to 128 printable ASCII
 characters other than space, unique among the configured keys. New data keys are wrapped with
-`key`; `previous` keys still unwrap the data keys they wrapped.
+`key`; `previous` keys still unwrap the data keys they wrapped. At startup the current key wraps
+and unwraps a random key, and the server does not start when it cannot.
+
+### Keys in a Transit engine
+
+A key of the Transit secrets engine of OpenBao or Vault wraps data keys without ever leaving the
+engine. Keycloak has nothing like it: its Vault SPI reads single secrets from a vault, while its
+database stays unencrypted.
+
+```toml
+[storage.encryption.key]
+id = "openbao-1"
+
+[storage.encryption.key.transit]
+address = "https://openbao.example.com:8200"
+key = "kikkuroku"                # an aes256-gcm96 (the default) or chacha20-poly1305 key
+# mount = "transit"              # where the engine is mounted
+# namespace = "iam"              # X-Vault-Namespace, on servers with namespaces
+# ca_file = "/run/secrets/openbao-ca.pem"
+# timeout_secs = 5
+auth = { method = "jwt", mount = "kubernetes", role = "kikkuroku", jwt_file = "/var/run/secrets/openbao/token" }
+# or: auth = { method = "token", token_file = "/vault/secrets/token" }
+```
+
+- **Wrapping** is the engine's `encrypt` with the data key as plaintext and the context
+  (`kc-data-key$v1$<tenant id>$<version>`) as associated data, so a wrapped data key unwraps
+  only for its tenant and version; the stored form is the engine's ciphertext
+  (`vault:v<key version>:…`). Unwrapping is `decrypt` with the same context. The policy needs
+  `update` on `<mount>/encrypt/<key>` and `<mount>/decrypt/<key>`, nothing else; the key must
+  not be `derived`.
+- **Auth.** `token` reads `token_file` for every request, so an OpenBao or Vault agent (or the
+  CSI provider) may renew it. `jwt` logs in at the `jwt` or `kubernetes` auth method mounted at
+  `mount` as `role`, with the JWT in `jwt_file` read anew at every login (a projected service
+  account token rotates), keeps the token until two thirds of its lease passed, and logs in
+  again once when the server refuses the token (revoked, or lost to a restart).
+- **Failures.** The server not reached, a timeout, a 5xx or 429 answer (a sealed or overloaded
+  server) are `ErrorKind::Unavailable` (503, retryable); refusals (403 after the one new login,
+  a ciphertext that does not open for the context) are `ErrorKind::Encryption`. Data keys stay
+  unwrapped in memory for five minutes, so a short outage of the engine only stops new tenants
+  and tenants not used for that long. A plain `http` address is allowed (a sidecar on the pod's
+  loopback) and warned about.
+- **Rotation.** Rotating the key in the engine needs nothing here: new data keys are wrapped
+  with its newest version, older versions still unwrap theirs (`--rotate-data-keys` gives every
+  tenant a data key wrapped with the newest version). Raising the key's
+  `min_decryption_version` would lock out data keys wrapped with older versions, which stay
+  until deleting unused data keys exists. Moving to another engine or key is the same as for key
+  files: configure it as `key`, the old one in `previous`, run `kc-server rekey`, then drop the
+  old one.
+- **Several instances** use the same key and log in on their own; nothing is shared between
+  them but the engine.
 
 ### Rekeying
 
@@ -311,8 +360,8 @@ Rotating the key encryption key: add the new key file, configure it as `key` wit
 run `kc-server rekey` to seal the secrets stored before.
 
 Not done yet: deleting data keys nothing is sealed with any more, rekeying on a schedule, key
-encryption keys in a cloud KMS. Not sealed yet: settings of custom components (string maps of
-extensions).
+encryption keys in the KMS of a cloud provider (AWS KMS, Google Cloud KMS, Azure Key Vault). Not
+sealed yet: settings of custom components (string maps of extensions).
 
 Logins keep secrets apart from their other notes (`AuthenticationSession::secret_notes`): the
 seed of a code generator being set up (Keycloak's `totpSecret` note) and the nonce and PKCE
