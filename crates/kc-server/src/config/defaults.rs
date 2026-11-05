@@ -33,6 +33,7 @@ pub(super) const MANAGEMENT_PORT: u16 = 9000;
 pub(super) const SHUTDOWN_DELAY_SECS: u64 = 1;
 pub(super) const SHUTDOWN_TIMEOUT_SECS: u64 = 10;
 pub(super) const SYSTEM_TENANT: &str = "system";
+pub(super) const THEME_RELOAD_INTERVAL_SECS: NonZeroU64 = nonzero_u64(2);
 pub(super) const CACHE_MAX_ENTRIES: u64 = 100_000;
 pub(super) const CACHE_TTL_SECS: u64 = 300;
 pub(super) const CACHE_USER_TTL_SECS: u64 = 30;

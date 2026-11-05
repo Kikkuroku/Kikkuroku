@@ -186,3 +186,39 @@ too.
   ```
 
 `kc-server schema` prints the documents' JSON Schema for editors and validators.
+
+## Login page theme
+
+Realms choose a layout, a colour, a logo and a panel picture through the admin API
+(`/settings/theme`). The operator can go further, for every realm: files in `theme.directory`
+replace the built-in theme's files of the same path. Pages are templates in `templates/`
+(`base.html` is the layout around every page, `macros.html` holds the shared pieces); the
+stylesheet and the WebAuthn script are in `static/`. `kc-server theme list` prints every path;
+`kc-server theme eject templates/login.html static/login.css --directory theme` copies built-in
+files to start from (`--force` replaces files already there). The directory is read again every
+`theme.reload_interval_secs` (2 by default), so changes take effect without a restart; files that
+do not make a theme are logged and leave the current one. A directory that makes no theme stops
+the start.
+
+- VMs: `[theme]` with `directory = "/etc/kikkuroku/theme"` in `kikkuroku.toml`.
+- Kubernetes: one ConfigMap per folder, mounted without `subPath`, so updates reach running pods:
+
+  ```yaml
+  config:
+    theme:
+      directory: /theme
+  extraVolumes:
+    - name: theme-templates
+      configMap:
+        name: kikkuroku-theme-templates
+    - name: theme-static
+      configMap:
+        name: kikkuroku-theme-static
+  extraVolumeMounts:
+    - name: theme-templates
+      mountPath: /theme/templates
+      readOnly: true
+    - name: theme-static
+      mountPath: /theme/static
+      readOnly: true
+  ```

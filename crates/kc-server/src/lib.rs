@@ -32,6 +32,7 @@ mod state;
 mod storage;
 pub mod telemetry;
 pub mod tenancy;
+pub mod theme;
 pub mod transfer;
 mod user_mails;
 pub mod webhook;

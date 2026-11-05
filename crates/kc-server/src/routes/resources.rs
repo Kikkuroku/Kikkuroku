@@ -35,14 +35,15 @@ pub(crate) struct Version {
     digest: String,
 }
 
-/// The theme's asset `name`. A page of another release names another digest; it gets this
-/// release's asset, not kept, rather than none.
+/// The theme's asset `name`. A page of another release, or of the theme before the operator
+/// changed it, names another digest; it gets the current asset, not kept, rather than none.
 pub(crate) async fn asset(State(state): State<AppState>, Path(target): Path<Target>) -> Response {
-    match state.oidc().theme.asset(&target.name) {
+    let theme = state.oidc().theme.current();
+    match theme.asset(&target.name) {
         Some(asset) => file(
             asset.media_type(),
             caching(asset.digest() == target.digest),
-            asset.content(),
+            asset.content().to_vec(),
         ),
         None => StatusCode::NOT_FOUND.into_response(),
     }

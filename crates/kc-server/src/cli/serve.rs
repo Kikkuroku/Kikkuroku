@@ -23,6 +23,7 @@ use crate::extension::Extensions;
 use crate::health::{Draining, HealthMonitor};
 use crate::jobs::FollowsInvalidations;
 use crate::telemetry::{Metrics, PoolStatistics};
+use crate::theme::{self, ThemeCell};
 use crate::transfer;
 use crate::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_storage};
 
@@ -60,17 +61,8 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     }))
     .await??;
     let metrics = metrics.sampling(&storage);
-    let trust = smtp_trust(&config).await?;
-    let oidc = OidcServices::trusting(&config, &extensions, trust)?;
-    let oidc = match &config.client_certificates {
-        Some(certificates) => OidcServices {
-            client_certificates: Some(Arc::new(
-                ClientCertificates::load(certificates, &config.http.proxies).await?,
-            )),
-            ..oidc
-        },
-        None => oidc,
-    };
+    let theme = Arc::new(theme::initial(&config.theme).await?);
+    let oidc = oidc_services(&config, &extensions, theme.clone()).await?;
     let public = TcpListener::bind(config.http.bind).await?;
     let management = TcpListener::bind(config.management.bind).await?;
     tracing::info!(
@@ -90,6 +82,14 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     );
     let upkeep =
         jobs::spawn_metrics_upkeep(metrics.clone(), Metrics::UPKEEP_INTERVAL, shutdown.clone());
+    let theme_reload = config.theme.directory.clone().map(|directory| {
+        jobs::spawn_theme_reload(
+            theme,
+            directory,
+            Duration::from_secs(config.theme.reload_interval_secs.get()),
+            shutdown.clone(),
+        )
+    });
     let invalidations = storage
         .invalidations
         .clone()
@@ -130,10 +130,31 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     federation_sync.await?;
     monitor.await?;
     OptionFuture::from(invalidations).await.transpose()?;
+    OptionFuture::from(theme_reload).await.transpose()?;
     signals.await?;
     public?;
     management?;
     Ok(())
+}
+
+/// The protocol services `config` asks for, rendering pages with `theme`.
+async fn oidc_services(
+    config: &ServerConfig,
+    extensions: &Extensions,
+    theme: Arc<ThemeCell>,
+) -> Result<OidcServices, BoxError> {
+    let trust = smtp_trust(config).await?;
+    let client_certificates = match &config.client_certificates {
+        Some(certificates) => Some(Arc::new(
+            ClientCertificates::load(certificates, &config.http.proxies).await?,
+        )),
+        None => None,
+    };
+    Ok(OidcServices {
+        theme,
+        client_certificates,
+        ..OidcServices::trusting(config, extensions, trust)?
+    })
 }
 
 /// The health monitor of the instance, watching its cache, pool and background jobs.

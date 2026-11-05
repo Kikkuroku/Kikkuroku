@@ -887,7 +887,7 @@ pub(super) async fn texts(
             .get(ACCEPT_LANGUAGE)
             .and_then(|value| value.to_str().ok()),
         &request.realm,
-        &state.oidc().theme.locales(),
+        &state.oidc().theme.current().locales(),
     );
     let texts = request
         .tx
@@ -919,7 +919,12 @@ pub(super) fn html(
         tracing::error!("no randomness for the page's nonce");
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
-    match state.oidc().theme.render(view, audience, nonce.expose()) {
+    match state
+        .oidc()
+        .theme
+        .current()
+        .render(view, audience, nonce.expose())
+    {
         Ok(html) => with_headers(
             (status, [(CONTENT_TYPE, MediaType::Html.as_str())], html).into_response(),
             framed_page_headers(&site.realm, &frame_sources(view))

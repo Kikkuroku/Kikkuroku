@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -13,6 +14,7 @@ use tokio_stream::wrappers::IntervalStream;
 use tokio_util::sync::CancellationToken;
 
 use crate::telemetry::{self, Metrics};
+use crate::theme::{self, ThemeCell};
 
 mod claims;
 mod event_outbox;
@@ -92,6 +94,21 @@ pub fn spawn_metrics_upkeep(
     spawn_every(every, shutdown, move || {
         metrics.run_upkeep();
         std::future::ready(())
+    })
+}
+
+/// Reads the operator's theme `directory` again `every` so often, swapping changed files into
+/// `theme`.
+pub fn spawn_theme_reload(
+    theme: Arc<ThemeCell>,
+    directory: PathBuf,
+    every: Duration,
+    shutdown: CancellationToken,
+) -> JoinHandle<()> {
+    spawn_every(every, shutdown, move || {
+        let theme = theme.clone();
+        let directory = directory.clone();
+        async move { theme::reload(&theme, &directory).await }
     })
 }
 

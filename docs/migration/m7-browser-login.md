@@ -96,6 +96,24 @@
   whose digest is not the file's (a page of another release, during a rolling update) gets this
   release's file with `no-cache` rather than a 404; an unknown name gets a 404. Keycloak serves
   `/resources/{version}/{type}/{theme}/…` once per installation, cached for a year.
+- The operator replaces the built-in theme's files for every realm (open decision 6):
+  `theme.directory` holds `templates/` (the pages, the `base.html` layout, the `macros.html`
+  components) and `static/` (the stylesheet and the WebAuthn script); each file there replaces the
+  built-in one of the same path, the others stay built in, and files of other paths are logged
+  and ignored.
+  - `kc-server theme list` prints the paths; `kc-server theme eject <path>…` copies built-in files
+    into the directory to start from, never over a file there unless `--force`.
+  - The directory is read with non-blocking I/O at the start, where files that do not make a
+    theme (a template that does not parse) stop the server, and again every
+    `theme.reload_interval_secs`: a changed directory is built off the runtime's threads and
+    swapped in (`ThemeCell`, an `ArcSwap` read once per page); files that make no theme are
+    logged once and leave the last good theme. A changed stylesheet comes at a new digest; pages
+    rendered before name the old one and get the current file with `no-cache`.
+  - Each instance reads its own directory, so instances behind one address should mount the
+    same files (one ConfigMap per folder, see `deploy/README.md`); while a change propagates,
+    instances may briefly show different versions.
+  - Operator templates run with the page's nonce like the built-in ones: the directory is the
+    operator's, not a tenant's, which is why tenants get typed settings only.
 - Realms choose their look with typed settings only (open decision 6): `Realm::theme`
   (`ThemeSettings`), in the admin API at `/settings/theme` (`{"layout", "seed"}`), stored with
   the realm's other settings.

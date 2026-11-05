@@ -279,8 +279,11 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       served by digest *(`/settings/theme`, `realm.css` in the `kc.realm` layer; logo and panel
       picture uploaded to `…/settings/theme/{logo,panel}`, stored per realm by SHA-256 and served
       from the realm's resources, sandboxed)*
-- [ ] Operator theme directory: components, layouts and CSS replaced file by file, reloaded
+- [x] Operator theme directory: components, layouts and CSS replaced file by file, reloaded
       live; `kc-server theme eject <component>` copies a built-in one to start from
+      *(`theme.directory` with `templates/` and `static/`, read again every
+      `theme.reload_interval_secs`, the last good theme kept; `kc-server theme list` and
+      `theme eject <path>…`)*
 - [x] Pages: login, identity-first username and password, OTP with credential choice, configure
       TOTP (server-side QR code as SVG)
 - [x] Pages: update password, update profile, terms, consent, logout confirmation, error/info,

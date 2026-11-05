@@ -515,3 +515,20 @@ fn the_impersonation_endpoint_is_off_until_enabled() {
         Ok(())
     });
 }
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn the_theme_directory_is_unset_until_configured() {
+    Jail::expect_with(|jail| {
+        assert_eq!(ServerConfig::default().theme.directory, None);
+        jail.set_env("KC_THEME__DIRECTORY", "/etc/kc/theme");
+        jail.set_env("KC_THEME__RELOAD_INTERVAL_SECS", "10");
+        let config: ServerConfig = ServerConfig::figment(None).extract()?;
+        assert_eq!(config.theme.directory, Some(PathBuf::from("/etc/kc/theme")));
+        assert_eq!(config.theme.reload_interval_secs.get(), 10);
+        Ok(())
+    });
+}

@@ -25,6 +25,11 @@ instance alone.
   outdated configuration or users when an invalidation is lost (see "Publishing after commit"
   in [m2-cache.md](m2-cache.md)).
 - `cache.invalidation = "local"` with PostgreSQL is for exactly one instance.
+- The operator's theme directory is per instance, not in the storage: every instance reads its
+  own copy (mount the same ConfigMaps), and a changed file reaches each within
+  `theme.reload_interval_secs` of its arrival there. Pages name assets by digest, and a digest an
+  instance does not hold gets its current file with `no-cache`, so instances showing different
+  versions for a moment break no page (m7-browser-login.md).
 
 ## Periodic jobs
 
