@@ -149,6 +149,11 @@ impl LdapMappers {
         }
     }
 
+    /// The provider ids of the kinds.
+    pub fn kinds(&self) -> impl Iterator<Item = &str> {
+        self.kinds.keys().map(String::as_str)
+    }
+
     /// The mappers the LDAP mapper `components` configure, in their order; `Misconfigured` for
     /// a kind the server does not know, whose grants would otherwise be taken away unseen.
     pub(crate) fn configured(

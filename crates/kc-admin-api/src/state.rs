@@ -17,6 +17,7 @@ use crate::auth::{AdminAuthorizer, PermissionAuthorizer};
 use crate::components::{NoRealmComponents, RealmComponents};
 use crate::error::AdminError;
 use crate::invitation::{InvitationDelivery, NoDelivery};
+use crate::representation::ProviderCatalog;
 use crate::user_mail::{NoUserMail, UserMailDelivery};
 use crate::vocabulary::limit;
 
@@ -72,6 +73,7 @@ pub struct AdminState {
     default_limits: TenantLimits,
     components: Arc<dyn RealmComponents>,
     document_limit: usize,
+    providers: ProviderCatalog,
 }
 
 impl AdminState {
@@ -96,7 +98,18 @@ impl AdminState {
             default_limits: TenantLimits::default(),
             components: Arc::new(NoRealmComponents),
             document_limit: limit::DOCUMENT_BYTES,
+            providers: ProviderCatalog::default(),
         }
+    }
+
+    /// Lists `providers` as the installation's (`GET server-info`); without it, none.
+    #[must_use]
+    pub fn with_providers(self, providers: ProviderCatalog) -> Self {
+        Self { providers, ..self }
+    }
+
+    pub(crate) fn providers(&self) -> &ProviderCatalog {
+        &self.providers
     }
 
     /// Runs the WebAssembly components realms install with `components`; without it, none.

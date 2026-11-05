@@ -19,6 +19,11 @@ pub struct RequiredActions {
 }
 
 impl RequiredActions {
+    /// The ids of the providers.
+    pub fn ids(&self) -> impl Iterator<Item = &ProviderId> {
+        self.providers.keys()
+    }
+
     /// The built-in required actions, registering WebAuthn credentials with the built-in
     /// verifier.
     pub fn built_in() -> Self {

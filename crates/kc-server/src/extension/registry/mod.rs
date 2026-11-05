@@ -1,15 +1,18 @@
+mod catalog;
+
 use std::fmt;
 use std::sync::Arc;
 
 use axum::Router;
 use axum::routing::MethodRouter;
 use kc_admin_api::AdminAuthorizer;
-use kc_authn::builtin::with_human_checks;
+use kc_authn::builtin::{self, with_human_checks};
 use kc_authn::{
     HumanCheck, HumanChecks, Provider, Registry, RequiredActionProvider, RequiredActions,
 };
 use kc_broker::{
     Connectors, CustomIdpMapper, IdentityProviderConnector, IdpMappers, Presets, ProviderPreset,
+    with_first_login_steps, with_link_action,
 };
 use kc_core::user_profile::{AsyncValidator, CustomValidator, ValidatorRegistry};
 use kc_core::{EventListener, EventPublisher, EventSink};
@@ -224,18 +227,23 @@ impl Extensions {
     /// The built-in LDAP federation with the built-in and the extensions' mappers, and the
     /// extensions' kinds of provider, which replace those of the same id.
     pub fn federations(&self) -> Federations {
-        let mappers = self
-            .ldap_mappers
+        self.user_federations.iter().cloned().fold(
+            Federations::default().with(
+                component::LDAP,
+                Arc::new(LdapUserFederation::new(self.ldap_mappers())),
+            ),
+            |federations, (id, kind)| federations.with(id.as_str(), kind),
+        )
+    }
+
+    /// The built-in LDAP mappers and the extensions'.
+    fn ldap_mappers(&self) -> LdapMappers {
+        self.ldap_mappers
             .iter()
             .cloned()
             .fold(LdapMappers::built_in(), |mappers, (id, kind)| {
                 mappers.with(id.as_str(), kind)
-            });
-        self.user_federations.iter().cloned().fold(
-            Federations::default()
-                .with(component::LDAP, Arc::new(LdapUserFederation::new(mappers))),
-            |federations, (id, kind)| federations.with(id.as_str(), kind),
-        )
+            })
     }
 
     /// A dependency readiness waits for, reported under `id`.
@@ -287,6 +295,18 @@ impl Extensions {
                 .collect(),
             ..self
         }
+    }
+
+    /// Every step of authentication flows: the built-in ones, the first broker login's, those
+    /// running the human checks and the extensions'.
+    pub(crate) fn flow_steps(&self) -> Registry {
+        self.registry(with_first_login_steps(builtin::built_in()))
+    }
+
+    /// Every required action: the built-in ones, linking a brokered account and the
+    /// extensions'.
+    pub(crate) fn all_required_actions(&self) -> RequiredActions {
+        self.required_actions(with_link_action(RequiredActions::built_in()))
     }
 
     /// `base` with the steps running the human checks and the extensions' steps.

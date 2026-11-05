@@ -119,7 +119,7 @@ pub use self::saml_provider::{
     SamlPrincipalRepresentation, SamlProviderRepresentation, SamlServiceRepresentation,
     SignedRequestsRepresentation,
 };
-pub use self::server_info::ServerInfoRepresentation;
+pub use self::server_info::{ExtensionPoint, ProviderCatalog, ServerInfoRepresentation};
 pub use self::session::{
     SessionKindRepresentation, UserConsentRepresentation, UserSessionRepresentation,
 };
