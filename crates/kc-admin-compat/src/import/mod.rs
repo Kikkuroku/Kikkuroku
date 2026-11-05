@@ -2,6 +2,7 @@
 
 pub(crate) mod mappers;
 mod representation;
+mod scope_mappings;
 
 use axum::Json;
 use axum::http::header::LOCATION;

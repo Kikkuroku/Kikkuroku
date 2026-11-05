@@ -93,6 +93,7 @@ transaction, so an import either completes or leaves nothing behind.
 | `roles.realm` with `composites` | `roles` |
 | `clients` as `POST /clients` takes them, with written secrets, and `roles.client` | `clients` with their `roles` and `protocolMappers` (below); default and optional client scopes by name |
 | users with `serviceAccountClientId` | `serviceAccountRoles` of that client |
+| `scopeMappings` (realm roles) and `clientScopeMappings` (client roles by their `clientId`), for a `client` or a `clientScope` | `scopeMappings` of that client or client scope, merged per holder; mappings of `realm-management` and `admin-cli` and of Keycloak's own clients, and roles of Keycloak's own clients, are left out; a holder the export does not hold fails the import |
 | `groups` with `subGroups`, attributes and role mappings | `groups` |
 | `users` with credentials (exported PBKDF2/Argon2 hashes, or plain `value`s), required actions, groups and role mappings | `users`; plain passwords are checked against the new realm's password policy and hashed by the server |
 
@@ -134,7 +135,7 @@ Differences to the previous call-by-call import:
 - A client's default or optional scope must be one of the export's client scopes or the realm's.
 
 Not imported yet: realm settings (token lifespans, sessions, login switches, password policy,
-brute force, events), scope mappings, identity
+brute force, events), identity
 providers, user federation, flows, the user profile component, organizations, and the
 `realm-management` roles Keycloak has but keycloak-rs does not (`create-client`,
 `view-identity-providers`, `manage-identity-providers`, `view-authorization`,

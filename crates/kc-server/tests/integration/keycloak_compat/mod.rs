@@ -4,6 +4,7 @@ mod client_attributes;
 mod impersonation;
 mod password_policy;
 mod protocol_mappers;
+mod scope_mappings;
 
 use axum::Router;
 use axum::body::Body;
