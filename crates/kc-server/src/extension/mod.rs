@@ -125,6 +125,7 @@ pub fn configure(
                 .register(configured, &ExtensionConfig(section))
                 .map_err(|err| err.of(extension.name()))
         })
+        .and_then(Extensions::checked_routes)
 }
 
 /// Whether the configuration section `section` belongs to the extension `name`, ignoring case;

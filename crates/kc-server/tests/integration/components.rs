@@ -227,6 +227,36 @@ async fn the_operator_s_components_are_listed_at_their_extension_points() {
 }
 
 #[tokio::test]
+async fn bodies_are_read_only_for_a_component_and_within_its_limit() {
+    let directory = Directory::new().await;
+    let app = server(&directory, "claim").await;
+    let post = |extension: &str, bytes: usize| {
+        Request::post(format!("/t/{TENANT}/realms/{REALM}/ext/{extension}/echo"))
+            .body(Body::from(vec![b'x'; bytes]))
+            .unwrap()
+    };
+    let oversized = 2 * 1024 * 1024;
+
+    let nobody = app
+        .clone()
+        .oneshot(post("missing", oversized))
+        .await
+        .unwrap();
+    assert_eq!(
+        nobody.status(),
+        StatusCode::NOT_FOUND,
+        "no component, no body read"
+    );
+
+    let too_large = app
+        .clone()
+        .oneshot(post(COMPONENT, oversized))
+        .await
+        .unwrap();
+    assert_eq!(too_large.status(), StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
 async fn a_component_maps_access_tokens_with_its_settings_from_the_configuration() {
     let directory = Directory::new().await;
     let app = server(&directory, "claim").await;

@@ -1,4 +1,5 @@
 mod catalog;
+mod routes;
 
 use std::fmt;
 use std::sync::Arc;
@@ -385,6 +386,7 @@ impl Extensions {
             .chain(provider_ids_of(&self.ldap_mappers))
             .chain(provider_ids_of(&self.health_checks))
             .chain(provider_ids_of(&self.component_routes))
+            .chain(self.route_ids())
             .collect()
     }
 

@@ -202,7 +202,8 @@ are the pool's size: calls beyond them wait.
 The operator's are the defaults of `components.cpu_millis` (for every world for now),
 `components.wall_millis`, `components.memory_mib`, `components.concurrency`,
 `components.http_requests`, `components.http_max_bytes` and `components.http_timeout_secs`;
-calls hold at
+`components.request_max_bytes` (1 MiB) bounds the bodies routes are given, for both. Calls hold
+at
 most concurrency × memory (1 GiB by default), which pods are sized for. The tenants' are the
 defaults of `components.realms.module_max_bytes`, `components.realms.cpu_millis` (for every
 world for now), `components.realms.wall_millis`, `components.realms.memory_mib` and
@@ -383,20 +384,23 @@ it unset, uploads are refused.
 - **Routes:** a component exporting `route` (world `route-component`, `log` and `http`
   imported) answers every method at `…/realms/{realm}/ext/{name}` and below: the operator's
   component of that name in every realm, else the realm's enabled installation; anything else
-  is `404`. Static routes of compiled-in extensions under `/ext/` go first. The interface is
+  is `404`. Static routes of compiled-in extensions under `/ext/` go first: their first segment
+  must be fixed (a parameter there could not be told from a component's name, and the server
+  refuses to start), may not be an operator's component, and is a name realms' components
+  cannot take. The interface is
   the server's own, a request record in and a response record out, like `http.send` and for the
   same reasons: bounded bodies and no streams to pin. The component gets the method, the path
   below its prefix, the query, the headers, the body and its installation settings.
-  - The body is read, at most `components.http_max_bytes` (1 MiB, else `413`), before the
-    request's transaction opens; the component is found and the token checked, and the
-    transaction ends before the component runs, so no transaction waits on it.
+  - The component is found and the token checked first, and the transaction ends before the
+    body is read, at most `components.request_max_bytes` (1 MiB, else `413`): a request to no
+    component costs no memory, whatever its body, and no transaction waits on the component.
   - Credentials stay with the server: `Cookie`, `Authorization` and the headers of one
     connection are not passed on. A request with a valid access token of the realm passes its
     subject instead (`userId`, `username`, `clientId`, `scope`, `sessionId`); an invalid one is
     `401` before the component runs; none is anonymous.
   - Answers run in the identity provider's origin, so the server owns their security.
-    - A status outside 100–599, a body over the same limit, more than 64 headers or a malformed
-      header fails the answer.
+    - A status outside 200–599 (an informational one cannot end the exchange), a body over
+      `components.http_max_bytes`, more than 64 headers or a malformed header fails the answer.
     - Only headers about the body (`Content-Type`, `-Language`, `-Disposition`, `-Encoding`,
       `-Range`, `Accept-Ranges`), caching (`Cache-Control`, `Expires`, `ETag`, `Last-Modified`,
       `Vary`, `Age`, `Pragma`), redirects and challenges (`Location`, `WWW-Authenticate`,
