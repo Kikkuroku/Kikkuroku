@@ -993,6 +993,7 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
       named only with `telemetry.realm_labels`)
 - [x] Tenants' components: settings per use checked when written (protocol mappers, identity
       provider mappers and profile validations naming an installation, through the admin API)
+      and imported (the mappers of realm and tenant documents, dry runs included)
 - [x] Tenants' components: quotas per tenant (installations, stored module bytes)
 - [ ] Tenants' components: limits per tenant
 - [x] Realm routes as components (world `route-component`, the server's own request and

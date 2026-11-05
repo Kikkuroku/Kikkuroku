@@ -8,8 +8,8 @@ use kc_model::{Limit, TenantLimits};
 use serde_json::{Value, json};
 
 use super::{
-    API_KEY, Components, ENDPOINT, EXTENSIONS, NAME, SECRET, harness, installation, limited,
-    module, uploaded,
+    API_KEY, CLAIM, Components, ENDPOINT, EXTENSIONS, NAME, SECRET, VERSATILE, harness,
+    installation, limited, module, uploaded,
 };
 use crate::common::{ADMIN_REALM, Harness, REALM, SYSTEM, TENANT, admin_path};
 use crate::quotas::assert_quota_reached;
@@ -19,6 +19,7 @@ const COPY: &str = "copy";
 const IMPORTED: &str = "imported";
 const ENDPOINT_URL: &str = "https://api.example.com";
 const MOVED: &str = "initech";
+const LABEL: &str = "tier";
 
 fn realm_path(realm: &str, suffix: &str) -> String {
     format!("/t/{TENANT}/admin/v1/realms/{realm}{suffix}")
@@ -353,4 +354,136 @@ async fn documents_beyond_the_server_s_limit_are_refused() {
         "{}",
         refused.body
     );
+}
+
+/// A realm document whose client scope, client and identity provider each have a mapper naming
+/// `provider` with `config`.
+fn using(realm: &str, provider: &str, config: &Value) -> Value {
+    let mapper = json!({"mapping": {"type": "custom", "provider": provider, "config": config}});
+    json!({"version": 1, "realm": {"name": realm},
+           "clientScopes": [{"name": "billing", "protocolMappers": {LABEL: mapper}}],
+           "clients": [{"clientId": "web",
+                        "oidc": {"redirectUris": ["https://app.example.com/cb"]},
+                        "protocolMappers": {LABEL: mapper}}],
+           "identityProviders": [{"alias": "corp",
+                                  "config": {"type": "oidc", "issuer": "https://idp.example.com",
+                                             "clientId": "keycloak-rs",
+                                             "clientAuthentication": {"method": "private_key_jwt",
+                                                                      "algorithm": "RS256"}},
+                                  "mappers": {LABEL: mapper}}]})
+}
+
+#[tokio::test]
+async fn imported_uses_are_checked_against_the_components_they_name() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    super::installed(&harness, &admin, VERSATILE, VERSATILE).await;
+    super::installed(&harness, &admin, NAME, NAME).await;
+    let imports = |query: &str| admin_path(&format!("/imports{query}"));
+    let good = json!({CLAIM: "gold"});
+    let bad = json!({CLAIM: "gold", "other": "x"});
+
+    let bad_config = harness
+        .post(
+            &imports("?dryRun=true"),
+            &admin,
+            using(REALM, VERSATILE, &bad),
+        )
+        .await;
+    assert_eq!(
+        bad_config.status,
+        StatusCode::BAD_REQUEST,
+        "{}",
+        bad_config.body
+    );
+    assert_eq!(
+        bad_config.fields(),
+        [
+            "clientScopes[0].protocolMappers.tier.mapping.config",
+            "clients[0].protocolMappers.tier.mapping.config",
+            "identityProviders[0].mappers.tier.mapping.config",
+        ]
+    );
+    let missing_point = harness
+        .post(&imports("?dryRun=true"), &admin, using(REALM, NAME, &good))
+        .await;
+    assert_eq!(
+        missing_point.fields(),
+        ["identityProviders[0].mappers.tier.mapping.provider"]
+    );
+    for provider in ["unknown", super::SERVER_PROVIDER] {
+        let passed = harness
+            .post(
+                &imports("?dryRun=true"),
+                &admin,
+                using(REALM, provider, &bad),
+            )
+            .await;
+        assert_eq!(passed.status, StatusCode::OK, "{provider}: {}", passed.body);
+    }
+
+    let imported = harness
+        .post(&imports(""), &admin, using(REALM, VERSATILE, &good))
+        .await;
+    assert_eq!(imported.status, StatusCode::OK, "{}", imported.body);
+    let skipped = harness
+        .post(
+            &imports("?strategy=skip"),
+            &admin,
+            using(REALM, VERSATILE, &bad),
+        )
+        .await;
+    assert_eq!(
+        skipped.status,
+        StatusCode::OK,
+        "what the import skips is not checked: {}",
+        skipped.body
+    );
+    let overwritten = harness
+        .post(
+            &imports("?strategy=overwrite"),
+            &admin,
+            using(REALM, VERSATILE, &bad),
+        )
+        .await;
+    assert_eq!(overwritten.fields().len(), 3, "{}", overwritten.body);
+}
+
+#[tokio::test]
+async fn uses_of_the_components_a_document_installs_are_checked() {
+    let harness = harness().await;
+    let admin = tenant_admin(&harness).await;
+    let bytes = module("greeter");
+    let hash = fingerprint(&bytes);
+    let document = |config: &Value| {
+        let mut document = using(COPY, NAME, config);
+        document["identityProviders"][0]["mappers"] = json!({});
+        document["extensions"] = json!([{"name": NAME, "module": hash,
+                                         "settings": {ENDPOINT: ENDPOINT_URL, API_KEY: SECRET}}]);
+        document["extensionModules"] = json!([{"hash": hash, "module": base64(&bytes)}]);
+        document
+    };
+
+    let refused = harness
+        .post(&realm_imports(""), &admin, document(&json!({"other": "x"})))
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert_eq!(
+        refused.fields(),
+        [
+            "clientScopes[0].protocolMappers.tier.mapping.config",
+            "clients[0].protocolMappers.tier.mapping.config",
+        ]
+    );
+    let realm = harness.get(&realm_path(COPY, ""), &admin).await;
+    assert_eq!(realm.status, StatusCode::NOT_FOUND, "nothing stays behind");
+
+    let created = harness
+        .post(
+            &realm_imports(""),
+            &admin,
+            document(&json!({CLAIM: "gold"})),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
 }

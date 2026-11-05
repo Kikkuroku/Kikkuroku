@@ -15,6 +15,7 @@ mod select;
 mod selection;
 mod steps;
 mod texts;
+mod uses;
 mod written;
 
 pub(crate) use self::entities::{imported_target, representation};
@@ -22,6 +23,7 @@ pub(crate) use self::extensions::{
     Inspection, Installations, PlannedExtensions, plan_extensions, verified_modules,
     written_modules,
 };
+pub(crate) use self::uses::component_uses;
 
 use kc_broker::Presets;
 use kc_core::user_profile::ValidatorRegistry;
