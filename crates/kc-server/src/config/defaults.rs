@@ -80,6 +80,7 @@ pub(super) const COMPONENT_MEMORY_MIB: NonZeroU32 = nonzero_u32(64);
 pub(super) const COMPONENT_CONCURRENCY: NonZeroU32 = nonzero_u32(16);
 pub(super) const COMPONENT_HTTP_REQUESTS: NonZeroU32 = nonzero_u32(8);
 pub(super) const COMPONENT_HTTP_MAX_BYTES: usize = 1024 * 1024;
+pub(super) const COMPONENT_REQUEST_MAX_BYTES: NonZeroUsize = nonzero_usize(1024 * 1024);
 pub(super) const COMPONENT_HTTP_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(10);
 pub(super) const REALM_COMPONENT_MODULE_MAX_BYTES: usize = 8 * 1024 * 1024;
 pub(super) const ADMIN_DOCUMENT_MAX_BYTES: usize = kc_admin_api::vocabulary::limit::DOCUMENT_BYTES;

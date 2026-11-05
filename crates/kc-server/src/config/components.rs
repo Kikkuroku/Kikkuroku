@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::num::{NonZeroU32, NonZeroU64};
+use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::path::PathBuf;
 
 use kc_model::Secret;
@@ -33,6 +33,9 @@ pub struct ComponentsConfig {
     pub http_requests: NonZeroU32,
     /// The largest answer to such a request read, in bytes.
     pub http_max_bytes: usize,
+    /// The largest request body a component's route is given, in bytes; read only once the
+    /// component is known.
+    pub request_max_bytes: NonZeroUsize,
     /// How long such a request may take.
     pub http_timeout_secs: NonZeroU64,
     /// Allows `http` URLs besides `https`, for development.
@@ -104,6 +107,7 @@ impl Default for ComponentsConfig {
             concurrency: defaults::COMPONENT_CONCURRENCY,
             http_requests: defaults::COMPONENT_HTTP_REQUESTS,
             http_max_bytes: defaults::COMPONENT_HTTP_MAX_BYTES,
+            request_max_bytes: defaults::COMPONENT_REQUEST_MAX_BYTES,
             http_timeout_secs: defaults::COMPONENT_HTTP_TIMEOUT_SECS,
             allow_http: false,
             private_networks: false,

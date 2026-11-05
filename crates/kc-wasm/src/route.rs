@@ -12,7 +12,9 @@ use crate::error::{WasmError, WasmErrorKind, WasmResult};
 use crate::point::ExtensionPoint;
 use crate::runtime::Runtime;
 
-const STATUSES: std::ops::RangeInclusive<u16> = 100..=599;
+/// Final statuses: an informational one (1xx) cannot end an exchange, so HTTP servers refuse
+/// to send it as the answer.
+const STATUSES: std::ops::RangeInclusive<u16> = 200..=599;
 /// Headers an answer may hold.
 const HEADERS: usize = 64;
 
