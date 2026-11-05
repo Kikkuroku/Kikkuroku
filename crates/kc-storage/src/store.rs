@@ -1,7 +1,7 @@
 use std::fmt::Debug;
 
 use async_trait::async_trait;
-use kc_model::TenantContext;
+use kc_model::{TenantContext, Timestamp};
 
 use crate::error::StorageResult;
 use crate::repository::{
@@ -76,6 +76,10 @@ pub trait TenantTransaction: Send + Sync + Debug {
 pub trait SystemTransaction: Send + Sync + Debug {
     fn tenants(&self) -> &dyn TenantRepository;
     fn job_leases(&self) -> &dyn JobLeaseRepository;
+
+    /// The storage's clock, which every instance sharing it compares its own with; the
+    /// memory store's is the process clock.
+    async fn clock(&self) -> StorageResult<Timestamp>;
 
     async fn commit(self: Box<Self>) -> StorageResult<()>;
     async fn rollback(self: Box<Self>) -> StorageResult<()>;

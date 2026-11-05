@@ -13,8 +13,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
+use crate::usage::ComponentUse;
 use crate::violation::Refusal;
-use crate::vocabulary::{field, settings};
+use crate::vocabulary::{field, point, settings};
 
 /// The attributes kept on the user itself, which take no default value.
 const ROOT_ATTRIBUTES: [&str; 4] = [
@@ -210,6 +211,32 @@ impl SettingsGroup for UserProfileRepresentation {
             },
             errors,
         )
+    }
+
+    fn component_uses(&self) -> Vec<ComponentUse<'_>> {
+        self.attributes
+            .iter()
+            .enumerate()
+            .flat_map(|(attribute, definition)| {
+                definition
+                    .validations
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(validation, rule)| match rule {
+                        ValidationRepresentation::Custom { validator, config } => {
+                            let at = FieldPath::member(field::ATTRIBUTES)
+                                .index(attribute)
+                                .at(field::VALIDATIONS)
+                                .index(validation);
+                            Some(
+                                ComponentUse::new(point::PROFILE_VALIDATOR, validator, config, at)
+                                    .with_provider_member(field::VALIDATOR),
+                            )
+                        }
+                        _ => None,
+                    })
+            })
+            .collect()
     }
 }
 

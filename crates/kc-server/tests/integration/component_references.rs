@@ -15,7 +15,7 @@ use axum::routing::get;
 use kc_crypto::{base64, sha256_hex};
 use kc_model::Secret;
 use kc_server::ServerConfig;
-use kc_server::components;
+use kc_server::components::{self, ComponentCalls};
 use kc_server::config::{ComponentsConfig, RegistryConfig};
 use serde_json::json;
 use tokio::net::TcpListener;
@@ -181,9 +181,12 @@ fn pinned(registry: &Registry) -> String {
 async fn components_are_pulled_by_digest_with_the_registry_s_token() {
     let registry = started("application/wasm", 1).await;
 
-    let loaded = components::load(&config(&registry, pinned(&registry)))
-        .await
-        .unwrap();
+    let loaded = components::load(
+        &config(&registry, pinned(&registry)),
+        &ComponentCalls::default(),
+    )
+    .await
+    .unwrap();
 
     let names: Vec<&str> = loaded.iter().map(|extension| extension.name()).collect();
     assert_eq!(names, ["who-am-i"], "`_` stands for `-`");
@@ -211,7 +214,7 @@ async fn references_that_do_not_match_what_the_registry_serves_are_refused() {
         (other, "does not match its digest"),
         (unpinned, "pinned by no digest"),
     ] {
-        let error = components::load(&config(&registry, reference))
+        let error = components::load(&config(&registry, reference), &ComponentCalls::default())
             .await
             .err()
             .unwrap();
@@ -219,7 +222,7 @@ async fn references_that_do_not_match_what_the_registry_serves_are_refused() {
     }
 
     let tar = started("application/vnd.oci.image.layer.v1.tar", 0).await;
-    let error = components::load(&config(&tar, pinned(&tar)))
+    let error = components::load(&config(&tar, pinned(&tar)), &ComponentCalls::default())
         .await
         .err()
         .unwrap();

@@ -19,9 +19,11 @@ use kc_storage::TenantTransaction;
 use crate::ServerConfig;
 #[cfg(not(feature = "wasm"))]
 use crate::extension::{Extension, ExtensionError, Extensions};
+use crate::transfer::ImportProviders;
 
 #[cfg(feature = "wasm")]
 mod answering;
+mod calls;
 #[cfg(feature = "wasm")]
 mod observed;
 #[cfg(feature = "wasm")]
@@ -32,6 +34,8 @@ mod pull;
 mod realm;
 mod routes;
 
+pub use self::calls::ComponentCalls;
+pub(crate) use self::calls::{CallCounts, ComponentOrigin};
 #[cfg(feature = "wasm")]
 pub use self::operator::load;
 #[cfg(feature = "wasm")]
@@ -116,6 +120,16 @@ impl RealmProviders {
         }
     }
 
+    /// `providers`, also compiling the modules of realms' components and asking the profile
+    /// validators realms install.
+    pub fn imports(&self, providers: ImportProviders) -> ImportProviders {
+        ImportProviders {
+            validators: self.validators(providers.validators),
+            components: self.admin(),
+            ..providers
+        }
+    }
+
     /// `events`, also queueing events for the sinks realms install.
     pub fn events(&self, events: EventPublisher) -> EventPublisher {
         match &self.points {
@@ -148,6 +162,7 @@ pub fn realms(config: &ServerConfig, _: &Extensions) -> Result<RealmProviders, E
 #[cfg(not(feature = "wasm"))]
 pub fn load(
     config: &ServerConfig,
+    _: &ComponentCalls,
 ) -> std::future::Ready<Result<Vec<Box<dyn Extension>>, ExtensionError>> {
     let components = &config.components;
     std::future::ready(

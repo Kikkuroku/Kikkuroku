@@ -26,15 +26,15 @@ use super::{
 };
 
 const OTHER_TENANT: &str = "beta";
-const BACKEND: &str = "backend";
-const BACKEND_SECRET: &str = "backend-secret";
+pub(super) const BACKEND: &str = "backend";
+pub(super) const BACKEND_SECRET: &str = "backend-secret";
 const API_KEY: &str = "an api key of acme";
 const ATTEMPTS: u32 = 200;
 const PAUSE: Duration = Duration::from_millis(10);
 
 /// The client [`BACKEND`] of `realm`, whose access tokens the realm's mapper [`NAME`] maps with
 /// `behaviour`; its service account is in the team `red`.
-async fn backend(store: &dyn Store, realm: &Realm, behaviour: &str) {
+pub(super) async fn backend(store: &dyn Store, realm: &Realm, behaviour: &str) {
     let mapper = ProtocolMapper::new(
         Mapping::Custom(CustomMapping {
             provider: NAME.parse().unwrap(),

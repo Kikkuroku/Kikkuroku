@@ -1,5 +1,6 @@
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
 
 use kc_admin_api::components::RealmComponents;
 use kc_authn::{FlowEngine, HumanChecks, RequiredActions, builtin};
@@ -33,7 +34,7 @@ use crate::config::{BrokeringConfig, ServerConfig};
 use crate::email_events::{EMAIL_LISTENER, EmailEventListener};
 use crate::error::ApiError;
 use crate::extension::Extensions;
-use crate::health::{Draining, Readiness};
+use crate::health::{ClockSkew, Draining, HealthBoard, HealthMonitor, StorageClock};
 use crate::hosts::SystemHosts;
 use crate::jobs::OutboxWaker;
 use crate::jwks::HttpJwks;
@@ -88,6 +89,7 @@ pub struct AppState {
     outbox: OutboxWaker,
     events: EventPublisher,
     draining: Draining,
+    health: HealthBoard,
     limiter: Arc<RequestLimiter>,
 }
 
@@ -267,6 +269,7 @@ impl AppState {
             outbox: OutboxWaker::default(),
             events: EventPublisher::default(),
             draining: Draining::default(),
+            health: HealthBoard::default(),
             limiter: Arc::new(RequestLimiter::default()),
         }
         .wired()
@@ -404,12 +407,38 @@ impl AppState {
         &self.limiter
     }
 
-    pub(crate) fn readiness(&self) -> Readiness<'_> {
-        Readiness {
-            store: self.shared_store(),
-            checks: self.extensions.health_checks(),
-            draining: &self.draining,
-        }
+    pub fn health(&self) -> &HealthBoard {
+        &self.health
+    }
+
+    pub(crate) fn health_interval(&self) -> Duration {
+        Duration::from_secs(self.config.health.interval_secs.get())
+    }
+
+    /// A monitor of the storage, the extensions' checks and, when the server runs any, its
+    /// components, publishing to [`Self::health`]; add the cache, pool and jobs of the instance
+    /// before spawning it.
+    pub fn health_monitor(&self) -> HealthMonitor {
+        let monitor = HealthMonitor::new(
+            self.shared_store(),
+            self.health.clone(),
+            self.config.health.clone(),
+        )
+        .with_checks(self.extensions.health_checks().to_vec())
+        .with_clock(ClockSkew::new(
+            Arc::new(StorageClock(self.shared_store())),
+            Duration::from_millis(self.config.health.max_clock_skew_millis.get()),
+        ))
+        .with_event_outbox(Duration::from_secs(
+            self.config.jobs.events.interval_secs.get(),
+        ));
+        let components = &self.config.components;
+        (components.directory.is_some()
+            || !components.install.is_empty()
+            || components.realms.enabled)
+            .then(|| self.extensions.component_calls().clone())
+            .into_iter()
+            .fold(monitor, HealthMonitor::with_components)
     }
 
     /// The issuer identifier of `realm`.

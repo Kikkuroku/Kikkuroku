@@ -76,7 +76,7 @@ pub fn app(state: AppState) -> Router {
         .merge(admin::docs(&state))
         .merge(account::docs(&state));
     let routes = if state.config().management.health_on_public_port {
-        routes::health().merge(tenant_routes)
+        routes::health(health::Reasons::Hidden).merge(tenant_routes)
     } else {
         tenant_routes
     };

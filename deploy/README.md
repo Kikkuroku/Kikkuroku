@@ -43,7 +43,10 @@ networks.
 - `kc-server` as a static binary on `gcr.io/distroless/static-debian13:nonroot`: no libc, no
   shell, user 65532.
 - Ports 8080 (public) and 9000 (management: `/health/live`, `/health/started`,
-  `/health/ready`, `/metrics`).
+  `/health/ready`, `/health`, `/metrics`). The probes read the report of a background monitor
+  (`health.interval_secs`) and never reach the database; `/health/live` fails only when that
+  monitor stalls, `/health/ready` when this instance cannot serve (storage, draining, clock
+  skew), not when one tenant has a problem. See `docs/migration/m21-ha.md` "Health and probes".
 - Command: `serve` by default; `migrate`, `import`, `export`, `rekey`, `schema` as arguments.
 - Runs with a read-only root file system and no capabilities.
 

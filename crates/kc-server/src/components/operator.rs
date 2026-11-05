@@ -16,23 +16,24 @@ use serde_json::Value;
 use tokio::fs;
 use tokio_stream::wrappers::ReadDirStream;
 
-use super::MIB;
 use super::answering::ComponentRoutes;
 use super::observed::Observed;
-use super::pull;
+use super::{ComponentCalls, ComponentOrigin, MIB, pull};
 use crate::ServerConfig;
 use crate::config::{ComponentsConfig, resolve_reference};
 use crate::event_payload::EventPayload;
 use crate::extension::{Extension, ExtensionConfig, ExtensionError, Extensions};
-use crate::telemetry::ComponentOrigin;
 
 const COMPONENT_EXTENSION: &str = "wasm";
 const HIDDEN_PREFIX: &str = ".";
 const POINT_SEPARATOR: &str = ",";
 
 /// The components of the configured directory, by file name, and those installed by reference,
-/// by their entry, compiled; none without either.
-pub async fn load(config: &ServerConfig) -> Result<Vec<Box<dyn Extension>>, ExtensionError> {
+/// by their entry, compiled, their calls counted in `calls`; none without either.
+pub async fn load(
+    config: &ServerConfig,
+    calls: &ComponentCalls,
+) -> Result<Vec<Box<dyn Extension>>, ExtensionError> {
     let components = &config.components;
     if components.directory.is_none() && components.install.is_empty() {
         return Ok(Vec::new());
@@ -40,6 +41,7 @@ pub async fn load(config: &ServerConfig) -> Result<Vec<Box<dyn Extension>>, Exte
     let observed = Observed {
         origin: ComponentOrigin::Operator,
         realm_labels: config.telemetry.realm_labels,
+        calls: calls.clone(),
     };
     let runtime =
         Runtime::observed(limits(components), Arc::new(observed)).map_err(ExtensionError::new)?;

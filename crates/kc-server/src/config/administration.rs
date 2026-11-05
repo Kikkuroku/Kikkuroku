@@ -3,10 +3,11 @@ use std::path::PathBuf;
 use kc_model::{ClientIdentifier, ProvidedSecret, Secret, Username};
 use serde::{Deserialize, Serialize};
 
-use super::reference;
+use super::{defaults, reference};
 
-/// What the server publishes about its admin API; nothing by default.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// What the server publishes about its admin API, nothing by default, and how large the
+/// documents it imports may be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AdminConfig {
     /// Serve the admin API's OpenAPI document at `/admin/v1/openapi.json` and the JSON Schema of
@@ -14,6 +15,19 @@ pub struct AdminConfig {
     pub openapi: bool,
     /// Serve Swagger UI for that document at `/admin/v1/swagger-ui`; serves the document too.
     pub swagger_ui: bool,
+    /// The largest realm or tenant document the import endpoints take, in bytes; modules of
+    /// WebAssembly components count in base64.
+    pub document_max_bytes: usize,
+}
+
+impl Default for AdminConfig {
+    fn default() -> Self {
+        Self {
+            openapi: false,
+            swagger_ui: false,
+            document_max_bytes: defaults::ADMIN_DOCUMENT_MAX_BYTES,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

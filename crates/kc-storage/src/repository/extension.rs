@@ -18,6 +18,8 @@ pub trait ExtensionRepository: Send + Sync {
     ) -> StorageResult<Option<RealmExtension>>;
     /// Sorted by name.
     async fn list(&self, realm: RealmContext) -> StorageResult<Vec<RealmExtension>>;
+    /// How many components the realm has installed, read from storage (never a cache).
+    async fn count(&self, realm: RealmContext) -> StorageResult<u64>;
     /// Replaces the extension of its id; a module the realm does not hold is an
     /// `InvalidReference`.
     async fn update(&self, extension: RealmExtension) -> StorageResult<RealmExtension>;
@@ -29,6 +31,9 @@ pub trait ExtensionRepository: Send + Sync {
         realm: RealmContext,
         hash: &ModuleHash,
     ) -> StorageResult<Option<ExtensionModule>>;
+    /// The total size of the modules the realm stores, in bytes, read from storage (never a
+    /// cache).
+    async fn module_bytes(&self, realm: RealmContext) -> StorageResult<u64>;
     /// Deletes the modules of `realm` stored before `stored_before` that no installation runs:
     /// uploaded, but never installed. How many it deleted.
     async fn delete_unused_modules(
