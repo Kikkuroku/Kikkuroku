@@ -478,7 +478,8 @@ password = "file:/run/secrets/ghcr-token"
     `components.directory`.
   - A reference names its registry and is pinned by the digest of its manifest; one without a
     digest is refused, so every instance runs the same bytes and a moved tag changes nothing.
-- **Pulling,** when the server starts, before it serves:
+- **Pulling,** when the server starts, before it serves, every component at once (a start
+  takes as long as the slowest pull, not their sum):
   - the manifest is fetched by its digest and checked against it (an index is refused: pin
     the component's manifest);
   - then its one `application/wasm` layer, as `wkg oci push` and `oras push` write Wasm
@@ -488,7 +489,7 @@ password = "file:/run/secrets/ghcr-token"
   - `https` only, unless the registry is `insecure`; redirects to the storage of blobs are
     followed within the scheme.
 - **Registries:** `[components.registries.<name>]` gives a `host` (with its port, as
-  references name it), `username` and `password` (`env:` and `file:` references), and
+  references name it, its case aside), `username` and `password` (`env:` and `file:` references), and
   `insecure` for `http`. Names are the operator's, since hosts cannot be spelt in variable
   names.
 - **Failures:**
