@@ -9,7 +9,7 @@ use std::fmt;
 
 use kc_authn::{Message, Page};
 use kc_i18n::{Catalog, Escaping, Undefined, environment};
-use kc_model::realm::RememberMe;
+use kc_model::realm::{RememberMe, ThemeSettings};
 use kc_model::{ImageSlot, Locale, Realm, StringMap};
 use minijinja::value::Serde;
 use minijinja::{Environment, Value, context};
@@ -136,12 +136,36 @@ pub struct ProviderLink<'a> {
 #[derive(Debug, Clone, Copy)]
 pub struct Audience<'a> {
     pub realm: &'a Realm,
+    /// The settings the page shows: the realm's, or an organization's over them at a login
+    /// for the organization.
+    pub theme: &'a ThemeSettings,
+    /// The name the page shows: the realm's, or the organization's.
+    pub name: &'a str,
     pub locale: &'a Locale,
     /// The realm's own texts for `locale`; they win over the theme's.
     pub texts: &'a StringMap,
     /// The path of the realm's resources, where the pages' assets are (`{realm}/resources`),
     /// so they load from the host showing the page.
     pub resources: &'a str,
+}
+
+impl<'a> Audience<'a> {
+    /// A page of the realm itself: its settings and its display name, else its name.
+    pub fn of_realm(
+        realm: &'a Realm,
+        locale: &'a Locale,
+        texts: &'a StringMap,
+        resources: &'a str,
+    ) -> Self {
+        Self {
+            realm,
+            theme: &realm.theme,
+            name: realm.display_name.as_deref().unwrap_or(realm.name.as_str()),
+            locale,
+            texts,
+            resources,
+        }
+    }
 }
 
 /// Turns views into HTML.
@@ -390,18 +414,15 @@ impl PageRenderer for Theme {
             _ => (Links::default(), None),
         };
         let realm = audience.realm;
-        let title = realm
-            .display_name
-            .clone()
-            .unwrap_or_else(|| realm.name.to_string());
+        let theme = audience.theme;
         self.env
             .get_template(name)
             .and_then(|template| {
                 template.render(context! {
                     realm => context! {
                         name => realm.name.as_str(),
-                        title => title,
-                        layout => realm.theme.layout.as_str(),
+                        title => audience.name,
+                        layout => theme.layout.as_str(),
                         remember_me => matches!(realm.sessions.remember_me, RememberMe::Enabled(_)),
                     },
                     locale => audience.locale.as_str(),
@@ -413,9 +434,9 @@ impl PageRenderer for Theme {
                     assets => context! {
                         stylesheet => self.assets.url(audience.resources, asset::STYLESHEET),
                         webauthn => self.assets.url(audience.resources, asset::WEBAUTHN),
-                        realm_stylesheet => RealmStyle::of(&realm.theme)
+                        realm_stylesheet => RealmStyle::of(theme)
                             .map(|style| below(audience.resources, &style.path())),
-                        logo => realm.theme.logo.as_ref().map(|logo| {
+                        logo => theme.logo.as_ref().map(|logo| {
                             below(audience.resources, &image_path(logo, ImageSlot::Logo))
                         }),
                     },

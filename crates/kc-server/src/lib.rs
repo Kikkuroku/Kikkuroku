@@ -202,44 +202,37 @@ fn registration_routes() -> Router<AppState> {
         )
 }
 
-/// The files login pages load: the theme's assets and the realm's stylesheet.
+/// The files login pages load: the theme's assets and the theme files of the realm's pages, and
+/// the same below an organization for the pages of logins showing its theme.
 fn resource_routes() -> Router<AppState> {
+    use paths::resources::{DIGEST_SEGMENT, NAME_SEGMENT, ORGANIZATION_SEGMENT, ORGANIZATIONS};
+    use routes::resources as files;
+    let realm = |file: &str| realm_route(&[paths::RESOURCES, DIGEST_SEGMENT, file]);
+    let organization = |file: &str| {
+        realm_route(&[
+            paths::RESOURCES,
+            ORGANIZATIONS,
+            ORGANIZATION_SEGMENT,
+            DIGEST_SEGMENT,
+            file,
+        ])
+    };
+    let named = |name: &str| [paths::SEPARATOR, name].concat();
+    let stylesheet = named(kc_theme::vocabulary::asset::REALM_STYLESHEET);
+    let logo = named(kc_model::ImageSlot::Logo.as_str());
+    let panel = named(kc_model::ImageSlot::Panel.as_str());
     Router::new()
+        .route(&realm(NAME_SEGMENT), get(files::asset))
+        .route(&realm(&stylesheet), get(files::stylesheet))
+        .route(&realm(&logo), get(files::logo))
+        .route(&realm(&panel), get(files::panel))
+        .route(&organization(NAME_SEGMENT), get(files::asset))
         .route(
-            &realm_route(&[
-                paths::RESOURCES,
-                paths::resources::DIGEST_SEGMENT,
-                paths::resources::NAME_SEGMENT,
-            ]),
-            get(routes::resources::asset),
+            &organization(&stylesheet),
+            get(files::organization_stylesheet),
         )
-        .route(
-            &realm_route(&[
-                paths::RESOURCES,
-                paths::resources::DIGEST_SEGMENT,
-                paths::SEPARATOR,
-                kc_theme::vocabulary::asset::REALM_STYLESHEET,
-            ]),
-            get(routes::resources::realm_stylesheet),
-        )
-        .route(
-            &realm_route(&[
-                paths::RESOURCES,
-                paths::resources::DIGEST_SEGMENT,
-                paths::SEPARATOR,
-                kc_model::ImageSlot::Logo.as_str(),
-            ]),
-            get(routes::resources::logo),
-        )
-        .route(
-            &realm_route(&[
-                paths::RESOURCES,
-                paths::resources::DIGEST_SEGMENT,
-                paths::SEPARATOR,
-                kc_model::ImageSlot::Panel.as_str(),
-            ]),
-            get(routes::resources::panel),
-        )
+        .route(&organization(&logo), get(files::organization_logo))
+        .route(&organization(&panel), get(files::organization_panel))
 }
 
 /// The impersonation endpoint, when the configuration serves it.

@@ -106,6 +106,9 @@ pub(crate) const RESOURCES: &str = "/resources";
 pub(crate) mod resources {
     /// The first characters of the hex SHA-256 digest of the file's content.
     pub(crate) const DIGEST_SEGMENT: &str = "/{digest}";
+    /// Below [`RESOURCES`]: the files of pages showing an organization's theme.
+    pub(crate) const ORGANIZATIONS: &str = "/organizations";
+    pub(crate) const ORGANIZATION_SEGMENT: &str = "/{organization}";
     pub(crate) const NAME_SEGMENT: &str = "/{name}";
 }
 

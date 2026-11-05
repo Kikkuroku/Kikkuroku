@@ -27,12 +27,12 @@ fn render(view: View<'_>, locale: &str) -> String {
         .unwrap()
         .render(
             view,
-            Audience {
-                realm: &realm,
-                locale: &locale,
-                texts: &StringMap::new(),
-                resources: "/t/acme/realms/main/resources",
-            },
+            Audience::of_realm(
+                &realm,
+                &locale,
+                &StringMap::new(),
+                "/t/acme/realms/main/resources",
+            ),
             NONCE,
         )
         .map(|html| html.replace("&#x2f;", "/"))

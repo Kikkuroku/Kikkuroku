@@ -132,12 +132,7 @@ mod tests {
         cell.current()
             .render(
                 View::LoggedOut,
-                Audience {
-                    realm: &realm,
-                    locale: &locale,
-                    texts: &StringMap::new(),
-                    resources: "/resources",
-                },
+                Audience::of_realm(&realm, &locale, &StringMap::new(), "/resources"),
                 "n0nce",
             )
             .unwrap()
