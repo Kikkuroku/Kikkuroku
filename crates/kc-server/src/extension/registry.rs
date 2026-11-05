@@ -20,7 +20,7 @@ use kc_model::ProviderId;
 use kc_model::vocabulary::component;
 use kc_oidc::{CustomMapper, MapperRegistry};
 
-use crate::components::RouteHandler;
+use crate::components::{ComponentCalls, RouteHandler};
 use crate::health::HealthCheck;
 use crate::paths::{EXTENSIONS, realm_route};
 use crate::state::AppState;
@@ -49,6 +49,7 @@ pub struct Extensions {
     routes: Vec<(String, MethodRouter<AppState>)>,
     component_routes: Vec<(ProviderId, Arc<dyn RouteHandler>)>,
     health_checks: Vec<(ProviderId, Arc<dyn HealthCheck>)>,
+    component_calls: ComponentCalls,
 }
 
 impl Extensions {
@@ -248,6 +249,20 @@ impl Extensions {
 
     pub(crate) fn health_checks(&self) -> &[(ProviderId, Arc<dyn HealthCheck>)] {
         &self.health_checks
+    }
+
+    /// Counts the calls of the server's components in `calls`.
+    #[must_use]
+    pub(crate) fn with_component_calls(self, component_calls: ComponentCalls) -> Self {
+        Self {
+            component_calls,
+            ..self
+        }
+    }
+
+    /// Where the calls of the server's components are counted.
+    pub(crate) fn component_calls(&self) -> &ComponentCalls {
+        &self.component_calls
     }
 
     /// Decides admin requests instead of the role-based authorization.

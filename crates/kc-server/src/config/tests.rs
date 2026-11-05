@@ -122,6 +122,7 @@ fn health_settings_come_from_the_file_and_the_environment() {
         assert_eq!(HealthConfig::default().max_clock_skew_millis.get(), 2_000);
         assert_eq!(HealthConfig::default().pool_saturation_percent.get(), 90);
         assert_eq!(HealthConfig::default().outbox_lag_secs.get(), 300);
+        assert_eq!(HealthConfig::default().component_failure_percent.get(), 50);
         Ok(())
     });
 }

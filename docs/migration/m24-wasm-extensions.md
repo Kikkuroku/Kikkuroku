@@ -233,6 +233,15 @@ module counts, installed or waiting for its installation.
   get `component`, `tenant_id` and `realm_id` only with `telemetry.realm_labels`, the switch
   for every per-realm label, so tenants cannot grow the label set on their own. The runtime
   reports calls through `kc_wasm::CallObserver`.
+- The health report has a `components` check whenever the server runs components (a
+  `components.directory` or `components.realms.enabled`). It is report-only: `DEGRADED` when
+  calls found every slot of a runtime taken since the monitor's last round
+  (`components.concurrency` or `components.realms.concurrency` too low for the load), or when
+  at least `health.component_failure_percent` (default 50) of the calls of the operator's
+  components failed. The failures of realms' components are left out: they are their tenants'
+  concern, and one tenant's broken component would otherwise degrade every instance. The
+  runtime tells the observer of every call that has to wait (`CallObserver::waited`); each
+  instance counts its own calls, so each reports what it runs (m21-ha.md, Health and probes).
 
 ## Storage, instances and HA
 
