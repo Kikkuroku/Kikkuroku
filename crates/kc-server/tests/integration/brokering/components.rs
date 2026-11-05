@@ -10,6 +10,7 @@ use kc_model::{
     IdentityProviderMapperId, IdpMapping, RealmExtension, RealmExtensionId, StringMap,
 };
 use kc_oidc::vocabulary::param;
+use kc_server::components::ComponentCalls;
 use kc_server::config::{ComponentsConfig, RealmComponentsConfig};
 use kc_server::extension::configure;
 use kc_server::{AppState, Extension, ServerConfig, components};
@@ -28,7 +29,9 @@ async fn a_component_shapes_the_accounts_of_brokered_logins() {
     let idp = upstream().await;
     let directory = Directory::new().await;
     let config = directory.config(json!({"prefix": "corp-"}));
-    let loaded = components::load(&config).await.unwrap();
+    let loaded = components::load(&config, &ComponentCalls::default())
+        .await
+        .unwrap();
     let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
     let extensions = configure(&config, &all).unwrap();
     let (app, state) = server_configured(

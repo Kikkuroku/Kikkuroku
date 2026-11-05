@@ -17,6 +17,9 @@ pub struct Call<'a> {
 /// Sees every call of the components a runtime runs.
 pub trait CallObserver: Send + Sync {
     fn called(&self, call: &Call<'_>);
+
+    /// A call found every slot taken and waits for one.
+    fn waited(&self) {}
 }
 
 pub(crate) struct Unobserved;

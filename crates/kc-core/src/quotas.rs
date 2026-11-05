@@ -1,7 +1,7 @@
-//! How many realms, clients and users a tenant holds, against its quotas.
+//! How many realms, clients, users and components a tenant holds, against its quotas.
 
 use futures::{StreamExt, TryStreamExt, stream};
-use kc_model::{Quota, Quotas};
+use kc_model::{Quota, Quotas, Realm, RealmContext};
 use kc_storage::{StorageResult, TenantTransaction, UserQuery};
 
 /// The tenant holds as many of `quota` as it may: `limit`.
@@ -23,7 +23,7 @@ pub async fn within_quota(
     let Some(limit) = quotas.of(quota) else {
         return Ok(Ok(()));
     };
-    let held = held(tx, quota).await?;
+    let held = Box::pin(held(tx, quota)).await?;
     Ok(if held.saturating_add(more) > limit {
         Err(QuotaReached { quota, limit })
     } else {
@@ -34,27 +34,28 @@ pub async fn within_quota(
 /// How many of `quota` the tenant of `tx` holds.
 async fn held(tx: &dyn TenantTransaction, quota: Quota) -> StorageResult<u64> {
     let realms = tx.realms().list().await?;
+    let everyone = &UserQuery::default();
     match quota {
         Quota::Realms => Ok(u64::try_from(realms.len()).unwrap_or(u64::MAX)),
-        Quota::Clients => {
-            stream::iter(realms)
-                .then(|realm| async move { tx.clients().count(realm.context()).await })
-                .try_fold(0_u64, |total, count| async move {
-                    Ok(total.saturating_add(count))
-                })
-                .await
-        }
-        Quota::Users => {
-            let everyone = UserQuery::default();
-            stream::iter(realms)
-                .then(|realm| {
-                    let everyone = &everyone;
-                    async move { tx.users().count(realm.context(), everyone).await }
-                })
-                .try_fold(0_u64, |total, count| async move {
-                    Ok(total.saturating_add(count))
-                })
-                .await
+        Quota::Clients => summed(realms, |realm| tx.clients().count(realm)).await,
+        Quota::Users => summed(realms, |realm| tx.users().count(realm, everyone)).await,
+        Quota::Extensions => summed(realms, |realm| tx.extensions().count(realm)).await,
+        Quota::ExtensionModuleBytes => {
+            summed(realms, |realm| tx.extensions().module_bytes(realm)).await
         }
     }
+}
+
+/// The sum of `count` over `realms`.
+async fn summed<F, Fut>(realms: Vec<Realm>, count: F) -> StorageResult<u64>
+where
+    F: Fn(RealmContext) -> Fut,
+    Fut: Future<Output = StorageResult<u64>>,
+{
+    stream::iter(realms)
+        .then(|realm| count(realm.context()))
+        .try_fold(0_u64, |total, count| async move {
+            Ok(total.saturating_add(count))
+        })
+        .await
 }

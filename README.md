@@ -100,8 +100,8 @@ in `deploy/` (see `deploy/README.md`).
 
 Request rates and quotas per tenant: server defaults in `KC_LIMITS__REALM_REQUESTS__PER_SECOND`,
 `..._BURST` (and `ADMIN_REQUESTS`) and `KC_LIMITS__REALMS`, `KC_LIMITS__CLIENTS`,
-`KC_LIMITS__USERS`, each tenant's own through the admin API, applied at once (see
-`docs/migration/m21-ha.md`).
+`KC_LIMITS__USERS`, `KC_LIMITS__EXTENSIONS`, `KC_LIMITS__EXTENSION_MODULE_BYTES`, each tenant's
+own through the admin API, applied at once (see `docs/migration/m21-ha.md`).
 
 Realm documents (see `docs/migration/m9-export-import.md`) from the command line, with the same
 configuration as the server:

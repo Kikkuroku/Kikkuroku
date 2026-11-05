@@ -238,7 +238,7 @@ impl Fixture {
         answer: Option<Form>,
         sso: Option<UserSession>,
     ) -> Run {
-        self.try_run(session, answer, sso).await.unwrap()
+        Box::pin(self.try_run(session, answer, sso)).await.unwrap()
     }
 
     /// Runs the flow; the transaction is committed only when the run succeeds.

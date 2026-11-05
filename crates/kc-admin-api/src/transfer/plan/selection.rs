@@ -479,7 +479,7 @@ impl<'a> Selection<'a> {
     }
 }
 
-fn select_scopes<'a>(
+pub(super) fn select_scopes<'a>(
     scopes: &'a [ClientScopeDocument],
     snapshot: &Snapshot,
     strategy: ImportStrategy,
@@ -524,7 +524,7 @@ fn select_realm_roles<'a>(
     )
 }
 
-fn select_clients<'a>(
+pub(super) fn select_clients<'a>(
     clients: &'a [ClientDocument],
     snapshot: &Snapshot,
     strategy: ImportStrategy,
@@ -665,7 +665,7 @@ fn select_texts<'a>(
     )
 }
 
-fn select_identity_providers<'a>(
+pub(super) fn select_identity_providers<'a>(
     providers: &'a [IdentityProviderDocument],
     snapshot: &Snapshot,
     strategy: ImportStrategy,
