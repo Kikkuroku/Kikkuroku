@@ -27,7 +27,7 @@ fn column(name: &str) -> Alias {
 
 #[tokio::test]
 async fn a_schema_behind_the_build_is_refused_until_migrated() {
-    let (url, _container) = fresh_database().await;
+    let url = fresh_database().await;
     let store = PgStore::connect(&url, &PoolSettings::default())
         .await
         .unwrap();

@@ -2,9 +2,12 @@
 #![cfg(feature = "wasm")]
 
 mod admin;
+mod health;
 mod mappers;
 mod routes;
 mod sinks;
+mod transfer;
+mod usage;
 mod validators;
 
 use std::collections::BTreeSet;

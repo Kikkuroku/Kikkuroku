@@ -36,8 +36,8 @@ struct NewRealmOptions {
 struct ImportOptions {
     #[serde(default)]
     strategy: ImportStrategy,
-    /// Delete the client scopes, realm roles, clients, client roles, groups, policies and
-    /// permissions earlier imports created and the document leaves out.
+    /// Delete the client scopes, realm roles, clients, client roles, groups, policies,
+    /// permissions and components earlier imports created and the document leaves out.
     #[serde(default)]
     prune: bool,
     /// Plan the import without keeping anything.
@@ -52,7 +52,7 @@ pub(super) struct ExportParams {
     #[serde(default)]
     users: bool,
     /// Include the hashes of client secrets and, with users, of passwords, and the secrets of
-    /// identity providers in plain text.
+    /// identity providers and the secret settings of components in plain text.
     #[serde(default)]
     secrets: bool,
 }
@@ -232,15 +232,16 @@ async fn import_realm(
         presets: request.state.presets(),
         validators: request.state.validators(),
         quotas: request.state.quotas(&request.tenant),
+        components: request.state.components(),
         now: request.now,
     };
-    let imported = import_new(
+    let imported = Box::pin(import_new(
         request.tx.as_ref(),
         request.tenant.context(),
         &document,
         options.strategy,
         run,
-    )
+    ))
     .await?;
     if !imported.changed {
         request.close().await?;
@@ -268,6 +269,7 @@ async fn import(
         presets: request.state.presets(),
         validators: request.state.validators(),
         quotas: request.state.quotas(&request.tenant),
+        components: request.state.components(),
         now: request.now,
     };
     let imported = import_into(

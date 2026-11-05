@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
 use wasmtime::component::Linker;
 use wasmtime::{
     Config, Engine, EngineWeak, InstanceAllocationStrategy, PoolingAllocationConfig, Store,
@@ -120,12 +120,16 @@ impl Runtime {
         &self.client
     }
 
-    /// A free slot, waited for.
+    /// A free slot, waited for; the observer hears of every call that has to wait.
     pub(crate) async fn slot(&self) -> WasmResult<OwnedSemaphorePermit> {
-        Arc::clone(&self.slots)
-            .acquire_owned()
-            .await
-            .map_err(|error| WasmError::new(WasmErrorKind::Host, error))
+        match Arc::clone(&self.slots).try_acquire_owned() {
+            Ok(slot) => Ok(slot),
+            Err(TryAcquireError::NoPermits) => {
+                self.observer.waited();
+                Arc::clone(&self.slots).acquire_owned().await.map_err(host)
+            }
+            Err(error) => Err(host(error)),
+        }
     }
 
     /// A store for one call: its memory limited, and interrupted once it ran for the CPU

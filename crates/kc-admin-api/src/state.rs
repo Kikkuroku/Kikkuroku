@@ -18,6 +18,7 @@ use crate::components::{NoRealmComponents, RealmComponents};
 use crate::error::AdminError;
 use crate::invitation::{InvitationDelivery, NoDelivery};
 use crate::user_mail::{NoUserMail, UserMailDelivery};
+use crate::vocabulary::limit;
 
 /// How the server addresses tenants and realms. Implemented by the server, which owns tenant
 /// resolution and issuer URLs.
@@ -70,6 +71,7 @@ pub struct AdminState {
     federations: Federations,
     default_limits: TenantLimits,
     components: Arc<dyn RealmComponents>,
+    document_limit: usize,
 }
 
 impl AdminState {
@@ -93,6 +95,7 @@ impl AdminState {
             federations: Federations::default(),
             default_limits: TenantLimits::default(),
             components: Arc::new(NoRealmComponents),
+            document_limit: limit::DOCUMENT_BYTES,
         }
     }
 
@@ -104,6 +107,19 @@ impl AdminState {
 
     pub(crate) fn components(&self) -> &dyn RealmComponents {
         self.components.as_ref()
+    }
+
+    /// Takes realm and tenant documents of at most `document_limit` bytes.
+    #[must_use]
+    pub fn with_document_limit(self, document_limit: usize) -> Self {
+        Self {
+            document_limit,
+            ..self
+        }
+    }
+
+    pub(crate) const fn document_limit(&self) -> usize {
+        self.document_limit
     }
 
     /// What every tenant may use unless its own limits say otherwise; unlimited by default.

@@ -54,19 +54,28 @@ impl FromRequest<AdminState> for WasmModule {
     }
 }
 
-/// A document request body, JSON or YAML as its `Content-Type` says; deserialization errors are
-/// field errors with the failing path.
+/// A document request body, JSON or YAML as its `Content-Type` says, at most as large as the
+/// server takes, parsed off the runtime's threads; deserialization errors are field errors with
+/// the failing path.
 #[derive(Debug)]
 pub(crate) struct Document<T>(pub(crate) T);
 
-impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Document<T> {
+impl<T: DeserializeOwned + Send + 'static> FromRequest<AdminState> for Document<T> {
     type Rejection = AdminError;
 
-    async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+    async fn from_request(request: Request, state: &AdminState) -> Result<Self, Self::Rejection> {
         let format =
             content_format(request.headers()).ok_or_else(AdminError::unsupported_media_type)?;
-        let bytes = body_bytes(request, state).await?;
-        parse(format, &bytes).map(Self)
+        let limit = state.document_limit();
+        let bytes = axum::body::to_bytes(request.into_body(), limit)
+            .await
+            .map_err(|_| {
+                AdminError::invalid_request(format!("a document has at most {limit} bytes"))
+            })?;
+        tokio::task::spawn_blocking(move || parse(format, &bytes))
+            .await
+            .map_err(|_| AdminError::internal())?
+            .map(Self)
     }
 }
 
