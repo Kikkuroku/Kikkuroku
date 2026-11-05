@@ -19,12 +19,14 @@ pub enum MediaType {
     Jwt,
     Wasm,
     Html,
+    Css,
+    JavaScript,
     /// The Prometheus text exposition format.
     PrometheusText,
 }
 
 impl MediaType {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Json,
         Self::ProblemJson,
         Self::Yaml,
@@ -35,6 +37,8 @@ impl MediaType {
         Self::Jwt,
         Self::Wasm,
         Self::Html,
+        Self::Css,
+        Self::JavaScript,
         Self::PrometheusText,
     ];
 
@@ -42,6 +46,8 @@ impl MediaType {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Html => "text/html; charset=utf-8",
+            Self::Css => "text/css; charset=utf-8",
+            Self::JavaScript => "text/javascript; charset=utf-8",
             Self::PrometheusText => "text/plain; version=0.0.4; charset=utf-8",
             other => other.essence(),
         }
@@ -60,6 +66,8 @@ impl MediaType {
             Self::Jwt => "application/jwt",
             Self::Wasm => "application/wasm",
             Self::Html => "text/html",
+            Self::Css => "text/css",
+            Self::JavaScript => "text/javascript",
             Self::PrometheusText => "text/plain",
         }
     }

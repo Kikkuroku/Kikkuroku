@@ -265,8 +265,9 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       that opt in (`headless_login`), typed challenges, `session_token` instead of cookies
 
 **UI templates** (`kc-theme`)
-- [ ] `PageRenderer` port + built-in renderer (decision 4): typed view model per `Page`, base
-      layout, autoescape, embedded hashed static assets
+- [x] `PageRenderer` port + built-in renderer (decision 4): typed view model per `Page`, base
+      layout, autoescape, embedded hashed static assets *(stylesheet and WebAuthn script at
+      `…/realms/{realm}/resources/{digest}/{name}`, immutable; `style-src 'self'`)*
 - [x] Pages: login, identity-first username and password, OTP with credential choice, configure
       TOTP (server-side QR code as SVG)
 - [x] Pages: update password, update profile, terms, consent, logout confirmation, error/info,

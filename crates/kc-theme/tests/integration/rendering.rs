@@ -7,13 +7,14 @@ use kc_model::realm::{InputKind, WebAuthnPolicy};
 use kc_model::{
     CredentialId, FlowStepId, Locale, Realm, RealmId, Secret, StringMap, TenantContext, TenantId,
 };
-use kc_theme::{Audience, Links, Next, PageRenderer, Theme, View, WEBAUTHN_SCRIPT};
+use kc_theme::vocabulary::asset;
+use kc_theme::{Audience, Links, Next, PageRenderer, Theme, View};
 use url::Url;
 
 const ACTION: &str = "/t/acme/realms/main/login-actions/authenticate?session=1";
 const NONCE: &str = "n0nce";
 const NONCED_SCRIPT: &str = r#"<script nonce="n0nce">"#;
-const NONCED_STYLE: &str = r#"<style nonce="n0nce">"#;
+const RESOURCES: &str = "/t/acme/realms/main/resources";
 
 const TOKEN: &str = "t0ken";
 
@@ -41,6 +42,7 @@ fn render(view: View<'_>, locale: &str, texts: &StringMap) -> String {
                 realm: &realm,
                 locale: &locale,
                 texts,
+                resources: RESOURCES,
             },
             NONCE,
         )
@@ -70,10 +72,36 @@ fn login_pages_are_localized_and_escaped() {
     assert!(!html.contains("<script>alert(1)</script>"));
     assert!(html.contains("&lt;script&gt;"));
     assert!(html.contains(r#"action="/t/acme/realms/main/login-actions/authenticate?session=1""#));
+    let theme = Theme::built_in().unwrap();
+    let stylesheet = theme.asset(asset::STYLESHEET).unwrap();
     assert!(
-        html.contains(NONCED_STYLE),
-        "the theme's styles carry the nonce"
+        html.contains(&format!(
+            r#"<link rel="stylesheet" href="{RESOURCES}/{}">"#,
+            stylesheet.path()
+        )),
+        "the theme's styles come from the realm's resources, by digest"
     );
+    assert!(!html.contains("<style"), "no inline styles");
+}
+
+#[test]
+fn assets_are_addressed_by_a_digest_of_their_content() {
+    let theme = Theme::built_in().unwrap();
+    let stylesheet = theme.asset(asset::STYLESHEET).unwrap();
+    let script = theme.asset(asset::WEBAUTHN).unwrap();
+    assert_eq!(stylesheet.media_type(), kc_media::MediaType::Css);
+    assert_eq!(script.media_type(), kc_media::MediaType::JavaScript);
+    let digest: String = kc_crypto::sha256_hex(stylesheet.content())
+        .chars()
+        .take(16)
+        .collect();
+    assert_eq!(stylesheet.digest(), digest);
+    assert_eq!(
+        stylesheet.path(),
+        format!("{}/login.css", stylesheet.digest())
+    );
+    assert_ne!(stylesheet.digest(), script.digest());
+    assert!(theme.asset("missing.css").is_none());
 }
 
 #[test]
@@ -249,7 +277,14 @@ fn webauthn_pages_carry_their_options_and_the_script() {
     assert!(html.contains("could not be verified"));
     assert!(html.contains(r#"data-mode="get""#));
     assert_eq!(data_options(&html), serde_json::to_value(&options).unwrap());
-    assert!(html.contains(&format!("{NONCED_SCRIPT}{WEBAUTHN_SCRIPT}")));
+    let script = Theme::built_in()
+        .unwrap()
+        .asset(asset::WEBAUTHN)
+        .unwrap()
+        .path();
+    assert!(html.contains(&format!(
+        r#"<script src="{RESOURCES}/{script}" nonce="n0nce"></script>"#
+    )));
 
     let creation = CreationOptions::new(
         &WebAuthnPolicy::passwordless(),

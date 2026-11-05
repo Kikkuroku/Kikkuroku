@@ -80,6 +80,12 @@ pub mod autocomplete {
     ];
 }
 
+/// Files the pages load, by name.
+pub mod asset {
+    pub const STYLESHEET: &str = "login.css";
+    pub const WEBAUTHN: &str = "webauthn.js";
+}
+
 /// Locales with a built-in message bundle.
 pub mod locale {
     pub const ENGLISH: &str = "en";

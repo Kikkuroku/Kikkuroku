@@ -14,7 +14,7 @@
 | `delete_credential` (`DeleteCredentialAction`, `CredentialDeleteHelper`) | `delete-credential` (`DeleteCredential`), only at a client's request: `kc_action=delete-credential:{credential id}`. The credential must be the user's and of a kind users may remove (`CredentialKind::removable`: not a password), and the login must have reached the level the client's browser flow checks that kind at (`CredentialLevels`, `Standing`); otherwise the status is `error` instead of Keycloak's error page. The user confirms on a page naming the credential (its label, else its kind); deleting records a `remove_credential` event with `credential_type`, `credential_id` and `credential_user_label`. Keycloak raises the requested level to the credential's on its own; here the client asks for it (`acr_values`), see [m7-step-up.md](m7-step-up.md). Federated credentials and the `{type}-id` placeholder ids are not ported |
 | `delete_account` (`DeleteAccount`) | `delete-account` (`DeleteAccount`), disabled by default, only at a client's request and for users holding the `account` client's `delete-account` role; otherwise the status is `error` (Keycloak shows an error page). Once the user confirms, the user is deleted with their sessions and authentication session, a `delete_account` event is recorded, and the login ends on an info page linking to the client's root URL; the client gets no response. Until the account client of M12 is part of the blueprint, realms create it with that role themselves |
 | `PasswordPolicy` providers | `kc_core::password_violations`: one pure check returning every violation |
-| FreeMarker login theme | `PageRenderer` port; built-in minijinja theme with HTML auto-escaping and JSON message bundles (en, pl), overlaid like the e-mails' (`kc_i18n::Catalog`: fallback, language, full locale) and overridden by the realm's `LocalizedTexts` |
+| FreeMarker login theme | `PageRenderer` port (`render` with a typed view model per page, `asset` for the files pages load); built-in minijinja theme with a base layout, HTML auto-escaping, assets addressed by their digest, and JSON message bundles (en, pl), overlaid like the e-mails' (`kc_i18n::Catalog`: fallback, language, full locale) and overridden by the realm's `LocalizedTexts` |
 | `KEYCLOAK_IDENTITY` cookie (a signed token) | `KC_IDENTITY`: opaque, `{user session id}.{secret}`; the user session stores the secret's hash (`UserSession::browser`). No key signs it, so key rotation keeps browsers signed in, and ending the session revokes it. A login reusing the session keeps the browser's cookie; a new session gets a new secret |
 | `AUTH_SESSION_ID` cookie | `KC_BINDING`: a random secret; only its hash is stored |
 | `KEYCLOAK_SESSION`, `AUTH_SESSION_ID_LEGACY`, `KC_STATE_CHECKER` cookies | not ported |
@@ -68,14 +68,23 @@
 - Every page is `Cache-Control: no-store` and carries the realm's security headers
   (`SecurityHeaders`: Content Security Policy with `frame-ancestors`, HSTS, `X-Frame-Options`,
   `Referrer-Policy`, …), as do the redirects. Pages also get a second policy of their own:
-  `script-src` and `style-src` allow only the response's nonce, which the theme's inline
-  scripts and styles carry, plus `object-src 'none'` and `base-uri 'none'`. Browsers enforce
+  `script-src` allows only the response's nonce, which the theme's scripts carry (the inline
+  ones and the WebAuthn script it loads), `style-src` only the page's own origin, where its
+  stylesheet comes from, so no inline style applies, plus `object-src 'none'` and
+  `base-uri 'none'`. Browsers enforce
   both policies, so the realm's cannot loosen the page's. The front-channel logout page's realm
   policy also lets it frame the clients' logout URLs. Pages showing a human check add
   `'strict-dynamic'` to their `script-src`, so the vendor's script (loaded with the nonce) can
   load its own, and the realm policy lets them frame the check's origins (see
-  [m11-email.md](m11-email.md)). Keycloak sends only the realm's headers and serves its
-  scripts and styles as files.
+  [m11-email.md](m11-email.md)). Keycloak sends only the realm's headers.
+- The theme's stylesheet and WebAuthn script are compiled into the binary and served at
+  `…/realms/{realm}/resources/{digest}/{name}`: `{digest}` is the start (16 hex digits) of the
+  SHA-256 of the file, so the answer is `Cache-Control: public, max-age=31536000, immutable`
+  and a changed file comes at another URL. Pages name them by the issuer's path, so they load
+  from whichever host of the tenant shows the page, an alias serving in place included. A path
+  whose digest is not the file's (a page of another release, during a rolling update) gets this
+  release's file with `no-cache` rather than a 404; an unknown name gets a 404. Keycloak serves
+  `/resources/{version}/{type}/{theme}/…` once per installation, cached for a year.
 - The default `Referrer-Policy` is `same-origin` (Keycloak: `no-referrer`): with `no-referrer`
   browsers send `Origin: null` on the login forms, and the realm's pages never leak a referrer to
   other sites either way.

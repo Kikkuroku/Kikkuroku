@@ -2749,6 +2749,7 @@ dependencies = [
  "kc-core",
  "kc-crypto",
  "kc-i18n",
+ "kc-media",
  "kc-model",
  "minijinja",
  "qrcode",
