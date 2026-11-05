@@ -40,6 +40,7 @@ mod realm_components;
 mod registration;
 mod saml;
 mod saml_brokering;
+mod saml_interop;
 mod storage;
 mod transfer;
 mod upstream_tenant;

@@ -66,6 +66,13 @@ A certificate authority generated per test (`rcgen`) issues the server's certifi
 - STARTTLS and implicit TLS with password authentication fail as `Tls`, not transient,
   without the authority, and deliver with it as a trust anchor (`test_connection` too).
 
+## SAML against SimpleSAMLphp
+
+`crates/kc-server/tests/integration/saml_interop.rs` starts SimpleSAMLphp
+(`kenchan0130/simplesamlphp`, pinned, labelled `kikkuroku.tests`) per test, as identity provider
+of one realm and service provider of another, and drives both through the browser's side of
+the bindings (m19-saml.md, interoperability).
+
 ## Property tests
 
 [`proptest`](https://docs.rs/proptest) is a workspace dev-dependency. Each crate keeps its
