@@ -16,7 +16,7 @@ use crate::config::Migrations;
 use crate::config::{CacheConfig, CacheInvalidation, PoolConfig, StorageConfig};
 use crate::jobs::FollowsInvalidations;
 #[cfg(feature = "postgres")]
-use crate::key_files;
+use crate::key_encryption;
 #[cfg(feature = "postgres")]
 use crate::telemetry::StorageMetrics;
 use crate::telemetry::{CacheStatistics, PoolStatistics};
@@ -73,7 +73,7 @@ pub async fn open_storage(
                 .await?
                 .with_observer(Arc::new(StorageMetrics));
             let store = if let Some(encryption) = encryption {
-                store.with_encryption(key_files::key_encryption_keys(encryption).await?)
+                store.with_encryption(key_encryption::key_encryption_keys(encryption).await?)
             } else {
                 tracing::warn!(
                     "secrets are stored unencrypted: no storage.encryption key is configured"

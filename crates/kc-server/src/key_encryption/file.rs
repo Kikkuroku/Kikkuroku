@@ -1,15 +1,13 @@
 //! Key encryption keys read from files.
 
-use std::collections::BTreeSet;
 use std::fmt;
-use std::sync::Arc;
+use std::path::Path;
 
 use async_trait::async_trait;
-use futures::future::try_join_all;
 use kc_crypto::{SealingKey, Zeroizing, from_base64};
-use kc_storage::{KeyEncryptionKey, KeyEncryptionKeys, StorageError, StorageResult};
+use kc_storage::{KeyEncryptionKey, StorageError, StorageResult};
 
-use crate::config::{EncryptionConfig, KeyFileConfig, KeyId};
+use crate::config::KeyId;
 
 /// The permission bits of a file's mode.
 #[cfg(unix)]
@@ -23,69 +21,44 @@ const OTHERS_ACCESS: u32 = 0o007;
 #[cfg(unix)]
 const ROOT: u32 = 0;
 
-/// The key encryption keys `config` names, read from their files.
-pub(crate) async fn key_encryption_keys(
-    config: &EncryptionConfig,
-) -> StorageResult<KeyEncryptionKeys> {
-    let mut seen = BTreeSet::new();
-    if let Some(repeated) = [&config.key]
-        .into_iter()
-        .chain(&config.previous)
-        .find(|key| !seen.insert(&key.id))
-    {
-        return Err(StorageError::encryption(format!(
-            "the key encryption key {} is configured twice",
-            repeated.id
-        )));
-    }
-    let current = FileKey::read(&config.key).await?;
-    let previous = try_join_all(config.previous.iter().map(FileKey::read)).await?;
-    Ok(previous
-        .into_iter()
-        .fold(KeyEncryptionKeys::new(Arc::new(current)), |keys, key| {
-            keys.with_previous(Arc::new(key))
-        }))
-}
-
 /// A key encryption key from a file holding the base64 of its bytes. Wraps data keys with
 /// AES-256-GCM-SIV, bound to the context they are wrapped for.
-struct FileKey {
+pub(super) struct FileKey {
     id: KeyId,
     key: SealingKey,
 }
 
 impl FileKey {
-    /// The key `config` names; warns when others than the file's owner may access the file.
-    async fn read(config: &KeyFileConfig) -> StorageResult<Self> {
+    /// The key `id` in `file`; warns when others than the file's owner may access the file.
+    pub(super) async fn read(id: &KeyId, file: &Path) -> StorageResult<Self> {
         let unreadable = |reason: &dyn fmt::Display| {
             StorageError::encryption(format!(
-                "the key encryption key {} in {}: {reason}",
-                config.id,
-                config.file.display()
+                "the key encryption key {id} in {}: {reason}",
+                file.display()
             ))
         };
-        warn_when_shared(config).await;
+        warn_when_shared(id, file).await;
         let text = Zeroizing::new(
-            tokio::fs::read_to_string(&config.file)
+            tokio::fs::read_to_string(file)
                 .await
                 .map_err(|error| unreadable(&error))?,
         );
         let bytes = Zeroizing::new(from_base64(text.trim()).map_err(|error| unreadable(&error))?);
         let key = SealingKey::from_bytes(&bytes).map_err(|error| unreadable(&error))?;
         Ok(Self {
-            id: config.id.clone(),
+            id: id.clone(),
             key,
         })
     }
 }
 
 #[cfg(unix)]
-async fn warn_when_shared(config: &KeyFileConfig) {
+async fn warn_when_shared(id: &KeyId, file: &Path) {
     use std::os::unix::fs::PermissionsExt;
 
     use std::os::unix::fs::MetadataExt;
 
-    let shared = tokio::fs::metadata(&config.file)
+    let shared = tokio::fs::metadata(file)
         .await
         .ok()
         .map(|metadata| (metadata.permissions().mode() & PERMISSIONS, metadata.uid()))
@@ -93,8 +66,8 @@ async fn warn_when_shared(config: &KeyFileConfig) {
         .map(|(mode, _)| mode);
     if let Some(mode) = shared {
         tracing::warn!(
-            key = %config.id,
-            file = %config.file.display(),
+            key = %id,
+            file = %file.display(),
             mode = format_args!("{mode:o}"),
             "others than its owner may access the key encryption key file"
         );
@@ -109,7 +82,7 @@ fn shared(mode: u32, owner: u32) -> bool {
 }
 
 #[cfg(not(unix))]
-async fn warn_when_shared(_: &KeyFileConfig) {}
+async fn warn_when_shared(_: &KeyId, _: &Path) {}
 
 impl fmt::Debug for FileKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -140,12 +113,14 @@ impl KeyEncryptionKey for FileKey {
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
-    use kc_storage::ErrorKind;
+    use kc_storage::{ErrorKind, KeyEncryptionKeys};
     use uuid::Uuid;
 
     use super::*;
+    use crate::config::{EncryptionConfig, KeyConfig, KeySource};
+    use crate::key_encryption::key_encryption_keys;
 
     const CONTEXT: &[u8] = b"kc-data-key$v1$tenant$1";
     const DATA_KEY: &[u8] = &[7; 32];
@@ -160,13 +135,17 @@ mod tests {
         directory
     }
 
-    async fn key_file(directory: &Path, id: &str, text: &str) -> KeyFileConfig {
+    fn key(id: &str, file: PathBuf) -> KeyConfig {
+        KeyConfig {
+            id: KeyId::try_from(id.to_owned()).unwrap(),
+            source: KeySource::File { file },
+        }
+    }
+
+    async fn key_file(directory: &Path, id: &str, text: &str) -> KeyConfig {
         let file = directory.join(id);
         tokio::fs::write(&file, text).await.unwrap();
-        KeyFileConfig {
-            id: KeyId::try_from(id.to_owned()).unwrap(),
-            file,
-        }
+        key(id, file)
     }
 
     #[cfg(unix)]
@@ -240,18 +219,12 @@ mod tests {
         assert!(refusal(key_encryption_keys(&keyed(short)).await).contains("short"));
         let garbled = key_file(&directory, "garbled", "not base64!").await;
         assert!(!refusal(key_encryption_keys(&keyed(garbled)).await).contains("not base64"));
-        let missing = KeyFileConfig {
-            file: directory.join("missing"),
-            ..key_file(&directory, "missing-key", KEY_FILE).await
-        };
+        let missing = key("missing-key", directory.join("missing"));
         refusal(key_encryption_keys(&keyed(missing)).await);
 
         let current = key_file(&directory, "current", KEY_FILE).await;
         let repeated = EncryptionConfig {
-            previous: vec![KeyFileConfig {
-                file: directory.join("other"),
-                ..current.clone()
-            }],
+            previous: vec![key("current", directory.join("other"))],
             key: current,
         };
         assert!(refusal(key_encryption_keys(&repeated).await).contains("twice"));

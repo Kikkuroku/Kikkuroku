@@ -27,6 +27,8 @@ mod instances;
 mod invitations;
 mod journeys;
 mod jwt_bearer;
+#[cfg(feature = "postgres")]
+mod key_encryption;
 mod keycloak_compat;
 mod limits;
 mod logout;

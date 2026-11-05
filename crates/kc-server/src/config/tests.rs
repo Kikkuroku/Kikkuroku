@@ -146,9 +146,11 @@ fn storage_encryption_keys_come_from_the_file_and_the_environment() {
             "[{id=\"2026-01\",file=\"/run/keys/2026-01\"}]",
         );
         let config: ServerConfig = ServerConfig::figment(Some(Path::new(CONFIG_FILE))).extract()?;
-        let key = |id: &str, file: &str| KeyFileConfig {
+        let key = |id: &str, file: &str| KeyConfig {
             id: KeyId::try_from(id.to_owned()).unwrap(),
-            file: PathBuf::from(file),
+            source: KeySource::File {
+                file: PathBuf::from(file),
+            },
         };
         assert_eq!(
             config.storage,
@@ -168,6 +170,85 @@ fn storage_encryption_keys_come_from_the_file_and_the_environment() {
         );
         Ok(())
     });
+}
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn transit_keys_come_from_the_file_and_the_environment() {
+    Jail::expect_with(|jail| {
+        jail.create_file(
+            CONFIG_FILE,
+            "[storage]\nkind = \"postgres\"\nurl = \"postgres://db\"\n[storage.encryption.key]\nid = \"openbao-1\"\n[storage.encryption.key.transit]\naddress = \"https://openbao.example:8200\"\nkey = \"kikkuroku\"\nauth = { method = \"jwt\", mount = \"kubernetes\", role = \"kikkuroku\", jwt_file = \"/var/run/secrets/openbao/token\" }\n",
+        )?;
+        jail.set_env("KC_STORAGE__ENCRYPTION__KEY__TRANSIT__NAMESPACE", "team/a");
+        jail.set_env(
+            "KC_STORAGE__ENCRYPTION__PREVIOUS",
+            "[{id=\"2026-01\",transit={address=\"http://127.0.0.1:8200\",mount=\"kms/transit\",key=\"old\",auth={method=\"token\",token_file=\"/run/token\"}}}]",
+        );
+        let config: ServerConfig = ServerConfig::figment(Some(Path::new(CONFIG_FILE))).extract()?;
+        let StorageConfig::Postgres {
+            encryption: Some(encryption),
+            ..
+        } = config.storage
+        else {
+            return Err("no encryption".into());
+        };
+        let path = |path: &str| TransitPath::try_from(path.to_owned()).unwrap();
+        assert_eq!(
+            encryption.key,
+            KeyConfig {
+                id: KeyId::try_from("openbao-1".to_owned()).unwrap(),
+                source: KeySource::Transit {
+                    transit: Box::new(TransitConfig {
+                        address: Url::parse("https://openbao.example:8200").unwrap(),
+                        mount: path("transit"),
+                        key: path("kikkuroku"),
+                        namespace: Some(path("team/a")),
+                        auth: TransitAuth::Jwt {
+                            mount: path("kubernetes"),
+                            role: path("kikkuroku"),
+                            jwt_file: PathBuf::from("/var/run/secrets/openbao/token"),
+                        },
+                        ca_file: None,
+                        timeout_secs: NonZeroU64::new(5).unwrap(),
+                    }),
+                },
+            }
+        );
+        let [previous] = encryption.previous.as_slice() else {
+            return Err("one previous key".into());
+        };
+        let KeySource::Transit { transit } = &previous.source else {
+            return Err("a Transit key".into());
+        };
+        assert_eq!(
+            transit.mount.segments().collect::<Vec<_>>(),
+            ["kms", "transit"]
+        );
+        assert_eq!(
+            transit.auth,
+            TransitAuth::Token {
+                token_file: PathBuf::from("/run/token")
+            }
+        );
+        Ok(())
+    });
+}
+
+#[test]
+fn transit_paths_are_segments_of_safe_characters() {
+    let path = |path: &str| TransitPath::try_from(path.to_owned());
+    assert!(path("transit").is_ok());
+    assert!(path("kms/transit-2.eu_1").is_ok());
+    for refused in [
+        "", "/transit", "transit/", "a//b", "..", "a/../b", "./a", "a b", "a?b", "a%2Fb",
+    ] {
+        assert!(path(refused).is_err(), "{refused}");
+    }
+    assert!(path(&"a".repeat(257)).is_err());
 }
 
 #[test]

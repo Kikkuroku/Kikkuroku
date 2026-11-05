@@ -18,7 +18,7 @@ mod invitations;
 pub mod jobs;
 mod jwks;
 #[cfg(feature = "postgres")]
-mod key_files;
+pub mod key_encryption;
 mod keys;
 pub mod limits;
 mod management;

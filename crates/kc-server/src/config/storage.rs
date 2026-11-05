@@ -1,11 +1,10 @@
-use std::fmt;
 use std::num::{NonZeroU32, NonZeroU64};
-use std::path::PathBuf;
 use std::time::Duration;
 
 use kc_model::Secret;
 use serde::{Deserialize, Serialize};
 
+use super::encryption::EncryptionConfig;
 use super::{defaults, reference};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,68 +94,6 @@ impl PoolConfig {
     }
 }
 
-/// The key encryption keys wrapping the data keys that seal secrets at rest.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct EncryptionConfig {
-    /// Wraps new data keys.
-    pub key: KeyFileConfig,
-    /// Keys that wrapped data keys before `key`, unwrapping those still.
-    #[serde(default)]
-    pub previous: Vec<KeyFileConfig>,
-}
-
-/// A key encryption key read at startup from a file holding the base64 of its 32 bytes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct KeyFileConfig {
-    pub id: KeyId,
-    pub file: PathBuf,
-}
-
-/// Names a key encryption key next to every data key it wraps, so a key keeps its id: up to
-/// [`MAX_KEY_ID_CHARS`] printable ASCII characters other than space.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct KeyId(String);
-
-impl KeyId {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl TryFrom<String> for KeyId {
-    type Error = String;
-
-    fn try_from(id: String) -> Result<Self, Self::Error> {
-        let printable = !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_graphic());
-        if !printable {
-            return Err(UNPRINTABLE_KEY_ID.to_owned());
-        }
-        if id.len() > MAX_KEY_ID_CHARS {
-            return Err(format!("{LONG_KEY_ID} {MAX_KEY_ID_CHARS} characters"));
-        }
-        Ok(Self(id))
-    }
-}
-
-impl From<KeyId> for String {
-    fn from(id: KeyId) -> Self {
-        id.0
-    }
-}
-
-impl fmt::Display for KeyId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-/// The most characters of a [`KeyId`].
-pub const MAX_KEY_ID_CHARS: usize = 128;
-const UNPRINTABLE_KEY_ID: &str =
-    "a key id is printable ASCII characters other than space, at least one";
-const LONG_KEY_ID: &str = "a key id has at most";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CacheConfig {
@@ -230,15 +167,5 @@ mod tests {
             migrations: Migrations::default(),
         };
         assert_eq!(postgres.invalidation(), CacheInvalidation::Postgres);
-    }
-
-    #[test]
-    fn key_ids_are_printable_and_short() {
-        assert!(KeyId::try_from("kms:eu-1/2026-10".to_owned()).is_ok());
-        assert!(KeyId::try_from(String::new()).is_err());
-        assert!(KeyId::try_from("2026 10".to_owned()).is_err());
-        assert!(KeyId::try_from("k\u{e9}y".to_owned()).is_err());
-        assert!(KeyId::try_from("k".repeat(MAX_KEY_ID_CHARS)).is_ok());
-        assert!(KeyId::try_from("k".repeat(MAX_KEY_ID_CHARS + 1)).is_err());
     }
 }

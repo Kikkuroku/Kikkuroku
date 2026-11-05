@@ -47,8 +47,8 @@ database:
   # job.
   maxConnections: 100
 
-# The secret holding `database-url`, `key-encryption-key` (with encryption) and, for the first
-# start only, `admin-password`.
+# The secret holding `database-url`, `key-encryption-key` (with encryption by a key file) and,
+# for the first start only, `admin-password`.
 secret:
   # An existing secret; the chart then creates none.
   existingSecret: ""
@@ -62,6 +62,23 @@ encryption:
   enabled: true
   # Stored next to every data key the key wraps: a new key needs a new id.
   keyId: "1"
+  # A key of the Transit engine of OpenBao or Vault in place of `secret.keyEncryptionKey`. The
+  # pods log in at the server's `kubernetes` (or `jwt`) auth method as `role` with a projected
+  # service account token; the role's policy needs `update` on `<mount>/encrypt/<key>` and
+  # `<mount>/decrypt/<key>`.
+  transit:
+    # e.g. https://openbao.openbao.svc:8200; empty: the key file.
+    address: ""
+    mount: transit
+    key: kikkuroku
+    namespace: ""
+    authMount: kubernetes
+    role: kikkuroku
+    # The audience of the token the pods present, as the role is bound to.
+    audience: openbao
+    # A secret holding `ca.crt`, the authority of the server's certificate, unless the system
+    # trusts it.
+    caSecret: ""
 
 bootstrap:
   adminUsername: admin
