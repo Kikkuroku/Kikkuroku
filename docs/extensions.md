@@ -125,6 +125,32 @@ examples.rs`, rebuilt by `sdk/rust/build-examples.sh`):
 | `admin_audit` | event sink | sends admin events to an audit service with a secret token |
 | `whoami` | route | answers who calls, from the request's access token |
 
+## JavaScript
+
+[jco](https://github.com/bytecodealliance/jco) turns a JavaScript module into a component. Its
+QuickJS backend embeds a small engine: the components are about 1.4 MiB and run within the
+limits of realms' components by default. The default StarlingMonkey backend makes about 12 MiB,
+more than realms may upload by default, and imports `wasi:http`, which the server does not
+link, unless built with `--disable http fetch-event`.
+
+```sh
+npm install --save-dev @bytecodealliance/jco
+npx jco componentize mapper.js --wit wit/extension.wit --world-name protocol-mapper-component \
+    --backend qjs --backend-qjs-disable-async -o mapper.wasm
+```
+
+The module exports `plugin` and an object per point (`protocolMapper`, `idpMapper`,
+`profileValidator`, `eventSink`, `route`) with the interface's functions in camel case. Records
+are objects with camel-case members, a `list<tuple<string, string>>` an array of pairs, an absent
+`option` `undefined`, an enum value its WIT name (`'protocol-mapper'`), a variant
+`{tag, val}`. A function answers its `failure` by throwing it, e.g. `throw {tag: 'unavailable',
+val: 'the directory is down'}`. Imports come from their interfaces:
+`import { log } from 'kikkuroku:extension/log@0.1.0'`.
+
+`sdk/js/examples/attribute-claim.js` is the Rust example `attribute_claim` in JavaScript;
+`sdk/js/build.sh` builds it into the server's test fixtures, and the server's tests run it with
+the limits of realms' components (10 ms of CPU, 16 MiB of memory).
+
 ## Other languages
 
 Any toolchain producing a WebAssembly component for the WIT package works: point it at `wit/`

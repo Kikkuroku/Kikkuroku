@@ -1,0 +1,9 @@
+{
+  "name": "kikkuroku-extension-examples",
+  "private": true,
+  "type": "module",
+  "description": "Extensions of Kikkuroku as WebAssembly components, written in JavaScript",
+  "devDependencies": {
+    "@bytecodealliance/jco": "1.41.0"
+  }
+}
