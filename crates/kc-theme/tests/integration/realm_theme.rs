@@ -30,12 +30,7 @@ fn render(realm: &Realm) -> String {
         .unwrap()
         .render(
             View::LoggedOut,
-            Audience {
-                realm,
-                locale: &locale,
-                texts: &StringMap::new(),
-                resources: RESOURCES,
-            },
+            Audience::of_realm(realm, &locale, &StringMap::new(), RESOURCES),
             NONCE,
         )
         .unwrap()
@@ -105,4 +100,32 @@ fn the_theme_styles_every_layout_from_tokens() {
         let selector = format!(r#"[data-layout="{}"]"#, layout.as_str());
         assert!(css.contains(&selector), "{selector}");
     }
+}
+
+#[test]
+fn an_organization_s_page_shows_its_name_and_theme_over_the_realm_s() {
+    let realm = realm(ThemeSettings {
+        layout: Layout::Background,
+        ..ThemeSettings::default()
+    });
+    let shown = ThemeSettings {
+        layout: Layout::Minimal,
+        ..realm.theme.clone()
+    };
+    let locale = Locale::parse("en").unwrap();
+    let texts = StringMap::new();
+    let html = Theme::built_in()
+        .unwrap()
+        .render(
+            View::LoggedOut,
+            Audience {
+                theme: &shown,
+                name: "Acme",
+                ..Audience::of_realm(&realm, &locale, &texts, RESOURCES)
+            },
+            NONCE,
+        )
+        .unwrap();
+    assert!(html.contains(r#"data-layout="minimal""#), "{html}");
+    assert!(html.contains("<h1>Acme</h1>"), "{html}");
 }

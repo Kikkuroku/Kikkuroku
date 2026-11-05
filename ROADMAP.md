@@ -630,14 +630,14 @@ Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: extras.
 - [x] Member e-mail domain validation in the user profile
 - [x] Account API: my organizations; organization membership events
 - [x] Tests and `docs/migration/m15-organizations.md`
-- [ ] Organization extras: home IdP routing options (local credentials, single linked IdP, user
+- [x] Organization extras: home IdP routing options (local credentials, single linked IdP, user
       attribute, excluded logins; verified domains only), organization attribute condition,
       branding resolved from the organization over the client, membership events,
       `CustomMapper::needs()`; open decision on a typed organization hierarchy
       *(`CustomMapper::needs()`, membership events, the organization attribute condition and
       the routing options done; hierarchy decided: flat, see open decision 20; branding: typed
       organization themes over the realm's with their own images, administered by
-      `/organizations/{id}/theme`; logins showing them are open)*
+      `/organizations/{id}/theme` and shown at logins for the organization)*
 
 ### M16 — User profile & LDAP federation
 

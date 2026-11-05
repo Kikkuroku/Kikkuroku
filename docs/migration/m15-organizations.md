@@ -103,8 +103,18 @@ its brand:
 - Reading needs `view-organizations` or the organization's `view`; changing needs
   `manage-organizations` or its `manage`, so organization admins brand their own organization
   and no other.
-- Pages show the organization's theme at logins for it in the next change; realm documents do
-  not carry themes.
+- Pages of a login for an organization show its theme. The login is for one when its
+  authorization request names it (`organization:<alias>` scope) or identity-first login found
+  it by the user's domain (`Login::organization`). This applies only while the realm has
+  organizations on, the organization is enabled and its theme sets anything.
+  - The page shows the settings over the realm's, and the organization's name in place of the
+    realm's (the logo's `alt` when it has one).
+  - It loads its files below the organization (`…/resources/organizations/{id}/{digest}/…`):
+    the theme's assets, the stylesheet of the shown settings, and the shown logo and panel,
+    each the organization's own or else the realm's.
+  - An organization deleted or disabled since the page was shown makes those paths answer
+    with the realm's files, so open pages never break.
+- Realm documents do not carry themes.
 
 ## Invitations
 

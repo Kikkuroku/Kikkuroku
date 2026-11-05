@@ -38,12 +38,7 @@ fn render(view: View<'_>, locale: &str, texts: &StringMap) -> String {
         .unwrap()
         .render(
             view,
-            Audience {
-                realm: &realm,
-                locale: &locale,
-                texts,
-                resources: RESOURCES,
-            },
+            Audience::of_realm(&realm, &locale, texts, RESOURCES),
             NONCE,
         )
         .map(|html| unescape_slashes(&html))

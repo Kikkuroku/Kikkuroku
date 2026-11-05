@@ -31,12 +31,7 @@ fn logged_out(theme: &Theme) -> String {
     theme
         .render(
             View::LoggedOut,
-            Audience {
-                realm: &realm,
-                locale: &locale,
-                texts: &StringMap::new(),
-                resources: RESOURCES,
-            },
+            Audience::of_realm(&realm, &locale, &StringMap::new(), RESOURCES),
             "n0nce",
         )
         .unwrap()

@@ -10,11 +10,13 @@ use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, UnverifiedJws, s256_challenge};
 use kc_media::MediaType;
+use kc_model::realm::Layout;
 use kc_model::{
     Client, ClientId, Credential, CredentialData, CredentialId, GrantType, Group, GroupId,
-    MapperContainer, Mapping, MembershipType, OidcSettings, Organization, OrganizationDetail,
-    OrganizationFormat, OrganizationId, OrganizationsClaim, ProtocolMapper, Realm, RealmId, Role,
-    RoleId, Tenant, TenantId, TokenTarget, User, UserId,
+    ImageDigest, ImageOwner, ImageType, MapperContainer, Mapping, MembershipType, OidcSettings,
+    Organization, OrganizationDetail, OrganizationFormat, OrganizationId, OrganizationTheme,
+    OrganizationsClaim, ProtocolMapper, Realm, RealmId, Role, RoleId, Tenant, TenantId, ThemeImage,
+    TokenTarget, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::StorageConfig;
@@ -34,6 +36,11 @@ const FORM_TOKEN: &str = "form_token";
 const ATTRIBUTE_END: char = '"';
 const ESCAPED_SLASH: &str = "&#x2f;";
 const SLASH: &str = "/";
+const TEAL: &str = "#0f766e";
+const ACME_LOGO: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\"><text>Acme</text></svg>";
+const ACME_RESOURCES: &str = "/t/acme/realms/main/resources/organizations/";
+const STYLESHEET_LINK: &str = "<link rel=\"stylesheet\" href=\"";
+const LOGO_SOURCE: &str = "<img class=\"logo\" src=\"";
 
 /// A realm with organizations; the clients `spa`, `portal` (also a detailed `orgs` claim) and
 /// `narrow` (the same without full scope); the organizations Acme and Globex; jane in both of
@@ -91,6 +98,7 @@ async fn server() -> Router {
     };
     let acme = organization("Acme", "acme").await;
     let globex = organization("Globex", "globex").await;
+    brand(tx.as_ref(), ctx, acme).await;
     let support = tx
         .groups()
         .create(
@@ -111,6 +119,35 @@ async fn server() -> Router {
     tx.users().join_group(ctx, jane, support.id).await.unwrap();
     tx.commit().await.unwrap();
     app(AppState::new(store, ServerConfig::default()))
+}
+
+/// Acme's own look: centered, teal, with its logo.
+async fn brand(tx: &dyn TenantTransaction, ctx: kc_model::RealmContext, acme: OrganizationId) {
+    let logo: ImageDigest = kc_crypto::sha256_hex(ACME_LOGO).parse().unwrap();
+    tx.theme_images()
+        .put(ThemeImage::new(
+            ctx,
+            ImageOwner::Organization(acme),
+            logo.clone(),
+            ImageType::Svg,
+            ACME_LOGO.to_vec(),
+        ))
+        .await
+        .unwrap();
+    let organization = tx.organizations().get(ctx, acme).await.unwrap().unwrap();
+    let theme = OrganizationTheme {
+        layout: Some(Layout::Centered),
+        seed: Some(TEAL.parse().unwrap()),
+        logo: Some(logo),
+        panel: None,
+    };
+    tx.organizations()
+        .update(Organization {
+            theme,
+            ..organization
+        })
+        .await
+        .unwrap();
 }
 
 fn clients(realm: &Realm) -> [Client; 3] {
@@ -435,4 +472,75 @@ async fn detailed_claims_show_the_groups_and_roles_in_each_organization() {
         None,
         "roles the client may not carry stay out"
     );
+}
+
+/// The login page of `spa` asking for `scope`, its slashes unescaped.
+async fn login_page(app: &Router, scope: &str) -> String {
+    let query = encoded(&[
+        (param::CLIENT_ID, "spa"),
+        (param::RESPONSE_TYPE, response_type::CODE),
+        (param::REDIRECT_URI, REDIRECT_URI),
+        (param::SCOPE, scope),
+        (param::CODE_CHALLENGE, &s256_challenge(VERIFIER)),
+        (param::CODE_CHALLENGE_METHOD, pkce::S256),
+    ]);
+    let page = send(
+        app,
+        Request::get(format!("{PROTOCOL}/auth?{query}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.body);
+    page.body.replace(ESCAPED_SLASH, SLASH)
+}
+
+async fn fetched(app: &Router, path: &str) -> Response {
+    send(app, Request::get(path).body(Body::empty()).unwrap()).await
+}
+
+#[tokio::test]
+async fn logins_for_an_organization_show_its_theme() {
+    let app = server().await;
+    let page = login_page(&app, "openid organization:acme").await;
+
+    assert!(page.contains(r#"data-layout="centered""#), "{page}");
+    assert!(
+        page.contains(r#"alt="Acme""#),
+        "the logo stands for the organization's name"
+    );
+    let realm_stylesheet = page
+        .split(STYLESHEET_LINK)
+        .nth(2)
+        .and_then(|rest| rest.split(ATTRIBUTE_END).next())
+        .unwrap();
+    assert!(
+        realm_stylesheet.starts_with(ACME_RESOURCES),
+        "{realm_stylesheet}"
+    );
+    let style = fetched(&app, realm_stylesheet).await;
+    assert!(style.body.contains(TEAL), "{}", style.body);
+    let logo = value_after(&page, LOGO_SOURCE).unwrap();
+    assert!(logo.starts_with(ACME_RESOURCES), "{logo}");
+    let image = fetched(&app, logo).await;
+    assert_eq!(image.status, StatusCode::OK);
+    assert_eq!(image.body.as_bytes(), ACME_LOGO);
+    let theme = value_after(&page, STYLESHEET_LINK).unwrap();
+    assert_eq!(
+        fetched(&app, theme).await.status,
+        StatusCode::OK,
+        "the theme's own stylesheet loads below the organization too"
+    );
+}
+
+#[tokio::test]
+async fn other_logins_show_the_realm_s_theme() {
+    let app = server().await;
+    for scope in ["openid", "openid organization:globex"] {
+        let page = login_page(&app, scope).await;
+        assert!(page.contains(r#"data-layout="split""#), "{scope}: {page}");
+        assert!(!page.contains(ACME_RESOURCES), "{scope}");
+        assert!(!page.contains(LOGO_SOURCE), "{scope}");
+        assert!(page.contains("<h1>main</h1>"), "{scope}: the realm's name");
+    }
 }

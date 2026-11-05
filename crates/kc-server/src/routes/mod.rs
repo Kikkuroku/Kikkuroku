@@ -3,6 +3,7 @@ pub(crate) mod ciba;
 mod components;
 
 pub(crate) use self::components::routes as component_routes;
+mod brand;
 mod cookies;
 pub(crate) mod cors;
 mod csp;

@@ -23,9 +23,10 @@ use kc_login::headless::HeadlessStep;
 use kc_login::vocabulary::{field as login_field, link};
 use kc_login::{Browser, Cookies, FormToken, Login, LoginFlow, Outcome, Posted, Step};
 use kc_media::MediaType;
+use kc_model::realm::ThemeSettings;
 use kc_model::{
-    Alias, AuthenticationSessionId, IdentityProvider, Locale, LoginVisibility, Quotas, Realm,
-    Secret, StringMap, Timestamp, UserAgent,
+    Alias, AuthenticationSessionId, IdentityProvider, Locale, LoginVisibility, Organization,
+    Quotas, Realm, Secret, StringMap, Timestamp, UserAgent,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::param;
@@ -37,14 +38,15 @@ use kc_xmlsec::Limits;
 use url::Url;
 use url::form_urlencoded;
 
-use super::broker_saml;
 use super::cookies::{BrowserCookies, CookieScope};
 use super::cors::with_headers;
 use super::locale::negotiate_locale;
+use super::{brand, broker_saml};
 use super::{csp, mail};
 use crate::client_certificates::ClientCertificates;
 use crate::context::RealmRequest;
 use crate::error::ApiError;
+use crate::paths::resources as resource_paths;
 use crate::paths::{
     DEVICE, LOGIN_ACTIONS, RESOURCES, fetch_metadata, login_actions, param as path_param, separator,
 };
@@ -55,6 +57,7 @@ mod content {
 }
 
 /// What rendering and cookies need about the realm.
+#[derive(Clone)]
 pub(super) struct Site {
     issuer: String,
     keys: Arc<KeyRing>,
@@ -69,6 +72,8 @@ pub(super) struct Site {
     client_certificate: Option<Certificate>,
     /// The tenant's quotas: its own, else the server's.
     quotas: Quotas,
+    /// The organization whose theme the pages show, over the realm's.
+    brand: Option<Organization>,
 }
 
 impl Site {
@@ -101,6 +106,7 @@ impl Site {
             realm: request.realm.clone(),
             quotas: state.quotas(&request.tenant),
             picked: None,
+            brand: None,
             ip_address: request.ip_address,
             user_agent: request.user_agent.clone(),
             client_certificate,
@@ -119,6 +125,19 @@ impl Site {
                     .is_some_and(|localization| localization.supports(locale))
             });
         Self { picked, ..self }
+    }
+
+    /// The site whose pages show `brand`'s theme over the realm's.
+    pub(super) fn branded(self, brand: Option<Organization>) -> Self {
+        Self { brand, ..self }
+    }
+
+    /// The settings the pages show.
+    fn shown(&self) -> ThemeSettings {
+        self.brand.as_ref().map_or_else(
+            || self.realm.theme.clone(),
+            |brand| brand.theme.over(&self.realm.theme),
+        )
     }
 
     pub(super) fn browser<'a>(
@@ -190,13 +209,26 @@ impl Site {
         .concat()
     }
 
-    /// The path of the realm's resources: below the issuer's path, so the pages' assets load
-    /// from whichever host of the tenant shows the page.
+    /// The path of the realm's resources, below the issuer's path so the pages' assets load
+    /// from whichever host of the tenant shows the page; those of the organization whose theme
+    /// the pages show below them.
     fn resources(&self) -> String {
         let path = Url::parse(&self.issuer)
             .map(|issuer| issuer.path().trim_end_matches(separator::PATH).to_owned())
             .unwrap_or_default();
-        [path.as_str(), RESOURCES].concat()
+        let organization = self
+            .brand
+            .as_ref()
+            .map(|brand| {
+                [
+                    resource_paths::ORGANIZATIONS,
+                    separator::PATH,
+                    &brand.id.to_string(),
+                ]
+                .concat()
+            })
+            .unwrap_or_default();
+        [path.as_str(), RESOURCES, &organization].concat()
     }
 
     /// Where the forms of `session`'s page `step` post to.
@@ -397,6 +429,7 @@ pub(crate) async fn device(
     )
     .await?;
     let providers = offered_providers(&state, &request, &login).await?;
+    let site = site.branded(brand::of(&request, &login).await?);
     request.tx.commit().await?;
     let response = render(&state, &site, &texts, &login, &providers);
     futures::future::join_all(login.events.into_iter().map(Dispatch::send)).await;
@@ -748,8 +781,11 @@ pub(super) async fn respond(
     let queued = !emails.is_empty();
     mail::queue(request.tx.as_ref(), &request.realm, emails, Utc::now()).await?;
     let providers = offered_providers(state, &request, &login).await?;
+    let brand = brand::of(&request, &login).await?;
     request.tx.commit().await?;
     super::logout::notify_clients(state, &site.issuer(), site.realm(), &login.logged_out);
+    let branded = brand.map(|brand| site.clone().branded(Some(brand)));
+    let site = branded.as_ref().unwrap_or(site);
     let response = render(state, site, &texts, &login, &providers);
     if queued {
         state.outbox().wake();
@@ -909,11 +945,15 @@ pub(super) fn html(
     view: View<'_>,
 ) -> Response {
     let resources = site.resources();
+    let shown = site.shown();
+    let realm = Audience::of_realm(&site.realm, &texts.locale, &texts.texts, &resources);
     let audience = Audience {
-        realm: &site.realm,
-        locale: &texts.locale,
-        texts: &texts.texts,
-        resources: &resources,
+        theme: &shown,
+        name: site
+            .brand
+            .as_ref()
+            .map_or(realm.name, |brand| brand.name.as_str()),
+        ..realm
     };
     let Ok(nonce) = random_token(CSP_NONCE_BYTES) else {
         tracing::error!("no randomness for the page's nonce");
