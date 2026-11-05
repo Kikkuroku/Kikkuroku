@@ -67,7 +67,9 @@ server builds each from its built-in providers and from `Extensions` (compiled-i
 and the operator's components alike).
 
 `Extensions::catalog()` lists the ids configuration may name at each point (`ProviderCatalog`,
-keyed by `ExtensionPoint`). It is built from the same registries the server runs on, and
+keyed by `ExtensionPoint`). It is built from the same registries the server runs on;
+`AppState::provider_catalog()` adds the event listeners and sinks of the running event
+publisher, the built-in `log` and `email` listeners and, when configured, the `webhook` sink.
 `GET /v1/server-info` of the system tenant answers it as `providers`:
 
 ```json

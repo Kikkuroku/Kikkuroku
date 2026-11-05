@@ -5,7 +5,9 @@ use super::Extensions;
 
 impl Extensions {
     /// The ids configuration may name at each extension point: the built-in providers, the
-    /// extensions' and the operator's components'.
+    /// extensions' and the operator's components'. Event listeners and sinks are only the
+    /// extensions' here; [`AppState::provider_catalog`](crate::AppState::provider_catalog) adds
+    /// the built-in ones the server runs.
     pub fn catalog(&self) -> ProviderCatalog {
         let steps = self.flow_steps();
         let actions = self.all_required_actions();

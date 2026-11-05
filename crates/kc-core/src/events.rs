@@ -88,6 +88,16 @@ impl EventPublisher {
         Self { everywhere, ..self }
     }
 
+    /// The ids of the listeners realms may name.
+    pub fn listener_ids(&self) -> impl Iterator<Item = &ProviderId> {
+        self.listeners.keys()
+    }
+
+    /// The ids of the sinks realms may name, and of those every realm's events reach.
+    pub fn sink_ids(&self) -> impl Iterator<Item = &ProviderId> {
+        self.sinks.keys()
+    }
+
     /// A sink realms may name among their listeners.
     #[must_use]
     pub fn with_sink(self, id: ProviderId, sink: Arc<dyn EventSink>) -> Self {

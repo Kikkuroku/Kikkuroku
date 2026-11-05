@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kc_admin_api::components::RealmComponents;
+use kc_admin_api::representation::{ExtensionPoint, ProviderCatalog};
 use kc_authn::FlowEngine;
 use kc_broker::{Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, SamlConnector};
 use kc_core::user_profile::ValidatorRegistry;
@@ -285,6 +286,21 @@ impl AppState {
     /// listeners, the `webhook` sink when configured, and the extensions' listeners and sinks.
     pub(crate) fn events(&self) -> &EventPublisher {
         &self.events
+    }
+
+    /// The ids configuration may name at each extension point: the extensions' catalog, with
+    /// the event listeners and sinks as the server runs them, built-in ones included.
+    pub fn provider_catalog(&self) -> ProviderCatalog {
+        self.extensions
+            .catalog()
+            .with(
+                ExtensionPoint::EventListener,
+                self.events.listener_ids().map(ProviderId::as_str),
+            )
+            .with(
+                ExtensionPoint::EventSink,
+                self.events.sink_ids().map(ProviderId::as_str),
+            )
     }
 
     /// The state with its event listeners rebuilt and handed to the login service, and the

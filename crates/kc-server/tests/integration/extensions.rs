@@ -29,8 +29,8 @@ use kc_oidc::vocabulary::param;
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::extension::configure;
 use kc_server::{
-    ApiError, AppState, Extension, ExtensionConfig, ExtensionError, Extensions, OidcServices,
-    RealmBearer, RealmRequest, ServerConfig, app, open_store,
+    ApiError, AppState, EMAIL_LISTENER, Extension, ExtensionConfig, ExtensionError, Extensions,
+    LOG_LISTENER, OidcServices, RealmBearer, RealmRequest, ServerConfig, app, open_store,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -252,7 +252,7 @@ async fn extensions_add_routes_flow_steps_and_presets() {
 #[tokio::test]
 async fn the_catalog_lists_the_providers_the_server_runs() {
     let (_, state) = server().await;
-    let catalog = state.extensions().catalog();
+    let catalog = state.provider_catalog();
     let listed = |point| {
         catalog
             .ids(point)
@@ -279,6 +279,12 @@ async fn the_catalog_lists_the_providers_the_server_runs() {
     assert!(listed(ExtensionPoint::UserFederation).contains(component::LDAP));
     assert!(listed(ExtensionPoint::LdapMapper).contains(component::mapper::MEMBERSHIP));
     assert!(listed(ExtensionPoint::ProtocolMapper).is_empty());
+    assert_eq!(
+        listed(ExtensionPoint::EventListener),
+        BTreeSet::from([EMAIL_LISTENER.to_owned(), LOG_LISTENER.to_owned()]),
+        "the built-in listeners; no webhook sink is configured"
+    );
+    assert!(listed(ExtensionPoint::EventSink).is_empty());
 }
 
 #[tokio::test]
