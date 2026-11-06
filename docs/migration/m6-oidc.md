@@ -58,6 +58,11 @@ its last presented one within `max_reuse`, is accepted.
   tell whether the owner or a thief presented the old one, so neither keeps it. Other families
   and the session stay. The answer is `invalid_grant` (stale refresh token), and the revocation
   is committed with it (`OAuthError::keeps_writes`). Keycloak only refuses the old token.
+- Rotation reads the client session and writes it back. Two refreshes of one client session at
+  once (tabs waking together) do not lose either family's update: the second fails to write as
+  a conflict (PostgreSQL's `REPEATABLE READ`, the memory backend's snapshots) and answers `503`
+  with `Retry-After: 1`; its token is still its family's newest, so the client's retry succeeds
+  (`concurrency::client_sessions` test).
 
 ## Grants
 
