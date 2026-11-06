@@ -10,15 +10,17 @@ pub enum ExtensionPoint {
     ProfileValidator,
     EventSink,
     Route,
+    Authenticator,
 }
 
 impl ExtensionPoint {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::ProtocolMapper,
         Self::IdpMapper,
         Self::ProfileValidator,
         Self::EventSink,
         Self::Route,
+        Self::Authenticator,
     ];
 
     /// The name the WIT package gives it.
@@ -29,6 +31,7 @@ impl ExtensionPoint {
             Self::ProfileValidator => "profile-validator",
             Self::EventSink => "event-sink",
             Self::Route => "route",
+            Self::Authenticator => "authenticator",
         }
     }
 }
@@ -47,6 +50,7 @@ impl From<Declared> for ExtensionPoint {
             Declared::ProfileValidator => Self::ProfileValidator,
             Declared::EventSink => Self::EventSink,
             Declared::Route => Self::Route,
+            Declared::Authenticator => Self::Authenticator,
         }
     }
 }

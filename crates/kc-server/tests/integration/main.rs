@@ -15,6 +15,7 @@ mod browser;
 mod ciba;
 mod common;
 mod component_references;
+mod component_steps;
 mod components;
 mod delegation;
 mod domains;

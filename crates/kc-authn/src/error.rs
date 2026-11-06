@@ -26,6 +26,8 @@ pub enum AuthErrorKind {
     InvalidConfig,
     /// A user federation provider failed in a way a login does not pass over.
     Federation,
+    /// A step component failed to decide.
+    Component,
     Internal,
 }
 

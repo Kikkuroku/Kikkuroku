@@ -22,7 +22,7 @@ Components run in the server's process, in wasmtime (`kc-wasm`,
 |---|---|
 | The module's bytes | wasmtime's compiler (off the async threads) and the linker |
 | `describe`: name, version, points, settings schemas, hosts | `Component::load`, which compiles the schemas |
-| Answers: claims and audiences, an account, a verdict, an HTTP answer | the adapters in `kc-wasm`, the server's routes |
+| Answers: claims and audiences, an account, a verdict, an HTTP answer, a step's decision with its page and state | the adapters in `kc-wasm`, the server's routes, the flow engine and the theme |
 | Imports: log lines, HTTP requests | the host's `log` and `http` |
 | Traps, standard error | the error of the call |
 
@@ -31,7 +31,8 @@ Into the component go:
 - its settings, secret ones included;
 - the subject of a token (the user, attributes, session notes), a brokered identity, a value, or
   an event;
-- requests to its routes, which anyone may send.
+- requests to its routes, which anyone may send;
+- a login's user (never credentials) and the fields submitted to a step's page.
 
 ### Assets
 
@@ -59,6 +60,10 @@ Into the component go:
 | Forged or flooding logs | <ul><li>At most 32 log lines per call, each cut at 1,024 characters with control characters escaped.</li><li>Failure messages, trap causes and standard error (4 KiB) are cut and escaped the same way.</li><li>Names and versions are one line of at most 128 characters.</li></ul> | `text` and `described` tests |
 | Leaking secret settings | <ul><li>Secret settings are write-only in the admin API and sealed at rest.</li><li>Errors of settings checks name paths, never values.</li></ul> | `settings` tests; admin API tests; `component_schema` fuzz target |
 | Crossing tenants | <ul><li>Every call has a store of its own, with its tenant.</li><li>Installations are found with the request's transaction, under row-level security.</li><li>Modules are stored per realm by hash; compiled code is shared only between identical modules.</li><li>Realms' metric labels appear only with `telemetry.realm_labels`.</li></ul> | storage conformance suite; server tests |
+| Letting users through | <ul><li>A step passes only on `success`; a failure, trap or timeout, or a page or state beyond the limits, fails the login with a server error.</li><li>Wrong answers (`failed`) count as failed second factors for brute-force detection, so a step guessing codes locks the account like OTP does.</li></ul> | `kc-authn` `component_steps` tests; `kc-wasm` `authenticator` tests |
+| Markup on the login pages | <ul><li>A step describes its page as data; the theme's `component` template shows it, every text escaped.</li><li>Field names are 1 to 64 ASCII letters, digits, `_`, `-` or `.`.</li></ul> | `component_pages` rendering tests; `page` tests |
+| Growing sessions through steps | <ul><li>A step keeps at most 32 entries of 1,024 characters; a page has at most 16 fields, 64 options to a select and 1,024 characters to a text.</li></ul> | `state` and `page` tests |
+| Steps reading what is not theirs | <ul><li>The user goes in without credentials.</li><li>The server checks the page's form token and drops it before any step sees the form.</li></ul> | `translate` tests; the server's `component_steps` test, whose component refuses forms carrying the token |
 | Forging tokens | <ul><li>Mappers cannot set reserved claims (`iss`, `aud`, `exp` and the others in `RESERVED_CLAIMS`).</li><li>ID tokens and userinfo keep the user's own `sub`; an access token's `sub` comes from the realm's mappers.</li><li>A component shapes only its realm's tokens, which are signed with its realm's keys.</li></ul> | `token::claims` tests |
 
 The analysis behind this entry found and fixed the following. Each answer was something a

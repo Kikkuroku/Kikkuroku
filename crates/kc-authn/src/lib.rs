@@ -1,5 +1,6 @@
 pub mod builtin;
 mod check;
+pub mod component;
 mod config;
 mod engine;
 mod error;

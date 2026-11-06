@@ -33,7 +33,8 @@ compiled-in and component providers share one registry per point.
 | user profile `Validator` | `AsyncValidator` | `profile-validator` | 1 | yes |
 | `EventListenerProvider` | `EventSink`, `EventListener` | `event-sink` | 2 | yes |
 | `RealmResourceProvider` | `RouteHandler` | `route` under `…/realms/{realm}/ext/{name}/` | 2 | yes |
-| `Authenticator`, `RequiredActionProvider` | flow steps, required actions | `authenticator`, `required-action` | 3, after the page renderer (M7, decision 6) | yes |
+| `Authenticator` | `StepComponent` (flow steps through `ComponentAuthenticator`) | `authenticator` | 3: the operator's; realms' next | yes |
+| `RequiredActionProvider` | required actions | `required-action` | 3, after authenticators | yes |
 | `UserStorageProvider` | `UserFederation` | `user-federation` | 3 | yes |
 | client policy conditions and executors, authorization policies | (M17, M20) | later | later | yes |
 | `PasswordHashProvider` | `HashVerifier` | none | — | — |
@@ -72,7 +73,7 @@ world exports `plugin.describe`, which answers once, at installation:
 
 - name and version, one line of at most 128 characters each;
 - the extension points it implements (`points`: `protocol-mapper`, `idp-mapper`,
-  `profile-validator`, `event-sink`);
+  `profile-validator`, `event-sink`, `route`, `authenticator`);
 - the JSON Schema of its installation settings and of its settings per use, with secret fields
   marked `"writeOnly": true`. A schema is at most 64 KiB. References outside it (`$ref`,
   `$schema`) are not resolved. It holds at most 32 regular expressions (`pattern`,
@@ -103,7 +104,7 @@ headers and body; the status, headers and body of the answer), not `wasi:http`. 
 it with its own client, whose resolver hands out checked addresses only, so the connection goes
 to the address that was checked; `wasi:http`'s streams would need a connector of the host's own
 to pin it. Libraries built on `wasi:http` therefore do not work in components for now. Only
-calls of extension points that do I/O may send (event sinks and routes; later steps and
+calls of extension points that do I/O may send (event sinks, routes and authenticators; later
 federation): a protocol mapper or validator that imports `http` is refused with every request.
 
 A component may implement several extension points: one file can be a protocol mapper and an
@@ -147,9 +148,68 @@ with the same event id, after the transaction that recorded the event committed.
 answers, timeouts and host errors are retried with the outbox's backoff; every other failure,
 a trap included, gives the event up.
 
+The world `authenticator-component` exports `authenticator` and imports `http`; it is described
+under Authenticators below.
+
 Components hold no state between calls: every call gets a fresh instance. What a component has
 to remember lives in its own service, called over HTTP. So every instance of the server answers
 the same, whichever one a request reaches.
+
+## Authenticators
+
+Steps of login flows (Keycloak's `Authenticator`) as components, for the logins the built-in
+steps do not cover: a second factor through a vendor's API, a push approval, a risk check, a code
+sent through a channel of the tenant's. The world `authenticator-component` exports
+`authenticator` (`requires-user`, `authenticate`, `action`) and imports `log` and `http`.
+
+| Keycloak | Kikkuroku |
+|---|---|
+| `Authenticator.authenticate(AuthenticationFlowContext)`, `action(...)` | `authenticate(step)` and `action(step, form)`, each answering a decision |
+| `context.challenge(form.createForm("my.ftl"))` with a FreeMarker template in the theme | a page described as data, shown by the theme's generic `component` template |
+| `context.success()`, `failure(...)`, `attempted()`, `setUser(...)`, `forceChallenge(...)` | `success`, `denied`, `attempted`, `identified(username)`, `challenge(page, state)`, `failed(page, state)` |
+| auth notes (`setAuthNote`), any number, any size | `state`: a string map the server keeps for the step, at most 32 entries of 1,024 characters |
+| `requiresUser()`, `configuredFor(...)`, `setRequiredActions(...)` | `requires-user`, asked once when the component loads; the rest is the component's own decision (`attempted`) |
+| `AuthenticatorFactory.getConfigProperties()` | the usage schema, checked when a flow naming the step is written |
+| the user model with credentials and the session | the user as JSON (`id`, `username`, `email`, `emailVerified`, `firstName`, `lastName`, `attributes`), the client id, the locales, the step's settings and state; never credentials |
+
+- **Pages.** Tenants never place markup on the shared origin (M7, decision 6), so a component
+  brings no template. It describes a page: a title, an optional message (an error or not),
+  typed fields (`text`, `password`, `code`, `email`, `number`, `checkbox`, `select` with its
+  options), each with a name of 1 to 64 ASCII letters, digits, `_`, `-` or `.`, and the text of
+  the submit button; at most 16 fields, 64 options to a select and 1,024 characters to a text.
+  The theme's `component` template shows it with the realm's look, every text escaped, with the
+  page's form token like every flow page; `code` fields ask for digits the browser may fill in
+  (`inputmode="numeric"`, `autocomplete="one-time-code"`). Texts are the component's own, in the
+  locale the call names first: the user's `locale` attribute, the client's `ui_locales`, then
+  the realm's default.
+- **Answers.** `action` gets the submitted fields without the form token, which the server
+  checks and drops before any step sees the form.
+- **State.** What a challenge returns as `state` is kept as one note of the authentication
+  session per step (`component-state.<step>`), JSON, until the next answer, and handed back with
+  it. The limits keep a component from growing sessions; a larger state fails the login. The
+  state travels with the authentication session, which every instance reads, so the answer may
+  reach any instance; the component itself keeps nothing between calls.
+- **Decisions.** `success` passes the step; after an answer it also counts as a successful
+  second factor of the identified user, clearing their failures. `failed` shows the page again
+  and counts a failed second factor of the user for brute-force detection, so a step guessing
+  codes locks like OTP does. `identified(username)` makes the flow's user the account of that
+  username, as the username form does. `attempted` skips the step, `denied` ends the login with
+  `access_denied`.
+- **Failures.** A component that answers a failure, traps, times out or describes a page or
+  state beyond the limits fails the login with a server error (`AuthErrorKind::Component`),
+  logged with the component; it never lets the user through.
+- **Calls** run like every component's: CPU and wall time, memory, slots and the tenant's share;
+  `http` to the declared hosts within the HTTP limits.
+- **Where they come from.** The operator's components (`components.directory`, installation by
+  reference) that export `authenticator` are registered as flow steps under their name at
+  startup, beside the built-in ones; flows name them like any step, and `providers` of
+  `GET /v1/server-info` lists them. Realms' installations will be found among the realm's
+  installations when a flow runs, as realms' mappers are, and required actions get a world of
+  their own (`required-action`); both are the next phases.
+
+The example `push_approval` (`sdk/rust/examples`) asks an approval service at its `url` to send
+the user a request, waits on a page with no fields, and passes the step once the service answers
+`approved`.
 
 ## Configuration
 

@@ -40,6 +40,8 @@ pub mod template {
     pub const FRONTCHANNEL_LOGOUT: &str = "frontchannel-logout.html";
     pub const LOGGED_OUT: &str = "logged-out.html";
     pub const FORM_POST: &str = "form-post.html";
+    /// A page a step component describes.
+    pub const COMPONENT: &str = "component.html";
 }
 
 /// How user profile inputs render: controls and `input` types.
@@ -62,6 +64,10 @@ pub mod input {
     pub const MONTH: &str = "month";
     pub const WEEK: &str = "week";
     pub const TIME: &str = "time";
+    pub const PASSWORD: &str = "password";
+    pub const CHECKBOX: &str = "checkbox";
+    /// The `inputmode` of one-time codes.
+    pub const NUMERIC: &str = "numeric";
 
     /// Where a reference to a theme text starts and ends: `${key}`.
     pub const REFERENCE_START: &str = "${";
@@ -71,6 +77,8 @@ pub mod input {
 /// `autocomplete` tokens of user profile attributes on forms.
 pub mod autocomplete {
     use kc_model::vocabulary::attribute;
+
+    pub const ONE_TIME_CODE: &str = "one-time-code";
 
     pub const BY_ATTRIBUTE: [(&str, &str); 4] = [
         (attribute::USERNAME, "username"),

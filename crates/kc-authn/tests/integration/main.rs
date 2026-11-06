@@ -13,6 +13,7 @@ mod action_events;
 mod another_way;
 mod browser_flow;
 mod common;
+mod component_steps;
 mod conditions;
 mod delete_actions;
 mod federation;

@@ -6,6 +6,7 @@ use kc_model::{
     UserId, UserSessionId,
 };
 
+use crate::component::ComponentPage;
 use crate::human::Widget;
 use crate::notification::Notification;
 use crate::required_action::ActionEvent;
@@ -297,6 +298,8 @@ pub enum Page {
     Error {
         message: Message,
     },
+    /// A page a step component describes.
+    Component(ComponentPage),
 }
 
 /// The attribute and value of a new account that an existing account has already.

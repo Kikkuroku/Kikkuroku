@@ -971,7 +971,10 @@ impl LoginService {
             Freshness::Current if form.get(login_field::RESTART).is_some() => {
                 Box::pin(self.restart(browser, &client, session)).await
             }
-            Freshness::Current => self.answered(browser, &client, session, form).await,
+            Freshness::Current => {
+                let form = form.without(login_field::FORM_TOKEN);
+                self.answered(browser, &client, session, form).await
+            }
         }
     }
 

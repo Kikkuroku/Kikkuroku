@@ -18,6 +18,7 @@ and lists the point in its metadata.
 | Profile validator | `profile-validator.check-value` | for each value of an attribute validated with the component | nothing, or a violation (message key and arguments) |
 | Event sink | `event-sink.deliver` | for each event of the realms naming it, at least once, after commit | nothing; `unavailable` is retried later |
 | Route | `route.handle` | for requests to `…/realms/{realm}/ext/{name}` and below | the HTTP answer |
+| Authenticator | `authenticator.authenticate`, `authenticator.action` | at the step of a login flow naming the component, and for the answer to its page | a decision: success, a page to show (and what to keep until the answer), a wrong answer, skip, deny |
 
 Every component also exports `plugin.describe`, answered once when the server loads it:
 
@@ -58,7 +59,8 @@ serde_json = "1"
 ```
 
 At the crate's root, `kikkuroku_extension::bindings!` names the points, in the order
-`protocol_mapper, idp_mapper, profile_validator, event_sink, route`. It generates the module
+`protocol_mapper, idp_mapper, profile_validator, event_sink, route, authenticator`. It generates
+the module
 `plugin`, one module per point with the trait to implement and its records, and `export!`:
 
 ```rust
@@ -111,14 +113,14 @@ What the crate offers besides the bindings:
 - `json`: `parse` reads a document (installation settings, a subject) as your own type, `object`
   and `write` read and write JSON objects such as claims, `setting` finds a usage setting.
 - `payload`: the server's documents as types: `Subject` (a token's user, client, roles, groups,
-  organizations, session), `Identity` (what an identity provider said), `Event` (an event as
-  webhooks receive it) and `Caller` (a route's token subject). Members later servers add are
-  ignored.
+  organizations, session), `User` (an authenticator's user), `Identity` (what an identity
+  provider said), `Event` (an event as webhooks receive it) and `Caller` (a route's token
+  subject). Members later servers add are ignored.
 - `failure`: `?` turns JSON errors into `invalid` and HTTP errors into `invalid` (refused
   requests) or `unavailable`.
 - `logging`: lines for the server's log, which adds the tenant and the component.
-- `outbound`: `post_json` and `get` through the server, for event sinks and routes; `http::send`
-  for anything else.
+- `outbound`: `post_json` and `get` through the server, for event sinks, routes and
+  authenticators; `http::send` for anything else.
 
 A component importing an interface its points do not have (`http` in a protocol mapper) is
 refused when it is loaded; the crate's bindings import only what the component uses.
@@ -135,6 +137,7 @@ examples.rs`, rebuilt by `sdk/rust/build-examples.sh`):
 | `admin_audit` | event sink | sends admin events to the audit service at its `url`, with a secret token |
 | `kafka_events` | event sink | produces events to Kafka through its REST API (below) |
 | `whoami` | route | answers who calls, from the request's access token |
+| `push_approval` | authenticator | a login step the user approves on their phone, through an approval service at its `url` |
 
 ### Kafka
 
@@ -193,8 +196,34 @@ the limits of realms' components (10 ms of CPU, 16 MiB of memory).
 
 Any toolchain producing a WebAssembly component for the WIT package works: point it at `wit/`
 and one of its worlds (`protocol-mapper-component`, `idp-mapper-component`,
-`profile-validator-component`, `event-sink-component`, `route-component`), or a world including
+`profile-validator-component`, `event-sink-component`, `route-component`,
+`authenticator-component`), or a world including
 several.
+
+## Authenticators
+
+A component exporting `authenticator` is a step of login flows, named like the component. The
+server asks `requires-user` once, when it loads the component: a step that needs the user runs
+only after an earlier one identified them. Each call gets the step's settings (checked against
+the usage schema when the flow is written), the client id, the user (`payload::User`, never
+credentials), the locales its pages should be in, most preferred first, and what the step kept.
+
+`authenticate` runs when the flow reaches the step, `action` with the fields submitted from the
+step's page. Both answer a decision:
+
+- `challenge(page, state)`: show `page`, and keep `state` (at most 32 entries of 1,024
+  characters) until the answer;
+- `failed(page, state)`: the answer was wrong; the page comes back, and brute-force detection
+  counts a failed second factor of the user;
+- `success`; `identified(username)` for a step that learns who logs in; `attempted` when the step
+  does not apply; `denied` to end the login.
+
+A page is data, not markup: a title, an optional message (`error` when it tells what went
+wrong), fields (`text`, `password`, `code`, `email`, `number`, `checkbox`, `select`) and the
+submit button's text; at most 16 fields, 64 options to a select and 1,024 characters to a text.
+The theme shows it with the realm's look; texts are shown as they are, so the component writes
+them in the first locale it has texts for. `sdk/rust/examples/push_approval.rs` is a complete
+step. Realms' installations cannot be flow steps yet: the operator installs authenticators.
 
 ## Failures
 
@@ -203,7 +232,8 @@ A call answers `invalid` (the input cannot be handled; the same call fails the s
 (the component declines). A failing protocol mapper fails the token request, a failing identity
 provider mapper the login, and a failing validator refuses the value; an event sink's
 `unavailable` deliveries are retried, the others given up; a route answers `503` for
-`unavailable`, `504` past its wall time and `502` otherwise. A component that traps (a panic,
+`unavailable`, `504` past its wall time and `502` otherwise; a failing authenticator fails the
+login with a server error, never letting the user through. A component that traps (a panic,
 running out of memory or time) counts as failed; its standard error, up to 4 KiB, is logged with
 the trap.
 

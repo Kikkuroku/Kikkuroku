@@ -143,7 +143,7 @@ pub(super) fn submitted_password(form: &Form) -> Option<&str> {
 /// The user called `name`, or with that e-mail when the realm allows logging in with it.
 /// Imported users are refreshed from their federation provider; a name the realm does not know
 /// is looked up at its providers, and the user found there imported.
-pub(super) async fn find_user(ctx: &StepContext<'_>, name: &str) -> AuthResult<Option<User>> {
+pub(crate) async fn find_user(ctx: &StepContext<'_>, name: &str) -> AuthResult<Option<User>> {
     let username = Username::parse(name).ok();
     let email = Email::parse(name)
         .ok()

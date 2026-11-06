@@ -1,6 +1,6 @@
 use crate::vocabulary::{locale, template};
 
-pub(crate) const TEMPLATES: [(&str, &str); 39] = [
+pub(crate) const TEMPLATES: [(&str, &str); 40] = [
     (
         template::REGISTER,
         include_str!("../templates/register.html"),
@@ -129,6 +129,10 @@ pub(crate) const TEMPLATES: [(&str, &str); 39] = [
     (
         template::FORM_POST,
         include_str!("../templates/form-post.html"),
+    ),
+    (
+        template::COMPONENT,
+        include_str!("../templates/component.html"),
     ),
 ];
 
