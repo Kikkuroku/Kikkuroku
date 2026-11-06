@@ -1,5 +1,6 @@
 mod actions;
 mod choices;
+mod component;
 mod errors;
 mod fields;
 mod forms;
@@ -9,6 +10,7 @@ use kc_authn::Message;
 use serde::Serialize;
 
 use self::choices::{AuthenticatorModel, CredentialModel, OrganizationModel};
+use self::component::ComponentFieldModel;
 use self::errors::{ErrorModel, ViolationModel};
 use self::fields::FieldModel;
 pub(crate) use self::forms::FormModel;
@@ -128,6 +130,14 @@ pub(crate) enum PageModel<'a> {
     },
     Confirm {
         key: &'a str,
+    },
+    /// A page a step component describes; its texts are shown as they are.
+    Component {
+        title: &'a str,
+        message: Option<&'a str>,
+        error: bool,
+        fields: Vec<ComponentFieldModel<'a>>,
+        submit: &'a str,
     },
 }
 

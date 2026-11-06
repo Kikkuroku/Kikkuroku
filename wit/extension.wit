@@ -32,6 +32,7 @@ interface plugin {
         profile-validator,
         event-sink,
         route,
+        authenticator,
     }
 
     record metadata {
@@ -225,6 +226,95 @@ interface route {
     handle: func(request: request) -> result<response, failure>;
 }
 
+/// Decides a step of a login flow, showing the pages it needs. The server keeps what the step
+/// remembers between its pages; the step never sees credentials.
+interface authenticator {
+    use types.{call-context, failure, json};
+
+    /// How a field asks for its value.
+    variant input {
+        text,
+        password,
+        /// A one-time code.
+        code,
+        email,
+        number,
+        /// Submitted as `on` when checked; shown checked when its value is not empty.
+        checkbox,
+        /// One of the options: values and their labels.
+        select(list<tuple<string, string>>),
+    }
+
+    /// A field; its name is 1 to 64 ASCII letters, digits, `_`, `-` or `.`.
+    record field {
+        name: string,
+        label: string,
+        input: input,
+        required: bool,
+        /// What the field shows filled in.
+        value: option<string>,
+    }
+
+    /// A page the theme shows with the realm's look, at most 16 fields, 64 options to a select
+    /// and 1024 characters to a text. Texts are shown as they are, escaped, so they are in the
+    /// locale the step names.
+    record page {
+        title: string,
+        message: option<string>,
+        /// The message tells what went wrong.
+        error: bool,
+        fields: list<field>,
+        /// The text of the button submitting the fields.
+        submit: string,
+    }
+
+    /// A page to show, and what the step remembers until the answer: at most 32 entries of
+    /// 1024 characters.
+    record challenge {
+        page: page,
+        state: list<tuple<string, string>>,
+    }
+
+    variant decision {
+        success,
+        /// The username the step learned; the server looks the user up.
+        identified(string),
+        challenge(challenge),
+        /// The step does not apply to this login.
+        attempted,
+        /// The answer was wrong: the page is shown, and a failed login of the user is counted.
+        failed(challenge),
+        /// The user may not go on.
+        denied,
+    }
+
+    record step {
+        context: call-context,
+        /// The installation settings, a JSON object.
+        installation: json,
+        /// The settings of the step in the flow.
+        settings: list<tuple<string, string>>,
+        /// The client id of the application the user logs in to.
+        client: string,
+        /// The user earlier steps identified: `id`, `username`, `email`, `emailVerified`,
+        /// `firstName`, `lastName` and `attributes` (a JSON object).
+        user: option<json>,
+        /// The locales its pages should be in, most preferred first.
+        locales: list<string>,
+        /// What the step's last challenge remembered.
+        state: list<tuple<string, string>>,
+    }
+
+    /// Whether the step runs only after an earlier one identified the user; the server asks
+    /// once, when it loads the component.
+    requires-user: func() -> bool;
+
+    authenticate: func(step: step) -> result<decision, failure>;
+
+    /// The answer to the page the step showed: the fields as submitted.
+    action: func(step: step, form: list<tuple<string, string>>) -> result<decision, failure>;
+}
+
 /// What every component implements; the server asks it once, when it loads the component.
 world plugin-component {
     import log;
@@ -261,4 +351,11 @@ world route-component {
     import http;
     export plugin;
     export route;
+}
+
+world authenticator-component {
+    import log;
+    import http;
+    export plugin;
+    export authenticator;
 }

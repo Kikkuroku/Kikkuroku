@@ -49,6 +49,7 @@ pub(super) fn template_of(page: &Page) -> &'static str {
         }
         Page::RecoveryCode { .. } => template::RECOVERY_CODE,
         Page::ConfigureRecoveryCodes { .. } => template::CONFIGURE_RECOVERY_CODES,
+        Page::Component(_) => template::COMPONENT,
         _ => template::ERROR,
     }
 }

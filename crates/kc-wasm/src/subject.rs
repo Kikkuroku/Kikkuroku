@@ -48,11 +48,9 @@ struct Session<'a> {
     notes: &'a StringMap,
 }
 
-/// `subject` as the JSON document components receive.
-pub(crate) fn document(subject: &TokenSubject) -> String {
-    let user = &subject.user;
-    Subject {
-        user: User {
+impl<'a> User<'a> {
+    fn of(user: &'a kc_model::User) -> Self {
+        Self {
             id: user.id.to_string(),
             username: user.username.as_str(),
             email: user.email.as_ref().map(|email| email.address.as_str()),
@@ -60,7 +58,19 @@ pub(crate) fn document(subject: &TokenSubject) -> String {
             first_name: user.first_name.as_deref(),
             last_name: user.last_name.as_deref(),
             attributes: &user.attributes,
-        },
+        }
+    }
+}
+
+/// `user` as the JSON document components receive.
+pub(crate) fn user(user: &kc_model::User) -> String {
+    serde_json::to_string(&User::of(user)).unwrap_or_default()
+}
+
+/// `subject` as the JSON document components receive.
+pub(crate) fn document(subject: &TokenSubject) -> String {
+    Subject {
+        user: User::of(&subject.user),
         client_id: subject.client.client_id.as_str(),
         roles: subject
             .roles

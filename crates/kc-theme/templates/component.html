@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "macros.html" import form_token %}
+{% block content %}
+<h2>{{ page.title }}</h2>
+{% if page.message %}<p{% if page.error %} class="alert" role="alert"{% endif %}>{{ page.message }}</p>{% endif %}
+<form method="post" action="{{ action }}">{{ form_token() }}
+{% for field in page.fields %}{% if field.control == "checkbox" %}<label class="choice"><input type="checkbox" name="{{ field.name }}" value="on"{% if field.value %} checked{% endif %}{% if field.required %} required{% endif %}>{{ field.label }}</label>
+{% else %}<label for="field-{{ field.name }}">{{ field.label }}</label>
+{% if field.control == "select" %}<select id="field-{{ field.name }}" name="{{ field.name }}"{% if field.required %} required{% endif %}>{% if not field.required %}<option value=""></option>{% endif %}{% for option in field.options %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}</select>
+{% else %}<input id="field-{{ field.name }}" name="{{ field.name }}" type="{{ field.input_type }}" value="{{ field.value or "" }}"{% if field.input_mode %} inputmode="{{ field.input_mode }}"{% endif %}{% if field.autocomplete %} autocomplete="{{ field.autocomplete }}"{% endif %}{% if field.required %} required{% endif %}{% if loop.first %} autofocus{% endif %}>
+{% endif %}{% endif %}{% endfor %}
+<button type="submit">{{ page.submit }}</button>
+</form>
+{% endblock %}

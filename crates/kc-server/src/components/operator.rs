@@ -6,10 +6,12 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures::{StreamExt, TryStreamExt, stream};
+use kc_authn::Provider;
+use kc_authn::component::ComponentAuthenticator;
 use kc_core::{EventSink, SinkError};
 use kc_model::{Event, ProviderId};
 use kc_wasm::{
-    Component, ComponentIdpMapper, ComponentMapper, ComponentRoute, ComponentSink,
+    Component, ComponentIdpMapper, ComponentMapper, ComponentRoute, ComponentSink, ComponentStep,
     ComponentValidator, HttpLimits, Limits, Runtime, WasmErrorKind,
 };
 use serde_json::Value;
@@ -143,7 +145,8 @@ async fn component(
 }
 
 /// A component as an extension: it provides the protocol mapper, identity provider mapper,
-/// profile validator and event sink named like it, those of them it implements.
+/// profile validator, event sink, routes and flow step named like it, those of them it
+/// implements.
 struct ComponentExtension {
     runtime: Arc<Runtime>,
     component: Arc<Component>,
@@ -193,6 +196,14 @@ impl Extension for ComponentExtension {
             let sink = ComponentSink::new(Arc::clone(runtime), Arc::clone(component), &settings)
                 .map_err(ExtensionError::new)?;
             extensions.with_event_sink(id.clone(), Arc::new(ComponentEvents(sink)))
+        } else {
+            extensions
+        };
+        let extensions = if component.decides_steps() {
+            let step = ComponentStep::new(Arc::clone(runtime), Arc::clone(component), &settings)
+                .map_err(ExtensionError::new)?;
+            let step = ComponentAuthenticator::new(Arc::new(step));
+            extensions.with_authenticator(id.clone(), Provider::Authenticator(Arc::new(step)))
         } else {
             extensions
         };

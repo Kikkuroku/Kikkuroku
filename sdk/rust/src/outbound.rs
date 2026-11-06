@@ -1,5 +1,5 @@
-//! HTTP requests through the server, for the points that send them (event sinks and routes):
-//! `https` only, to the hosts the component declares.
+//! HTTP requests through the server, for the points that send them (event sinks, routes and
+//! authenticators): `https` only, to the hosts the component declares.
 
 use serde::Serialize;
 

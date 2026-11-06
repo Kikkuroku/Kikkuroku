@@ -1036,7 +1036,12 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
       response records): the operator's and realms' components answer at
       `…/realms/{realm}/ext/{name}`, with the token's subject; credentials withheld, cookies and
       the server's security headers dropped, answers sandboxed by CSP
-- [ ] Authenticators and required actions as components (after M7 decision 6)
+- [x] Authenticators as components, the operator's (world `authenticator-component`): pages
+      described as data and shown by the theme's `component` template, state kept per step,
+      wrong answers counted by brute-force detection, example `push_approval`
+- [ ] Realms' authenticators (found among the realm's installations when a flow runs; flows
+      naming them checked against the installation)
+- [ ] Required actions as components (world `required-action-component`)
 - [x] Guest crate for Rust, examples in Rust and JavaScript, author documentation
 - [x] Tenants' components in tenant documents (export/import)
 - [x] Fuzzing of the host boundary; threat model entry (M22) *(`component_schema`,

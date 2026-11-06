@@ -65,6 +65,7 @@ impl<'a> PageModel<'a> {
             Page::Error { message } => Self::Message {
                 message: Some(message.key()),
             },
+            Page::Component(page) => Self::component(page),
             other => Self::of_action(other, messages),
         }
     }

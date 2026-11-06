@@ -126,6 +126,12 @@ pub mod event_detail {
     pub const NOT_BEFORE: &str = "not_before";
 }
 
+/// Keys of step configurations.
+pub mod config {
+    /// The settings of a step component's step, as its usage schema checks them.
+    pub const COMPONENT_SETTINGS: &str = "settings";
+}
+
 /// Keys of required actions' configurations.
 pub mod action_config {
     /// `configure-recovery-codes`: fewer unused codes than this are running low.
@@ -139,6 +145,8 @@ pub const EVENT_DETAIL_LIST_SEPARATOR: &str = ",";
 pub mod note {
     /// Alias of the required action whose page is shown.
     pub const REQUIRED_ACTION: &str = "required-action";
+    /// Before a flow step's id: the state its component kept, as a JSON object.
+    pub const COMPONENT_STATE: &str = "component-state.";
     /// The TOTP secret offered while the user sets up a code generator.
     pub const TOTP_SECRET: &str = "totp-secret";
     /// The name the user gave on an identifying form.

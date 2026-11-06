@@ -2,7 +2,9 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::run::{instance, matching, trapped, within};
+use super::steps::Steps;
 use super::{Component, INSTALLING, Loaded};
+use crate::bindings::authenticator::AuthenticatorComponentIndices;
 use crate::bindings::event_sink::EventSinkComponentIndices;
 use crate::bindings::idp_mapper::IdpMapperComponentIndices;
 use crate::bindings::plugin::PluginComponentIndices;
@@ -38,16 +40,28 @@ impl Component {
         let values = ProfileValidatorComponentIndices::new(&pre);
         let events = EventSinkComponentIndices::new(&pre);
         let routes = RouteComponentIndices::new(&pre);
+        let steps = AuthenticatorComponentIndices::new(&pre);
         let name: Arc<str> = Arc::from(name);
-        let metadata = within(runtime, async {
+        let (metadata, requires_user) = within(runtime, async {
             let (mut store, instance) = instance(runtime, &pre, &name, INSTALLING, None).await?;
-            plugin
+            let metadata = plugin
                 .load(&mut store, &instance)
                 .map_err(|error| trapped(&error, &store))?
                 .kikkuroku_extension_plugin()
                 .call_describe(&mut store)
                 .await
-                .map_err(|error| trapped(&error, &store))
+                .map_err(|error| trapped(&error, &store))?;
+            let requires_user = match &steps {
+                Ok(indices) => indices
+                    .load(&mut store, &instance)
+                    .map_err(|error| trapped(&error, &store))?
+                    .kikkuroku_extension_authenticator()
+                    .call_requires_user(&mut store)
+                    .await
+                    .map_err(|error| trapped(&error, &store))?,
+                Err(_) => false,
+            };
+            Ok((metadata, requires_user))
         })
         .await?;
         described::checked(&metadata)?;
@@ -59,6 +73,7 @@ impl Component {
             ExtensionPoint::ProfileValidator => values.as_ref().err(),
             ExtensionPoint::EventSink => events.as_ref().err(),
             ExtensionPoint::Route => routes.as_ref().err(),
+            ExtensionPoint::Authenticator => steps.as_ref().err(),
         };
         matching(&declared, exports)?;
         let schema = |text: Option<String>| text.as_deref().map(SettingsSchema::parse).transpose();
@@ -77,6 +92,10 @@ impl Component {
                 values: values.ok(),
                 events: events.ok(),
                 routes: routes.ok(),
+                steps: steps.ok().map(|indices| Steps {
+                    indices,
+                    requires_user,
+                }),
                 hosts: metadata.hosts.into(),
                 points: declared,
             }),

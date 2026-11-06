@@ -3,6 +3,7 @@ mod io;
 mod load;
 mod run;
 mod schemas;
+mod steps;
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -12,6 +13,8 @@ use std::time::Instant;
 use wasmtime::component::InstancePre;
 
 pub(crate) use self::run::declined;
+pub(crate) use self::steps::StepQuestion;
+use self::steps::Steps;
 use crate::bindings::event_sink::EventSinkComponentIndices;
 use crate::bindings::idp_mapper::IdpMapperComponentIndices;
 use crate::bindings::profile_validator::ProfileValidatorComponentIndices;
@@ -45,6 +48,7 @@ struct Loaded {
     values: Option<ProfileValidatorComponentIndices>,
     events: Option<EventSinkComponentIndices>,
     routes: Option<RouteComponentIndices>,
+    steps: Option<Steps>,
     /// The hosts it declared it sends HTTP requests to.
     hosts: Arc<[String]>,
     points: BTreeSet<ExtensionPoint>,

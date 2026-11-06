@@ -6,6 +6,8 @@
     reason = "tests fail by panicking"
 )]
 
+mod approval;
+mod authenticator;
 mod examples;
 mod identity;
 mod kafka_events;

@@ -12,12 +12,13 @@ const VERSION: &str = "0.1.0";
 const MODULE: &str = "__kikkuroku_bindings";
 /// Points, in the order of the WIT package: the rule's name, the world's, and whether the world
 /// imports `http`.
-const POINTS: [(&str, &str, bool); 5] = [
+const POINTS: [(&str, &str, bool); 6] = [
     ("protocol_mapper", "protocol-mapper-component", false),
     ("idp_mapper", "idp-mapper-component", false),
     ("profile_validator", "profile-validator-component", false),
     ("event_sink", "event-sink-component", true),
     ("route", "route-component", true),
+    ("authenticator", "authenticator-component", true),
 ];
 
 fn main() -> io::Result<()> {
@@ -33,8 +34,9 @@ fn main() -> io::Result<()> {
         .concat();
     let source = format!(
         "/// Generates the bindings of a component implementing the extension points named, in\n\
-         /// the order `protocol_mapper, idp_mapper, profile_validator, event_sink, route`: the\n\
-         /// modules `plugin` and one per point, with the traits to implement, and `export!`.\n\
+         /// the order `protocol_mapper, idp_mapper, profile_validator, event_sink, route,\n\
+         /// authenticator`: the modules `plugin` and one per point, with the traits to\n\
+         /// implement, and `export!`.\n\
          /// Invoke it at the crate's root.\n\
          #[macro_export]\nmacro_rules! bindings {{\n{rules}}}\n"
     );

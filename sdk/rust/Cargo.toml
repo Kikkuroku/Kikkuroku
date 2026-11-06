@@ -41,6 +41,11 @@ name = "whoami"
 path = "examples/whoami.rs"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "push-approval"
+path = "examples/push_approval.rs"
+crate-type = ["cdylib"]
+
 [profile.release]
 codegen-units = 1
 lto = true

@@ -2768,6 +2768,7 @@ dependencies = [
  "axum",
  "chrono",
  "jsonschema",
+ "kc-authn",
  "kc-broker",
  "kc-core",
  "kc-media",
