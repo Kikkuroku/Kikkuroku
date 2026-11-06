@@ -12,6 +12,8 @@ mod account_api;
 mod admin;
 #[cfg(feature = "postgres")]
 mod aws_kms;
+#[cfg(feature = "postgres")]
+mod azure_key_vault;
 mod brokering;
 mod browser;
 mod ciba;

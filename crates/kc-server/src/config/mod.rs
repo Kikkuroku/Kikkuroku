@@ -1,5 +1,6 @@
 mod administration;
 mod aws_kms;
+mod azure_key_vault;
 mod components;
 mod defaults;
 mod encryption;
@@ -34,6 +35,7 @@ pub use self::administration::{
     AccountConfig, AdminClientConfig, AdminConfig, BootstrapConfig, ExistingRealms, ImportConfig,
 };
 pub use self::aws_kms::{AwsCredentialsConfig, AwsKmsConfig, AwsName, AwsRegion};
+pub use self::azure_key_vault::{AzureCredentialsConfig, AzureKeyVaultConfig, AzureName};
 pub use self::components::{ComponentsConfig, RealmComponentsConfig, RegistryConfig};
 pub use self::encryption::{
     EncryptionConfig, KeyConfig, KeyId, KeySource, MAX_KEY_ID_CHARS, TransitAuth, TransitConfig,

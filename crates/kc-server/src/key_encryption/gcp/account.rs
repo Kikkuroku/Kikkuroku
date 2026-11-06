@@ -11,12 +11,12 @@ use kc_model::{KeyAlgorithm, Secret};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use super::failure::Failure;
-use super::tokens::{Token, TokenSource, token};
+use super::failure::{self, Failure};
 use super::vocabulary::{
     ASSERTION, ASSERTION_SECS, GRANT_TYPE, JWT_BEARER, JWT_TYPE, SCOPE, SERVICE_ACCOUNT,
 };
 use crate::key_encryption::answer::answer;
+use crate::key_encryption::tokens::{Token, TokenSource, token};
 
 /// A service account's key, as the file Google gives holds it.
 #[derive(Deserialize)]
@@ -122,7 +122,7 @@ impl TokenSource for ServiceAccount {
                 kc_media::MediaType::FormUrlEncoded.as_str(),
             )
             .body(form);
-        token(&answer(request).await?)
+        token(&answer(request).await?, failure::of)
     }
 }
 

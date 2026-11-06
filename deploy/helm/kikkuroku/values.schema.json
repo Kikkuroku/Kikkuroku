@@ -107,6 +107,18 @@
             "key": { "type": "string" },
             "endpoint": { "type": "string" }
           }
+        },
+        "azureKeyVault": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "vault": { "type": "string" },
+            "key": { "type": "string", "minLength": 1 },
+            "tenantId": { "type": "string" },
+            "clientId": { "type": "string" },
+            "resource": { "type": "string" },
+            "audience": { "type": "string", "minLength": 1 }
+          }
         }
       }
     },

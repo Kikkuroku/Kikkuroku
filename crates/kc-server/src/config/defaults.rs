@@ -42,6 +42,7 @@ pub(super) const TRANSIT_MOUNT: &str = "transit";
 pub(super) const TRANSIT_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(5);
 pub(super) const AWS_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(5);
 pub(super) const GCP_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(5);
+pub(super) const AZURE_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(5);
 /// The session of the role the server assumes with a web identity, as `CloudTrail` names it.
 pub(super) const AWS_SESSION_NAME: &str = "kikkuroku";
 pub(super) const POOL_ACQUIRE_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(5);

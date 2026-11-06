@@ -103,6 +103,20 @@ encryption:
     key: ""
     # e.g. a Private Service Connect endpoint; empty: cloudkms.googleapis.com.
     endpoint: ""
+  # An RSA key of an Azure key vault in place of `secret.keyEncryptionKey`. The pods present a
+  # projected service account token as the client assertion of `clientId` (workload identity):
+  # the application has a federated credential for the release's service account and the role
+  # `Key Vault Crypto User` on the key (or `wrapKey` and `unwrapKey` in an access policy).
+  azureKeyVault:
+    # e.g. https://acme-iam.vault.azure.net; empty: another key source.
+    vault: ""
+    key: kikkuroku
+    tenantId: ""
+    clientId: ""
+    # The resource of the vault's tokens; empty: derived from `vault`.
+    resource: ""
+    # The audience of the token the pods present, as the federated credential expects.
+    audience: api://AzureADTokenExchange
 
 bootstrap:
   adminUsername: admin

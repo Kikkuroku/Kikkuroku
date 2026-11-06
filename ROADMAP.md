@@ -920,13 +920,14 @@ Needs: everything planned for 1.0.
       *(`fuzz/` crate with JWS, form, claim path and token targets and seeds;
       `docs/testing.md`)*
 - [ ] Supply chain: `cargo deny`, `cargo audit`, signed images, CycloneDX SBOM
-- [ ] Key and secret encryption at rest (closes part of the M3 open item): envelope encryption
+- [x] Key and secret encryption at rest (closes part of the M3 open item): envelope encryption
       behind a `KeyEncryptionKey` port (file, cloud KMS); also SMTP, LDAP and IdP secrets
       *(PostgreSQL seals every `Secret` with per-tenant AES-256-GCM-SIV data keys wrapped by key
       files or by a key of an OpenBao or Vault Transit engine, `storage.encryption`;
       `kc-server rekey` rewraps data keys, rotates them and seals what was stored in the open;
-      keys of AWS KMS with access keys or a web identity (EKS), keys of Google Cloud KMS with a
-      service account key or the metadata server (GKE); Azure Key Vault to come)*
+      keys of AWS KMS with access keys or a web identity (EKS), of Google Cloud KMS with a
+      service account key or the metadata server (GKE), of Azure Key Vault with a workload or
+      managed identity or a client secret (AKS); all in the Helm chart)*
 - [x] Secret references in configuration (`file:`, `env:`) for bootstrap and database secrets
       (and the webhook secret)
 - [x] Helm chart: deployment, main and management services, HPA, PDB, ServiceMonitor, migration
