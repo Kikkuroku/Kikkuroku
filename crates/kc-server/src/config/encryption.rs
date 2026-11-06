@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use super::aws_kms::AwsKmsConfig;
 use super::defaults;
 
 /// The key encryption keys wrapping the data keys that seal secrets at rest.
@@ -34,6 +35,8 @@ pub enum KeySource {
     /// A key of the Transit secrets engine of `OpenBao` or Vault, which wraps and unwraps data
     /// keys itself: the key never leaves the engine.
     Transit { transit: Box<TransitConfig> },
+    /// A key of AWS KMS, which wraps and unwraps data keys itself: the key never leaves KMS.
+    AwsKms { aws_kms: Box<AwsKmsConfig> },
 }
 
 /// A key of a Transit secrets engine, and how to reach it.

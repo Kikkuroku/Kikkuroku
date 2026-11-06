@@ -177,6 +177,70 @@ fn storage_encryption_keys_come_from_the_file_and_the_environment() {
     clippy::result_large_err,
     reason = "figment::Jail returns figment errors"
 )]
+fn aws_kms_keys_take_their_keys_from_references() {
+    Jail::expect_with(|jail| {
+        jail.create_file(
+            CONFIG_FILE,
+            "[storage]\nkind = \"postgres\"\nurl = \"postgres://db\"\n[storage.encryption.key]\nid = \"aws-1\"\n[storage.encryption.key.aws_kms]\nkey = \"alias/kikkuroku\"\nregion = \"eu-central-1\"\ncredentials = { method = \"keys\", access_key_id = \"env:AWS_ACCESS_KEY_ID\", secret_access_key = \"env:AWS_SECRET_ACCESS_KEY\" }\n",
+        )?;
+        jail.set_env("AWS_ACCESS_KEY_ID", "AKIDEXAMPLE");
+        jail.set_env("AWS_SECRET_ACCESS_KEY", "wJalrXUtnFEMI");
+        jail.set_env(
+            "KC_STORAGE__ENCRYPTION__PREVIOUS",
+            "[{id=\"aws-0\",aws_kms={key=\"alias/old\",region=\"eu-west-1\",endpoint=\"https://vpce.kms.example\",credentials={method=\"web_identity\",role_arn=\"arn:aws:iam::111122223333:role/kikkuroku\",token_file=\"/var/run/secrets/eks.amazonaws.com/serviceaccount/token\"}}}]",
+        );
+        let config: ServerConfig = ServerConfig::figment(Some(Path::new(CONFIG_FILE))).extract()?;
+        let StorageConfig::Postgres {
+            encryption: Some(encryption),
+            ..
+        } = config.storage
+        else {
+            return Err("no encryption".into());
+        };
+        let name = |name: &str| AwsName::try_from(name.to_owned()).unwrap();
+        assert_eq!(
+            encryption.key.source,
+            KeySource::AwsKms {
+                aws_kms: Box::new(AwsKmsConfig {
+                    key: name("alias/kikkuroku"),
+                    region: AwsRegion::try_from("eu-central-1".to_owned()).unwrap(),
+                    endpoint: None,
+                    credentials: AwsCredentialsConfig::Keys {
+                        access_key_id: Secret::new("AKIDEXAMPLE"),
+                        secret_access_key: Secret::new("wJalrXUtnFEMI"),
+                        session_token: None,
+                    },
+                    ca_file: None,
+                    timeout_secs: NonZeroU64::new(5).unwrap(),
+                }),
+            }
+        );
+        let [previous] = encryption.previous.as_slice() else {
+            return Err("one previous key".into());
+        };
+        let KeySource::AwsKms { aws_kms } = &previous.source else {
+            return Err("an AWS KMS key".into());
+        };
+        assert_eq!(
+            aws_kms.credentials,
+            AwsCredentialsConfig::WebIdentity {
+                role_arn: name("arn:aws:iam::111122223333:role/kikkuroku"),
+                token_file: PathBuf::from(
+                    "/var/run/secrets/eks.amazonaws.com/serviceaccount/token"
+                ),
+                session_name: name("kikkuroku"),
+                sts_endpoint: None,
+            }
+        );
+        Ok(())
+    });
+}
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
 fn transit_keys_come_from_the_file_and_the_environment() {
     Jail::expect_with(|jail| {
         jail.create_file(

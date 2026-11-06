@@ -10,6 +10,7 @@
 
 mod account_api;
 mod admin;
+mod aws_kms;
 mod brokering;
 mod browser;
 mod ciba;

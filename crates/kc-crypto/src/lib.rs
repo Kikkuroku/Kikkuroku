@@ -25,7 +25,7 @@ pub mod x509;
 pub use argon2::PasswordHash;
 pub use decryption::{DecryptionKey, OaepHash};
 pub use encoding::{
-    base32, base64, base64url, from_base32, from_base64, from_base64url, pkcs8_from_pem,
+    base32, base64, base64url, from_base32, from_base64, from_base64url, hex, pkcs8_from_pem,
 };
 pub use error::{CryptoError, CryptoErrorKind, CryptoResult};
 pub use import::{ImportedMaterial, import_key};

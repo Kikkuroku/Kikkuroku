@@ -239,7 +239,7 @@ writes, transparently to the core and the other backends:
 | Sealed | every `kc_model::Secret` a row holds: the realm's SMTP password and `XOAUTH2` client secret, its identifier secret, identity provider client secrets and private keys, LDAP bind passwords, OTP seeds, realm key material, stored brokered tokens, the subject and bodies of queued e-mails (action links, codes), and the secret notes of logins |
 | Cipher | AES-256-GCM-SIV (RFC 8452) with a random 96-bit nonce per value (`kc_crypto::SealingKey`); a repeated nonce reveals no more than that two values were equal |
 | Data keys | one per tenant, versioned (`data_keys`), made on the tenant's first transaction and stored only wrapped |
-| Key encryption keys | outside the database, behind the `kc_storage::KeyEncryptionKey` port: key files the server reads, or keys of a Transit engine (OpenBao, Vault) that never leave it |
+| Key encryption keys | outside the database, behind the `kc_storage::KeyEncryptionKey` port: key files the server reads, or keys of a Transit engine (OpenBao, Vault) or of AWS KMS that never leave them |
 | Stored form | `$kc-sealed$v1$<data key version>$<base64url(nonce, ciphertext, tag)>` |
 | Binding | a sealed value opens only for `kc-sealed$v1$<tenant id>$<data key version>`, a wrapped data key unwraps only for `kc-data-key$v1$<tenant id>$<version>`: values copied into another tenant's rows do not open |
 
@@ -333,6 +333,57 @@ auth = { method = "jwt", mount = "kubernetes", role = "kikkuroku", jwt_file = "/
 - **Several instances** use the same key and log in on their own; nothing is shared between
   them but the engine.
 
+### Keys in AWS KMS
+
+A key of AWS KMS wraps data keys without ever leaving KMS.
+
+```toml
+[storage.encryption.key]
+id = "aws-1"
+
+[storage.encryption.key.aws_kms]
+key = "alias/kikkuroku"          # a symmetric key: its id or ARN, an alias or its ARN
+region = "eu-central-1"
+# endpoint = "https://vpce-0123.kms.eu-central-1.vpce.amazonaws.com"   # default: kms.<region>.amazonaws.com
+# ca_file = "/run/secrets/proxy-ca.pem"
+# timeout_secs = 5
+credentials = { method = "web_identity", role_arn = "arn:aws:iam::111122223333:role/kikkuroku", token_file = "/var/run/secrets/eks.amazonaws.com/serviceaccount/token" }
+# or: credentials = { method = "keys", access_key_id = "env:AWS_ACCESS_KEY_ID", secret_access_key = "file:/run/secrets/aws-secret-key" }
+```
+
+- **Wrapping** is KMS's `Encrypt` with the data key as plaintext and the context
+  (`kc-data-key$v1$<tenant id>$<version>`, as base64url) as the encryption context entry
+  `kikkuroku`, so a wrapped data key unwraps only for its tenant and version (KMS binds the
+  encryption context as associated data and logs it in CloudTrail); the stored form is KMS's
+  ciphertext blob. Unwrapping is `Decrypt` with the same context and the configured key. The
+  role or user needs `kms:Encrypt` and `kms:Decrypt` on the key, nothing else; a key policy may
+  require the entry with the `kms:EncryptionContextKeys` condition.
+- **Requests** are signed with Signature Version 4 by the server itself (no AWS SDK), checked
+  against the vectors AWS publishes.
+- **Credentials.** `keys` takes an access key (and `session_token` for temporary ones), like
+  every secret setting as a value or an `env:`/`file:` reference. `web_identity` assumes
+  `role_arn` with the token in `token_file` through STS's `AssumeRoleWithWebIdentity`
+  (`sts_endpoint` defaults to `sts.<region>.amazonaws.com`; `session_name` to `kikkuroku`), as
+  IAM roles for service accounts of EKS do: the token file is read at every renewal, the
+  temporary keys are renewed once two thirds of their life passed, and once more when KMS
+  refuses them (`ExpiredTokenException` and the like). The instance metadata service and EKS
+  Pod Identity are not read.
+- **Failures.** KMS not reached, a timeout, throttling (`ThrottlingException`), a 5xx answer or
+  a key that is unavailable for now are `ErrorKind::Unavailable` (503, retryable); refusals
+  (`AccessDeniedException`, a ciphertext that does not open for the context, a disabled key) are
+  `ErrorKind::Encryption`. As with Transit keys, data keys stay unwrapped in memory for five
+  minutes.
+- **Rotation.** KMS's automatic rotation needs nothing here: the key keeps its id and older
+  key material still decrypts. Moving to another key: configure it as `key`, the old one in
+  `previous`, run `kc-server rekey`, then drop the old one.
+
+The Helm chart sets a key up with `encryption.awsKms` (`key`, `region`, `roleArn`, optionally
+`endpoint`): the pods present a projected service account token with the audience
+`sts.amazonaws.com`, which works on EKS without its pod identity webhook and on any cluster
+whose OIDC issuer IAM trusts.
+
+Keycloak has nothing like it; Google Cloud KMS and Azure Key Vault are to come.
+
 ### Rekeying
 
 `kc-server rekey [--tenant <name>] [--rotate-data-keys]` (the `kc_storage::Rekeying` port, with
@@ -360,8 +411,8 @@ Rotating the key encryption key: add the new key file, configure it as `key` wit
 run `kc-server rekey` to seal the secrets stored before.
 
 Not done yet: deleting data keys nothing is sealed with any more, rekeying on a schedule, key
-encryption keys in the KMS of a cloud provider (AWS KMS, Google Cloud KMS, Azure Key Vault). Not
-sealed yet: settings of custom components (string maps of extensions).
+encryption keys in Google Cloud KMS and Azure Key Vault. Not sealed yet: settings of custom
+components (string maps of extensions).
 
 Logins keep secrets apart from their other notes (`AuthenticationSession::secret_notes`): the
 seed of a code generator being set up (Keycloak's `totpSecret` note) and the nonce and PKCE
