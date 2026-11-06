@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 pub use self::action::{ActionStatus, RequestedAction};
 pub use self::progress::{FlowProgress, StepStatus};
 pub use self::request::{
-    AuthorizationRequest, OidcRequest, Prompt, ProtocolRequest, ResponseMode, ResponseSigning,
+    AuthorizationRequest, OidcRequest, Prompt, ProtocolRequest, RedirectUriSource, ResponseMode,
+    ResponseSigning,
 };
 use crate::acr::RequestedLevel;
 use crate::assurance::Assurance;

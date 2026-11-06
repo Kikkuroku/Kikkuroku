@@ -5,7 +5,7 @@ use std::time::Duration;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::{
     Alias, AuthorizationRequest, Client, ClientScope, GrantType, Locale, OidcRequest, OidcSettings,
-    Prompt, ProtocolRequest, RequestedAction, ResponseMode, ResponseSigning,
+    Prompt, ProtocolRequest, RedirectUriSource, RequestedAction, ResponseMode, ResponseSigning,
 };
 use url::Url;
 
@@ -46,7 +46,7 @@ pub fn validate(
         .filter(|client| client.enabled)
         .ok_or_else(|| show(Reason::UnknownClient))?;
     let settings = client.oidc().ok_or_else(|| show(Reason::UnknownClient))?;
-    let redirect_uri =
+    let (redirect_uri, redirect_uri_source) =
         registered_redirect_uri(settings, params.get(param::REDIRECT_URI)).map_err(show)?;
     let state = params.get(param::STATE).map(str::to_owned);
     let mode = params.get(param::RESPONSE_MODE).map(parse_response_mode);
@@ -111,6 +111,7 @@ pub fn validate(
             dpop_jkt: params.get(param::DPOP_JKT).map(str::to_owned),
             response_jwt,
             resources,
+            redirect_uri_source,
             ..OidcRequest::new(redirect_uri)
         }),
         prompt,
@@ -164,15 +165,19 @@ pub fn with_id_token_hint(
 }
 
 /// The given redirect URI if registered ([`registered`]), or the only registered one when none
-/// is given.
-fn registered_redirect_uri(settings: &OidcSettings, given: Option<&str>) -> Result<Url, Reason> {
+/// is given; and which of the two it is.
+fn registered_redirect_uri(
+    settings: &OidcSettings,
+    given: Option<&str>,
+) -> Result<(Url, RedirectUriSource), Reason> {
     match given {
         Some(raw) => Url::parse(raw)
             .ok()
             .filter(|uri| registered(settings, uri))
+            .map(|uri| (uri, RedirectUriSource::Requested))
             .ok_or(Reason::UnregisteredRedirectUri),
         None => match settings.redirect_uris.iter().collect::<Vec<_>>().as_slice() {
-            [only] => Ok((*only).clone()),
+            [only] => Ok(((*only).clone(), RedirectUriSource::Registered)),
             _ => Err(Reason::MissingParameter(param::REDIRECT_URI)),
         },
     }
@@ -299,7 +304,18 @@ mod tests {
         let request = validate(Some(&client()), Vec::new(), &params(&[])).unwrap();
         let oidc = request.oidc().unwrap();
         assert_eq!(oidc.redirect_uri.as_str(), REDIRECT_URI);
+        assert_eq!(oidc.redirect_uri_source, RedirectUriSource::Registered);
         assert_eq!(oidc.code_challenge.as_deref(), Some(CHALLENGE));
+        let named = validate(
+            Some(&client()),
+            Vec::new(),
+            &params(&[(param::REDIRECT_URI, REDIRECT_URI)]),
+        )
+        .unwrap();
+        assert_eq!(
+            named.oidc().unwrap().redirect_uri_source,
+            RedirectUriSource::Requested
+        );
     }
 
     #[test]
