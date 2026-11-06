@@ -1,52 +1,23 @@
 mod engine;
+mod limits;
 mod slots;
 
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
 
 use tokio::sync::Semaphore;
 use wasmtime::component::Linker;
 use wasmtime::{Engine, Store, UpdateDeadline};
 
 use self::engine::{TICKER_THREAD, config, tick};
+pub use self::limits::Limits;
 pub use self::slots::Share;
 use crate::bindings::event_sink::kikkuroku::extension::http;
 use crate::bindings::plugin::PluginComponent;
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
 use crate::host::HostState;
 use crate::observer::{CallObserver, Unobserved};
-use crate::outbound::{self, HttpLimits};
-
-const MIB: usize = 1 << 20;
-
-/// What a call of a component may use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Limits {
-    /// Time the call may run, counted in ticks of the engine's epoch while it runs.
-    pub cpu: Duration,
-    /// Time the call may take in all, waiting for a free slot included.
-    pub wall: Duration,
-    /// Linear memory of each instance, in bytes; `concurrency` times this is what calls may
-    /// hold at once.
-    pub memory: usize,
-    /// Calls running at once; more wait for a free slot.
-    pub concurrency: u32,
-    /// HTTP requests of the extension points that do I/O.
-    pub http: HttpLimits,
-}
-
-impl Default for Limits {
-    fn default() -> Self {
-        Self {
-            cpu: Duration::from_millis(50),
-            wall: Duration::from_secs(30),
-            memory: 64 * MIB,
-            concurrency: 16,
-            http: HttpLimits::default(),
-        }
-    }
-}
+use crate::outbound;
 
 /// One engine for every component: compiled code, a pool of instance slots sized by the
 /// limits, and a thread that advances the epoch while the engine lives. Views of it for one
