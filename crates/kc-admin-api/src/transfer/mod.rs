@@ -28,7 +28,8 @@ pub use self::document::{
     OrganizationDomainDocument, PasswordDocument, PermissionDocument, PlainPassword,
     PolicyDocument, ProtectsDocument, ProviderAuthenticationDocument, RealmDocument,
     ResourceDocument, ResourcePermissionDocument, ResourceScopeDocument, RoleDocument, RoleRef,
-    RoleRefs, RuleDocument, SecretDocument, SelectionDocument, TenantDocument, UserDocument,
+    RoleRefs, RuleDocument, SecretDocument, SelectionDocument, SettingsDocument, TenantDocument,
+    UserDocument,
 };
 pub use self::export::{
     Contents, DanglingReference, ExportOptions, Secrets, ServerContents, UserContents,

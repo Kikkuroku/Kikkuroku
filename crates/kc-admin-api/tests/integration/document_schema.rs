@@ -14,6 +14,7 @@ fn the_schema_describes_closed_documents_with_every_member() {
         "$schema": "./realm-document.schema.json",
         "version": 1,
         "realm": {"name": "shop"},
+        "settings": {"passwordPolicy": {"minLength": 12}},
         "localization": {"de": {}},
         "clientScopes": [{"name": "billing"}],
         "roles": [{"name": "reader"}],

@@ -30,7 +30,7 @@ use kc_core::user_profile::ValidatorRegistry;
 use kc_crypto::HashVerifiers;
 use kc_model::authz::{AdminPermission, Policy, PolicyOwner};
 use kc_model::resource_server::{Resource, ResourcePermission, ResourceScope, ServerContext};
-use kc_model::validation::{FieldPath, Validated, both, within};
+use kc_model::validation::{Validated, both};
 use kc_model::{
     AdminPermissionId, Alias, Client, ClientId, ClientIdentifier, ClientScope, ClientScopeId,
     Credential, FederatedIdentity, Group, GroupId, IdentityProvider, IdentityProviderId,
@@ -48,7 +48,6 @@ use self::selection::Selection;
 use self::written::{Outcome, Written};
 use super::document::RealmDocument;
 use super::snapshot::{Snapshot, display_path};
-use crate::vocabulary::document as member;
 
 /// What an import does with a document entity whose natural key the realm already holds.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -256,11 +255,7 @@ pub fn plan(
     verifiers: &HashVerifiers,
     now: Timestamp,
 ) -> Validated<Plan> {
-    let settings = document
-        .realm
-        .clone()
-        .apply(snapshot.realm.clone())
-        .map_err(|errors| within(&FieldPath::member(member::REALM), errors));
+    let settings = document.configured(snapshot.realm.clone());
     let (settings, selection) = both(settings, Selection::of(document, snapshot, policy.strategy))?;
     let realm = (policy.strategy == ImportStrategy::Overwrite)
         .then(|| Written::whole(settings, Some(snapshot.realm.clone())));

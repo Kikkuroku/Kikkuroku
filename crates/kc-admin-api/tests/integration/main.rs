@@ -44,6 +44,7 @@ mod roles;
 mod saml_metadata;
 mod server_info;
 mod sessions;
+mod settings_transfers;
 mod subgroup_attributes;
 mod subtree_delegation;
 mod supervision;

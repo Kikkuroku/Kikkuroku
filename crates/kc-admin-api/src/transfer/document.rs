@@ -24,14 +24,17 @@ use crate::representation::{
     TenantRepresentation, yes,
 };
 
+mod applying;
 mod authorization;
 mod extensions;
+mod settings;
 
 pub use self::authorization::{
     AuthorizationDocument, ProtectsDocument, ResourceDocument, ResourcePermissionDocument,
     ResourceScopeDocument, SelectionDocument,
 };
 pub use self::extensions::{ExtensionModuleDocument, ModuleBytes};
+pub use self::settings::SettingsDocument;
 
 const UNSUPPORTED_VERSION: &str = "unsupported format version";
 
@@ -71,6 +74,8 @@ pub struct RealmDocument {
     pub schema: Option<String>,
     pub version: FormatVersion,
     pub realm: RealmRepresentation,
+    #[serde(default, skip_serializing_if = "SettingsDocument::is_empty")]
+    pub settings: SettingsDocument,
     /// The realm's texts by locale and message key, replacing the built-in ones.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub localization: BTreeMap<Locale, StringMap>,

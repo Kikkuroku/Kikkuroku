@@ -4,7 +4,7 @@ use kc_model::Invalid;
 use kc_model::validation::{FieldPath, Refused};
 
 use super::ImportReport;
-use super::document::{RealmDocument, TenantDocument};
+use super::document::{RealmDocument, SettingsDocument, TenantDocument};
 use crate::error::AdminError;
 use crate::representation::RealmRepresentation;
 use crate::vocabulary::document as member;
@@ -16,11 +16,12 @@ pub const USERS_PER_IMPORT: usize = 500;
 
 impl RealmDocument {
     /// A document naming `realm` and holding nothing.
-    fn naming(realm: &RealmRepresentation) -> Self {
+    pub(crate) fn naming(realm: &RealmRepresentation) -> Self {
         Self {
             schema: None,
             version: super::FormatVersion::V1,
             realm: realm.clone(),
+            settings: SettingsDocument::default(),
             localization: BTreeMap::new(),
             extensions: Vec::new(),
             client_scopes: Vec::new(),

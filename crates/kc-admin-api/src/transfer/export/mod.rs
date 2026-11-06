@@ -11,13 +11,14 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use kc_core::{Administration, RealmBlueprint};
-use kc_model::{Client, ClientScope, Realm, Role, RoleContainer, Violation};
+use kc_model::{Client, ClientScope, Realm, Role, RoleContainer, TenantContext, Violation};
 
 pub use self::authorization::ServerContents;
 pub use self::contents::{Contents, UserContents, users_after};
 use self::keys::Keys;
 use super::document::{
-    AuthorizationDocument, FormatVersion, RealmDocument, RoleDocument, UserDocument,
+    AuthorizationDocument, FormatVersion, IdentityProviderDocument, RealmDocument, RoleDocument,
+    SettingsDocument, UserDocument,
 };
 use crate::representation::RealmRepresentation;
 use crate::vocabulary::violation::{key, template};
@@ -119,20 +120,7 @@ pub fn export(
         contents.users.iter().map(|user| keys.user(user)).collect(),
         |user| user.username.clone(),
     );
-    let identity_providers = sorted(
-        contents
-            .identity_providers
-            .iter()
-            .map(|provider| {
-                let mappers = contents
-                    .idp_mappers
-                    .iter()
-                    .filter(|mapper| mapper.identity_provider == provider.alias);
-                keys.identity_provider(provider, mappers, options.secrets)
-            })
-            .collect::<Result<Vec<_>, _>>()?,
-        |provider| provider.alias.clone(),
-    );
+    let identity_providers = identity_providers(contents, &keys, options.secrets)?;
     let organizations = sorted(
         contents
             .organizations
@@ -148,6 +136,7 @@ pub fn export(
             id: None,
             ..RealmRepresentation::from(&contents.realm)
         },
+        settings: pristine.settings(&contents.realm),
         localization: contents
             .localization
             .iter()
@@ -179,6 +168,25 @@ pub fn export(
         ),
         extension_modules: extensions::modules(contents),
     })
+}
+
+fn identity_providers(
+    contents: &Contents,
+    keys: &Keys,
+    secrets: Secrets,
+) -> Result<Vec<IdentityProviderDocument>, DanglingReference> {
+    let documents = contents
+        .identity_providers
+        .iter()
+        .map(|provider| {
+            let mappers = contents
+                .idp_mappers
+                .iter()
+                .filter(|mapper| mapper.identity_provider == provider.alias);
+            keys.identity_provider(provider, mappers, secrets)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(sorted(documents, |provider| provider.alias.clone()))
 }
 
 /// Writes users as documents, naming what they refer to by natural key as a realm's contents
@@ -248,16 +256,25 @@ fn sorted<T, K: Ord>(items: Vec<T>, key: impl Fn(&T) -> K) -> Vec<T> {
         .collect()
 }
 
-/// The blueprint's entities as a new realm holds them.
+/// The blueprint's entities and the realm's settings as a new realm holds them.
 struct Pristine {
     blueprint: RealmBlueprint,
 }
 
 impl Pristine {
     fn of(realm: &Realm, administration: Administration) -> Self {
+        let new = Realm::new(
+            realm.id,
+            TenantContext::new(realm.tenant_id),
+            realm.name.clone(),
+        );
         Self {
-            blueprint: RealmBlueprint::administering(realm.clone(), administration),
+            blueprint: RealmBlueprint::administering(new, administration),
         }
+    }
+
+    fn settings(&self, realm: &Realm) -> SettingsDocument {
+        SettingsDocument::changed(realm, &self.blueprint.realm)
     }
 
     fn scope(&self, scope: &ClientScope) -> bool {

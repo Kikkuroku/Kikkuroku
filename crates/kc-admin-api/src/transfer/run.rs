@@ -164,17 +164,8 @@ pub async fn import_new(
     admit(tx, run.quotas, Quota::Realms, 1).await?;
     let id = RealmId::generate();
     let realm = document
-        .realm
-        .clone()
-        .apply(Realm::new(id, tenant, name))
-        .map_err(|errors| {
-            AdminError::validation(
-                errors
-                    .into_iter()
-                    .map(|error| error.within(member::REALM))
-                    .collect(),
-            )
-        })?;
+        .configured(Realm::new(id, tenant, name))
+        .map_err(AdminError::validation)?;
     let keys = default_keys(tenant.realm(id), run.now).await?;
     let created = create_realm(tx, RealmBlueprint::new(realm), keys).await?;
     let policy = ImportPolicy {
