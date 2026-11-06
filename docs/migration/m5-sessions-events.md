@@ -23,8 +23,8 @@
   run, so correctness does not depend on the job's interval.
 - Client sessions never outlive their user session (`client_session_expiry` clamps to it), and
   deleting a user session deletes its client sessions.
-- Refresh token rotation state lives on the client session (`refresh_token_id`,
-  `refresh_token_uses`) instead of in notes.
+- Refresh token rotation state lives on the client session, by token family (newest token and
+  last presented one with its use count per family, m6-oidc.md), instead of in notes.
 - Deleting a user removes their sessions and login failures; deleting a client removes its
   client sessions.
 

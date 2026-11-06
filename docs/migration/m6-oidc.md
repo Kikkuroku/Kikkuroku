@@ -38,9 +38,31 @@
 ## Refresh token rotation
 
 `RefreshTokenState` replaces Keycloak's per-client-session `refreshToken`/use-count notes and
-its `iat`-based staleness heuristic: the session records the newest issued token and the token
-presented last with its use count. Under `RefreshTokenPolicy::Rotating { max_reuse }` only the
-newest token, or a retry of the last presented one within `max_reuse`, is accepted.
+its `iat`-based staleness heuristic. It keeps the client session's refresh tokens by family
+(RFC 9700 section 4.14.2): tokens a grant issues anew (a code exchange, the device or CIBA
+grant, token exchange) start a family, named by the `jti` of its first token (`fam` claim), and
+a refresh continues the family of the token presented. Each family records its newest token and
+the token presented last with its use count; a client session keeps the 16 newest families.
+Under `RefreshTokenPolicy::Rotating { max_reuse }` only a family's newest token, or a retry of
+its last presented one within `max_reuse`, is accepted.
+
+- Families keep apart what a client does in several places at once: two tabs of an SPA, each
+  with its own code exchange, rotate on their own, and a new authorization in the same session
+  (a silent renewal, single sign-on) keeps the families the client session had. Keycloak keeps
+  one chain per client session, so a second chain makes the first stale.
+- Refresh tokens of public clients that no key binds rotate whatever the realm's policy (they
+  must be sender-constrained or rotated). Under the realm's `Reusable` they rotate with
+  `max_reuse = 0`; DPoP- or certificate-bound ones keep the realm's policy, as do confidential
+  clients'. Keycloak leaves this to the realm's `revokeRefreshToken`.
+- Presenting a rotated token again ends its family, the newest token with it: the server cannot
+  tell whether the owner or a thief presented the old one, so neither keeps it. Other families
+  and the session stay. The answer is `invalid_grant` (stale refresh token), and the revocation
+  is committed with it (`OAuthError::keeps_writes`). Keycloak only refuses the old token.
+- Rotation reads the client session and writes it back. Two refreshes of one client session at
+  once (tabs waking together) do not lose either family's update: the second fails to write as
+  a conflict (PostgreSQL's `REPEATABLE READ`, the memory backend's snapshots) and answers `503`
+  with `Retry-After: 1`; its token is still its family's newest, so the client's retry succeeds
+  (`concurrency::client_sessions` test).
 
 ## Grants
 

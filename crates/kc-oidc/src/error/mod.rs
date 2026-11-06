@@ -132,6 +132,12 @@ impl OAuthError {
         &self.reason
     }
 
+    /// Whether the request's writes are kept with the error: those of kinds that keep them,
+    /// and revocations the error answers with.
+    pub fn keeps_writes(&self) -> bool {
+        self.kind().keeps_writes() || self.reason.revokes()
+    }
+
     /// The `error_description` value of the response.
     pub fn description(&self) -> String {
         self.reason.to_string()

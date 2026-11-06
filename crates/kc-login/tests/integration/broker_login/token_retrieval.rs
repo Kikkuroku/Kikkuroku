@@ -128,7 +128,7 @@ impl Fixture {
             .provider_tokens(&ctx, client, &alias.parse().unwrap(), token)
             .await;
         match &result {
-            Err(err) if !err.kind().keeps_writes() => tx.rollback().await.unwrap(),
+            Err(err) if !err.keeps_writes() => tx.rollback().await.unwrap(),
             _ => tx.commit().await.unwrap(),
         }
         result

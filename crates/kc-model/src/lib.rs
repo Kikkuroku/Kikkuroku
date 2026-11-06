@@ -33,6 +33,7 @@ mod outgoing_email;
 mod outgoing_event;
 mod protocol_mapper;
 pub mod realm;
+mod refresh_tokens;
 mod required_action;
 mod resolved_tenant;
 pub mod resource_server;
@@ -139,6 +140,7 @@ pub use protocol_mapper::{
     UserField,
 };
 pub use realm::Realm;
+pub use refresh_tokens::{MAX_TOKEN_FAMILIES, PresentedToken, RefreshTokenState, TokenFamily};
 pub use required_action::RequiredAction;
 pub use resolved_tenant::ResolvedTenant;
 pub use revoked_token::RevokedToken;
@@ -149,8 +151,8 @@ pub use secret::{
     SecretSealing, with_sealing,
 };
 pub use session::{
-    BrokerSession, ClientSession, Impersonation, MAX_USER_AGENT_CHARS, PresentedToken,
-    RefreshTokenState, SessionKind, SignIn, UserAgent, UserSession,
+    BrokerSession, ClientSession, Impersonation, MAX_USER_AGENT_CHARS, SessionKind, SignIn,
+    UserAgent, UserSession,
 };
 pub use state::{LoginFailures, SingleUseEntry};
 pub use tenant::{AliasMode, Tenant, TenantAddress, TenantDomains};

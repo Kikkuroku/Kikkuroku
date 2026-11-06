@@ -4,6 +4,7 @@ use kc_storage::Store;
 
 use crate::support::fresh_store;
 
+mod client_sessions;
 mod outbox;
 
 fn at() -> Timestamp {

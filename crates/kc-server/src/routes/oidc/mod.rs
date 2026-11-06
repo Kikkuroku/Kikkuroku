@@ -5,6 +5,7 @@ mod introspection;
 mod provider_tokens;
 pub(crate) mod resource_set;
 mod session_end;
+mod settle;
 mod token;
 mod userinfo;
 
@@ -23,7 +24,6 @@ use kc_oidc::endpoint::{EndpointContext, Presented};
 use kc_oidc::grant::GrantContext;
 use kc_oidc::vocabulary::{dpop, scheme, separator};
 use kc_oidc::{Issuer, OAuthResult, Params, Reason, allowed_origins};
-use kc_storage::TenantTransaction;
 
 use super::cors::{self, with_headers};
 use crate::client_certificates::ClientCertificates;
@@ -39,6 +39,7 @@ pub(crate) use self::impersonation::impersonate;
 pub(crate) use self::introspection::{introspection, revocation};
 pub(crate) use self::provider_tokens::provider_tokens;
 pub(crate) use self::session_end::{broker_backchannel_logout, token_logout};
+pub(crate) use self::settle::settle;
 pub(crate) use self::token::token;
 pub(crate) use self::userinfo::user_info;
 
@@ -229,27 +230,6 @@ pub(crate) fn bearer(headers: &HeaderMap) -> OAuthResult<&str> {
         .filter(|(name, _)| name.eq_ignore_ascii_case(scheme::BEARER))
         .map(|(_, token)| token.trim())
         .ok_or_else(|| Reason::MissingBearerToken.into())
-}
-
-/// Commits on success, rolls back otherwise.
-pub(crate) async fn settle<T>(
-    tx: Box<dyn TenantTransaction>,
-    result: OAuthResult<T>,
-) -> Result<T, ApiError> {
-    match result {
-        Ok(value) => {
-            tx.commit().await?;
-            Ok(value)
-        }
-        Err(err) if err.kind().keeps_writes() => {
-            tx.commit().await?;
-            Err(err.into())
-        }
-        Err(err) => {
-            tx.rollback().await?;
-            Err(err.into())
-        }
-    }
 }
 
 pub(crate) fn no_store<T: IntoResponse>(body: T) -> impl IntoResponse {

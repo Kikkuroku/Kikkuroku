@@ -160,6 +160,7 @@ impl Grant for AuthorizationCodeGrant {
             nonce: code.nonce.as_deref(),
             restriction,
             refresh_restriction: granted,
+            family: None,
         }
         .issue(ctx)
         .await

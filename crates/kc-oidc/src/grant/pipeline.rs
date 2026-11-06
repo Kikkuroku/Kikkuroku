@@ -4,8 +4,8 @@ use chrono::TimeDelta;
 use kc_core::effective_roles;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::{
-    Client, ClientScope, ClientSession, ConsentScreen, ProtocolMapper, RefreshTokenState,
-    Timestamp, User, UserId, UserSession, UserSessionId,
+    Client, ClientScope, ClientSession, ConsentScreen, ProtocolMapper, Timestamp, User, UserId,
+    UserSession, UserSessionId,
 };
 
 use super::GrantContext;
@@ -145,6 +145,8 @@ pub(super) struct SessionTokens<'a> {
     pub(super) restriction: AudienceRestriction,
     /// What the refresh token remembers of the grant.
     pub(super) refresh_restriction: AudienceRestriction,
+    /// The family the refresh token continues; none starts one.
+    pub(super) family: Option<String>,
 }
 
 impl SessionTokens<'_> {
@@ -180,6 +182,7 @@ impl SessionTokens<'_> {
             &self.client_session,
             self.refresh_scope,
             self.refresh_restriction,
+            self.family.as_deref(),
         )?;
         let id = if self.scopes.openid() {
             Some(
@@ -193,10 +196,11 @@ impl SessionTokens<'_> {
         ctx.tx
             .client_sessions()
             .put(ClientSession {
-                refresh_tokens: RefreshTokenState {
-                    latest: Some(refresh.claims.jti.clone()),
-                    ..self.client_session.refresh_tokens
-                },
+                refresh_tokens: self
+                    .client_session
+                    .refresh_tokens
+                    .clone()
+                    .issued(&refresh.claims.fam, &refresh.claims.jti),
                 ..self.client_session
             })
             .await?;
@@ -246,6 +250,7 @@ pub(super) async fn approved_tokens(
         nonce: None,
         restriction,
         refresh_restriction: granted,
+        family: None,
     }
     .issue(ctx)
     .await

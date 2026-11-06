@@ -18,8 +18,8 @@ use kc_oidc::dpop::DpopKey;
 use kc_oidc::grant::{AuthorizationCode, GrantContext, TokenEndpoint};
 use kc_oidc::vocabulary::{dpop, param};
 use kc_oidc::{
-    AccessToken, IdToken, KeySource, MapperRegistry, OAuthResult, Params, Reason, RefreshToken,
-    StoredKeys, TokenResponse, TokenUse, verify,
+    AccessToken, IdToken, KeySource, MapperRegistry, OAuthError, OAuthResult, Params, Reason,
+    RefreshToken, StoredKeys, TokenResponse, TokenUse, verify,
 };
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
@@ -193,7 +193,10 @@ impl Fixture {
             certificate: None,
         };
         let result = f(&ctx).await;
-        if result.is_ok() {
+        if result
+            .as_ref()
+            .map_or_else(OAuthError::keeps_writes, |_| true)
+        {
             tx.commit().await.unwrap();
         } else {
             tx.rollback().await.unwrap();
@@ -240,7 +243,10 @@ impl Fixture {
                 .map(|(name, value)| ((*name).to_owned(), (*value).to_owned())),
         )?;
         let response = TokenEndpoint::standard().exchange(&ctx, &params).await;
-        if response.is_ok() {
+        if response
+            .as_ref()
+            .map_or_else(OAuthError::keeps_writes, |_| true)
+        {
             tx.commit().await.unwrap();
         } else {
             tx.rollback().await.unwrap();
@@ -620,13 +626,18 @@ async fn rotated_refresh_tokens_are_single_use() {
         reason(f.refresh(&login.client, &first, later).await),
         Reason::StaleRefreshToken
     );
-    f.refresh(
-        &login.client,
-        second.refresh_token.as_deref().unwrap(),
-        later,
-    )
-    .await
-    .unwrap();
+    assert_eq!(
+        reason(
+            f.refresh(
+                &login.client,
+                second.refresh_token.as_deref().unwrap(),
+                later,
+            )
+            .await
+        ),
+        Reason::StaleRefreshToken,
+        "a reused token ends its family: the thief's newer token goes with it"
+    );
 }
 
 #[tokio::test]
@@ -1039,10 +1050,10 @@ async fn devices_poll_until_the_user_approves() {
     );
 }
 
-const DPOP_KEY: &str = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I";
+pub(super) const DPOP_KEY: &str = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I";
 const OTHER_DPOP_KEY: &str = "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs";
 
-fn dpop_key(jkt: &str) -> DpopKey {
+pub(super) fn dpop_key(jkt: &str) -> DpopKey {
     DpopKey {
         jkt: jkt.to_owned(),
     }

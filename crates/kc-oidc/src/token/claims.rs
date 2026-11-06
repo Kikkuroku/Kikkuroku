@@ -156,6 +156,9 @@ pub struct RefreshToken {
     pub exp: i64,
     pub iat: i64,
     pub jti: String,
+    /// The family of tokens this one continues: the `jti` of its first.
+    #[serde(default)]
+    pub fam: String,
     pub client_id: ClientIdentifier,
     pub sid: UserSessionId,
     pub scope: String,
