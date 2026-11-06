@@ -934,7 +934,9 @@ Needs: everything planned for 1.0.
       values schema; tested on k3s by hand, CI waits for the CI decision)*
 - [ ] Docs site (mdBook): getting started, generated configuration reference, rendered OpenAPI,
       concepts, operations, Keycloak concept map from `docs/migration`
-- [ ] Stability policy: semver for `/v1` APIs, configuration and the export format
+- [x] Stability policy: semver for `/v1` APIs, configuration and the export format
+      *(`docs/stability.md`: every surface with what breaks it, rolling and skipping upgrades,
+      the WIT package and the compatibility profile)*
 - [ ] Release automation: changelog, tagged binaries and images, the admin API's OpenAPI
       document as a release asset
 - [ ] OpenID certification of the passing profiles

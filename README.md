@@ -146,5 +146,6 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 ```
 
 Property tests and fuzz targets: [docs/testing.md](docs/testing.md).
+What stays the same between releases: [docs/stability.md](docs/stability.md).
 
 Ported from Keycloak, © Red Hat, Inc. and Keycloak contributors, Apache License 2.0.
