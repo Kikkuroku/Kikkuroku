@@ -1,4 +1,4 @@
-use data_encoding::{BASE32_NOPAD, BASE64, BASE64URL_NOPAD};
+use data_encoding::{BASE32_NOPAD, BASE64, BASE64URL_NOPAD, HEXLOWER};
 
 use crate::error::{CryptoError, CryptoResult};
 use crate::vocabulary::encoding::BASE32_PADDING;
@@ -12,6 +12,11 @@ pub fn from_base64url(text: &str) -> CryptoResult<Vec<u8>> {
     BASE64URL_NOPAD
         .decode(text.as_bytes())
         .map_err(|e| CryptoError::malformed(format!("invalid base64url: {e}")))
+}
+
+/// Lowercase hexadecimal.
+pub fn hex(bytes: &[u8]) -> String {
+    HEXLOWER.encode(bytes)
 }
 
 /// Standard base64 with padding.

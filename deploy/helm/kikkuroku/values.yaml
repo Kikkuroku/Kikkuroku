@@ -79,6 +79,19 @@ encryption:
     # A secret holding `ca.crt`, the authority of the server's certificate, unless the system
     # trusts it.
     caSecret: ""
+  # A key of AWS KMS in place of `secret.keyEncryptionKey`. The pods assume `roleArn` with a
+  # projected service account token (`AssumeRoleWithWebIdentity`), as IAM roles for service
+  # accounts of EKS do: the role trusts the cluster's OIDC provider for the release's service
+  # account and needs `kms:Encrypt` and `kms:Decrypt` on the key.
+  awsKms:
+    # e.g. alias/kikkuroku; empty: the key file or the Transit key.
+    key: ""
+    region: ""
+    roleArn: ""
+    # e.g. a VPC endpoint; empty: kms.<region>.amazonaws.com.
+    endpoint: ""
+    # The audience of the token the pods present, as the cluster's OIDC provider is registered.
+    audience: sts.amazonaws.com
 
 bootstrap:
   adminUsername: admin

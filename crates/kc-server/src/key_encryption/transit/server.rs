@@ -14,6 +14,7 @@ use super::vocabulary::{
     API_VERSION, HTTP, MAX_ANSWER_BYTES, NAMESPACE_HEADER, REASONS, TOKEN_HEADER,
 };
 use crate::config::{TransitConfig, TransitPath};
+use crate::key_encryption::trust::authorities;
 use crate::outbound::{self, BodyError, HTTPS, limited_body};
 
 /// The server a Transit key is on.
@@ -35,17 +36,9 @@ impl Server {
                 "data keys travel to the Transit engine unencrypted: its address is not https"
             );
         }
-        let roots = match &config.ca_file {
-            Some(file) => {
-                let pem = tokio::fs::read(file).await.map_err(|error| {
-                    Failure::Rejected(format!("the CA file {}: {error}", file.display()))
-                })?;
-                reqwest::Certificate::from_pem_bundle(&pem).map_err(|error| {
-                    Failure::Rejected(format!("the CA file {}: {error}", file.display()))
-                })?
-            }
-            None => Vec::new(),
-        };
+        let roots = authorities(config.ca_file.as_deref())
+            .await
+            .map_err(Failure::Rejected)?;
         let client =
             outbound::client_trusting(Duration::from_secs(config.timeout_secs.get()), roots)
                 .map_err(|error| Failure::Rejected(error.to_string()))?;

@@ -10,6 +10,8 @@
 
 mod account_api;
 mod admin;
+#[cfg(feature = "postgres")]
+mod aws_kms;
 mod brokering;
 mod browser;
 mod ciba;

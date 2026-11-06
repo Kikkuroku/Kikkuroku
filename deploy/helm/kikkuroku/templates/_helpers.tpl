@@ -62,6 +62,23 @@ app.kubernetes.io/component: server
 {{- if and .Values.encryption.enabled .Values.encryption.transit.address }}true{{ end }}
 {{- end }}
 
+{{- define "kikkuroku.awsKms" -}}
+{{- if and .Values.encryption.enabled .Values.encryption.awsKms.key }}true{{ end }}
+{{- end }}
+
+{{/* Whether a service outside the release holds the key encryption key. */}}
+{{- define "kikkuroku.externalKey" -}}
+{{- if and (include "kikkuroku.transit" .) (include "kikkuroku.awsKms" .) }}
+{{- fail "set encryption.transit.address or encryption.awsKms.key, not both" }}
+{{- end }}
+{{- if or (include "kikkuroku.transit" .) (include "kikkuroku.awsKms" .) }}true{{ end }}
+{{- end }}
+
+{{/* Where the token the pods assume the AWS role with is mounted. */}}
+{{- define "kikkuroku.awsTokenPath" -}}
+/var/run/secrets/aws
+{{- end }}
+
 {{/* Where the token the pods log in to the Transit engine with is mounted. */}}
 {{- define "kikkuroku.transitTokenPath" -}}
 /var/run/secrets/openbao
@@ -89,6 +106,14 @@ app.kubernetes.io/component: server
 {{- with .namespace }}{{ $_ := set $transit "namespace" . }}{{ end }}
 {{- if .caSecret }}{{ $_ := set $transit "ca_file" (printf "%s/ca.crt" (include "kikkuroku.transitCaPath" $)) }}{{ end }}
 {{- $key = dict "id" (toString $.Values.encryption.keyId) "transit" $transit }}
+{{- end }}
+{{- end }}
+{{- with .Values.encryption.awsKms }}
+{{- if .key }}
+{{- $credentials := dict "method" "web_identity" "role_arn" (required "encryption.awsKms.roleArn is required with an AWS KMS key" .roleArn) "token_file" (printf "%s/token" (include "kikkuroku.awsTokenPath" $)) }}
+{{- $kms := dict "key" .key "region" (required "encryption.awsKms.region is required with an AWS KMS key" .region) "credentials" $credentials }}
+{{- with .endpoint }}{{ $_ := set $kms "endpoint" . }}{{ end }}
+{{- $key = dict "id" (toString $.Values.encryption.keyId) "aws_kms" $kms }}
 {{- end }}
 {{- end }}
 {{- $_ := set $storage "encryption" (dict "key" $key) }}
