@@ -23,6 +23,7 @@ mod passwords;
 mod protocol_mappers;
 mod realm;
 mod realms;
+mod required_actions;
 mod resource_server;
 mod roles;
 mod scope_mappings;
@@ -90,6 +91,7 @@ fn api() -> Api {
         .merge(federated_identities::routes())
         .merge(user_federation::routes())
         .merge(authentication::routes())
+        .merge(required_actions::routes())
         .merge(authz::routes())
         .merge(resource_server::routes())
         .merge(organizations::routes())

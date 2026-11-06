@@ -8,11 +8,13 @@
 
 mod approval;
 mod authenticator;
+mod consent;
 mod examples;
 mod identity;
 mod kafka_events;
 mod mapper;
 mod observer;
+mod required_action;
 mod route;
 mod share;
 mod sink;

@@ -10,12 +10,15 @@ use super::{
     RegisterWebAuthn, RequiredActionProvider, TermsAndConditions, UpdateEmail, UpdateLocale,
     UpdatePassword, UpdateProfile, VerifyEmail, VerifyProfile,
 };
+use crate::component::RealmActions;
 use crate::webauthn::{Verifier, native_verifier};
 
 /// Required action providers by id; runs the actions pending for a user in priority order.
 #[derive(Clone, Default)]
 pub struct RequiredActions {
     pub(super) providers: BTreeMap<ProviderId, Arc<dyn RequiredActionProvider>>,
+    /// Where the providers the realm's actions name that are not registered are looked up.
+    pub(super) realms: Option<Arc<dyn RealmActions>>,
 }
 
 impl RequiredActions {
@@ -71,6 +74,7 @@ impl RequiredActions {
     pub fn with(self, id: ProviderId, provider: Arc<dyn RequiredActionProvider>) -> Self {
         Self {
             providers: self.providers.into_iter().chain([(id, provider)]).collect(),
+            ..self
         }
     }
 
@@ -124,6 +128,7 @@ impl fmt::Debug for RequiredActions {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RequiredActions")
             .field("providers", &self.providers.keys().collect::<Vec<_>>())
+            .field("realms", &self.realms.is_some())
             .finish()
     }
 }

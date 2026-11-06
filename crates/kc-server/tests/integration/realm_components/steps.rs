@@ -26,15 +26,15 @@ const FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../kc-wasm/tests/fixtures/test-authenticator.wasm"
 );
-const STEP: &str = "acme-question";
+pub(super) const STEP: &str = "acme-question";
 const PASSWORD: &str = "correct horse battery staple";
-const RIGHT: &str = "blue";
-const REDIRECT_URI: &str = "https://app.example/cb";
+pub(super) const RIGHT: &str = "blue";
+pub(super) const REDIRECT_URI: &str = "https://app.example/cb";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 
 /// The tenant `acme` on a server running realms' components, whose realm `main` has the user
 /// `jane` signing in to the public client `spa`.
-async fn server() -> Server {
+pub(super) async fn server() -> Server {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
     let realm = provision(store.as_ref(), TENANT).await;
     let now = Utc::now();
@@ -79,7 +79,7 @@ async fn server() -> Server {
 
 impl Server {
     /// Uploads the test authenticator and installs it as [`STEP`].
-    async fn install_step(&self) {
+    pub(super) async fn install_step(&self) {
         let (status, uploaded) = self.upload(tokio::fs::read(FIXTURE).await.unwrap()).await;
         assert_eq!(status, StatusCode::CREATED, "{uploaded}");
         let installation = json!({"name": STEP, "module": uploaded["hash"], "settings": {}});
@@ -127,7 +127,7 @@ fn question(config: &Value) -> Value {
     json!({"type": "authenticator", "requirement": "required", "provider": STEP, "config": config})
 }
 
-fn fields(body: &Value) -> Vec<&str> {
+pub(super) fn fields(body: &Value) -> Vec<&str> {
     body["errors"]
         .as_array()
         .unwrap()
@@ -137,7 +137,7 @@ fn fields(body: &Value) -> Vec<&str> {
 }
 
 /// A browser at the page that follows the password, and its cookies.
-async fn past_the_password(app: &Router) -> (Page, Vec<String>) {
+pub(super) async fn past_the_password(app: &Router) -> (Page, Vec<String>) {
     let query = encoded(&[
         (param::CLIENT_ID, "spa"),
         (param::RESPONSE_TYPE, response_type::CODE),

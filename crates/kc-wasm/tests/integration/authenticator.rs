@@ -12,7 +12,7 @@ use serde_json::json;
 
 use crate::support::{limits, settings};
 
-const FIXTURE: &str = concat!(
+pub(crate) const FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/test-authenticator.wasm"
 );
@@ -20,8 +20,8 @@ const RIGHT: &str = "blue";
 
 /// A login at a step, of `jane` to `app`.
 pub(crate) struct Login {
-    realm: RealmContext,
-    client: ClientIdentifier,
+    pub(crate) realm: RealmContext,
+    pub(crate) client: ClientIdentifier,
     pub(crate) user: User,
 }
 
@@ -65,7 +65,10 @@ async fn step(runtime: &Arc<Runtime>) -> ComponentStep {
     assert!(component.decides_steps() && component.requires_user());
     assert_eq!(
         component.points().iter().copied().collect::<Vec<_>>(),
-        [ExtensionPoint::Authenticator]
+        [
+            ExtensionPoint::Authenticator,
+            ExtensionPoint::RequiredAction
+        ]
     );
     ComponentStep::new(Arc::clone(runtime), Arc::new(component), &json!({})).unwrap()
 }

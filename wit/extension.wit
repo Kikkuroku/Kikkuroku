@@ -33,6 +33,7 @@ interface plugin {
         event-sink,
         route,
         authenticator,
+        required-action,
     }
 
     record metadata {
@@ -226,11 +227,8 @@ interface route {
     handle: func(request: request) -> result<response, failure>;
 }
 
-/// Decides a step of a login flow, showing the pages it needs. The server keeps what the step
-/// remembers between its pages; the step never sees credentials.
-interface authenticator {
-    use types.{call-context, failure, json};
-
+/// Pages components show during a login, as data: the theme shows them with the realm's look.
+interface pages {
     /// How a field asks for its value.
     variant input {
         text,
@@ -255,9 +253,8 @@ interface authenticator {
         value: option<string>,
     }
 
-    /// A page the theme shows with the realm's look, at most 16 fields, 64 options to a select
-    /// and 1024 characters to a text. Texts are shown as they are, escaped, so they are in the
-    /// locale the step names.
+    /// A page with at most 16 fields, 64 options to a select and 1024 characters to a text.
+    /// Texts are shown as they are, escaped, so they are in the locale the call names.
     record page {
         title: string,
         message: option<string>,
@@ -268,12 +265,19 @@ interface authenticator {
         submit: string,
     }
 
-    /// A page to show, and what the step remembers until the answer: at most 32 entries of
-    /// 1024 characters.
+    /// A page to show, and what the component remembers until the answer: at most 32 entries
+    /// of 1024 characters.
     record challenge {
         page: page,
         state: list<tuple<string, string>>,
     }
+}
+
+/// Decides a step of a login flow, showing the pages it needs. The server keeps what the step
+/// remembers between its pages; the step never sees credentials.
+interface authenticator {
+    use types.{call-context, failure, json};
+    use pages.{challenge};
 
     variant decision {
         success,
@@ -313,6 +317,57 @@ interface authenticator {
 
     /// The answer to the page the step showed: the fields as submitted.
     action: func(step: step, form: list<tuple<string, string>>) -> result<decision, failure>;
+}
+
+/// Something the user does before the login completes, with the pages it needs. The server
+/// keeps what the action remembers between its pages; the action never sees credentials and does
+/// not change the user.
+interface required-action {
+    use types.{call-context, failure, json};
+    use pages.{challenge};
+
+    variant decision {
+        /// The user did it; it is no longer pending for them.
+        completed,
+        challenge(challenge),
+        /// Not for this login; it stays pending for later ones.
+        skipped,
+        /// The user declined; the login cannot complete.
+        refused,
+    }
+
+    record action {
+        context: call-context,
+        /// The installation settings, a JSON object.
+        installation: json,
+        /// The settings of the action in the realm.
+        settings: list<tuple<string, string>>,
+        /// The client id of the application the user logs in to.
+        client: string,
+        /// The user: `id`, `username`, `email`, `emailVerified`, `firstName`, `lastName` and
+        /// `attributes` (a JSON object).
+        user: json,
+        /// The locales its pages should be in, most preferred first.
+        locales: list<string>,
+        /// What the action's last challenge remembered.
+        state: list<tuple<string, string>>,
+        /// The parameter of the application's request for the action
+        /// (`kc_action=alias:parameter`).
+        parameter: option<string>,
+    }
+
+    /// Whether applications may ask signed-in users to go through the action (`kc_action`); the
+    /// server asks once, when it loads the component.
+    initiated-by-applications: func() -> bool;
+
+    /// Whether the action is due though neither the user nor the login lists it.
+    triggered: func(action: action) -> result<bool, failure>;
+
+    /// What the action asks of the user: usually a page to show.
+    ask: func(action: action) -> result<decision, failure>;
+
+    /// The answer to the page the action showed: the fields as submitted.
+    process: func(action: action, form: list<tuple<string, string>>) -> result<decision, failure>;
 }
 
 /// What every component implements; the server asks it once, when it loads the component.
@@ -358,4 +413,11 @@ world authenticator-component {
     import http;
     export plugin;
     export authenticator;
+}
+
+world required-action-component {
+    import log;
+    import http;
+    export plugin;
+    export required-action;
 }

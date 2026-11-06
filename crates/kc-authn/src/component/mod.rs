@@ -1,9 +1,12 @@
-//! Steps whose pages and decisions come from a component outside the server's code, such as a
-//! WebAssembly component: it describes its pages as data, and the server keeps its state.
+//! Flow steps and required actions whose pages and decisions come from a component outside
+//! the server's code, such as a WebAssembly component: it describes its pages as data, and the
+//! server keeps its state.
 
+mod action;
 mod call;
 mod page;
 mod realm;
+mod required_action;
 mod state;
 mod step;
 
@@ -13,11 +16,15 @@ use std::fmt;
 use async_trait::async_trait;
 use kc_model::{ClientIdentifier, Locale, RealmContext, StringMap, User};
 
+use crate::error::{AuthError, AuthErrorKind};
+
+pub use self::action::{ActionCall, ActionComponent, ActionDecision};
 pub use self::page::{
     ComponentField, ComponentInput, ComponentPage, MAX_FIELDS, MAX_NAME, MAX_OPTIONS, MAX_TEXT,
 };
-pub use self::realm::RealmSteps;
 pub(crate) use self::realm::with_realm_steps;
+pub use self::realm::{RealmActions, RealmSteps};
+pub use self::required_action::ComponentRequiredAction;
 pub use self::state::{MAX_STATE_ENTRIES, MAX_STATE_VALUE};
 pub use self::step::ComponentAuthenticator;
 
@@ -75,6 +82,11 @@ impl fmt::Display for ComponentError {
 }
 
 impl Error for ComponentError {}
+
+/// A component that did not decide fails the login with a server error.
+fn failed(error: ComponentError) -> AuthError {
+    AuthError::new(AuthErrorKind::Component, error)
+}
 
 /// A step component, as the flow engine calls it.
 #[async_trait]

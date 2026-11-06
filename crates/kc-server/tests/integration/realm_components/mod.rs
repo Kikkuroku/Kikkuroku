@@ -1,6 +1,7 @@
 //! Components realms install through the admin API, run by the server's registries.
 #![cfg(feature = "wasm")]
 
+mod actions;
 mod admin;
 mod health;
 mod limits;

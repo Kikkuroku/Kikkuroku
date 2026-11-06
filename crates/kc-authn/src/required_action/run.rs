@@ -68,15 +68,16 @@ struct Running<'a> {
 /// What running the actions did so far.
 #[derive(Default)]
 struct Progress {
-    /// Actions that do not apply to this login.
-    skipped: BTreeSet<Alias>,
+    /// Actions that do not apply to this login, and those it completed: an action still
+    /// triggered once completed is not asked again in the same run.
+    settled: BTreeSet<Alias>,
     events: Vec<ActionEvent>,
 }
 
 impl Progress {
-    fn skipping(self, alias: Alias) -> Self {
+    fn settling(self, alias: Alias) -> Self {
         Self {
-            skipped: self.skipped.into_iter().chain([alias]).collect(),
+            settled: self.settled.into_iter().chain([alias]).collect(),
             ..self
         }
     }
@@ -109,13 +110,18 @@ impl RequiredActions {
         answer: Option<Form>,
     ) -> AuthResult<ActionsRun> {
         let defined = ctx.tx.required_actions().list(ctx.realm.context()).await?;
-        let session = self.requested(&defined, session);
+        let installed = self
+            .with_installed(ctx.tx, ctx.realm.context(), &defined)
+            .await?;
+        let actions = installed.as_ref().unwrap_or(self);
+        let session = actions.requested(&defined, session);
         let running = Running {
             ctx,
             standing,
             defined,
         };
-        self.next(&running, session, user, answer, Progress::default())
+        actions
+            .next(&running, session, user, answer, Progress::default())
             .await
     }
 
@@ -156,7 +162,7 @@ impl RequiredActions {
     }
 
     /// The enabled action that is due with the lowest priority: listed for the user or the
-    /// login, or triggered, and not skipped.
+    /// login, or triggered, and not settled in this run.
     async fn pending<'a>(
         &'a self,
         run: &'a Running<'a>,
@@ -167,7 +173,7 @@ impl RequiredActions {
         let candidates = run
             .defined
             .iter()
-            .filter(|action| action.enabled && !progress.skipped.contains(&action.alias))
+            .filter(|action| action.enabled && !progress.settled.contains(&action.alias))
             .filter_map(|action| {
                 self.providers
                     .get(&action.provider)
@@ -253,17 +259,18 @@ impl RequiredActions {
                 ActionOutcome::Completed => {
                     let (session, user) = completed(ctx, session, user, &action.alias).await?;
                     let session = ended(session, ActionStatus::Success);
+                    let progress = progress.settling(action.alias.clone());
                     self.next(run, session, user, None, progress).await
                 }
                 ActionOutcome::CompletedWith(event) => {
                     let (session, user) = completed(ctx, session, user, &action.alias).await?;
                     let session = ended(session, ActionStatus::Success);
-                    self.next(run, session, user, None, progress.recording(event))
-                        .await
+                    let progress = progress.settling(action.alias.clone()).recording(event);
+                    self.next(run, session, user, None, progress).await
                 }
                 ActionOutcome::Skipped => {
                     let session = ended(session, ActionStatus::Error);
-                    let progress = progress.skipping(action.alias.clone());
+                    let progress = progress.settling(action.alias.clone());
                     self.next(run, session, user, None, progress).await
                 }
                 ActionOutcome::Challenge {

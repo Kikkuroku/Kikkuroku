@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
-use kc_authn::{Registry, builtin};
+use kc_authn::{Registry, RequiredActions, builtin};
 use kc_broker::Presets;
 use kc_core::{Administration, EventPublisher};
 use kc_crypto::{HashVerifiers, PasswordHashing};
@@ -65,6 +65,7 @@ pub struct AdminState {
     verifiers: HashVerifiers,
     backchannel: Arc<dyn BackchannelNotifier>,
     authenticators: Arc<Registry>,
+    required_actions: Arc<RequiredActions>,
     presets: Arc<Presets>,
     invitations: Arc<dyn InvitationDelivery>,
     user_mails: Arc<dyn UserMailDelivery>,
@@ -90,6 +91,7 @@ impl AdminState {
             verifiers: HashVerifiers::built_in(),
             backchannel: Arc::new(NoBackchannel),
             authenticators: Arc::new(builtin::built_in()),
+            required_actions: Arc::new(RequiredActions::built_in()),
             presets: Arc::new(Presets::built_in()),
             invitations: Arc::new(NoDelivery),
             user_mails: Arc::new(NoUserMail),
@@ -202,6 +204,16 @@ impl AdminState {
         }
     }
 
+    /// The required action providers realms may register actions of: the built-in ones by
+    /// default, the login service's in a server.
+    #[must_use]
+    pub fn with_required_actions(self, required_actions: RequiredActions) -> Self {
+        Self {
+            required_actions: Arc::new(required_actions),
+            ..self
+        }
+    }
+
     /// The presets identity providers may be configured from: the built-in ones by default.
     #[must_use]
     pub fn with_presets(self, presets: Presets) -> Self {
@@ -274,6 +286,10 @@ impl AdminState {
 
     pub(crate) fn authenticators(&self) -> &Registry {
         &self.authenticators
+    }
+
+    pub(crate) fn required_actions(&self) -> &RequiredActions {
+        &self.required_actions
     }
 
     pub(crate) fn presets(&self) -> &Presets {

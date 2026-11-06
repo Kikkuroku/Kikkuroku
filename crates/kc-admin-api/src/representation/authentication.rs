@@ -5,12 +5,11 @@ use kc_model::realm::FlowBindings;
 use kc_model::validation::{Refused, Validated, validated};
 use kc_model::{
     Alias, AuthenticationFlow, AuthenticationFlowId, FlowKind, FlowStep, FlowStepId, Invalid,
-    ProviderId, RequiredAction, Requirement, StepAction, StringMap, SubFlow,
+    ProviderId, Requirement, StepAction, StringMap, SubFlow,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::violation::Refusal;
 use crate::vocabulary::field;
 
 /// An authentication flow with its steps.
@@ -108,34 +107,6 @@ pub struct FlowBindingsRepresentation {
     pub client_authentication: Option<AuthenticationFlowId>,
     #[serde(default)]
     pub first_broker_login: Option<AuthenticationFlowId>,
-}
-
-/// A required action of the realm. The alias, name and provider are read-only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct RequiredActionRepresentation {
-    pub alias: Alias,
-    pub name: String,
-    pub provider: ProviderId,
-    pub enabled: bool,
-    /// Assigned to every new user.
-    pub default_action: bool,
-    /// Lower runs first.
-    pub priority: i32,
-    #[serde(default, skip_serializing_if = "StringMap::is_empty")]
-    pub config: StringMap,
-}
-
-/// What can change about a required action.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RequiredActionChange {
-    pub enabled: bool,
-    #[serde(default)]
-    pub default_action: bool,
-    pub priority: i32,
-    #[serde(default)]
-    pub config: StringMap,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
@@ -359,37 +330,6 @@ impl FlowBindingsRepresentation {
                 FlowKind::User,
             ),
         ]
-    }
-}
-
-impl From<&RequiredAction> for RequiredActionRepresentation {
-    fn from(action: &RequiredAction) -> Self {
-        Self {
-            alias: action.alias.clone(),
-            name: action.name.clone(),
-            provider: action.provider.clone(),
-            enabled: action.enabled,
-            default_action: action.default_action,
-            priority: action.priority,
-            config: action.config.clone(),
-        }
-    }
-}
-
-impl RequiredActionChange {
-    pub fn apply(self, action: RequiredAction) -> Validated<RequiredAction> {
-        let errors = (self.default_action && !self.enabled)
-            .then(|| Refused::new(field::DEFAULT_ACTION, Refusal::DefaultDisabled));
-        validated(
-            RequiredAction {
-                enabled: self.enabled,
-                default_action: self.default_action,
-                priority: self.priority,
-                config: self.config,
-                ..action
-            },
-            errors,
-        )
     }
 }
 

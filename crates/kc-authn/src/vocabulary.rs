@@ -141,6 +141,8 @@ pub mod note {
     pub const REQUIRED_ACTION: &str = "required-action";
     /// Before a flow step's id: the state its component kept, as a JSON object.
     pub const COMPONENT_STATE: &str = "component-state.";
+    /// Before a required action's alias: the state its component kept, as a JSON object.
+    pub const ACTION_STATE: &str = "component-action-state.";
     /// The TOTP secret offered while the user sets up a code generator.
     pub const TOTP_SECRET: &str = "totp-secret";
     /// The name the user gave on an identifying form.

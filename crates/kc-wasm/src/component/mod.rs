@@ -1,3 +1,4 @@
+mod actions;
 mod calls;
 mod io;
 mod load;
@@ -12,6 +13,8 @@ use std::time::Instant;
 
 use wasmtime::component::InstancePre;
 
+pub(crate) use self::actions::ActionQuestion;
+use self::actions::Actions;
 pub(crate) use self::run::declined;
 pub(crate) use self::steps::StepQuestion;
 use self::steps::Steps;
@@ -49,6 +52,7 @@ struct Loaded {
     events: Option<EventSinkComponentIndices>,
     routes: Option<RouteComponentIndices>,
     steps: Option<Steps>,
+    actions: Option<Actions>,
     /// The hosts it declared it sends HTTP requests to.
     hosts: Arc<[String]>,
     points: BTreeSet<ExtensionPoint>,

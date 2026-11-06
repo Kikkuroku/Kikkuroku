@@ -171,7 +171,9 @@
   that user with `Outcome::Rejected`, which the run hands on as `Run::rejected`; unknown
   names stay without a user.
 - A required action may change the user; the actions after it see the stored user, which is
-  read again once an action completes.
+  read again once an action completes. An action completed or skipped in a request is not
+  asked again in it, even when it is still triggered, so a trigger that does not clear cannot
+  hold the login on its page.
 - Required actions report what they changed as `ActionEvent`s
   (`ActionOutcome::CompletedWith`); the login stores them as events of the user and the client
   with the request's transaction. An action may end the login instead

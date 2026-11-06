@@ -1,22 +1,19 @@
-use std::collections::BTreeMap;
-
 use axum::Json;
 use axum::http::StatusCode;
 use kc_authn::{ConfigErrorKind, FlowProblem, StepProblem};
 use kc_model::validation::{Refusals, Refused};
 use kc_model::{
-    AdminResource, Alias, AuthenticationFlow, AuthenticationFlowId, EntityKind, FieldPath,
-    FlowKind, FlowStepId, Invalid, Realm,
+    AdminResource, AuthenticationFlow, AuthenticationFlowId, EntityKind, FieldPath, FlowKind,
+    FlowStepId, Invalid, Realm,
 };
 use serde::Deserialize;
 
 use super::realm_route;
-use crate::api::{Api, Doc, get, post, put};
+use crate::api::{Api, Doc, get, post};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::{
-    FlowBindingsRepresentation, FlowCopy, FlowRepresentation, ProviderRepresentation,
-    RequiredActionChange, RequiredActionRepresentation, renumbered,
+    FlowBindingsRepresentation, FlowCopy, FlowRepresentation, ProviderRepresentation, renumbered,
 };
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
 use crate::usage::RealmInstallations;
@@ -27,11 +24,6 @@ use crate::vocabulary::{capture, field, segment, tag};
 #[derive(Debug, Deserialize)]
 struct FlowPath {
     flow: AuthenticationFlowId,
-}
-
-#[derive(Debug, Deserialize)]
-struct ActionPath {
-    action: Alias,
 }
 
 pub(super) fn routes() -> Api {
@@ -94,23 +86,6 @@ pub(super) fn routes() -> Api {
                     .body::<FlowBindingsRepresentation>()
                     .ok::<FlowBindingsRepresentation>()
                     .versioned(),
-            ),
-        )
-        .route(
-            &authentication(&[segment::REQUIRED_ACTIONS]),
-            get(
-                required_actions,
-                Doc::new("List the required actions, in order")
-                    .ok::<Vec<RequiredActionRepresentation>>(),
-            ),
-        )
-        .route(
-            &authentication(&[segment::REQUIRED_ACTIONS, capture::ACTION]),
-            put(
-                change_required_action,
-                Doc::new("Enable, order or configure a required action")
-                    .body::<RequiredActionChange>()
-                    .ok::<RequiredActionRepresentation>(),
             ),
         )
         .route(
@@ -357,58 +332,6 @@ async fn bind(
     .with_representation(&representation);
     request.with_realm(realm).commit([change]).await?;
     Versioned::new(representation)
-}
-
-/// By priority, lowest first.
-async fn required_actions(
-    request: AdminRequest<ViewRealm>,
-) -> Result<Json<Vec<RequiredActionRepresentation>>, AdminError> {
-    let actions = request
-        .tx
-        .required_actions()
-        .list(request.context())
-        .await?;
-    request.close().await?;
-    let ordered: BTreeMap<(i32, Alias), RequiredActionRepresentation> = actions
-        .iter()
-        .map(|action| {
-            (
-                (action.priority, action.alias.clone()),
-                RequiredActionRepresentation::from(action),
-            )
-        })
-        .collect();
-    Ok(Json(ordered.into_values().collect()))
-}
-
-async fn change_required_action(
-    request: AdminRequest<ManageRealm>,
-    Ids(path): Ids<ActionPath>,
-    Body(body): Body<RequiredActionChange>,
-) -> Result<Json<RequiredActionRepresentation>, AdminError> {
-    let action = request
-        .tx
-        .required_actions()
-        .get_by_alias(request.context(), &path.action)
-        .await?
-        .ok_or_else(AdminError::not_found)?;
-    let updated = request
-        .tx
-        .required_actions()
-        .update(body.apply(action)?)
-        .await?;
-    let representation = RequiredActionRepresentation::from(&updated);
-    let change = Change::update(
-        AdminResource::RequiredAction,
-        &[
-            segment::AUTHENTICATION,
-            segment::REQUIRED_ACTIONS,
-            updated.alias.as_str(),
-        ],
-    )
-    .with_representation(&representation);
-    request.commit([change]).await?;
-    Ok(Json(representation))
 }
 
 async fn providers(

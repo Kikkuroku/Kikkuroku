@@ -1,3 +1,4 @@
+mod actions;
 mod steps;
 
 use std::collections::BTreeSet;
@@ -40,7 +41,8 @@ const MISSING: &str = "the module of the installation is missing";
 
 /// The components realms install: none unless `components.realms.enabled`. They run with the
 /// realms' limits, within the share of their tenant `shares` tells, and never reach private
-/// networks; they cannot take the ids the server provides, its flow steps' included.
+/// networks; they cannot take the ids the server provides, its flow steps' and required
+/// actions' included.
 pub fn realms(
     server: &ServerConfig,
     extensions: &Extensions,
@@ -71,10 +73,12 @@ pub fn realms(
     let runtime =
         Runtime::observed(realm_limits, Arc::new(observed)).map_err(ExtensionError::new)?;
     let steps = extensions.flow_steps();
+    let actions = extensions.all_required_actions();
     let provided = extensions
         .provider_ids()
         .into_iter()
         .chain(steps.providers().map(|(id, _)| id.clone()))
+        .chain(actions.ids().cloned())
         .chain(
             [EMAIL_LISTENER, LOG_LISTENER, WEBHOOK_SINK]
                 .into_iter()
