@@ -52,3 +52,23 @@ pub const REALMS: &str = "realms";
 pub const DOMAINS: &str = "domains";
 pub const ORGANIZATIONS: &str = "organizations";
 pub const IDENTITY_PROVIDER: &str = "identityProvider";
+pub const SETTINGS: &str = "settings";
+
+/// Groups of the realm's settings in a document.
+pub mod settings {
+    pub const LOGIN: &str = "login";
+    pub const SESSIONS: &str = "sessions";
+    pub const TOKENS: &str = "tokens";
+    pub const BRUTE_FORCE: &str = "bruteForce";
+    pub const PASSWORD_POLICY: &str = "passwordPolicy";
+    pub const OTP_POLICY: &str = "otpPolicy";
+    pub const WEBAUTHN: &str = "webauthn";
+    pub const EVENTS: &str = "events";
+    pub const ACR_LEVELS: &str = "acrLevels";
+    pub const ACCOUNT: &str = "account";
+    pub const LOCALES: &str = "locales";
+    pub const SECURITY_HEADERS: &str = "securityHeaders";
+    pub const OAUTH: &str = "oauth";
+    pub const CLIENT_POLICIES: &str = "clientPolicies";
+    pub const THEME: &str = "theme";
+}

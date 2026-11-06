@@ -7,7 +7,7 @@ API's representations, in which entities refer to each other by natural keys onl
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
-| `RealmRepresentation` with ids, `clientRoles`/`realmRoles` lists, `composites`, `protocolMappers` with string `config`; FGAP v2 permissions only through the hidden `admin-permissions` client's authorization settings; `identityProviders` and `identityProviderMappers` as separate lists with string `config`; texts only through `localizationTexts` | `RealmDocument` (`version: 1`): `realm`, `localization`, `clientScopes`, `roles` (with `composites` and `supervises`), `clients` (with their `roles`, `protocolMappers`, `scopeMappings`, `serviceAccountRoles`), `groups` (with `subGroups`), `users`, `identityProviders` (with their `mappers`), `organizations` (with their `groups`), `policies`, `permissions` |
+| `RealmRepresentation` with ids, `clientRoles`/`realmRoles` lists, `composites`, `protocolMappers` with string `config`; FGAP v2 permissions only through the hidden `admin-permissions` client's authorization settings; `identityProviders` and `identityProviderMappers` as separate lists with string `config`; texts only through `localizationTexts` | `RealmDocument` (`version: 1`): `realm`, `settings`, `localization`, `clientScopes`, `roles` (with `composites` and `supervises`), `clients` (with their `roles`, `protocolMappers`, `scopeMappings`, `serviceAccountRoles`), `groups` (with `subGroups`), `users`, `identityProviders` (with their `mappers`), `organizations` (with their `groups`), `policies`, `permissions` |
 | References by id (`id`, `containerId`) or by name, depending on the member | references by natural key only: scope names, `clientId`s, role names (`{"realm": [...], "clients": {"<clientId>": [...]}}`, or `{"client"?, "name"}` in mappers), group paths, usernames, flow aliases |
 | Service accounts as users with `serviceAccountClientId` | `clients[].serviceAccountRoles`; the account itself follows from the client credentials grant |
 | `organizations` with `members` (username, membership type, organization group ids), `identityProviders` as full provider representations carrying the organization link, and `groups`; left out of partial exports | `organizations` with `domains`, the linked `identityProviders` by alias (link settings only) and `groups` by path; memberships are part of the users (`users[].organizations`), so users import in batches after their organizations |
@@ -112,8 +112,25 @@ Rules:
   override and revocation time, its client scopes when the document leaves `clientScopes` out
   (a new client gets the realm's defaults), and a service account when the client stops using the
   client credentials grant (as in the admin API). The realm's settings (`displayName`, `enabled`,
-  `tlsRequired`, `organizationsEnabled`) are overwritten only with `overwrite`; with `fail` and
-  `skip` the `realm` member only has to name the realm, if it names one at all.
+  `tlsRequired`, `organizationsEnabled`, and the groups in `settings`) are overwritten only with
+  `overwrite`; with `fail` and `skip` the `realm` member only has to name the realm, if it names
+  one at all, and `settings` is left as it is.
+- `settings` holds the realm's setting groups, each as its endpoint below `settings/` shows and
+  takes it: `login`, `sessions`, `tokens`, `bruteForce`, `passwordPolicy`, `otpPolicy`,
+  `webauthn`, `events`, `acrLevels`, `account`, `locales`, `securityHeaders`, `oauth`,
+  `clientPolicies`, `theme`. A group the document leaves out keeps the realm's (a new realm's
+  defaults); an export shows only the groups that differ from a new realm's, so a realm on its
+  defaults exports without `settings`, and defaults that change in a later release reach the
+  groups a document leaves out. Each group is checked like a `PUT` of it, every refusal at once on
+  `settings.<group>.<field>`.
+  - `tokens.revokedBefore` never moves back: the later of the document's and the realm's
+    instant stays, so that importing an older document does not make revoked tokens valid again
+    (the realm's keys may have moved with it).
+  - `theme` carries the layout and the colour; the logo and the panel's picture are not part of
+    documents and stay the realm's.
+  - `email` (its SMTP secrets), `userProfile` (validators that may be the document's own
+    components), `defaultClientScopes`, `defaultGroups` and `clientRegistration` (references to
+    the document's entities) are not part of `settings` yet.
 - Users are never overwritten: with `overwrite`, users the realm holds are skipped. Their
   passwords, roles and memberships change at runtime and belong to the admin API.
 - `localization` holds the realm's texts by locale and message key
@@ -300,6 +317,6 @@ it stopped. A dry run plans the whole document in one transaction.
 
 ## Not done yet
 
-Users' second factors, realm settings beyond `RealmRepresentation` (and the realm's default
-client scopes), flows, organizations in the compatibility profile's realm import, and the
+Users' second factors, the setting groups `settings` leaves out (`email`, `userProfile`,
+`defaultClientScopes`, `defaultGroups`, `clientRegistration`), flows, organizations in the compatibility profile's realm import, and the
 compatibility profile's `partialImport` and `partial-export` on top of `imports` and `document`.

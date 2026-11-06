@@ -131,7 +131,7 @@ async fn run_command(
                 .with_default_limits(config.limits);
             Box::pin(import(config, args, &providers)).await
         }
-        Command::Export(args) => export(config, args).await,
+        Command::Export(args) => Box::pin(export(config, args)).await,
         Command::Schema => print(&document_schema()).await,
         Command::Rekey(args) => rekey(config, args).await,
         Command::Migrate => migrate(config).await,

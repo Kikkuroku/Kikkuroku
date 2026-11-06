@@ -7,7 +7,7 @@ use kc_admin_api::representation::{
 };
 use kc_admin_api::transfer::{
     ClientDocument, ClientScopeDocument, FormatVersion, GroupDocument, RealmDocument, RoleDocument,
-    RoleRefs, UserDocument,
+    RoleRefs, SettingsDocument, UserDocument,
 };
 use kc_model::realm::SubgroupAttributes;
 use kc_model::vocabulary::scope::ORGANIZATION as ORGANIZATION_SCOPE;
@@ -257,6 +257,7 @@ impl KcRealmImport {
             schema: None,
             version: FormatVersion::V1,
             realm,
+            settings: SettingsDocument::default(),
             localization: BTreeMap::new(),
             extensions: Vec::new(),
             client_scopes,
