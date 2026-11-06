@@ -66,12 +66,19 @@ impl Grant for RefreshTokenGrant {
             ctx.client.is_public(),
             token.cnf.is_some(),
         );
-        let Some(rotation) =
-            present_refresh_token(&client_session.refresh_tokens, &token.jti, policy)
-        else {
+        let Some(rotation) = present_refresh_token(
+            &client_session.refresh_tokens,
+            &token.fam,
+            &token.jti,
+            policy,
+        ) else {
+            let revoked = client_session.refresh_tokens.clone().without(&token.fam);
             ctx.tx
                 .client_sessions()
-                .delete(realm, session.id, ctx.client.id)
+                .put(ClientSession {
+                    refresh_tokens: revoked,
+                    ..client_session
+                })
                 .await?;
             return Err(Reason::StaleRefreshToken.into());
         };
@@ -120,6 +127,7 @@ impl Grant for RefreshTokenGrant {
             nonce: None,
             restriction,
             refresh_restriction: token.restriction,
+            family: Some(token.fam),
         }
         .issue(ctx)
         .await

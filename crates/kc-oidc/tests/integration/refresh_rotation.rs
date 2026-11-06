@@ -11,7 +11,7 @@ use super::grants::{
 };
 
 #[tokio::test]
-async fn a_public_client_s_unbound_refresh_tokens_rotate_and_reuse_ends_its_session() {
+async fn a_public_client_s_unbound_refresh_tokens_rotate_and_reuse_ends_their_family() {
     let f = Fixture::new().await;
     let now = Utc::now();
     let login = login(&f, now, &[]).await;
@@ -38,9 +38,49 @@ async fn a_public_client_s_unbound_refresh_tokens_rotate_and_reuse_ends_its_sess
     );
     assert_eq!(
         reason(f.refresh(&login.client, &second, later).await),
-        Reason::SessionExpired,
-        "the newest token went with the client's session"
+        Reason::StaleRefreshToken,
+        "the newest token went with its family"
     );
+}
+
+#[tokio::test]
+async fn each_code_starts_a_family_of_its_own() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let login = login(&f, now, &[]).await;
+    let exchanged = |code: String| {
+        let client = login.client.clone();
+        let f = &f;
+        async move {
+            f.token(&client, &code_params(&code, VERIFIER), now)
+                .await
+                .unwrap()
+                .refresh_token
+                .unwrap()
+        }
+    };
+    let tab = exchanged(issue_code(&f, &login, now).await).await;
+    let other_tab = exchanged(issue_code(&f, &login, now).await).await;
+    let refreshed = f.refresh(&login.client, &tab, now).await.unwrap();
+    assert_eq!(
+        reason(f.refresh(&login.client, &tab, now).await),
+        Reason::StaleRefreshToken
+    );
+    assert_eq!(
+        reason(
+            f.refresh(
+                &login.client,
+                refreshed.refresh_token.as_deref().unwrap(),
+                now
+            )
+            .await
+        ),
+        Reason::StaleRefreshToken,
+        "the reused family is gone"
+    );
+    f.refresh(&login.client, &other_tab, now)
+        .await
+        .expect("the other family goes on");
 }
 
 #[tokio::test]

@@ -635,8 +635,8 @@ async fn rotated_refresh_tokens_are_single_use() {
             )
             .await
         ),
-        Reason::SessionExpired,
-        "a reused token ends the client's session: the thief's newer token goes with it"
+        Reason::StaleRefreshToken,
+        "a reused token ends its family: the thief's newer token goes with it"
     );
 }
 

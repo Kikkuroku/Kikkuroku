@@ -38,19 +38,26 @@
 ## Refresh token rotation
 
 `RefreshTokenState` replaces Keycloak's per-client-session `refreshToken`/use-count notes and
-its `iat`-based staleness heuristic: the session records the newest issued token and the token
-presented last with its use count. Under `RefreshTokenPolicy::Rotating { max_reuse }` only the
-newest token, or a retry of the last presented one within `max_reuse`, is accepted.
+its `iat`-based staleness heuristic. It keeps the client session's refresh tokens by family
+(RFC 9700 section 4.14.2): tokens a grant issues anew (a code exchange, the device or CIBA
+grant, token exchange) start a family, named by the `jti` of its first token (`fam` claim), and
+a refresh continues the family of the token presented. Each family records its newest token and
+the token presented last with its use count; a client session keeps the 16 newest families.
+Under `RefreshTokenPolicy::Rotating { max_reuse }` only a family's newest token, or a retry of
+its last presented one within `max_reuse`, is accepted.
 
-- Refresh tokens of public clients that no key binds rotate whatever the realm's policy (RFC
-  9700 section 4.14.2: they must be sender-constrained or rotated). Under the realm's
-  `Reusable` they rotate with `max_reuse = 0`; DPoP- or certificate-bound ones keep the realm's
-  policy, as do confidential clients'. Keycloak leaves this to the realm's `revokeRefreshToken`.
-- Presenting a rotated token again ends the client's part of the session, the newest token with
-  it: the server cannot tell whether the owner or a thief presented the old one, so neither keeps
-  the session (RFC 9700 section 4.14.2). The answer is `invalid_grant` (stale refresh token),
-  and the revocation is committed with it (`OAuthError::keeps_writes`). Keycloak only refuses the
-  old token.
+- Families keep apart what a client does in several places at once: two tabs of an SPA, each
+  with its own code exchange, rotate on their own, and a new authorization in the same session
+  (a silent renewal, single sign-on) keeps the families the client session had. Keycloak keeps
+  one chain per client session, so a second chain makes the first stale.
+- Refresh tokens of public clients that no key binds rotate whatever the realm's policy (they
+  must be sender-constrained or rotated). Under the realm's `Reusable` they rotate with
+  `max_reuse = 0`; DPoP- or certificate-bound ones keep the realm's policy, as do confidential
+  clients'. Keycloak leaves this to the realm's `revokeRefreshToken`.
+- Presenting a rotated token again ends its family, the newest token with it: the server cannot
+  tell whether the owner or a thief presented the old one, so neither keeps it. Other families
+  and the session stay. The answer is `invalid_grant` (stale refresh token), and the revocation
+  is committed with it (`OAuthError::keeps_writes`). Keycloak only refuses the old token.
 
 ## Grants
 

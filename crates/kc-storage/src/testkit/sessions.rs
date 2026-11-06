@@ -192,13 +192,16 @@ pub async fn client_sessions(store: &dyn Store) {
     clients.put(part(api.id, 1)).await.unwrap();
     let rotated = clients
         .put(ClientSession {
-            refresh_tokens: RefreshTokenState {
-                latest: Some("rt-2".into()),
-                presented: Some(PresentedToken {
-                    id: "rt-1".into(),
-                    uses: 1,
-                }),
-            },
+            refresh_tokens: RefreshTokenState::default()
+                .issued("rt-1", "rt-2")
+                .issued("rt-3", "rt-3")
+                .presented(
+                    "rt-1",
+                    &PresentedToken {
+                        id: "rt-1".into(),
+                        uses: 1,
+                    },
+                ),
             ..part(web.id, 30)
         })
         .await

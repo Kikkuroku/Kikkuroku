@@ -255,23 +255,27 @@ impl Issuer<'_> {
 
     /// A refresh token valid as long as the client session; `scope` and `restriction` are the
     /// original grant's.
+    /// A refresh token continuing `family`, or starting one of its own.
     pub fn refresh_token(
         &self,
         issuance: &Issuance<'_>,
         client_session: &ClientSession,
         scope: String,
         restriction: AudienceRestriction,
+        family: Option<&str>,
     ) -> OAuthResult<Signed<RefreshToken>> {
         let key = self
             .keys
             .signer(KeyAlgorithm::Hs512)
             .ok_or_else(|| OAuthError::from(Reason::NoSigningKey))?;
+        let jti = new_jti();
         let claims = RefreshToken {
             iss: self.url.to_owned(),
             sub: issuance.subject.user.id,
             exp: client_session.expires_at.timestamp(),
             iat: self.now.timestamp(),
-            jti: new_jti(),
+            fam: family.map_or_else(|| jti.clone(), str::to_owned),
+            jti,
             client_id: issuance.subject.client.client_id.clone(),
             sid: client_session.user_session_id,
             scope,

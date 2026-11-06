@@ -8,6 +8,7 @@ use crate::assurance::Assurance;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::ids::{ClientId, ClientScopeId, RealmId, TenantId, UserId, UserSessionId};
 use crate::names::Alias;
+use crate::refresh_tokens::RefreshTokenState;
 use crate::secret::SecretHash;
 use crate::{StringMap, Timestamp};
 
@@ -253,21 +254,6 @@ impl ClientSession {
 }
 
 impl_realm_scoped!(ClientSession => ClientSession);
-
-/// Which refresh tokens of a client session are still usable under rotation.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RefreshTokenState {
-    /// `jti` of the newest issued refresh token.
-    pub latest: Option<String>,
-    /// The refresh token presented last.
-    pub presented: Option<PresentedToken>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PresentedToken {
-    pub id: String,
-    pub uses: u32,
-}
 
 #[cfg(test)]
 mod tests {

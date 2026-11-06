@@ -161,11 +161,18 @@ pub async fn sign_in(
                 .map(|acr| (note::ACR.to_owned(), acr.to_owned())),
         )
         .collect();
+    let refresh_tokens = tx
+        .client_sessions()
+        .get(realm.context(), user_session.id, client.id, now)
+        .await?
+        .map(|kept| kept.refresh_tokens)
+        .unwrap_or_default();
     tx.client_sessions()
         .put(ClientSession {
             redirect_uri: Some(back_to.clone()),
             scopes: scopes.ids(),
             notes,
+            refresh_tokens,
             ..ClientSession::new(
                 &user_session,
                 client.id,
