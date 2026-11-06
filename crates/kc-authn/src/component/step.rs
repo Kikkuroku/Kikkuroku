@@ -13,7 +13,6 @@ use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
 use crate::outcome::{Failure, Outcome, Page};
 use crate::provider::{Authenticator, StepContext};
-use crate::vocabulary::config;
 
 /// The flow step a step component decides. A component that fails to decide fails the login
 /// with a server error; it never lets the user through.
@@ -69,7 +68,7 @@ impl Authenticator for ComponentAuthenticator {
     fn check_config(&self, settings: Option<&StringMap>) -> Result<(), ConfigError> {
         self.component
             .check_settings(settings)
-            .map_err(|_| ConfigError::invalid(config::COMPONENT_SETTINGS))
+            .map_err(|error| ConfigError::refused(error.to_string()))
     }
 
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {

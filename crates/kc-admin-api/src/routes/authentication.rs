@@ -19,6 +19,7 @@ use crate::representation::{
     RequiredActionChange, RequiredActionRepresentation, renumbered,
 };
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
+use crate::usage::RealmInstallations;
 use crate::version::{Precondition, Versioned};
 use crate::violation::Refusal;
 use crate::vocabulary::{capture, field, segment, tag};
@@ -166,7 +167,7 @@ async fn create_flow(
         body.alias.clone(),
         FlowKind::User,
     );
-    let flow = checked(&request, body.apply(&base, &mut FlowStepId::generate)?)?;
+    let flow = checked(&request, body.apply(&base, &mut FlowStepId::generate)?).await?;
     let created = request.tx.authentication_flows().create(flow).await?;
     let representation = FlowRepresentation::from(&created);
     let change = Change::create(AdminResource::AuthenticationFlow, &flow_path(created.id))
@@ -183,7 +184,7 @@ async fn update_flow(
 ) -> Result<Versioned<FlowRepresentation>, AdminError> {
     let existing = editable(find(&request, path.flow).await?)?;
     precondition.check(&FlowRepresentation::from(&existing))?;
-    let flow = checked(&request, body.apply(&existing, &mut FlowStepId::generate)?)?;
+    let flow = checked(&request, body.apply(&existing, &mut FlowStepId::generate)?).await?;
     let updated = request.tx.authentication_flows().update(flow).await?;
     let representation = FlowRepresentation::from(&updated);
     let change = Change::update(AdminResource::AuthenticationFlow, &flow_path(updated.id))
@@ -245,14 +246,20 @@ fn editable(flow: AuthenticationFlow) -> Result<AuthenticationFlow, AdminError> 
     }
 }
 
-/// `flow` unless its steps name providers the server does not offer, or misplace them.
-fn checked<P>(
+/// `flow` unless its steps name providers neither the server nor the realm's installations
+/// offer, misplace them, or configure them as they do not take.
+async fn checked<P>(
     request: &AdminRequest<P>,
     flow: AuthenticationFlow,
 ) -> Result<AuthenticationFlow, AdminError> {
-    let errors: Refusals = request
-        .state
-        .authenticators()
+    let installations = RealmInstallations {
+        tx: request.tx.as_ref(),
+        realm: request.context(),
+        components: request.state.components(),
+    };
+    let errors: Refusals = installations
+        .with_steps(request.state.authenticators(), &flow.steps)
+        .await?
         .check(&flow.steps)
         .iter()
         .map(problem_error)
@@ -270,7 +277,10 @@ fn problem_error(found: &FlowProblem) -> Refused {
     });
     let (member, refusal) = match &found.problem {
         StepProblem::InvalidConfig(error) => {
-            let at = step.at(field::CONFIG).at(error.key());
+            let config = step.at(field::CONFIG);
+            let at = error
+                .key()
+                .map_or_else(|| config.clone(), |key| config.at(key));
             return match error.kind() {
                 ConfigErrorKind::Missing => Refused::new(at, Invalid::Required),
                 _ => Refused::new(

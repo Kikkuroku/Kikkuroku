@@ -15,6 +15,7 @@ use kc_model::{
 };
 use kc_storage::TenantTransaction;
 
+use crate::component::{RealmSteps, with_realm_steps};
 use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
 use crate::notification::Notification;
@@ -96,6 +97,8 @@ pub struct Run {
 #[derive(Clone, Default)]
 pub struct FlowEngine {
     registry: Arc<Registry>,
+    /// Where steps the registry lacks are looked up, among the realm's installations.
+    realms: Option<Arc<dyn RealmSteps>>,
 }
 
 #[derive(Debug, Clone)]
@@ -302,6 +305,17 @@ impl FlowEngine {
     pub fn new(registry: Registry) -> Self {
         Self {
             registry: Arc::new(registry),
+            realms: None,
+        }
+    }
+
+    /// The engine also running the steps `realms` installed, under the names flows give them;
+    /// they never replace the registry's.
+    #[must_use]
+    pub fn with_realm_steps(self, realms: Arc<dyn RealmSteps>) -> Self {
+        Self {
+            realms: Some(realms),
+            ..self
         }
     }
 
@@ -337,6 +351,33 @@ impl FlowEngine {
     }
 
     async fn execute(
+        &self,
+        ctx: FlowContext<'_>,
+        flow: &AuthenticationFlow,
+        session: AuthenticationSession,
+        answer: Option<Form>,
+        purpose: Purpose,
+    ) -> AuthResult<Run> {
+        let Some(realms) = &self.realms else {
+            return Box::pin(self.steps(ctx, flow, session, answer, purpose)).await;
+        };
+        let registry = with_realm_steps(
+            &self.registry,
+            realms.as_ref(),
+            ctx.tx,
+            ctx.realm.context(),
+            &flow.steps,
+        )
+        .await?;
+        let engine = Self {
+            registry,
+            realms: None,
+        };
+        Box::pin(engine.steps(ctx, flow, session, answer, purpose)).await
+    }
+
+    /// Runs `flow` with the registry's steps.
+    async fn steps(
         &self,
         ctx: FlowContext<'_>,
         flow: &AuthenticationFlow,
@@ -938,6 +979,7 @@ impl fmt::Debug for FlowEngine {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("FlowEngine")
             .field("registry", &self.registry)
+            .field("realms", &self.realms.is_some())
             .finish()
     }
 }

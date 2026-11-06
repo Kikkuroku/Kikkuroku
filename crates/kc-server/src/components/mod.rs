@@ -7,6 +7,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use kc_admin_api::components::{NoRealmComponents, RealmComponents};
+use kc_authn::component::RealmSteps;
 use kc_broker::RealmIdpMappers;
 use kc_core::user_profile::{RealmValidators, ValidatorRegistry};
 use kc_core::{EventPublisher, RealmSinks};
@@ -57,10 +58,13 @@ const REALMS_NOT_BUILT_IN: &str =
     "components.realms.enabled is set, but this server was built without the `wasm` feature";
 
 /// Every extension point the components realms install run at.
-trait RealmPoints: RealmMappers + RealmIdpMappers + RealmValidators + RealmSinks + RealmRoutes {}
+trait RealmPoints:
+    RealmMappers + RealmIdpMappers + RealmValidators + RealmSinks + RealmRoutes + RealmSteps
+{
+}
 
-impl<T: RealmMappers + RealmIdpMappers + RealmValidators + RealmSinks + RealmRoutes> RealmPoints
-    for T
+impl<T> RealmPoints for T where
+    T: RealmMappers + RealmIdpMappers + RealmValidators + RealmSinks + RealmRoutes + RealmSteps
 {
 }
 
@@ -94,12 +98,12 @@ impl RealmProviders {
         }
     }
 
-    /// `login`, also running the identity provider mappers realms install.
+    /// `login`, also running the identity provider mappers and flow steps realms install.
     pub fn login(&self, login: LoginService) -> LoginService {
         match &self.points {
-            Some(points) => {
-                login.with_realm_idp_mappers(Arc::clone(points) as Arc<dyn RealmIdpMappers>)
-            }
+            Some(points) => login
+                .with_realm_idp_mappers(Arc::clone(points) as Arc<dyn RealmIdpMappers>)
+                .with_realm_steps(Arc::clone(points) as Arc<dyn RealmSteps>),
             None => login,
         }
     }

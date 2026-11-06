@@ -1039,7 +1039,7 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
 - [x] Authenticators as components, the operator's (world `authenticator-component`): pages
       described as data and shown by the theme's `component` template, state kept per step,
       wrong answers counted by brute-force detection, example `push_approval`
-- [ ] Realms' authenticators (found among the realm's installations when a flow runs; flows
+- [x] Realms' authenticators (found among the realm's installations when a flow runs; flows
       naming them checked against the installation)
 - [ ] Required actions as components (world `required-action-component`)
 - [x] Guest crate for Rust, examples in Rust and JavaScript, author documentation

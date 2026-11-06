@@ -1,3 +1,5 @@
+mod steps;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -96,6 +98,20 @@ impl RealmInstallations<'_> {
                     .and_then(|provider| provider.refusal(component_use))
             })
             .collect())
+    }
+
+    /// The component of the realm's installation `name` when it runs and implements `point`.
+    pub(crate) async fn implementing(
+        self,
+        name: &ProviderId,
+        point: &str,
+    ) -> Result<Option<Arc<dyn InspectedComponent>>, AdminError> {
+        Ok(match self.provider(name).await? {
+            Provider::Component { points, component } if points.iter().any(|at| at == point) => {
+                Some(component)
+            }
+            _ => None,
+        })
     }
 
     async fn provider(self, name: &ProviderId) -> Result<Provider, AdminError> {

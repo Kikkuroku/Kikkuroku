@@ -90,6 +90,6 @@ mod tests {
             (config::LEVEL, "1"),
             (config::MAX_AGE, "-5"),
         ])));
-        assert_eq!(negative.unwrap_err().key(), config::MAX_AGE);
+        assert_eq!(negative.unwrap_err().key(), Some(config::MAX_AGE));
     }
 }

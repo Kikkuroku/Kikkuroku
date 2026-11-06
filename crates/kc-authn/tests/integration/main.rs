@@ -22,6 +22,7 @@ mod identity_provider;
 mod levels;
 mod lockouts;
 mod otp_choice;
+mod realm_steps;
 mod recovery_codes;
 mod registration;
 mod required_actions;

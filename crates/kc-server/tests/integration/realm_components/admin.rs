@@ -157,7 +157,7 @@ async fn realms_cannot_take_the_names_of_the_server_s_providers() {
     let (_, uploaded) = server.upload(fixture().await).await;
     let hash = uploaded["hash"].as_str().unwrap();
 
-    for name in ["log", "email", "webhook"] {
+    for name in ["log", "email", "webhook", "auth-otp-form"] {
         let (status, body) = server
             .json(
                 Method::POST,
