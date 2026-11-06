@@ -76,6 +76,8 @@ pub(crate) mod attribute;
 /// Keycloak's protocol mappers.
 pub(crate) mod mapper;
 
+pub(crate) mod realm_setting;
+
 /// Keycloak's realm export, as far as an import reads it.
 pub(crate) mod import {
     /// Clients of every Keycloak realm that have no counterpart here: they, their roles and

@@ -1,0 +1,164 @@
+//! The realm settings of Keycloak realm exports: lifespans, sessions, login switches, brute-force
+//! detection, the OTP and the password policy.
+
+use axum::body::Body;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{Method, Request, StatusCode};
+use kc_crypto::UnverifiedJws;
+use kc_media::MediaType;
+use serde_json::{Value, json};
+
+use super::{Server, keycloak_export};
+
+const REALMS: &str = "/t/system/admin/realms";
+const SECRET: &str = "backend-secret-from-keycloak-with-40-chars";
+
+/// Keycloak's export of `realm` with its settings as Keycloak writes them, `changed` on top.
+fn configured(realm: &str, changed: &Value) -> Value {
+    let mut export = keycloak_export(realm, SECRET);
+    let lifespans = json!({
+        "accessTokenLifespan": 120, "accessCodeLifespan": 60, "accessCodeLifespanLogin": 1800,
+        "accessCodeLifespanUserAction": 300, "revokeRefreshToken": false, "notBefore": 0,
+        "defaultSignatureAlgorithm": "RS256",
+        "ssoSessionIdleTimeout": 900, "ssoSessionMaxLifespan": 7200, "rememberMe": true,
+        "ssoSessionIdleTimeoutRememberMe": 0, "ssoSessionMaxLifespanRememberMe": 604_800,
+        "offlineSessionIdleTimeout": 2_592_000, "offlineSessionMaxLifespanEnabled": false,
+        "offlineSessionMaxLifespan": 5_184_000, "clientSessionIdleTimeout": 0,
+    });
+    let logins = json!({
+        "registrationAllowed": true, "registrationEmailAsUsername": false,
+        "loginWithEmailAllowed": false, "duplicateEmailsAllowed": false, "verifyEmail": false,
+        "resetPasswordAllowed": true, "editUsernameAllowed": false,
+        "bruteForceProtected": true, "permanentLockout": true, "maxTemporaryLockouts": 2,
+        "bruteForceStrategy": "LINEAR", "failureFactor": 5, "waitIncrementSeconds": 60,
+        "maxFailureWaitSeconds": 900, "quickLoginCheckMilliSeconds": 1000,
+        "minimumQuickLoginWaitSeconds": 60, "maxDeltaTimeSeconds": 43_200,
+        "maxSecondaryAuthFailures": 0,
+    });
+    let credentials = json!({
+        "otpPolicyType": "totp", "otpPolicyAlgorithm": "HmacSHA256", "otpPolicyInitialCounter": 0,
+        "otpPolicyDigits": 8, "otpPolicyLookAheadWindow": 1, "otpPolicyPeriod": 30,
+        "otpPolicyCodeReusable": false,
+        "passwordPolicy": "length(12) and notEmail and hashIterations(210000) and maxAuthAge(600)",
+    });
+    let fields = export.as_object_mut().unwrap();
+    let parts = [lifespans, logins, credentials, changed.clone()];
+    fields.extend(
+        parts
+            .iter()
+            .flat_map(|part| part.as_object().unwrap().clone()),
+    );
+    export
+}
+
+async fn group(server: &Server, realm: &str, group: &str) -> Value {
+    let path = format!("/t/system/admin/v1/realms/{realm}/settings/{group}");
+    let answer = server.call(Method::GET, &path, None).await;
+    assert_eq!(answer.status, StatusCode::OK, "{group}: {}", answer.body);
+    answer.body
+}
+
+#[tokio::test]
+async fn realm_settings_move_in_with_the_realm() {
+    let server = Server::new().await;
+    let created = server
+        .call(Method::POST, REALMS, Some(configured("set", &json!({}))))
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+
+    let sessions = group(&server, "set", "sessions").await;
+    assert_eq!(
+        (&sessions["sso"], &sessions["rememberMe"]),
+        (
+            &json!({"idleSeconds": 900, "maxLifespanSeconds": 7200}),
+            &json!({"idleSeconds": 900, "maxLifespanSeconds": 604_800})
+        )
+    );
+    let login = group(&server, "set", "login").await;
+    assert_eq!(login["userRegistration"], true);
+    assert_eq!(
+        login["email"],
+        json!({"usage": "unique", "loginWithEmail": false})
+    );
+    let brute_force = group(&server, "set", "brute-force").await;
+    assert_eq!(
+        (
+            &brute_force["protection"],
+            &brute_force["failureFactor"],
+            &brute_force["backoff"]
+        ),
+        (&json!("enabled"), &json!(5), &json!("linear"))
+    );
+    assert_eq!(
+        brute_force["lockout"],
+        json!({"mode": "permanent_after", "temporaryLockouts": 2})
+    );
+    let otp = group(&server, "set", "otp-policy").await;
+    assert_eq!(
+        (&otp["algorithm"], &otp["digits"]),
+        (&json!("sha256"), &json!(8))
+    );
+    let password = group(&server, "set", "password-policy").await;
+    assert_eq!(
+        (&password["minLength"], &password["notEmail"]),
+        (&json!(12), &json!(true))
+    );
+    let account = group(&server, "set", "account").await;
+    assert_eq!(account["reauthenticationSeconds"], 600);
+
+    let token = Server::send_on(
+        &server.app,
+        Request::post("/t/system/realms/set/protocol/openid-connect/token")
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
+            .body(Body::from(format!(
+                "grant_type=client_credentials&client_id=backend&client_secret={SECRET}"
+            )))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(token.status, StatusCode::OK, "{}", token.body);
+    assert_eq!(token.body["expires_in"], 120);
+    let jws = UnverifiedJws::parse(token.body["access_token"].as_str().unwrap()).unwrap();
+    let claims: Value = serde_json::from_slice(jws.untrusted_payload()).unwrap();
+    assert_eq!(
+        claims["exp"].as_i64().unwrap() - claims["iat"].as_i64().unwrap(),
+        120
+    );
+}
+
+#[tokio::test]
+async fn settings_without_counterpart_fail_the_import() {
+    let server = Server::new().await;
+    for (realm, changed, named) in [
+        (
+            "denylisted",
+            json!({"passwordPolicy": "length(8) and passwordBlacklist(top.txt)"}),
+            "passwordBlacklist",
+        ),
+        (
+            "hashed",
+            json!({"otpPolicyAlgorithm": "HmacMD5"}),
+            "HmacMD5",
+        ),
+        ("seven", json!({"otpPolicyDigits": 7}), "unsupported"),
+        (
+            "named",
+            json!({"passwordPolicy": "notUsername"}),
+            "invalidPasswordNotUsernameMessage",
+        ),
+    ] {
+        let refused = server
+            .call(Method::POST, REALMS, Some(configured(realm, &changed)))
+            .await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{realm}");
+        assert!(
+            refused.body.to_string().contains(named),
+            "{realm}: {}",
+            refused.body
+        );
+        let gone = server
+            .call(Method::GET, &format!("{REALMS}/{realm}"), None)
+            .await;
+        assert_eq!(gone.status, StatusCode::NOT_FOUND, "{realm}");
+    }
+}

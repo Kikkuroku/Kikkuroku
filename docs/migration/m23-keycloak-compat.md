@@ -97,6 +97,30 @@ transaction, so an import either completes or leaves nothing behind.
 | `scopeMappings` (realm roles) and `clientScopeMappings` (client roles by their `clientId`), for a `client` or a `clientScope` | `scopeMappings` of that client or client scope, merged per holder; mappings of `realm-management` and `admin-cli` and of Keycloak's own clients, and roles of Keycloak's own clients, are left out; a holder the export does not hold fails the import |
 | `groups` with `subGroups`, attributes and role mappings | `groups` |
 | `users` with credentials (exported PBKDF2/Argon2 hashes, or plain `value`s), required actions, groups and role mappings | `users`; plain passwords are checked against the new realm's password policy and hashed by the server |
+| Realm settings (below) | `settings`: `tokens`, `sessions`, `login`, `bruteForce`, `passwordPolicy`, `otpPolicy`, `account` |
+
+Realm settings move into the document's `settings` (m9-export-import.md), a group only when the
+export sets any of its members, each checked like a `PUT` of it; a value the import cannot read or
+the native group refuses fails the import.
+
+| Keycloak `RealmRepresentation` | Native group |
+|--------------------------------|--------------|
+| `defaultSignatureAlgorithm`, `accessTokenLifespan`, `accessCodeLifespan`, `accessCodeLifespanLogin`, `accessCodeLifespanUserAction`, `actionTokenGeneratedByAdminLifespan`, `actionTokenGeneratedByUserLifespan` (zero: the native default) | `tokens` |
+| `revokeRefreshToken` with `refreshTokenMaxReuse` | `tokens.refreshTokens` `rotating` with `maxReuse`, else `reusable` |
+| `notBefore` (epoch seconds, zero: none) | `tokens.revokedBefore` |
+| `ssoSessionIdleTimeout`, `ssoSessionMaxLifespan`, `offlineSessionIdleTimeout` (zero or less: Keycloak's defaults, 1800, 36000, 2592000) | `sessions.sso`, `sessions.offline.idleSeconds` |
+| `offlineSessionMaxLifespanEnabled` with `offlineSessionMaxLifespan` (zero: 5184000) | `sessions.offline.maxLifespanSeconds`, none when disabled |
+| `rememberMe` with `ssoSessionIdleTimeoutRememberMe`, `ssoSessionMaxLifespanRememberMe` | `sessions.rememberMe`, each at least the `sso` value as Keycloak computes it; none without `rememberMe` |
+| `clientSessionIdleTimeout`, `clientSessionMaxLifespan`, `clientOfflineSession…` (zero: the realm's) | `sessions.client`, `sessions.clientOffline` |
+| `registrationAllowed`, `verifyEmail`, `resetPasswordAllowed`, `editUsernameAllowed` | `login` |
+| `registrationEmailAsUsername`, `duplicateEmailsAllowed`, `loginWithEmailAllowed` | `login.email`: `as_username`, `shared`, or `unique` with `loginWithEmail` |
+| `bruteForceProtected`, `permanentLockout` with `maxTemporaryLockouts`, `bruteForceStrategy` (`MULTIPLE`, `LINEAR`), `failureFactor`, `waitIncrementSeconds`, `maxFailureWaitSeconds`, `quickLoginCheckMilliSeconds`, `minimumQuickLoginWaitSeconds`, `maxDeltaTimeSeconds`, `maxSecondaryAuthFailures` (zero: none) | `bruteForce` (`permanent_after` the temporary lockouts, `permanent`, `temporary`) |
+| `otpPolicyType` (`totp`, `hotp`), `otpPolicyAlgorithm` (`HmacSHA1/256/512`), `otpPolicyDigits`, `otpPolicyLookAheadWindow`, `otpPolicyPeriod`, `otpPolicyCodeReusable`, `otpPolicyInitialCounter` | `otpPolicy` |
+| `passwordPolicy` rules `length`, `maxLength`, `digits`, `lowerCase`, `upperCase`, `specialChars`, `passwordHistory`, `regexPattern`, `forceExpiredPasswordChange` (days), with Keycloak's defaults when a rule has no value | `passwordPolicy` (a count of zero: no rule; the pattern is a Rust regular expression, so look-arounds are refused) |
+| `passwordPolicy` rules `notUsername`, `notContainsUsername`, `notEmail` | `notUsername`, `notEmail`: the native rules refuse passwords *containing* the username or e-mail, stricter than Keycloak's `notUsername` and `notEmail` (equal to it) |
+| `passwordPolicy` rule `maxAuthAge` (seconds) | `account.reauthenticationSeconds` |
+| `passwordPolicy` rules `hashAlgorithm`, `hashIterations`, `recoveryCodesWarningThreshold` | left out: the server hashes with its own algorithm (Argon2id) |
+| `passwordPolicy` rules `passwordBlacklist`, `passwordAge` | refused: no counterpart |
 
 Protocol mappers of OpenID Connect move in by name (`kc-admin-compat/src/import/mappers`, one type
 per kind). `claim.name` (dots nest, `\.` escapes, as natively), `jsonType.label` (`String`, `long`,
@@ -135,8 +159,9 @@ Differences to the previous call-by-call import:
   generated.
 - A client's default or optional scope must be one of the export's client scopes or the realm's.
 
-Not imported yet: realm settings (token lifespans, sessions, login switches, password policy,
-brute force, events), identity
+Not imported yet: realm settings beyond the table above (WebAuthn policies, events, locales,
+security headers, CIBA/device/PAR lifespans, ACR levels, SMTP, default client scopes and groups,
+per-action token lifespans `actionTokenGeneratedByUserLifespan.<action>`), identity
 providers, user federation, flows, the user profile component, organizations, and the
 `realm-management` roles Keycloak has but keycloak-rs does not (`create-client`,
 `view-identity-providers`, `manage-identity-providers`, `view-authorization`,

@@ -7,7 +7,7 @@ use kc_admin_api::representation::{
 };
 use kc_admin_api::transfer::{
     ClientDocument, ClientScopeDocument, FormatVersion, GroupDocument, RealmDocument, RoleDocument,
-    RoleRefs, SettingsDocument, UserDocument,
+    RoleRefs, UserDocument,
 };
 use kc_model::realm::SubgroupAttributes;
 use kc_model::vocabulary::scope::ORGANIZATION as ORGANIZATION_SCOPE;
@@ -17,6 +17,7 @@ use serde::Deserialize;
 
 use super::mappers::{self, KcProtocolMapper};
 use super::scope_mappings::{Holder, KcScopeMapping, Unmapped, applied, scope_mappings};
+use super::settings::{KcRealmSettings, Unsettled};
 use crate::clients::KcClient;
 use crate::error::CompatError;
 use crate::roles::KcRole;
@@ -33,6 +34,8 @@ const SCOPE_MAPPING_HOLDER: &str = "a scope mapping names neither a client nor a
 const INVALID_SCOPE_MAPPING: &str = "a scope mapping names an invalid role or client";
 const UNKNOWN_SCOPE_MAPPING_HOLDER: &str =
     "a scope mapping names a client or client scope the export does not hold";
+const INVALID_SETTING: &str = "invalid realm setting";
+const UNSUPPORTED_SETTING: &str = "realm setting without a counterpart";
 
 /// Keycloak's `RealmRepresentation`, the parts an import moves in. Unknown members are ignored.
 #[derive(Debug, Deserialize)]
@@ -63,6 +66,8 @@ pub(crate) struct KcRealmImport {
     /// Client roles, by their client's `clientId`, clients and client scopes may put in tokens.
     #[serde(default)]
     client_scope_mappings: BTreeMap<String, Vec<KcScopeMapping>>,
+    #[serde(flatten)]
+    settings: KcRealmSettings,
 }
 
 /// Keycloak's `ClientScopeRepresentation`.
@@ -227,6 +232,7 @@ impl KcRealmImport {
     /// clients.
     pub(crate) fn into_document(self) -> Result<RealmDocument, CompatError> {
         let realm = self.native_realm()?;
+        let settings = self.settings.to_document().map_err(unsettled)?;
         let client_scopes = self
             .client_scopes
             .iter()
@@ -257,7 +263,7 @@ impl KcRealmImport {
             schema: None,
             version: FormatVersion::V1,
             realm,
-            settings: SettingsDocument::default(),
+            settings,
             localization: BTreeMap::new(),
             extensions: Vec::new(),
             client_scopes,
@@ -272,6 +278,17 @@ impl KcRealmImport {
             extension_modules: Vec::new(),
         })
     }
+}
+
+/// Why a realm setting was refused, naming the setting and the value.
+fn unsettled(why: Unsettled) -> CompatError {
+    let message = match why {
+        Unsettled::Invalid { setting, value } => format!("{INVALID_SETTING} {setting}: {value}"),
+        Unsettled::Unsupported { setting, value } => {
+            format!("{UNSUPPORTED_SETTING} {setting}: {value}")
+        }
+    };
+    CompatError::status(StatusCode::BAD_REQUEST, &message)
 }
 
 /// Why scope mappings were refused, as Keycloak answers.
