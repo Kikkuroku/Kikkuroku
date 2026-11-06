@@ -10,7 +10,7 @@ use kc_model::realm::{SignCountRegression, WebAuthnPolicy};
 use kc_model::vocabulary::required_action;
 use kc_model::{Credential, CredentialData, CredentialKind, StringMap, User};
 
-use super::password::{Refusal, record, succeeded};
+use super::password::{Refusal, locked, record, succeeded};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Failure, Message, Outcome, Page};
@@ -248,10 +248,7 @@ pub(super) async fn verify_assertion(
     };
     let realm = ctx.realm.context();
     let failures = ctx.tx.login_failures().get(realm, user.id).await?;
-    if failures
-        .as_ref()
-        .is_some_and(|failures| failures.is_locked(ctx.request.now))
-    {
+    if locked(failures.as_ref(), ctx.request.now) {
         return invalid;
     }
     let presented = base64url(&response.credential_id);

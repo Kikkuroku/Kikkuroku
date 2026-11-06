@@ -164,3 +164,37 @@ async fn a_correct_second_factor_clears_the_failures() {
         "the count started over"
     );
 }
+
+#[tokio::test]
+async fn locked_out_users_are_refused_even_the_right_code() {
+    let f = Fixture::new(guarded(locking_after_two(Lockout::Temporary))).await;
+    let user = f.user(true).await;
+    let first = f.run(f.session(&[]), None, None).await;
+    let asked = f
+        .run(first.session, Some(credentials(PASSWORD)), None)
+        .await;
+    let once = f.run(asked.session, Some(wrong_code()), None).await;
+    let twice = f.run(once.session, Some(wrong_code()), None).await;
+    assert_eq!(
+        only_lockout(&twice).kind,
+        EventKind::UserDisabledByTemporaryLockout
+    );
+    let right = f.run(twice.session, Some(otp_code(Utc::now())), None).await;
+    assert!(
+        matches!(
+            &right.result,
+            FlowResult::Challenge(Page::Otp {
+                message: Some(_),
+                ..
+            })
+        ),
+        "the right code is refused while the lockout lasts: {:?}",
+        right.result
+    );
+    assert_eq!(
+        lockouts(&right),
+        Vec::<&ActionEvent>::new(),
+        "and not counted"
+    );
+    assert!(stored(&f, &user).await.enabled);
+}

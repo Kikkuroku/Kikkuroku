@@ -39,7 +39,7 @@ pub use self::level::LevelOfAuthentication;
 pub use self::organization::OrganizationIdentityFirst;
 pub use self::otp::OtpForm;
 pub use self::password::UsernamePasswordForm;
-pub(crate) use self::password::{find_user, record, succeeded};
+pub(crate) use self::password::{find_user, locked, record, succeeded};
 pub use self::recovery_code::RecoveryCodeForm;
 pub use self::registration::{
     RegistrationPage, RegistrationPassword, RegistrationTerms, RegistrationUserCreation,

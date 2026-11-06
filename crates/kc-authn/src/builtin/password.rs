@@ -8,7 +8,7 @@ use kc_model::realm::BruteForceProtection;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
     Alias, Credential, CredentialData, CredentialKind, Email, EventKind, LoginFailures, SecretHash,
-    User, UserId, Username,
+    Timestamp, User, UserId, Username,
 };
 
 use super::webauthn::{
@@ -241,10 +241,7 @@ pub(super) async fn check_password(
     };
     let realm = ctx.realm.context();
     let failures = ctx.tx.login_failures().get(realm, user.id).await?;
-    if failures
-        .as_ref()
-        .is_some_and(|failures| failures.is_locked(ctx.request.now))
-    {
+    if locked(failures.as_ref(), ctx.request.now) {
         verify(ctx.verifiers, decoy()?, password.to_owned()).await?;
         return Ok(Err(
             Refusal::from(Message::InvalidCredentials).for_user(&user)
@@ -415,6 +412,12 @@ impl From<Message> for Refusal {
             user: None,
         }
     }
+}
+
+/// Whether `failures` lock their user out now: a step then refuses the user's answers without
+/// checking or counting them.
+pub(crate) fn locked(failures: Option<&LoginFailures>, now: Timestamp) -> bool {
+    failures.is_some_and(|failures| failures.is_locked(now))
 }
 
 /// Clears from `user`'s failures what a successful check of `factor` proves.

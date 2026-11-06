@@ -13,6 +13,7 @@ mod application_actions;
 mod broker_login;
 mod browser_login;
 mod common;
+mod disabled_users;
 mod id_token_hint;
 mod invitations;
 mod locales;

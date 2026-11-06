@@ -1398,6 +1398,12 @@ impl LoginService {
         session: AuthenticationSession,
         user: User,
     ) -> LoginResult<Result<Identified, Login>> {
+        if !user.enabled {
+            return self
+                .fail(browser, ctx.client, session, Failure::UserDisabled)
+                .await
+                .map(Err);
+        }
         let levels = self.levels(flow)?;
         let achieved =
             Achievement::of(&levels, ctx.request.sso.as_ref(), &session, ctx.request.now);
