@@ -62,7 +62,7 @@ pub use authentication::{
 };
 pub use authentication_session::{
     ActionStatus, AuthenticationSession, AuthorizationRequest, FlowProgress, OidcRequest, Prompt,
-    ProtocolRequest, RequestedAction, ResponseMode, ResponseSigning, StepStatus,
+    ProtocolRequest, RedirectUriSource, RequestedAction, ResponseMode, ResponseSigning, StepStatus,
 };
 pub use certificate::X509Certificate;
 pub use client::{

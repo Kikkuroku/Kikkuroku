@@ -215,6 +215,7 @@ pub async fn complete(completion: Completion<'_>) -> OAuthResult<Completed> {
         client_id: client.id,
         user_session_id: user_session.id,
         redirect_uri: request.redirect_uri.clone(),
+        redirect_uri_source: request.redirect_uri_source,
         openid: scopes.openid(),
         nonce: request.nonce.clone(),
         code_challenge: request.code_challenge.clone(),

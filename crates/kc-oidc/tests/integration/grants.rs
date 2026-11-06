@@ -10,8 +10,9 @@ use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::vocabulary::{claim, scope};
 use kc_model::{
     AccessTokenProfile, Client, ClientAuthentication, ClientId, ClientSecret, ClientSession,
-    GrantType, OidcSettings, Realm, RealmId, Role, RoleId, ScopeBinding, SessionKind, StoredSecret,
-    Tenant, TenantId, Timestamp, User, UserId, UserOrigin, UserSession, UserSessionId,
+    GrantType, OidcSettings, Realm, RealmId, RedirectUriSource, Role, RoleId, ScopeBinding,
+    SessionKind, StoredSecret, Tenant, TenantId, Timestamp, User, UserId, UserOrigin, UserSession,
+    UserSessionId,
 };
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, NoRemoteJwks, authenticate_client};
 use kc_oidc::dpop::DpopKey;
@@ -522,6 +523,7 @@ pub(super) fn code_for(login: &Login) -> AuthorizationCode {
         client_id: login.client.id,
         user_session_id: login.session.id,
         redirect_uri: Url::parse(REDIRECT_URI).unwrap(),
+        redirect_uri_source: RedirectUriSource::Requested,
         openid: true,
         nonce: Some("n-0S6_WzA2Mj".to_owned()),
         code_challenge: Some(s256_challenge(VERIFIER)),

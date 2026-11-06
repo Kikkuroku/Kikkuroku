@@ -71,6 +71,10 @@ its last presented one within `max_reuse`, is accepted.
   7.3, the exception RFC 9700 section 2.1 allows), whatever port it was registered with.
   Keycloak relaxes the same hosts, but only for redirect URIs registered without a port, and
   also accepts wildcards.
+- The code exchange names the redirect URI again when the authorization request named it, the
+  same URL as parsed; when the request left it out and the client's only registered one stood
+  in (`RedirectUriSource::Registered`), the exchange may leave it out too (RFC 6749 section
+  4.1.3). Keycloak does the same, comparing the text.
 - `authorization_code`: codes are single-use entries keyed by a hash of the code; PKCE is
   `S256` only, required for public clients and clients with `require_pkce`, and a
   `code_verifier` without a challenge is rejected (downgrade protection, RFC 9700). A redeemed

@@ -10,6 +10,7 @@ use kc_model::GrantType;
 use self::offline::{offline_allowed, offline_session};
 use self::pkce::{check_pkce, pkce_required};
 pub use self::record::AuthorizationCode;
+use self::record::check_redirect_uri;
 use self::redeemed::Redeemed;
 use super::pipeline::{SessionTokens, active_user, realm_scopes};
 use super::{Grant, GrantContext};
@@ -52,9 +53,7 @@ impl Grant for AuthorizationCodeGrant {
             }
             .into());
         };
-        if code.redirect_uri.as_str() != params.require(param::REDIRECT_URI)? {
-            return Err(Reason::RedirectUriMismatch.into());
-        }
+        check_redirect_uri(&code, params.get(param::REDIRECT_URI))?;
         check_pkce(
             code.code_challenge.as_deref(),
             params.get(param::CODE_VERIFIER),

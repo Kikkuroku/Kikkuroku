@@ -47,6 +47,8 @@ pub enum ProtocolRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OidcRequest {
     pub redirect_uri: Url,
+    #[serde(default)]
+    pub redirect_uri_source: RedirectUriSource,
     /// The `scope` parameter as sent.
     pub scope: Option<String>,
     pub state: Option<String>,
@@ -160,6 +162,7 @@ impl OidcRequest {
     pub fn new(redirect_uri: Url) -> Self {
         Self {
             redirect_uri,
+            redirect_uri_source: RedirectUriSource::default(),
             scope: None,
             state: None,
             nonce: None,
@@ -170,6 +173,18 @@ impl OidcRequest {
             resources: BTreeSet::new(),
         }
     }
+}
+
+/// Where an authorization request's redirect URI came from, which decides whether the token
+/// request has to name it again (RFC 6749 section 4.1.3).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RedirectUriSource {
+    /// The request named it, so the token request names it too.
+    #[default]
+    Requested,
+    /// The request named none, and the client's only registered one stands in.
+    Registered,
 }
 
 /// How the authorization response reaches the client (OAuth 2.0 Multiple Response Types,
