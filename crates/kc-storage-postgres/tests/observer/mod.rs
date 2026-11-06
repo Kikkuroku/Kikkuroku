@@ -170,6 +170,9 @@ async fn storage_work_runs_in_spans_named_by_operation_and_entity() {
     let spans = Spans::default();
     let _traced =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(spans.clone()));
+    // Tests on other threads may have registered the storage span's callsite before this
+    // subscriber existed, leaving it cached as never enabled.
+    tracing::callsite::rebuild_interest_cache();
     let tx = store.begin(tenant.context()).await.unwrap();
     tx.realms()
         .get_by_name(&REALM.parse().unwrap())
