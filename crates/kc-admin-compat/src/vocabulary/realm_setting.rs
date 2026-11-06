@@ -100,3 +100,20 @@ pub(crate) mod oauth {
 
 /// The realm attribute mapping `acr` values to levels, as JSON.
 pub(crate) const ACR_LOA_MAP: &str = "acr.loa.map";
+
+/// Values of the WebAuthn policies, and the members refusals name (without the policy's prefix,
+/// `webAuthnPolicy` or `webAuthnPolicyPasswordless`).
+pub(crate) mod webauthn {
+    pub(crate) const NOT_SPECIFIED: &str = "not specified";
+    /// `requireResidentKey`, which `residentKey` replaced.
+    pub(crate) const YES: &str = "Yes";
+    pub(crate) const NO: &str = "No";
+    pub(crate) const RP_ID: &str = "RpId";
+    pub(crate) const ATTESTATION: &str = "AttestationConveyancePreference";
+    pub(crate) const AUTHENTICATOR_ATTACHMENT: &str = "AuthenticatorAttachment";
+    pub(crate) const RESIDENT_KEY: &str = "ResidentKey";
+    pub(crate) const REQUIRE_RESIDENT_KEY: &str = "RequireResidentKey";
+    pub(crate) const USER_VERIFICATION: &str = "UserVerificationRequirement";
+    pub(crate) const ACCEPTABLE_AAGUIDS: &str = "AcceptableAaguids";
+    pub(crate) const EXTRA_ORIGINS: &str = "ExtraOrigins";
+}

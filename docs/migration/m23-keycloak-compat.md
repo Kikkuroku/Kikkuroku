@@ -97,7 +97,7 @@ transaction, so an import either completes or leaves nothing behind.
 | `scopeMappings` (realm roles) and `clientScopeMappings` (client roles by their `clientId`), for a `client` or a `clientScope` | `scopeMappings` of that client or client scope, merged per holder; mappings of `realm-management` and `admin-cli` and of Keycloak's own clients, and roles of Keycloak's own clients, are left out; a holder the export does not hold fails the import |
 | `groups` with `subGroups`, attributes and role mappings | `groups` |
 | `users` with credentials (exported PBKDF2/Argon2 hashes, or plain `value`s), required actions, groups and role mappings | `users`; plain passwords are checked against the new realm's password policy and hashed by the server |
-| Realm settings (below) | `settings`: `tokens`, `sessions`, `login`, `bruteForce`, `passwordPolicy`, `otpPolicy`, `account`, `events`, `locales`, `securityHeaders`, `oauth`, `acrLevels` |
+| Realm settings (below) | `settings`: `tokens`, `sessions`, `login`, `bruteForce`, `passwordPolicy`, `otpPolicy`, `account`, `events`, `locales`, `securityHeaders`, `oauth`, `acrLevels`, `webauthn` |
 
 Realm settings move into the document's `settings` (m9-export-import.md), a group only when the
 export sets any of its members, each checked like a `PUT` of it; a value the import cannot read or
@@ -127,6 +127,7 @@ the native group refuses fails the import.
 | `browserSecurityHeaders` | `securityHeaders`; an empty value sends no header, a header left out keeps the native default |
 | attributes `cibaBackchannelTokenDeliveryMode` (`poll`, `ping`), `cibaExpiresIn`, `cibaInterval`, `parRequestUriLifespan`; `oauth2DeviceCodeLifespan`, `oauth2DevicePollingInterval` | `oauth.ciba`, `oauth.par`, `oauth.device` (zero lifespans: the defaults) |
 | attribute `acr.loa.map` (JSON, levels as numbers or numeric text) | `acrLevels` |
+| `webAuthnPolicy…` and `webAuthnPolicyPasswordless…`: `RpEntityName`, `RpId` (empty: the server's host), `SignatureAlgorithms`, `AttestationConveyancePreference`, `AuthenticatorAttachment`, `ResidentKey` (else the former `RequireResidentKey` `Yes`/`No`), `UserVerificationRequirement`, `CreateTimeout` (zero: none), `AvoidSameAuthenticatorRegister`, `AcceptableAaguids`, `ExtraOrigins`; `webAuthnPolicyPasswordlessPasskeysEnabled` | `webauthn.secondFactor`, `webauthn.passwordless`, `webauthn.passkeysEnabled`; `not specified` leaves the choice to the browser; algorithms without a native verifier (`RS1`, `RS384`, `RS512`, …) are left out, all of them: the native defaults; `Mediation` is not read |
 
 Protocol mappers of OpenID Connect move in by name (`kc-admin-compat/src/import/mappers`, one type
 per kind). `claim.name` (dots nest, `\.` escapes, as natively), `jsonType.label` (`String`, `long`,
@@ -165,9 +166,9 @@ Differences to the previous call-by-call import:
   generated.
 - A client's default or optional scope must be one of the export's client scopes or the realm's.
 
-Not imported yet: realm settings beyond the table above (WebAuthn policies, SMTP, default client
-scopes and groups, per-action token lifespans `actionTokenGeneratedByUserLifespan.<action>`),
-identity providers, user federation, flows, the user profile component, organizations, and the
+Not imported yet: realm settings beyond the table above (SMTP, default client scopes and groups,
+per-action token lifespans `actionTokenGeneratedByUserLifespan.<action>`), identity providers,
+user federation, flows, the user profile component, organizations, and the
 `realm-management` roles Keycloak has but keycloak-rs does not (`create-client`,
 `view-identity-providers`, `manage-identity-providers`, `view-authorization`,
 `manage-authorization`): mappings to them fail the import.

@@ -53,8 +53,30 @@ fn configured(realm: &str, changed: &Value) -> Value {
                        "acr.loa.map": "{\"silver\":\"1\",\"gold\":2}",
                        "adminEventsExpiration": "604800"},
     });
+    let keys = json!({
+        "webAuthnPolicyRpEntityName": "keycloak",
+        "webAuthnPolicySignatureAlgorithms": ["ES256", "RS256"],
+        "webAuthnPolicyRpId": "", "webAuthnPolicyAttestationConveyancePreference": "not specified",
+        "webAuthnPolicyAuthenticatorAttachment": "cross-platform",
+        "webAuthnPolicyRequireResidentKey": "not specified",
+        "webAuthnPolicyUserVerificationRequirement": "not specified",
+        "webAuthnPolicyCreateTimeout": 0, "webAuthnPolicyAvoidSameAuthenticatorRegister": false,
+        "webAuthnPolicyAcceptableAaguids": [], "webAuthnPolicyExtraOrigins": [],
+        "webAuthnPolicyPasswordlessRpEntityName": "keycloak",
+        "webAuthnPolicyPasswordlessSignatureAlgorithms": ["ES256", "RS256"],
+        "webAuthnPolicyPasswordlessResidentKey": "Required",
+        "webAuthnPolicyPasswordlessUserVerificationRequirement": "required",
+        "webAuthnPolicyPasswordlessPasskeysEnabled": true,
+    });
     let fields = export.as_object_mut().unwrap();
-    let parts = [lifespans, logins, credentials, others, changed.clone()];
+    let parts = [
+        lifespans,
+        logins,
+        credentials,
+        others,
+        keys,
+        changed.clone(),
+    ];
     fields.extend(
         parts
             .iter()
@@ -117,34 +139,6 @@ async fn realm_settings_move_in_with_the_realm() {
     );
     let account = group(&server, "set", "account").await;
     assert_eq!(account["reauthenticationSeconds"], 600);
-    let events = group(&server, "set", "events").await;
-    assert_eq!(
-        events,
-        json!({"listeners": ["email"], "loginEvents": {"expirationSeconds": 86_400},
-               "adminEvents": {"includeRepresentation": false, "expirationSeconds": 604_800}})
-    );
-    let locales = group(&server, "set", "locales").await;
-    assert_eq!(
-        locales,
-        json!({"defaultLocale": "pl", "supportedLocales": ["en", "pl"]})
-    );
-    let headers = group(&server, "set", "security-headers").await;
-    assert_eq!(
-        (&headers["xFrameOptions"], &headers["xRobotsTag"]),
-        (&json!("DENY"), &Value::Null)
-    );
-    let oauth = group(&server, "set", "oauth").await;
-    assert_eq!(
-        (
-            &oauth["ciba"]["expiresInSeconds"],
-            &oauth["par"]["requestUriLifespanSeconds"],
-            &oauth["device"]["codeLifespanSeconds"]
-        ),
-        (&json!(300), &json!(90), &json!(900))
-    );
-    let acr = group(&server, "set", "acr-levels").await;
-    assert_eq!(acr["acrLevels"], json!({"gold": 2, "silver": 1}));
-
     let token = Server::send_on(
         &server.app,
         Request::post("/t/system/realms/set/protocol/openid-connect/token")
@@ -162,6 +156,62 @@ async fn realm_settings_move_in_with_the_realm() {
     assert_eq!(
         claims["exp"].as_i64().unwrap() - claims["iat"].as_i64().unwrap(),
         120
+    );
+}
+
+#[tokio::test]
+async fn further_settings_move_in_with_the_realm() {
+    let server = Server::new().await;
+    let created = server
+        .call(
+            Method::POST,
+            REALMS,
+            Some(configured("further", &json!({}))),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+
+    let events = group(&server, "further", "events").await;
+    assert_eq!(
+        events,
+        json!({"listeners": ["email"], "loginEvents": {"expirationSeconds": 86_400},
+               "adminEvents": {"includeRepresentation": false, "expirationSeconds": 604_800}})
+    );
+    let locales = group(&server, "further", "locales").await;
+    assert_eq!(
+        locales,
+        json!({"defaultLocale": "pl", "supportedLocales": ["en", "pl"]})
+    );
+    let headers = group(&server, "further", "security-headers").await;
+    assert_eq!(
+        (&headers["xFrameOptions"], &headers["xRobotsTag"]),
+        (&json!("DENY"), &Value::Null)
+    );
+    let oauth = group(&server, "further", "oauth").await;
+    assert_eq!(
+        (
+            &oauth["ciba"]["expiresInSeconds"],
+            &oauth["par"]["requestUriLifespanSeconds"],
+            &oauth["device"]["codeLifespanSeconds"]
+        ),
+        (&json!(300), &json!(90), &json!(900))
+    );
+    let acr = group(&server, "further", "acr-levels").await;
+    assert_eq!(acr["acrLevels"], json!({"gold": 2, "silver": 1}));
+    let webauthn = group(&server, "further", "webauthn").await;
+    assert_eq!(
+        (
+            &webauthn["passkeysEnabled"],
+            &webauthn["secondFactor"]["relyingPartyName"],
+            &webauthn["secondFactor"]["authenticatorAttachment"],
+            &webauthn["passwordless"]["residentKey"]
+        ),
+        (
+            &json!(true),
+            &json!("keycloak"),
+            &json!("cross-platform"),
+            &json!("required")
+        )
     );
 }
 
