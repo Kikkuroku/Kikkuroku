@@ -16,6 +16,7 @@ use kc_model::{Attributes, ClientIdentifier, GroupName, RealmName, RoleName, Sco
 use serde::Deserialize;
 
 use super::mappers::{self, KcProtocolMapper};
+use super::scope_mappings::{Holder, KcScopeMapping, Unmapped, applied, scope_mappings};
 use crate::clients::KcClient;
 use crate::error::CompatError;
 use crate::roles::KcRole;
@@ -28,6 +29,10 @@ const INVALID_ROLE: &str = "invalid role name";
 const INVALID_CLIENT: &str = "invalid client id";
 const INVALID_GROUP: &str = "invalid group name";
 const UNKNOWN_CLIENT: &str = "a service account names an unknown client";
+const SCOPE_MAPPING_HOLDER: &str = "a scope mapping names neither a client nor a client scope";
+const INVALID_SCOPE_MAPPING: &str = "a scope mapping names an invalid role or client";
+const UNKNOWN_SCOPE_MAPPING_HOLDER: &str =
+    "a scope mapping names a client or client scope the export does not hold";
 
 /// Keycloak's `RealmRepresentation`, the parts an import moves in. Unknown members are ignored.
 #[derive(Debug, Deserialize)]
@@ -52,6 +57,12 @@ pub(crate) struct KcRealmImport {
     pub(crate) groups: Vec<KcGroupImport>,
     #[serde(default)]
     pub(crate) users: Vec<KcUserImport>,
+    /// Realm roles clients and client scopes may put in tokens.
+    #[serde(default)]
+    scope_mappings: Vec<KcScopeMapping>,
+    /// Client roles, by their client's `clientId`, clients and client scopes may put in tokens.
+    #[serde(default)]
+    client_scope_mappings: BTreeMap<String, Vec<KcScopeMapping>>,
 }
 
 /// Keycloak's `ClientScopeRepresentation`.
@@ -229,6 +240,10 @@ impl KcRealmImport {
             .partition(|user| user.service_account_client_id.is_some());
         let service_accounts = service_accounts(accounts)?;
         let clients = client_documents(self.clients, &self.roles.client, &service_accounts)?;
+        let mapped = scope_mappings(&self.scope_mappings, &self.client_scope_mappings)
+            .and_then(|mapped| applied(&mapped, clients, client_scopes))
+            .map_err(unmapped)?;
+        let (clients, client_scopes) = mapped;
         let groups = self
             .groups
             .into_iter()
@@ -256,6 +271,18 @@ impl KcRealmImport {
             extension_modules: Vec::new(),
         })
     }
+}
+
+/// Why scope mappings were refused, as Keycloak answers.
+fn unmapped(why: Unmapped) -> CompatError {
+    let message = match why {
+        Unmapped::NoHolder => SCOPE_MAPPING_HOLDER.to_owned(),
+        Unmapped::InvalidName(name) => format!("{INVALID_SCOPE_MAPPING}: {name}"),
+        Unmapped::UnknownHolder(Holder::Client(name) | Holder::ClientScope(name)) => {
+            format!("{UNKNOWN_SCOPE_MAPPING_HOLDER}: {name}")
+        }
+    };
+    CompatError::status(StatusCode::BAD_REQUEST, &message)
 }
 
 /// The clients of Keycloak's export apart from Keycloak's own and the blueprint's, which every
@@ -395,7 +422,7 @@ impl KcGroupImport {
 }
 
 /// The clients of the blueprint, which the import keeps as they are.
-fn is_built_in(client_id: &str) -> bool {
+pub(crate) fn is_built_in(client_id: &str) -> bool {
     [management::CLIENT_ID, admin_cli::CLIENT_ID].contains(&client_id)
 }
 
