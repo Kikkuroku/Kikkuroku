@@ -2,7 +2,8 @@
 
 A rewrite of [Keycloak](https://github.com/keycloak/keycloak) in Rust (tokio), multi-tenant by
 design: a **tenant** owns realms and every entity carries its `tenant_id`. Keycloak's concepts,
-none of its legacy. See [ROADMAP.md](ROADMAP.md) and [docs/migration](docs/migration/README.md).
+none of its legacy. See [ROADMAP.md](ROADMAP.md) and [docs/migration](docs/migration/README.md);
+applications moving from Keycloak: [docs/migrating-applications.md](docs/migrating-applications.md).
 
 ```
 crates/

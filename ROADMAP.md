@@ -977,8 +977,9 @@ Needs: M8 (admin services), M9 (import), M18 (impersonation).
       users (with exported hashes or plain passwords) and service-account mappings into a realm
       document imported in one transaction, with the OpenID Connect protocol mappers of clients and
       client scopes and the scope mappings; realm settings and the user profile are open
-- [ ] Migration guide for applications: password grant → headless login or client credentials,
-      wildcard redirect URIs → a fixed callback, polling admin events → event sinks
+- [x] Migration guide for applications: password grant → headless login or client credentials,
+      wildcard redirect URIs → a fixed callback, polling admin events → event sinks —
+      [`docs/migrating-applications.md`](docs/migrating-applications.md)
 
 ### M24 — Extensions as WebAssembly components
 
