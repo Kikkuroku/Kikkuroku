@@ -317,6 +317,8 @@ pub mod scope_argument {
 /// Namespaces of single-use entries.
 pub mod single_use {
     pub const AUTHORIZATION_CODE: &str = "code";
+    /// What a redeemed code issued, for revoking it when the code comes again.
+    pub const REDEEMED_CODE: &str = "code-redeemed";
     pub const PUSHED_REQUEST: &str = "par";
     pub const DEVICE_CODE: &str = "device";
     pub const USER_CODE: &str = "device-user";

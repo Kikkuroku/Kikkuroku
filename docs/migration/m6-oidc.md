@@ -68,7 +68,11 @@ its last presented one within `max_reuse`, is accepted.
 
 - `authorization_code`: codes are single-use entries keyed by a hash of the code; PKCE is
   `S256` only, required for public clients and clients with `require_pkce`, and a
-  `code_verifier` without a challenge is rejected (downgrade protection, RFC 9700). With
+  `code_verifier` without a challenge is rejected (downgrade protection, RFC 9700). A redeemed
+  code leaves a single-use entry (keyed by the code's hash, for one code lifespan) naming the
+  refresh token family it started: presented again by its client, the code revokes that family
+  and answers `invalid_grant` (RFC 6749 section 4.1.2, RFC 9700 section 4.5); access tokens run
+  out on their own. Keycloak drops the whole client session instead. With
   `offline_access` granted (and the user holding the role) the tokens belong to an offline
   session derived from the online one.
 - `refresh_token`: user and client session must be alive; both are refreshed and their expiry

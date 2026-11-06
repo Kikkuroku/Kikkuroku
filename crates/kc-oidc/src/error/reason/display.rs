@@ -232,6 +232,9 @@ impl fmt::Display for Reason {
             Self::UserInactive => f.write_str("user disabled or deleted"),
             Self::TokenRevoked => f.write_str("token revoked"),
             Self::InvalidCode => f.write_str("invalid authorization code"),
+            Self::ReplayedCode => {
+                f.write_str("authorization code used again; the tokens it issued are revoked")
+            }
             Self::RedirectUriMismatch => f.write_str("redirect_uri mismatch"),
             Self::PkceRequired => f.write_str("PKCE is required"),
             Self::MissingCodeVerifier => f.write_str("missing code_verifier"),

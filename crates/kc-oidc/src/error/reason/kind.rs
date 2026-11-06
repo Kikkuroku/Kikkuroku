@@ -110,6 +110,7 @@ impl Reason {
             | Self::UserInactive
             | Self::TokenRevoked
             | Self::InvalidCode
+            | Self::ReplayedCode
             | Self::RedirectUriMismatch
             | Self::DeviceClientMismatch
             | Self::AuthenticationRequestClientMismatch
@@ -164,6 +165,6 @@ impl Reason {
 
     /// Whether answering with this reason revoked something, which has to stay revoked.
     pub const fn revokes(&self) -> bool {
-        matches!(self, Self::StaleRefreshToken)
+        matches!(self, Self::StaleRefreshToken | Self::ReplayedCode)
     }
 }

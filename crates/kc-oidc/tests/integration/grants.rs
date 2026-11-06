@@ -574,12 +574,44 @@ async fn authorization_code_is_exchanged_once_with_pkce() {
         .token(&login.client, &code_params(&code, VERIFIER), now)
         .await
         .unwrap();
+    let other_tab = issue_code(&f, &login, now).await;
+    let other_tab = f
+        .token(&login.client, &code_params(&other_tab, VERIFIER), now)
+        .await
+        .unwrap();
     assert_eq!(
         reason(
             f.token(&login.client, &code_params(&code, VERIFIER), now)
                 .await
         ),
-        Reason::InvalidCode
+        Reason::ReplayedCode
+    );
+    assert_eq!(
+        reason(
+            f.refresh(
+                &login.client,
+                response.refresh_token.as_deref().unwrap(),
+                now
+            )
+            .await
+        ),
+        Reason::StaleRefreshToken,
+        "the replayed code's tokens are revoked"
+    );
+    f.refresh(
+        &login.client,
+        other_tab.refresh_token.as_deref().unwrap(),
+        now,
+    )
+    .await
+    .expect("tokens of other codes stay");
+    assert_eq!(
+        reason(
+            f.token(&login.client, &code_params(&code, VERIFIER), now)
+                .await
+        ),
+        Reason::InvalidCode,
+        "a code revokes once"
     );
 
     let keys = f.keys().await;
