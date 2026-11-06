@@ -977,8 +977,8 @@ Needs: M8 (admin services), M9 (import), M18 (impersonation).
       users (with exported hashes or plain passwords) and service-account mappings into a realm
       document imported in one transaction, with the OpenID Connect protocol mappers of clients and
       client scopes, the scope mappings, and the realm's token, session, login, brute-force, OTP,
-      password policy, event, locale, security header, CIBA/PAR/device and ACR settings; WebAuthn
-      policies, SMTP and the user profile are open
+      password policy, event, locale, security header, CIBA/PAR/device, ACR and WebAuthn
+      settings; SMTP and the user profile are open
 - [x] Migration guide for applications: password grant → headless login or client credentials,
       wildcard redirect URIs → a fixed callback, polling admin events → event sinks —
       [`docs/migrating-applications.md`](docs/migrating-applications.md)

@@ -11,6 +11,7 @@ mod otp;
 mod password_policy;
 mod sessions;
 mod tokens;
+mod webauthn;
 
 use std::collections::BTreeMap;
 
@@ -27,6 +28,7 @@ use self::oauth::KcOAuth;
 use self::otp::KcOtp;
 use self::sessions::KcSessions;
 use self::tokens::KcTokens;
+use self::webauthn::KcWebAuthn;
 
 /// The members of Keycloak's `RealmRepresentation` with a native setting group.
 #[derive(Debug, Default, Deserialize)]
@@ -50,6 +52,8 @@ pub(crate) struct KcRealmSettings {
     headers: KcHeaders,
     #[serde(flatten)]
     oauth: KcOAuth,
+    #[serde(flatten)]
+    webauthn: KcWebAuthn,
     #[serde(default)]
     password_policy: Option<String>,
     /// Settings Keycloak keeps as realm attributes, all as text.
@@ -95,6 +99,7 @@ impl KcRealmSettings {
             security_headers: self.headers.group(),
             oauth: self.oauth.group(&self.attributes)?,
             acr_levels: acr::acr_levels(&self.attributes)?,
+            webauthn: self.webauthn.group()?,
             account: max_auth_age.map(|seconds| AccountSettingsRepresentation {
                 reauthentication_seconds: seconds,
                 level: None,
