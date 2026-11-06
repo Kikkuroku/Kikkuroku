@@ -91,7 +91,7 @@ pub use self::key::{
 };
 pub use self::limits::{
     LimitsRepresentation, QuotaRepresentation, RateLimitRepresentation, RequestRateRepresentation,
-    Unlimited,
+    ShareRepresentation, Unlimited,
 };
 pub use self::localization::{LocalizedTextRepresentation, LocalizedTextsRepresentation};
 pub use self::organization::{

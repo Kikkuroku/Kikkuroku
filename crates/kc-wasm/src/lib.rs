@@ -29,7 +29,7 @@ pub use self::observer::{Call, CallObserver};
 pub use self::outbound::HttpLimits;
 pub use self::point::ExtensionPoint;
 pub use self::route::{ComponentRoute, RouteRequest, RouteResponse};
-pub use self::runtime::{Limits, Runtime};
+pub use self::runtime::{Limits, Runtime, Share};
 pub use self::settings::SettingsSchema;
 pub use self::sink::ComponentSink;
 pub use self::validator::ComponentValidator;

@@ -196,6 +196,8 @@ are the pool's size: calls beyond them wait.
 | Size of a component | 8 MiB | 64 MiB |
 | Concurrent calls | 8 per instance | 16 per instance |
 | Components per tenant | unlimited (`limits.extensions`) | — |
+| A tenant's calls at once, per instance | unlimited (`limits.extension_concurrency`): any free slot | — |
+| A tenant's CPU per call, memory per instance | the above (`limits.extension_cpu_millis`, `limits.extension_memory_mib`) | — |
 | Module bytes stored per tenant | unlimited (`limits.extension_module_bytes`) | — |
 | Outbound requests per call, answer size, time per request | 4, 1 MiB, 5 s | 8, 1 MiB, 10 s |
 
@@ -216,6 +218,26 @@ Installing a component past `extensions`, or uploading a module the realm does n
 `extension_module_bytes`, answers `409` with `error-quota-reached`; a re-upload of a stored module
 takes no more bytes, and unused modules deleted by the upload no longer count. Every stored
 module counts, installed or waiting for its installation.
+
+A tenant's share of the realms' runtime is a tenant limit too, set like the quotas (the server's
+`limits`, a tenant's own `limits` through the tenants API: `extensionConcurrency`,
+`extensionCpuMillis`, `extensionMemoryMib`, positive or `"unlimited"`), so that one tenant's
+components cannot take every slot:
+
+- `extension_concurrency` is how many of the tenant's calls run at once on each instance: a call
+  holds one of the tenant's slots besides one of the runtime's, and waits for both within its
+  wall time. Waiting for the tenant's own slots does not count as the runtime being busy
+  (`CallObserver::waited`, the health report's `components` check): other tenants are not held
+  up.
+- `extension_cpu_millis` and `extension_memory_mib` lower the CPU budget of each call and the
+  memory of each instance below `components.realms.cpu_millis` and `memory_mib`; they never raise
+  them, since the instance pool is sized by the runtime's. A component that needs more memory to
+  start than its tenant's share fails like any trap.
+- Limits are read from the tenant at each lookup of a component (the store's tenant cache, which
+  every instance drops when the tenant changes), so a changed limit applies to the next call on
+  every instance. Slots are kept per instance, tenant and limit, so a changed concurrency takes a
+  new set of slots while calls holding the old ones finish. `kc-server import` runs components
+  with the server's default limits.
 
 - A call that runs past its CPU budget traps; one that waits past its wall time is cancelled.
   Both become the trait's error, never a panic. Mappers and validators fail closed: the token

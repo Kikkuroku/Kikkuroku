@@ -3,6 +3,7 @@
 
 mod admin;
 mod health;
+mod limits;
 mod mappers;
 mod routes;
 mod sinks;
@@ -28,7 +29,7 @@ use kc_model::{
     ScopeBinding, StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
 };
 use kc_oidc::vocabulary::param;
-use kc_server::components;
+use kc_server::components::{self, StoredShares};
 use kc_server::config::{ComponentsConfig, RealmComponentsConfig, StorageConfig};
 use kc_server::extension::configure;
 use kc_server::{AppState, ServerConfig, app, open_store};
@@ -75,7 +76,8 @@ fn config(configure_components: impl FnOnce(ComponentsConfig) -> ComponentsConfi
 /// says.
 fn state(store: Arc<dyn Store>, config: ServerConfig) -> AppState {
     let extensions = configure(&config, &[]).unwrap();
-    let realms = components::realms(&config, &extensions).unwrap();
+    let shares = Arc::new(StoredShares::new(Arc::clone(&store), config.limits));
+    let realms = components::realms(&config, &extensions, shares).unwrap();
     AppState::new(store, config)
         .with_realm_components(realms)
         .with_extensions(extensions)

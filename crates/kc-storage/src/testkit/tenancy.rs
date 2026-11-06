@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::num::NonZeroU32;
+use std::num::{NonZeroU32, NonZeroU64};
 
 use kc_model::{
     AliasMode, Limit, Realm, RealmId, RequestRate, Tenant, TenantContext, TenantDomains, TenantId,
@@ -49,6 +49,9 @@ pub async fn tenant_crud(store: &dyn Store) {
         users: Some(Limit::At(u64::MAX)),
         extensions: Some(Limit::At(20)),
         extension_module_bytes: Some(Limit::Unlimited),
+        extension_concurrency: Some(Limit::At(NonZeroU64::MIN)),
+        extension_cpu_millis: Some(Limit::At(NonZeroU64::MAX)),
+        extension_memory_mib: Some(Limit::Unlimited),
     };
     assert_eq!(acme.limits, TenantLimits::default());
     let renamed = tenants

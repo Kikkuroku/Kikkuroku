@@ -33,6 +33,9 @@ mod pull;
 #[cfg(feature = "wasm")]
 mod realm;
 mod routes;
+mod shares;
+#[cfg(feature = "wasm")]
+mod tenant_runtimes;
 
 pub use self::calls::ComponentCalls;
 pub(crate) use self::calls::{CallCounts, ComponentOrigin};
@@ -41,6 +44,7 @@ pub use self::operator::load;
 #[cfg(feature = "wasm")]
 pub use self::realm::realms;
 pub use self::routes::{RealmRoutes, RouteFailure, RouteHandler, RouteRequest, RouteResponse};
+pub use self::shares::{DefaultShares, StoredShares, TenantShares};
 
 #[cfg(feature = "wasm")]
 const MIB: usize = 1 << 20;
@@ -149,7 +153,11 @@ impl fmt::Debug for RealmProviders {
 
 /// The components realms install: none unless `components.realms.enabled`.
 #[cfg(not(feature = "wasm"))]
-pub fn realms(config: &ServerConfig, _: &Extensions) -> Result<RealmProviders, ExtensionError> {
+pub fn realms(
+    config: &ServerConfig,
+    _: &Extensions,
+    _: Arc<dyn TenantShares>,
+) -> Result<RealmProviders, ExtensionError> {
     if config.components.realms.enabled {
         Err(ExtensionError::new(REALMS_NOT_BUILT_IN))
     } else {

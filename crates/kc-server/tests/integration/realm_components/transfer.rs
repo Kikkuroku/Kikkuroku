@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use chrono::Utc;
 use kc_admin_api::transfer::{ExportOptions, ImportStrategy, Run, Secrets, Users};
 use kc_crypto::UnverifiedJws;
-use kc_server::components;
+use kc_server::components::{self, DefaultShares};
 use kc_server::config::StorageConfig;
 use kc_server::extension::configure;
 use kc_server::open_store;
@@ -48,7 +48,8 @@ async fn a_tenant_moves_to_another_installation_with_its_components() {
 
     let target = open_store(&StorageConfig::Memory, None).await.unwrap();
     let extensions = configure(&config, &[]).unwrap();
-    let providers = components::realms(&config, &extensions)
+    let shares = Arc::new(DefaultShares(config.limits));
+    let providers = components::realms(&config, &extensions, shares)
         .unwrap()
         .imports(extensions.import_providers());
     let mode = ImportMode {

@@ -49,7 +49,7 @@ Into the component go:
 |---|---|---|
 | Tampered components | <ul><li>Components installed by reference are pinned by the digest of their manifest, which is checked, and its Wasm layer by its own.</li><li>Registries are reached over `https` unless the operator marks one `insecure`, and redirects stay within the scheme.</li><li>Pulled components are at most 64 MiB, kept in memory, and pulled again by every start.</li><li>Registry credentials are references to files or variables.</li></ul> | `component_references` tests; `pull` unit tests |
 | Escaping the sandbox | <ul><li>wasmtime with Cranelift; host code without `unsafe` (`unsafe_code = "forbid"`).</li><li>WASI without files, environment, sockets or name lookups.</li><li>The server's interfaces are the only ones linked; a component importing anything else is refused when loaded.</li></ul> | `kc-wasm` tests; `component_load` fuzz target |
-| CPU exhaustion | <ul><li>A CPU budget per call in epoch ticks; the call yields to tokio at every tick.</li><li>A wall time around the whole call, and slots bounding concurrent calls.</li><li>The host's own work on an answer is linear in its size: claims are replaced in one step, headers are bounded, and settings schemas match regular expressions with the linear-time `regex` engine (no lookaround or backreferences).</li></ul> | `kc-wasm` tests (`loop`); `settings` tests (a backtracking pattern over 100,000 characters) |
+| CPU exhaustion | <ul><li>A CPU budget per call in epoch ticks; the call yields to tokio at every tick.</li><li>A wall time around the whole call, and slots bounding concurrent calls.</li><li>A tenant's share (`limits.extension_concurrency`, `extension_cpu_millis`, `extension_memory_mib`): its calls hold slots of its own besides the runtime's, and run with its CPU and memory, never more than the runtime's.</li><li>The host's own work on an answer is linear in its size: claims are replaced in one step, headers are bounded, and settings schemas match regular expressions with the linear-time `regex` engine (no lookaround or backreferences).</li></ul> | `kc-wasm` tests (`loop`, `share`); `settings` tests (a backtracking pattern over 100,000 characters); `realm_components::limits` tests |
 | Memory exhaustion | <ul><li>A memory limit per instance; growing past it traps.</li><li>The pooling allocator is sized to concurrency × memory, with instances and tables bounded per component.</li><li>A settings schema is at most 64 KiB, with at most 32 regular expressions of 64 KiB each, compiled and while matching.</li></ul> | `kc-wasm` tests (`allocate`); `settings` tests |
 | Costly compilation | <ul><li>Modules are size-limited (8 MiB for realms by default).</li><li>Compiling runs on the blocking pool, bounded by `components.realms.concurrency`.</li><li>Compiled modules are cached by SHA-256 hash.</li></ul> | admin API tests |
 | Crashing the host with an answer | <ul><li>Answers are data, checked before use: statuses in 100–599, bodies within the HTTP limit.</li><li>At most 64 headers in a route answer and in an outbound request.</li><li>Header names and values must be valid; claims must be a JSON object; e-mail addresses are parsed.</li><li>The server builds header maps with `try_append`, so the limit of `http`'s header map is an error, not a panic.</li></ul> | `route` and `outbound` tests; `routes::components` tests (40,000 header names); `component_calls` fuzz target |
@@ -98,9 +98,10 @@ Three fuzz targets cover the boundary ([testing](testing.md#fuzzing)):
 
 ### Open
 
-- **Noisy neighbours.** Every realm's components share the slots, so a tenant flooding its routes
-  delays other tenants' calls up to their wall time. Limits and quotas per tenant are open in
-  M24.
+- **Noisy neighbours by default.** A tenant's share of the slots is unlimited unless the server's
+  `limits` or the tenant's own set `extension_concurrency`; until then a tenant flooding its
+  routes delays other tenants' calls up to their wall time. The share bounds a tenant's calls
+  on each instance, not across instances.
 - **Redirects.** Route answers may redirect anywhere (`Location`): an open redirect on the
   server's domain, which components need for flows of their own.
 - **Answers bounded only by the component's memory.** Large claims, attributes, verdict messages

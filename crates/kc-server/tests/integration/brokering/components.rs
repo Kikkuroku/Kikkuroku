@@ -1,5 +1,7 @@
 #![cfg(feature = "wasm")]
 
+use std::sync::Arc;
+
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -10,7 +12,7 @@ use kc_model::{
     IdentityProviderMapperId, IdpMapping, RealmExtension, RealmExtensionId, StringMap,
 };
 use kc_oidc::vocabulary::param;
-use kc_server::components::ComponentCalls;
+use kc_server::components::{ComponentCalls, DefaultShares};
 use kc_server::config::{ComponentsConfig, RealmComponentsConfig};
 use kc_server::extension::configure;
 use kc_server::{AppState, Extension, ServerConfig, components};
@@ -122,7 +124,8 @@ async fn a_realm_s_component_shapes_the_accounts_its_providers_bring() {
         ..ServerConfig::default()
     };
     let extensions = configure(&config, &[]).unwrap();
-    let realms = components::realms(&config, &extensions).unwrap();
+    let shares = Arc::new(DefaultShares(config.limits));
+    let realms = components::realms(&config, &extensions, shares).unwrap();
     let bytes = tokio::fs::read(FIXTURE).await.unwrap();
     let (app, state) = server_with_realm_components(
         &idp,
