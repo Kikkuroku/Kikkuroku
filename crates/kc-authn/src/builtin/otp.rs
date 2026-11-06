@@ -5,7 +5,7 @@ use kc_model::realm::OtpKind;
 use kc_model::vocabulary::required_action;
 use kc_model::{Credential, CredentialData, CredentialKind, User};
 
-use super::password::{record, succeeded};
+use super::password::{locked, record, succeeded};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{CredentialChoice, Message, Outcome, Page};
@@ -60,6 +60,14 @@ impl Authenticator for OtpForm {
         let Some(code) = form.get(field::OTP) else {
             return Ok(invalid);
         };
+        let failures = ctx
+            .tx
+            .login_failures()
+            .get(ctx.realm.context(), user.id)
+            .await?;
+        if locked(failures.as_ref(), ctx.request.now) {
+            return Ok(invalid);
+        }
         let policy = &ctx.realm.credentials.otp;
         let reusable = matches!(
             policy.kind,
@@ -86,11 +94,6 @@ impl Authenticator for OtpForm {
                 ..credential.clone()
             })
         });
-        let failures = ctx
-            .tx
-            .login_failures()
-            .get(ctx.realm.context(), user.id)
-            .await?;
         if let Some(credential) = accepted {
             ctx.tx.credentials().update(credential).await?;
             succeeded(ctx, user, failures, Factor::Second).await?;

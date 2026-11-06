@@ -2,7 +2,7 @@
 
 One entry per surface (M22 in `ROADMAP.md`). An entry names what crosses the surface, what is
 defended and against whom, each threat with what stops it and what shows it does, and what
-remains open. Entries so far: WebAssembly components, OAuth endpoints. To come: login pages,
+remains open. Entries so far: WebAssembly components, OAuth endpoints, login pages. To come:
 the admin API, brokering, SAML and LDAP.
 
 ## WebAssembly components
@@ -187,3 +187,73 @@ The analysis behind this entry found and fixed the following.
   takes requests from trusted hosts only, none by default; otherwise registering needs an
   initial access token an administrator handed out. Client policies (`SecureClientUris`) decide
   which redirect URIs registration takes.
+
+## Login pages
+
+The pages of browser logins and their form posts: the flows and their steps, required actions,
+e-mailed action links, logout confirmation (`kc-login`, `kc-authn`, `kc-theme`, the server's
+`routes::login`; [m7-browser-login.md](migration/m7-browser-login.md),
+[m13-webauthn.md](migration/m13-webauthn.md), [m11-email.md](migration/m11-email.md)).
+
+### What crosses
+
+| From | Read by |
+|---|---|
+| Form posts: credentials, codes, WebAuthn assertions, profile fields, the page's form token | the flow engine and its steps, required actions |
+| Cookies: `KC_BINDING` (the browser), `KC_IDENTITY` (single sign-on), `KC_RESTART`, `KC_LOCALE` | the login service |
+| Links: e-mailed action tokens, `kc_action`, locale switches | `kc_login::action`, the login service |
+| Request headers: `Origin`, `Sec-Fetch-Site`, `Host`, forwarded addresses | the server's routes |
+
+Out of it go pages (rendered by the realm's theme), redirects to clients, and e-mails.
+
+### Assets
+
+- **Users' credentials and accounts,** and their sessions at every client.
+- **Users' trust in the realm's pages**: what the pages show and where they send.
+- **Users' availability**: lockouts and limits work against the user they protect.
+
+### Threats
+
+| Threat | Mitigation | Shown by |
+|---|---|---|
+| Cross-site form posts (CSRF) | <ul><li>Every form carries a token, an HMAC of the session and the page shown, keyed with the browser's binding secret: a token of another browser or session is refused, one of an earlier page shows the current page again.</li><li>A post whose `Origin` is not the realm's, or whose fetch metadata is not same-origin, is dropped; a request with neither (not a browser) is judged by its token alone.</li><li>Logout confirmations and action link confirmations are checked the same way.</li></ul> | `browser::answers_need_the_realm_s_origin_and_the_page_s_token`; `step` tests (`tokens_of_other_browsers_or_sessions_are_forged`, `forms_of_earlier_pages_are_stale`); `login_actions::forms_with_tokens_the_session_did_not_issue_are_refused`; `logout::logout_without_a_hint_asks_for_confirmation` |
+| Session fixation, logins carried to another browser | <ul><li>A login continues only in the browser holding its binding secret (32 random bytes, stored hashed).</li><li>Each new single sign-on session gets a new identity secret.</li></ul> | `browser_login::answers_from_another_browser_are_refused`, `single_sign_on_cookies_open_only_the_session_holding_their_secret` |
+| Stolen or injected cookies | <ul><li>Every cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` over https.</li><li>Tenants on hosts of their own get `__Host-` cookies per realm; on a shared host, `__Secure-` cookies on the realm's path.</li></ul> | `cookies` tests (`own_https_hosts_get_host_cookies_per_realm`, `shared_hosts_scope_cookies_to_the_realm_path`) |
+| Script injection into the pages | <ul><li>Templates escape every value; the one exception is the QR code the server draws.</li><li>`script-src` allows the page's nonce only (and the hashed WebAuthn script), `style-src 'self'`, `object-src 'none'`, `base-uri 'none'`.</li><li>Realms style pages with typed settings only (a colour is `#` and six hex digits); their images are typed by their bytes and served with `nosniff` and a sandboxing CSP. Step components describe pages as data.</li></ul> | `rendering::login_pages_are_localized_and_escaped`, `form_post_responses_carry_escaped_fields`; `component_pages::component_pages_show_their_texts_escaped_with_typed_fields`; `csp::pages_allow_only_their_own_scripts_and_styles`; `browser::passkey_login_pages_allow_only_the_hashed_webauthn_script`, `login_pages_show_the_realm_s_logo_and_panel_picture_from_its_resources`; `theme::colours_are_a_hash_and_six_hex_digits_kept_lowercase` |
+| Clickjacking | <ul><li>`X-Frame-Options: SAMEORIGIN` and `frame-ancestors 'self'` by default, on pages and redirects.</li></ul> | `browser::browsers_sign_in_and_clients_exchange_the_code`; `csp` tests |
+| Open redirects | <ul><li>Redirect URIs match exactly (loopback ports aside); post-logout redirect URIs need a client and match exactly.</li><li>A restarted login runs the authorization request's checks again; locale links are built from the issuer; an execute-actions link returns only to one of the client's redirect URIs.</li></ul> | `redirect` tests; `logout::request::redirects_need_a_client_and_an_exactly_registered_uri`; `action_links::execute_actions_links_run_the_actions_and_link_back`; `browser::users_pick_the_locale_of_the_login_pages` |
+| Account enumeration | <ul><li>Unknown and known users get the same pages; an unknown user still costs one Argon2 check.</li><li>Disabled users learn it only with their password; credential resets look the same for every name.</li></ul> | `identity_first::unknown_names_are_answered_like_known_ones`, `disabled_users_learn_it_only_with_their_password`; `reset_credentials::unknown_names_and_users_without_an_address_see_the_same_page`; `webauthn::passkey_pages_after_a_username_look_the_same_for_every_name` |
+| Password guessing | <ul><li>Brute-force protection per user: temporary and permanent lockouts, quick-login checks, a limit on second-factor failures across logins.</li><li>A locked user's answers are refused at every step that checks a credential, without checking or counting them; a disabled user is never signed in, whatever the flow.</li></ul> | `brute_force` tests; `lockouts` tests, `locked_out_users_are_refused_even_the_right_code`; `recovery_codes::locked_out_users_are_refused_even_a_right_code`; `component_steps::locked_out_users_answers_do_not_reach_the_component`; `disabled_users::disabled_users_are_not_signed_in_whatever_the_flow`; `browser_flow::brute_force_locks_out_even_correct_passwords` |
+| Replayed or forged second factors | <ul><li>TOTP codes are single-use (the time step must advance) unless the realm allows reuse; recovery codes are single-use and stored hashed.</li><li>WebAuthn: challenge, origin, RP ID hash, user presence and, as the policy asks, user verification are checked; signature counters that go back are refused by default.</li></ul> | `otp::totp_codes_are_single_use_unless_reusable`; `recovery_codes::codes_are_shown_once_and_stored_after_confirmation`; `webauthn` tests (`foreign_origins_browser_errors_and_cloned_keys_are_refused`, `required_user_verification_is_enforced`, `a_key_another_user_registered_is_refused`) |
+| Stolen or replayed e-mailed links | <ul><li>Action tokens are signed, expire, and are used once (their id is kept until they expire).</li><li>A link for an address that changed meanwhile no longer works; reset and verification links need their login, and a browser that does not hold it is asked first.</li><li>Links point at the issuer, never at the request's `Host`.</li></ul> | `action_links` tests (`verification_links_continue_the_login_in_the_same_browser`, `tampered_links_are_refused`, `links_opened_elsewhere_ask_first_and_leave_the_login_where_it_was`, `links_for_an_address_that_changed_meanwhile_no_longer_work`) |
+| Host header injection | <ul><li>Issuers and links come from `http.public_url` and the tenant's stored domains; `Host` only selects the tenant, and `X-Forwarded-Host` is not read.</li><li>Client addresses come from forwarded headers of trusted proxies only.</li></ul> | `tenancy` tests (`issuers_use_the_canonical_domain_when_there_is_one`); `domains::redirecting_aliases_send_browsers_to_the_canonical_domain`; `proxies` tests |
+| Skipping steps and required actions | <ul><li>Required actions run before any answer to the client; cancelling an application-initiated action leaves the user's own actions due.</li><li>Step-up asks for the missing level and fails when the flow cannot reach an essential one; only listed ways can be chosen with "try another way".</li></ul> | `application_actions::users_may_cancel_the_action_and_unknown_actions_are_errors`, `requested_actions_take_a_parameter_and_need_interaction`; `step_up` tests; `another_way::only_listed_ways_can_be_chosen` |
+
+The analysis behind this entry found and fixed the following.
+
+- **OTP and recovery codes were checked during a lockout.** Their steps counted failures but did
+  not refuse a locked user, so a session already past the password could go on guessing codes,
+  and a right code ended the lockout. Step components were affected alike.
+- **A disabled user could finish a flow** whose steps identify users without checking a
+  credential, such as the username form alone.
+
+### Open
+
+- **Lockouts as denial of service.** Counting is per user; whoever knows a username can lock
+  its account, permanently under a permanent policy. There is no throttling per address and no
+  detection of guessing spread over many users; the tenant's request limit is the only rate.
+- **Reset e-mails.** Each new login can send one; the human check (off by default, no vendor
+  built in) is the defence against flooding a user's mailbox.
+- **Session limits under concurrency.** Sessions are counted when the step runs and created when
+  the login completes, so logins finishing at once can exceed a limit.
+- **Framing.** A realm may remove both framing headers; the page's CSP sets no
+  `frame-ancestors` of its own.
+- **Shared hosts.** On a host shared by tenants, cookies are `__Secure-` and scoped by path, so
+  a sibling subdomain can set them; the binding secret is not renewed at sign-in.
+- **Login CSRF through e-mailed links.** A credential-reset link carries its login to the
+  browser that confirms it, by design; a user tricked into confirming someone else's link and
+  finishing it is signed in as that account.
+- **Timing.** Unknown users cost one Argon2 check with the default parameters; users whose
+  hashes are imported or federated take different times. No test measures it.
+- **Clients' home links.** A client's `root_url` is not limited to `https`; the page's CSP
+  blocks `javascript:` links, and only realm administrators set it.

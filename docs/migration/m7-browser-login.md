@@ -40,6 +40,16 @@
   (`num_failures`, `not_before`) or `user_disabled_by_permanent_lockout`, which also disables
   the user; Keycloak's `disabledReason` attribute is not set. Steps record such events through
   `Outcome::Recording`; the flow's `Run::events` reach the realm's events with the login.
+- A locked user's answers are refused at every step that checks a credential, without checking
+  or counting them: passwords and passkeys (the invalid-credentials message), OTP codes and
+  recovery codes (their invalid-code message, as Keycloak's `OTPFormAuthenticator` does) and
+  security keys; a step component's answer does not reach the component, and the login fails
+  with the error `user_temporarily_disabled`. A session already past the password therefore
+  cannot go on guessing second factors once a lockout starts.
+- A disabled user is never signed in, whatever the flow: steps that identify a user without
+  checking a credential (the username form, a component step) leave the check to the end of the
+  flow, which fails the login as `user_disabled` (Keycloak's `AuthenticationProcessor`
+  validates the user the same way).
 - Errors that concern the client or its redirect URI are shown to the user and never
   redirected; every other error goes back to the client with `iss` (RFC 9207).
 - Only `response_type=code`; PKCE only `S256`; `plain` is refused; public clients and clients

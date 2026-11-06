@@ -8,7 +8,7 @@ use kc_model::StringMap;
 use super::call::{call, inputs};
 use super::state::{self, StateKey};
 use super::{ComponentError, ComponentPage, StepComponent, StepDecision, failed};
-use crate::builtin::{find_user, record, succeeded};
+use crate::builtin::{find_user, locked, record, succeeded};
 use crate::config::ConfigError;
 use crate::error::AuthResult;
 use crate::form::Form;
@@ -82,7 +82,15 @@ impl Authenticator for ComponentAuthenticator {
         self.decided(ctx, decision, false).await
     }
 
+    /// A locked-out user's answers do not reach the component: without a page of its own to
+    /// show again, the step ends the login.
     async fn action(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Outcome> {
+        if let Some(user) = ctx.user {
+            let failures = ctx.tx.login_failures().get(ctx.realm.context(), user.id);
+            if locked(failures.await?.as_ref(), ctx.request.now) {
+                return Ok(Outcome::Failure(Failure::UserLocked));
+            }
+        }
         let (settings, locales, kept) = inputs(ctx);
         let fields: Vec<(String, String)> = form
             .entries()

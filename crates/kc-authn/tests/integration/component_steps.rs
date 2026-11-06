@@ -8,8 +8,8 @@ use kc_authn::component::{
     MAX_FIELDS, StepCall, StepComponent, StepDecision,
 };
 use kc_authn::{
-    AuthErrorKind, ConfigError, FlowEngine, FlowProblem, FlowResult, Form, Page, Provider, Run,
-    StepProblem, builtin,
+    AuthErrorKind, ConfigError, Failure, FlowEngine, FlowProblem, FlowResult, Form, Page, Provider,
+    Run, StepProblem, builtin,
 };
 use kc_model::Requirement::Required;
 use kc_model::realm::{BruteForcePolicy, BruteForceProtection, Lockout};
@@ -223,4 +223,25 @@ fn flows_naming_settings_the_component_refuses_are_invalid() {
             problem: StepProblem::InvalidConfig(ConfigError::refused("no mode riddles")),
         }]
     );
+}
+
+#[tokio::test]
+async fn locked_out_users_answers_do_not_reach_the_component() {
+    let policy = BruteForcePolicy {
+        lockout: Lockout::Temporary,
+        failure_factor: NonZeroU32::new(2).unwrap(),
+        quick_login_check: Duration::ZERO,
+        ..BruteForcePolicy::default()
+    };
+    let guarded = |realm| Realm {
+        brute_force: BruteForceProtection::Enabled(policy),
+        ..realm
+    };
+    let f = with_riddle(Fixture::new(guarded).await, &[]);
+    f.user(false).await;
+    let first = asked(&f).await;
+    let once = f.run(first.session, Some(answer(WRONG)), None).await;
+    let twice = f.run(once.session, Some(answer(WRONG)), None).await;
+    let right = f.run(twice.session, Some(answer(RIGHT)), None).await;
+    assert_eq!(right.result, FlowResult::Failed(Failure::UserLocked));
 }

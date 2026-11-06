@@ -158,3 +158,35 @@ async fn users_without_codes_set_them_up() {
             .contains(&Alias::parse(required_action::CONFIGURE_RECOVERY_CODES).unwrap())
     );
 }
+
+#[tokio::test]
+async fn locked_out_users_are_refused_even_a_right_code() {
+    let (f, user) = recovery_flow().await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    tx.credentials()
+        .create(Credential::new(
+            CredentialId::generate(),
+            f.realm.context(),
+            user.id,
+            CredentialData::RecoveryCodes(vec![hash_recovery_code(LAST_CODE)]),
+            Utc::now(),
+        ))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let asked = f.sign_in(f.session(&[])).await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let locked = kc_model::LoginFailures {
+        locked_until: Some(Utc::now() + chrono::TimeDelta::minutes(5)),
+        ..kc_model::LoginFailures::none(f.realm.context(), user.id)
+    };
+    tx.login_failures().put(locked).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let refused = f.run(asked.session, Some(code(LAST_CODE)), None).await;
+    assert_eq!(
+        recovery_message(&refused),
+        Some(Message::InvalidRecoveryCode)
+    );
+    assert_eq!(stored(&f, &user).await, Some(1), "the code is not used up");
+}

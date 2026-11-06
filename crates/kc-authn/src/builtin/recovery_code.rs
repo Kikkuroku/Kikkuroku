@@ -4,7 +4,7 @@ use kc_crypto::verify_recovery_code;
 use kc_model::vocabulary::required_action;
 use kc_model::{Alias, Credential, CredentialData, CredentialKind, SecretHash, User};
 
-use super::password::{record, succeeded};
+use super::password::{locked, record, succeeded};
 use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
 use crate::outcome::{Message, Outcome, Page};
@@ -51,6 +51,14 @@ impl Authenticator for RecoveryCodeForm {
         let (Some(user), Some(input)) = (ctx.user, form.get(field::RECOVERY_CODE)) else {
             return Ok(invalid);
         };
+        let failures = ctx
+            .tx
+            .login_failures()
+            .get(ctx.realm.context(), user.id)
+            .await?;
+        if locked(failures.as_ref(), ctx.request.now) {
+            return Ok(invalid);
+        }
         let matched = recovery_codes(ctx, user)
             .await?
             .and_then(|(credential, codes)| {
@@ -65,11 +73,6 @@ impl Authenticator for RecoveryCodeForm {
                     .collect();
                 Some((credential, remaining))
             });
-        let failures = ctx
-            .tx
-            .login_failures()
-            .get(ctx.realm.context(), user.id)
-            .await?;
         let Some((credential, remaining)) = matched else {
             let lockout = record(ctx, user, failures, Factor::Second).await?;
             return Ok(invalid.recording(lockout));
