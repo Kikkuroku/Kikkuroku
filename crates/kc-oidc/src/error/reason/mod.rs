@@ -180,6 +180,8 @@ pub enum Reason {
     UserInactive,
     TokenRevoked,
     InvalidCode,
+    /// A redeemed code came again: the refresh tokens it issued are revoked.
+    ReplayedCode,
     RedirectUriMismatch,
     PkceRequired,
     MissingCodeVerifier,
