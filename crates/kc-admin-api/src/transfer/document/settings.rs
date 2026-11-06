@@ -11,7 +11,7 @@ use crate::representation::settings::{
     LoginSettingsRepresentation, OAuthPoliciesRepresentation, OtpPolicyRepresentation,
     PasswordPolicyRepresentation, SecurityHeadersRepresentation, SessionSettingsRepresentation,
     SettingsGroup, ThemeSettingsRepresentation, TokenSettingsRepresentation,
-    WebAuthnSettingsRepresentation,
+    UserProfileRepresentation, WebAuthnSettingsRepresentation,
 };
 use crate::vocabulary::document::{self as member, settings as group};
 
@@ -52,6 +52,9 @@ pub struct SettingsDocument {
     /// The logo and the panel's picture stay the realm's: images are not part of documents.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<ThemeSettingsRepresentation>,
+    /// Custom validators are checked against the components they name, as mappers are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_profile: Option<UserProfileRepresentation>,
 }
 
 impl SettingsDocument {
@@ -73,6 +76,7 @@ impl SettingsDocument {
             oauth: changed(realm, pristine, OAuthPoliciesRepresentation::read),
             client_policies: changed(realm, pristine, ClientPoliciesRepresentation::read),
             theme: changed(realm, pristine, shown_theme),
+            user_profile: changed(realm, pristine, UserProfileRepresentation::read),
         }
     }
 
@@ -95,6 +99,7 @@ impl SettingsDocument {
             .then(group::OAUTH, replaced(self.oauth))
             .then(group::CLIENT_POLICIES, replaced(self.client_policies))
             .then(group::THEME, replaced(self.theme))
+            .then(group::USER_PROFILE, replaced(self.user_profile))
             .done()
     }
 

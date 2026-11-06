@@ -162,6 +162,7 @@ fn members_are_named_as_the_vocabulary_names_them() {
         oauth: Some(OAuthPoliciesRepresentation::read(&realm)),
         client_policies: Some(ClientPoliciesRepresentation::read(&realm)),
         theme: Some(shown_theme(&realm)),
+        user_profile: Some(UserProfileRepresentation::read(&realm)),
     };
     let shown = serde_json::to_value(&every).unwrap();
     let members: BTreeSet<&str> = shown
@@ -186,6 +187,7 @@ fn members_are_named_as_the_vocabulary_names_them() {
         group::OAUTH,
         group::CLIENT_POLICIES,
         group::THEME,
+        group::USER_PROFILE,
     ]);
     assert_eq!(members, named);
     assert!(SettingsDocument::default().is_empty());
@@ -204,4 +206,35 @@ fn documents_refuse_the_realm_and_its_settings_together() {
     };
     let refused = document.configured(realm).unwrap_err();
     assert_eq!(paths(&refused), ["realm.name", "settings.theme.seed"]);
+}
+
+fn with_department(realm: &Realm) -> UserProfileRepresentation {
+    let mut shown = serde_json::to_value(UserProfileRepresentation::read(realm)).unwrap();
+    shown["attributes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "department"}));
+    serde_json::from_value(shown).unwrap()
+}
+
+#[test]
+fn user_profiles_travel_and_are_checked_as_their_endpoint_checks_them() {
+    let profile = with_department(&realm());
+    let document = SettingsDocument {
+        user_profile: Some(profile.clone()),
+        ..SettingsDocument::default()
+    };
+    let source = document.apply(realm()).unwrap();
+    assert_eq!(changed(&source).user_profile, Some(profile));
+    let doubled = settings(&json!({"userProfile": {"attributes": [
+        {"name": "department"}, {"name": "department"},
+    ]}}));
+    let refused = doubled.apply(realm()).unwrap_err();
+    assert!(
+        paths(&refused)
+            .iter()
+            .all(|path| path.starts_with("userProfile.attributes")),
+        "{:?}",
+        paths(&refused)
+    );
 }
