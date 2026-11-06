@@ -9,6 +9,8 @@ instead. The per-milestone notes in `docs/migration/` hold the details.
 ## Checklist
 
 1. Move the realm in: `POST /admin/realms` with Keycloak's export (`keycloak-compat` feature;
+   clients with their secrets, scopes, mappers, roles, groups, users with their password hashes,
+   the user profile and the realm's settings;
    [m23](migration/m23-keycloak-compat.md#realm-import)), or as a native realm document
    ([m9](migration/m9-export-import.md)).
 2. Replace the password grant (below).

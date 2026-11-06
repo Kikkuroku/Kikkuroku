@@ -170,7 +170,7 @@ fn custom_validator_to_keycloak(config: &Map<String, Value>, kind: &str) -> (Str
 }
 
 /// The native user profile of Keycloak's `UPConfig`.
-fn to_native(config: &Value) -> Value {
+pub(crate) fn to_native(config: &Value) -> Value {
     let attributes: Vec<Value> = elements(member(config, profile::ATTRIBUTES))
         .map(attribute_to_native)
         .collect();

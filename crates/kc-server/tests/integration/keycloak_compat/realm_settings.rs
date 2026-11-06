@@ -256,3 +256,74 @@ async fn settings_without_counterpart_fail_the_import() {
         assert_eq!(gone.status, StatusCode::NOT_FOUND, "{realm}");
     }
 }
+
+#[tokio::test]
+async fn user_profiles_move_in_before_their_users() {
+    let server = Server::new().await;
+    let profile = json!({
+        "attributes": [
+            {"name": "username", "validations": {"length": {"min": "3", "max": "255"}}},
+            {"name": "email", "validations": {"email": {}}},
+            {"name": "department", "displayName": "Department",
+             "validations": {"length": {"max": "64"}},
+             "permissions": {"view": ["admin", "user"], "edit": ["admin"]}},
+        ],
+    });
+    let mut export = keycloak_export("profiled", SECRET);
+    export["components"] = json!({"org.keycloak.userprofile.UserProfileProvider": [{
+        "providerId": "declarative-user-profile",
+        "config": {"kc.user.profile.config": [profile.to_string()]},
+    }]});
+    export["users"][0]["attributes"] = json!({"department": ["sales"]});
+    let created = server.call(Method::POST, REALMS, Some(export)).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+
+    let native = group(&server, "profiled", "user-profile").await;
+    assert_eq!(native["attributes"][2]["name"], "department");
+    assert_eq!(
+        native["attributes"][2]["validations"],
+        json!([{"type": "length", "min": null, "max": 64}])
+    );
+    let keycloak = server
+        .call(
+            Method::GET,
+            &format!("{REALMS}/profiled/users/profile"),
+            None,
+        )
+        .await;
+    assert_eq!(keycloak.status, StatusCode::OK, "{}", keycloak.body);
+    assert_eq!(keycloak.body["attributes"][2]["displayName"], "Department");
+    let users = server
+        .call(
+            Method::GET,
+            &format!("{REALMS}/profiled/users?username=alice&exact=true"),
+            None,
+        )
+        .await;
+    assert_eq!(
+        users.body[0]["attributes"]["department"],
+        json!(["sales"]),
+        "{}",
+        users.body
+    );
+}
+
+#[tokio::test]
+async fn unreadable_user_profiles_fail_the_import() {
+    let server = Server::new().await;
+    let mut export = keycloak_export("broken-profile", SECRET);
+    export["components"] = json!({"org.keycloak.userprofile.UserProfileProvider": [{
+        "config": {"kc.user.profile.config": ["{\"attributes\": [{\"displayName\": \"x\"}]}"]},
+    }]});
+    let refused = server.call(Method::POST, REALMS, Some(export)).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert!(
+        refused.body.to_string().contains("kc.user.profile.config"),
+        "{}",
+        refused.body
+    );
+    let gone = server
+        .call(Method::GET, &format!("{REALMS}/broken-profile"), None)
+        .await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+}

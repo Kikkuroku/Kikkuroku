@@ -98,6 +98,7 @@ transaction, so an import either completes or leaves nothing behind.
 | `groups` with `subGroups`, attributes and role mappings | `groups` |
 | `users` with credentials (exported PBKDF2/Argon2 hashes, or plain `value`s), required actions, groups and role mappings | `users`; plain passwords are checked against the new realm's password policy and hashed by the server |
 | Realm settings (below) | `settings`: `tokens`, `sessions`, `login`, `bruteForce`, `passwordPolicy`, `otpPolicy`, `account`, `events`, `locales`, `securityHeaders`, `oauth`, `acrLevels`, `webauthn` |
+| `components` of type `org.keycloak.userprofile.UserProfileProvider`: the `kc.user.profile.config` JSON (`UPConfig`) | `settings.userProfile`, translated as `PUT /users/profile` translates it (above); applied before the users, so their attributes are managed; without the component the native profile stays; an unreadable configuration fails the import |
 
 Realm settings move into the document's `settings` (m9-export-import.md), a group only when the
 export sets any of its members, each checked like a `PUT` of it; a value the import cannot read or
@@ -168,7 +169,7 @@ Differences to the previous call-by-call import:
 
 Not imported yet: realm settings beyond the table above (SMTP, default client scopes and groups,
 per-action token lifespans `actionTokenGeneratedByUserLifespan.<action>`), identity providers,
-user federation, flows, the user profile component, organizations, and the
+user federation, flows, other components, organizations, and the
 `realm-management` roles Keycloak has but keycloak-rs does not (`create-client`,
 `view-identity-providers`, `manage-identity-providers`, `view-authorization`,
 `manage-authorization`): mappings to them fail the import.
