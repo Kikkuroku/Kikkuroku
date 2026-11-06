@@ -35,11 +35,11 @@ pub use self::administration::{
 };
 pub use self::aws_kms::{AwsCredentialsConfig, AwsKmsConfig, AwsName, AwsRegion};
 pub use self::components::{ComponentsConfig, RealmComponentsConfig, RegistryConfig};
-pub use self::gcp_kms::{GcpCredentialsConfig, GcpKeyName, GcpKmsConfig};
 pub use self::encryption::{
     EncryptionConfig, KeyConfig, KeyId, KeySource, MAX_KEY_ID_CHARS, TransitAuth, TransitConfig,
     TransitPath,
 };
+pub use self::gcp_kms::{GcpCredentialsConfig, GcpKeyName, GcpKmsConfig};
 pub use self::health::HealthConfig;
 pub use self::impersonation::ImpersonationConfig;
 pub use self::jobs::{JobsConfig, OutboxConfig};

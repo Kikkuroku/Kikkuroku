@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use self::account::ServiceAccount;
-use self::failure::{self, Failure};
+use self::failure::Failure;
 use self::metadata::Metadata;
 use self::tokens::{TokenSource, Tokens};
 use self::vocabulary::{
@@ -63,8 +63,14 @@ impl GcpKmsKey {
             None => default(DEFAULT_ENDPOINT)?,
         };
         let method = |name: &str| {
-            let path = [API_VERSION, PATH_SEPARATOR, config.key.as_str(), METHOD_SEPARATOR, name]
-                .concat();
+            let path = [
+                API_VERSION,
+                PATH_SEPARATOR,
+                config.key.as_str(),
+                METHOD_SEPARATOR,
+                name,
+            ]
+            .concat();
             endpoint
                 .join(&path)
                 .map_err(|error| rejected(error.to_string()))

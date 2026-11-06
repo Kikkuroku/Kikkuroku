@@ -78,7 +78,10 @@ impl Tokens {
     /// KMS refused `token`: forgets it, so the next request gets another.
     pub(super) async fn refused(&self, token: &Secret) {
         let mut session = self.session.lock().await;
-        if session.as_ref().is_some_and(|session| &session.token == token) {
+        if session
+            .as_ref()
+            .is_some_and(|session| &session.token == token)
+        {
             *session = None;
         }
     }
@@ -129,7 +132,11 @@ mod tests {
         assert_eq!(tokens.token(Utc::now()).await.ok(), Some(first.clone()));
         tokens.refused(&first).await;
         assert_eq!(
-            tokens.token(Utc::now()).await.ok().map(|token| token.expose().to_owned()),
+            tokens
+                .token(Utc::now())
+                .await
+                .ok()
+                .map(|token| token.expose().to_owned()),
             Some("token-1".to_owned())
         );
     }

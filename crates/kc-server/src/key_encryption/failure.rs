@@ -25,9 +25,9 @@ impl Failure {
             Self::Unavailable(reason) => StorageError::unavailable(Unavailable(format!(
                 "the key encryption key {id} at {at}: {reason}"
             ))),
-            Self::Keys(reason) | Self::Rejected(reason) => StorageError::encryption(format!(
-                "the key encryption key {id} at {at}: {reason}"
-            )),
+            Self::Keys(reason) | Self::Rejected(reason) => {
+                StorageError::encryption(format!("the key encryption key {id} at {at}: {reason}"))
+            }
         }
     }
 
@@ -67,7 +67,10 @@ mod tests {
         ] {
             let error = refused.into_error(&id, &at);
             assert_eq!(error.kind(), ErrorKind::Encryption);
-            assert!(error.to_string().contains("kms-1 at https://kms.example/"), "{error}");
+            assert!(
+                error.to_string().contains("kms-1 at https://kms.example/"),
+                "{error}"
+            );
         }
     }
 }

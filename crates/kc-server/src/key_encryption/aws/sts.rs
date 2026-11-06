@@ -7,13 +7,13 @@ use kc_xmlsec::{Document, Limits, parse};
 use super::credentials::Keys;
 use super::failure::{self, Failure};
 use super::service::Service;
-use crate::key_encryption::answer::Answer;
 use super::vocabulary::{
     ACCESS_KEY_ID, ACTION, ASSUME_ROLE, CONTENT_TYPE_HEADER, ERROR_CODE, ERROR_MESSAGE, EXPIRATION,
     ROLE_ARN, SECRET_ACCESS_KEY, SESSION_NAME, SESSION_TOKEN, STS_CONTENT_TYPE, STS_VERSION,
     VERSION, WEB_IDENTITY_TOKEN,
 };
 use crate::config::AwsName;
+use crate::key_encryption::answer::Answer;
 
 /// Temporary keys, and when they expire.
 pub(super) struct Assumed {

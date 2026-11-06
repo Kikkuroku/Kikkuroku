@@ -17,8 +17,8 @@ use kc_crypto::random_bytes;
 use kc_storage::{KeyEncryptionKey, KeyEncryptionKeys, StorageError, StorageResult};
 
 use self::aws::AwsKmsKey;
-use self::gcp::GcpKmsKey;
 use self::file::FileKey;
+use self::gcp::GcpKmsKey;
 use self::transit::TransitKey;
 use crate::config::{EncryptionConfig, KeyConfig, KeySource};
 

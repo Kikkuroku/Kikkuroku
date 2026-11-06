@@ -69,7 +69,10 @@ async fn token(
     };
     let (key, token_uri) = {
         let mock = mock.lock().unwrap();
-        (mock.account.clone().ok_or_else(refused)?, mock.token_uri.clone())
+        (
+            mock.account.clone().ok_or_else(refused)?,
+            mock.token_uri.clone(),
+        )
     };
     if form.get("grant_type").map(String::as_str)
         != Some("urn:ietf:params:oauth:grant-type:jwt-bearer")
@@ -98,7 +101,11 @@ async fn metadata(
     State(mock): State<Shared>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, StatusCode> {
-    if headers.get("metadata-flavor").and_then(|value| value.to_str().ok()) == Some("Google") {
+    if headers
+        .get("metadata-flavor")
+        .and_then(|value| value.to_str().ok())
+        == Some("Google")
+    {
         Ok(issue(&mock))
     } else {
         Err(StatusCode::FORBIDDEN)
@@ -130,7 +137,10 @@ async fn kms(
             let ciphertext = base64(format!("ct-{}", mock.sealed.len()).as_bytes());
             let plaintext = body["plaintext"].as_str().unwrap_or_default().to_owned();
             mock.sealed.insert(ciphertext.clone(), (plaintext, aad));
-            (StatusCode::OK, Json(json!({"name": KEY, "ciphertext": ciphertext})))
+            (
+                StatusCode::OK,
+                Json(json!({"name": KEY, "ciphertext": ciphertext})),
+            )
         }
         Some("decrypt") => {
             let ciphertext = body["ciphertext"].as_str().unwrap_or_default();
@@ -168,8 +178,13 @@ impl Google {
         tokio::spawn(async move { axum::serve(listener, app).await });
 
         let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
-        let realm_key =
-            generate_key(RealmKeyId::generate(), realm, KeyAlgorithm::Rs256, Utc::now()).unwrap();
+        let realm_key = generate_key(
+            RealmKeyId::generate(),
+            realm,
+            KeyAlgorithm::Rs256,
+            Utc::now(),
+        )
+        .unwrap();
         let der = match &realm_key.material {
             KeyMaterial::Pkcs8(der) => Some(der),
             KeyMaterial::Symmetric(_) => None,
@@ -185,7 +200,9 @@ impl Google {
             "type": "service_account", "project_id": "acme-iam", "private_key_id": KID,
             "private_key": pem, "client_email": ACCOUNT, "token_uri": token_uri,
         });
-        tokio::fs::write(&key_file, contents.to_string()).await.unwrap();
+        tokio::fs::write(&key_file, contents.to_string())
+            .await
+            .unwrap();
         {
             let mut mock = mock.lock().unwrap();
             mock.account = Some(Arc::new(SigningKey::load(&realm_key).unwrap()));
@@ -245,7 +262,11 @@ async fn service_accounts_wrap_data_keys_for_their_context() {
         .await
         .unwrap();
     assert_eq!(wrapped_and_unwrapped(&keys).await.unwrap(), DATA_KEY);
-    assert_eq!(google.mock.lock().unwrap().issued.len(), 1, "one token for every call");
+    assert_eq!(
+        google.mock.lock().unwrap().issued.len(),
+        1,
+        "one token for every call"
+    );
 
     let wrapped = keys.current().wrap(DATA_KEY, CONTEXT).await.unwrap();
     let elsewhere = keys

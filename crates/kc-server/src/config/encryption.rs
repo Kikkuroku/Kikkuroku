@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::aws_kms::AwsKmsConfig;
-use super::gcp_kms::GcpKmsConfig;
 use super::defaults;
+use super::gcp_kms::GcpKmsConfig;
 
 /// The key encryption keys wrapping the data keys that seal secrets at rest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

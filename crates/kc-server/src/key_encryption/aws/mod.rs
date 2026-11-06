@@ -19,7 +19,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use self::credentials::{Credentials, Keys, StaticKeys, WebIdentity};
-use self::failure::{self, Failure};
+use self::failure::Failure;
 use self::service::Service;
 use self::vocabulary::{
     CONTENT_TYPE_HEADER, CONTEXT_ENTRY, DECRYPT, ENCRYPT, KMS, KMS_CONTENT_TYPE, STS, TARGET_HEADER,

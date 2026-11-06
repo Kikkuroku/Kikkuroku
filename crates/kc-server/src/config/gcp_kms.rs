@@ -104,8 +104,14 @@ mod tests {
     #[test]
     fn key_names_are_the_resource_names_of_crypto_keys() {
         let name = |name: &str| GcpKeyName::try_from(name.to_owned());
-        assert!(name("projects/acme-iam/locations/europe-west3/keyRings/kikkuroku/cryptoKeys/kek").is_ok());
-        assert!(name("projects/acme/locations/global/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1").is_err());
+        assert!(
+            name("projects/acme-iam/locations/europe-west3/keyRings/kikkuroku/cryptoKeys/kek")
+                .is_ok()
+        );
+        assert!(
+            name("projects/acme/locations/global/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1")
+                .is_err()
+        );
         assert!(name("projects/acme/locations/global/keyRings/r/keys/k").is_err());
         assert!(name("projects/acme/locations/global/keyRings/r/cryptoKeys/").is_err());
         assert!(name("projects/acme/locations/global/keyRings/r/cryptoKeys/k?x").is_err());

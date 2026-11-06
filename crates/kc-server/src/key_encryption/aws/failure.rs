@@ -39,7 +39,10 @@ mod tests {
         assert_eq!(kind(400, "ThrottlingException"), "unavailable");
         assert_eq!(kind(500, "KMSInternalException"), "unavailable");
         assert_eq!(kind(503, ""), "unavailable");
-        assert_eq!(kind(400, "com.amazon.coral.service#ExpiredTokenException"), "keys");
+        assert_eq!(
+            kind(400, "com.amazon.coral.service#ExpiredTokenException"),
+            "keys"
+        );
         assert_eq!(kind(400, "InvalidCiphertextException"), "rejected");
         assert_eq!(kind(400, "AccessDeniedException"), "rejected");
     }

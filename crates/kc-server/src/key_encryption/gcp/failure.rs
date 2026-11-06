@@ -10,7 +10,9 @@ use super::vocabulary::PASSING_STATUSES;
 #[derive(Debug, Default, Deserialize)]
 #[serde(untagged)]
 pub(super) enum ErrorAnswer {
-    Api { error: ApiError },
+    Api {
+        error: ApiError,
+    },
     OAuth {
         error: String,
         #[serde(default)]
@@ -66,14 +68,19 @@ mod tests {
 
     #[test]
     fn errors_are_told_by_their_status() {
-        let api = |status: &str| format!(r#"{{"error": {{"code": 400, "message": "m", "status": "{status}"}}}}"#);
+        let api = |status: &str| {
+            format!(r#"{{"error": {{"code": 400, "message": "m", "status": "{status}"}}}}"#)
+        };
         assert_eq!(kind(400, &api("INVALID_ARGUMENT")), "rejected");
         assert_eq!(kind(403, &api("PERMISSION_DENIED")), "rejected");
         assert_eq!(kind(429, &api("RESOURCE_EXHAUSTED")), "unavailable");
         assert_eq!(kind(503, "<html>"), "unavailable");
         assert_eq!(kind(401, &api("UNAUTHENTICATED")), "keys");
         assert_eq!(
-            kind(400, r#"{"error": "invalid_grant", "error_description": "bad"}"#),
+            kind(
+                400,
+                r#"{"error": "invalid_grant", "error_description": "bad"}"#
+            ),
             "rejected"
         );
     }

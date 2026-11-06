@@ -50,7 +50,8 @@ pub(super) struct ServiceAccount {
 impl ServiceAccount {
     /// The service account whose key `file` holds.
     pub(super) async fn read(file: &Path, client: reqwest::Client) -> Result<Self, Failure> {
-        let unreadable = |reason: String| Failure::Rejected(format!("{}: {reason}", file.display()));
+        let unreadable =
+            |reason: String| Failure::Rejected(format!("{}: {reason}", file.display()));
         let text = Zeroizing::new(
             tokio::fs::read_to_string(file)
                 .await
@@ -139,14 +140,24 @@ mod tests {
     #[test]
     fn assertions_are_signed_jwts_for_the_token_endpoint() {
         let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
-        let realm_key =
-            generate_key(RealmKeyId::generate(), realm, KeyAlgorithm::Rs256, Utc::now()).unwrap();
+        let realm_key = generate_key(
+            RealmKeyId::generate(),
+            realm,
+            KeyAlgorithm::Rs256,
+            Utc::now(),
+        )
+        .unwrap();
         let key = SigningKey::load(&realm_key).unwrap();
         let token_uri = Url::parse("https://oauth2.googleapis.com/token").unwrap();
         let now = Utc.with_ymd_and_hms(2026, 11, 6, 12, 0, 0).unwrap();
-        let signed = assertion(&key, "kek@acme-iam.iam.gserviceaccount.com", &token_uri, now)
-            .ok()
-            .unwrap();
+        let signed = assertion(
+            &key,
+            "kek@acme-iam.iam.gserviceaccount.com",
+            &token_uri,
+            now,
+        )
+        .ok()
+        .unwrap();
         let jws = UnverifiedJws::parse(&signed).unwrap();
         assert_eq!(jws.header().typ.as_deref(), Some(JWT_TYPE));
         assert_eq!(jws.header().kid.as_deref(), Some(key.kid()));
@@ -154,6 +165,9 @@ mod tests {
         assert_eq!(claims["iss"], "kek@acme-iam.iam.gserviceaccount.com");
         assert_eq!(claims["aud"], "https://oauth2.googleapis.com/token");
         assert_eq!(claims["scope"], SCOPE);
-        assert_eq!(claims["exp"].as_i64(), Some(now.timestamp() + ASSERTION_SECS));
+        assert_eq!(
+            claims["exp"].as_i64(),
+            Some(now.timestamp() + ASSERTION_SECS)
+        );
     }
 }
