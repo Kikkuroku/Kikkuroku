@@ -63,3 +63,40 @@ pub(crate) mod otp {
     pub(crate) const HMAC_SHA512: &str = "HmacSHA512";
     pub(crate) const DEFAULT_PERIOD: u64 = 30;
 }
+
+pub(crate) const EVENTS_LISTENERS: &str = "eventsListeners";
+pub(crate) const SUPPORTED_LOCALES: &str = "supportedLocales";
+pub(crate) const DEFAULT_LOCALE: &str = "defaultLocale";
+/// The language of realms without internationalization.
+pub(crate) const ENGLISH: &str = "en";
+
+/// Event listeners, and the realm attribute of the admin events' expiration (seconds).
+pub(crate) mod event {
+    /// Keycloak's default listener, logging successes at `DEBUG` and errors at `WARN`.
+    pub(crate) const JBOSS_LOGGING: &str = "jboss-logging";
+    pub(crate) const ADMIN_EVENTS_EXPIRATION: &str = "adminEventsExpiration";
+}
+
+/// Keys of `browserSecurityHeaders`; an empty value sends no header.
+pub(crate) mod header {
+    pub(crate) const CONTENT_SECURITY_POLICY: &str = "contentSecurityPolicy";
+    pub(crate) const CONTENT_SECURITY_POLICY_REPORT_ONLY: &str = "contentSecurityPolicyReportOnly";
+    pub(crate) const STRICT_TRANSPORT_SECURITY: &str = "strictTransportSecurity";
+    pub(crate) const X_FRAME_OPTIONS: &str = "xFrameOptions";
+    pub(crate) const X_CONTENT_TYPE_OPTIONS: &str = "xContentTypeOptions";
+    pub(crate) const X_ROBOTS_TAG: &str = "xRobotsTag";
+    pub(crate) const REFERRER_POLICY: &str = "referrerPolicy";
+}
+
+/// Realm attributes of CIBA and pushed authorization requests, in seconds.
+pub(crate) mod oauth {
+    pub(crate) const CIBA_DELIVERY_MODE: &str = "cibaBackchannelTokenDeliveryMode";
+    pub(crate) const CIBA_EXPIRES_IN: &str = "cibaExpiresIn";
+    pub(crate) const CIBA_INTERVAL: &str = "cibaInterval";
+    pub(crate) const PAR_REQUEST_URI_LIFESPAN: &str = "parRequestUriLifespan";
+    pub(crate) const POLL: &str = "poll";
+    pub(crate) const PING: &str = "ping";
+}
+
+/// The realm attribute mapping `acr` values to levels, as JSON.
+pub(crate) const ACR_LOA_MAP: &str = "acr.loa.map";

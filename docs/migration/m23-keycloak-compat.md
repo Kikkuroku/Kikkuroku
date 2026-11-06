@@ -97,7 +97,7 @@ transaction, so an import either completes or leaves nothing behind.
 | `scopeMappings` (realm roles) and `clientScopeMappings` (client roles by their `clientId`), for a `client` or a `clientScope` | `scopeMappings` of that client or client scope, merged per holder; mappings of `realm-management` and `admin-cli` and of Keycloak's own clients, and roles of Keycloak's own clients, are left out; a holder the export does not hold fails the import |
 | `groups` with `subGroups`, attributes and role mappings | `groups` |
 | `users` with credentials (exported PBKDF2/Argon2 hashes, or plain `value`s), required actions, groups and role mappings | `users`; plain passwords are checked against the new realm's password policy and hashed by the server |
-| Realm settings (below) | `settings`: `tokens`, `sessions`, `login`, `bruteForce`, `passwordPolicy`, `otpPolicy`, `account` |
+| Realm settings (below) | `settings`: `tokens`, `sessions`, `login`, `bruteForce`, `passwordPolicy`, `otpPolicy`, `account`, `events`, `locales`, `securityHeaders`, `oauth`, `acrLevels` |
 
 Realm settings move into the document's `settings` (m9-export-import.md), a group only when the
 export sets any of its members, each checked like a `PUT` of it; a value the import cannot read or
@@ -121,6 +121,12 @@ the native group refuses fails the import.
 | `passwordPolicy` rule `maxAuthAge` (seconds) | `account.reauthenticationSeconds` |
 | `passwordPolicy` rules `hashAlgorithm`, `hashIterations`, `recoveryCodesWarningThreshold` | left out: the server hashes with its own algorithm (Argon2id) |
 | `passwordPolicy` rules `passwordBlacklist`, `passwordAge` | refused: no counterpart |
+| `eventsEnabled` with `eventsExpiration`, `adminEventsEnabled` with `adminEventsDetailsEnabled` and the attribute `adminEventsExpiration` (seconds, zero: kept forever) | `events.loginEvents`, `events.adminEvents` (`includeRepresentation`) |
+| `eventsListeners` | `events.listeners` by the same name; `jboss-logging`, Keycloak's default, is left out (the native `log` listener logs every event at `INFO`, where Keycloak logs successes at `DEBUG`); `enabledEventTypes` is not read: every event is stored |
+| `internationalizationEnabled`, `supportedLocales`, `defaultLocale` | `locales`; without internationalization `en` alone, as Keycloak's pages are then in English |
+| `browserSecurityHeaders` | `securityHeaders`; an empty value sends no header, a header left out keeps the native default |
+| attributes `cibaBackchannelTokenDeliveryMode` (`poll`, `ping`), `cibaExpiresIn`, `cibaInterval`, `parRequestUriLifespan`; `oauth2DeviceCodeLifespan`, `oauth2DevicePollingInterval` | `oauth.ciba`, `oauth.par`, `oauth.device` (zero lifespans: the defaults) |
+| attribute `acr.loa.map` (JSON, levels as numbers or numeric text) | `acrLevels` |
 
 Protocol mappers of OpenID Connect move in by name (`kc-admin-compat/src/import/mappers`, one type
 per kind). `claim.name` (dots nest, `\.` escapes, as natively), `jsonType.label` (`String`, `long`,
@@ -159,10 +165,9 @@ Differences to the previous call-by-call import:
   generated.
 - A client's default or optional scope must be one of the export's client scopes or the realm's.
 
-Not imported yet: realm settings beyond the table above (WebAuthn policies, events, locales,
-security headers, CIBA/device/PAR lifespans, ACR levels, SMTP, default client scopes and groups,
-per-action token lifespans `actionTokenGeneratedByUserLifespan.<action>`), identity
-providers, user federation, flows, the user profile component, organizations, and the
+Not imported yet: realm settings beyond the table above (WebAuthn policies, SMTP, default client
+scopes and groups, per-action token lifespans `actionTokenGeneratedByUserLifespan.<action>`),
+identity providers, user federation, flows, the user profile component, organizations, and the
 `realm-management` roles Keycloak has but keycloak-rs does not (`create-client`,
 `view-identity-providers`, `manage-identity-providers`, `view-authorization`,
 `manage-authorization`): mappings to them fail the import.

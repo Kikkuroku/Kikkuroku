@@ -1,18 +1,29 @@
 //! Keycloak's realm settings as the setting groups of the realm document.
 
+mod acr;
 mod brute_force;
+mod events;
+mod headers;
+mod locales;
 mod login;
+mod oauth;
 mod otp;
 mod password_policy;
 mod sessions;
 mod tokens;
+
+use std::collections::BTreeMap;
 
 use kc_admin_api::representation::settings::AccountSettingsRepresentation;
 use kc_admin_api::transfer::SettingsDocument;
 use serde::Deserialize;
 
 use self::brute_force::KcBruteForce;
+use self::events::KcEvents;
+use self::headers::KcHeaders;
+use self::locales::KcLocales;
 use self::login::KcLogin;
+use self::oauth::KcOAuth;
 use self::otp::KcOtp;
 use self::sessions::KcSessions;
 use self::tokens::KcTokens;
@@ -31,8 +42,19 @@ pub(crate) struct KcRealmSettings {
     brute_force: KcBruteForce,
     #[serde(flatten)]
     otp: KcOtp,
+    #[serde(flatten)]
+    events: KcEvents,
+    #[serde(flatten)]
+    locales: KcLocales,
+    #[serde(flatten)]
+    headers: KcHeaders,
+    #[serde(flatten)]
+    oauth: KcOAuth,
     #[serde(default)]
     password_policy: Option<String>,
+    /// Settings Keycloak keeps as realm attributes, all as text.
+    #[serde(default)]
+    attributes: BTreeMap<String, String>,
 }
 
 /// Why a realm setting of Keycloak's export was refused.
@@ -68,6 +90,11 @@ impl KcRealmSettings {
             brute_force: self.brute_force.group()?,
             password_policy,
             otp_policy: self.otp.group()?,
+            events: self.events.group(&self.attributes)?,
+            locales: self.locales.group()?,
+            security_headers: self.headers.group(),
+            oauth: self.oauth.group(&self.attributes)?,
+            acr_levels: acr::acr_levels(&self.attributes)?,
             account: max_auth_age.map(|seconds| AccountSettingsRepresentation {
                 reauthentication_seconds: seconds,
                 level: None,
@@ -84,6 +111,22 @@ fn positive(value: Option<i64>) -> Option<u64> {
 
 fn non_negative(value: Option<i64>) -> Option<u64> {
     value.and_then(|value| u64::try_from(value).ok())
+}
+
+/// The realm attribute `name` as a number, if the export sets it.
+fn attribute(
+    attributes: &BTreeMap<String, String>,
+    name: &'static str,
+) -> Result<Option<i64>, Unsettled> {
+    attributes
+        .get(name)
+        .map(|raw| {
+            raw.trim().parse().map_err(|_| Unsettled::Invalid {
+                setting: name,
+                value: raw.clone(),
+            })
+        })
+        .transpose()
 }
 
 #[cfg(test)]

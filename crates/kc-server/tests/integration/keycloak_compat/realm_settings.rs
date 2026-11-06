@@ -41,8 +41,20 @@ fn configured(realm: &str, changed: &Value) -> Value {
         "otpPolicyCodeReusable": false,
         "passwordPolicy": "length(12) and notEmail and hashIterations(210000) and maxAuthAge(600)",
     });
+    let others = json!({
+        "eventsEnabled": true, "eventsExpiration": 86_400,
+        "eventsListeners": ["jboss-logging", "email"], "adminEventsEnabled": true,
+        "adminEventsDetailsEnabled": false, "internationalizationEnabled": true,
+        "supportedLocales": ["en", "pl"], "defaultLocale": "pl",
+        "browserSecurityHeaders": {"xFrameOptions": "DENY", "xRobotsTag": ""},
+        "oauth2DeviceCodeLifespan": 900, "oauth2DevicePollingInterval": 5,
+        "attributes": {"cibaBackchannelTokenDeliveryMode": "poll", "cibaExpiresIn": "300",
+                       "cibaInterval": "5", "parRequestUriLifespan": "90",
+                       "acr.loa.map": "{\"silver\":\"1\",\"gold\":2}",
+                       "adminEventsExpiration": "604800"},
+    });
     let fields = export.as_object_mut().unwrap();
-    let parts = [lifespans, logins, credentials, changed.clone()];
+    let parts = [lifespans, logins, credentials, others, changed.clone()];
     fields.extend(
         parts
             .iter()
@@ -105,6 +117,33 @@ async fn realm_settings_move_in_with_the_realm() {
     );
     let account = group(&server, "set", "account").await;
     assert_eq!(account["reauthenticationSeconds"], 600);
+    let events = group(&server, "set", "events").await;
+    assert_eq!(
+        events,
+        json!({"listeners": ["email"], "loginEvents": {"expirationSeconds": 86_400},
+               "adminEvents": {"includeRepresentation": false, "expirationSeconds": 604_800}})
+    );
+    let locales = group(&server, "set", "locales").await;
+    assert_eq!(
+        locales,
+        json!({"defaultLocale": "pl", "supportedLocales": ["en", "pl"]})
+    );
+    let headers = group(&server, "set", "security-headers").await;
+    assert_eq!(
+        (&headers["xFrameOptions"], &headers["xRobotsTag"]),
+        (&json!("DENY"), &Value::Null)
+    );
+    let oauth = group(&server, "set", "oauth").await;
+    assert_eq!(
+        (
+            &oauth["ciba"]["expiresInSeconds"],
+            &oauth["par"]["requestUriLifespanSeconds"],
+            &oauth["device"]["codeLifespanSeconds"]
+        ),
+        (&json!(300), &json!(90), &json!(900))
+    );
+    let acr = group(&server, "set", "acr-levels").await;
+    assert_eq!(acr["acrLevels"], json!({"gold": 2, "silver": 1}));
 
     let token = Server::send_on(
         &server.app,
@@ -139,6 +178,11 @@ async fn settings_without_counterpart_fail_the_import() {
             "hashed",
             json!({"otpPolicyAlgorithm": "HmacMD5"}),
             "HmacMD5",
+        ),
+        (
+            "pinged",
+            json!({"attributes": {"cibaBackchannelTokenDeliveryMode": "push"}}),
+            "cibaBackchannelTokenDeliveryMode",
         ),
         ("seven", json!({"otpPolicyDigits": 7}), "unsupported"),
         (
