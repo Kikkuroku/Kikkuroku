@@ -118,7 +118,7 @@ Rules:
 - `settings` holds the realm's setting groups, each as its endpoint below `settings/` shows and
   takes it: `login`, `sessions`, `tokens`, `bruteForce`, `passwordPolicy`, `otpPolicy`,
   `webauthn`, `events`, `acrLevels`, `account`, `locales`, `securityHeaders`, `oauth`,
-  `clientPolicies`, `theme`. A group the document leaves out keeps the realm's (a new realm's
+  `clientPolicies`, `theme`, `userProfile`. A group the document leaves out keeps the realm's (a new realm's
   defaults); an export shows only the groups that differ from a new realm's, so a realm on its
   defaults exports without `settings`, and defaults that change in a later release reach the
   groups a document leaves out. Each group is checked like a `PUT` of it, every refusal at once on
@@ -128,9 +128,12 @@ Rules:
     (the realm's keys may have moved with it).
   - `theme` carries the layout and the colour; the logo and the panel's picture are not part of
     documents and stay the realm's.
-  - `email` (its SMTP secrets), `userProfile` (validators that may be the document's own
-    components), `defaultClientScopes`, `defaultGroups` and `clientRegistration` (references to
-    the document's entities) are not part of `settings` yet.
+  - `userProfile`: custom validators are checked against the components they name like the
+    providers of mappers (the document's own components included), on
+    `settings.userProfile.attributes[i].validations[j]`, when the realm is to hold the profile:
+    a new realm, or `overwrite`.
+  - `email` (its SMTP secrets), `defaultClientScopes`, `defaultGroups` and `clientRegistration`
+    (references to the document's entities) are not part of `settings` yet.
 - Users are never overwritten: with `overwrite`, users the realm holds are skipped. Their
   passwords, roles and memberships change at runtime and belong to the admin API.
 - `localization` holds the realm's texts by locale and message key
@@ -317,6 +320,6 @@ it stopped. A dry run plans the whole document in one transaction.
 
 ## Not done yet
 
-Users' second factors, the setting groups `settings` leaves out (`email`, `userProfile`,
-`defaultClientScopes`, `defaultGroups`, `clientRegistration`), flows, organizations in the compatibility profile's realm import, and the
+Users' second factors, the setting groups `settings` leaves out (`email`, `defaultClientScopes`,
+`defaultGroups`, `clientRegistration`), flows, organizations in the compatibility profile's realm import, and the
 compatibility profile's `partialImport` and `partial-export` on top of `imports` and `document`.

@@ -37,6 +37,14 @@ impl<'a> ComponentUse<'a> {
         }
     }
 
+    /// The use with its place below `parent`.
+    pub(crate) fn within(self, parent: &FieldPath) -> Self {
+        Self {
+            at: self.at.within(parent),
+            ..self
+        }
+    }
+
     pub(crate) fn with_provider_member(self, provider_member: &'static str) -> Self {
         Self {
             provider_member,

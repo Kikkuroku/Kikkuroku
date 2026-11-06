@@ -526,3 +526,69 @@ async fn uses_of_the_components_a_document_installs_are_checked() {
         .await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
 }
+
+/// A realm document whose user profile has a `department` attribute `provider` validates.
+fn validated_by(realm: &str, provider: &str) -> Value {
+    let validation = json!({"type": "custom", "validator": provider, "config": {}});
+    json!({"version": 1, "realm": {"name": realm},
+    "settings": {"userProfile": {"attributes": [
+        {"name": "username"}, {"name": "email"},
+        {"name": "department", "validations": [validation]},
+    ]}}})
+}
+
+const DEPARTMENT_VALIDATOR: &str = "settings.userProfile.attributes[2].validations[0].validator";
+
+#[tokio::test]
+async fn validators_of_imported_user_profiles_are_checked() {
+    let harness = harness().await;
+    let admin = tenant_admin(&harness).await;
+    let bytes = module("greeter");
+    let hash = fingerprint(&bytes);
+    let mut document = validated_by(COPY, NAME);
+    document["extensions"] = json!([{"name": NAME, "module": hash,
+                                     "settings": {ENDPOINT: ENDPOINT_URL, API_KEY: SECRET}}]);
+    document["extensionModules"] = json!([{"hash": hash, "module": base64(&bytes)}]);
+    let refused = harness.post(&realm_imports(""), &admin, document).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert_eq!(refused.fields(), [DEPARTMENT_VALIDATOR]);
+    let realm = harness.get(&realm_path(COPY, ""), &admin).await;
+    assert_eq!(realm.status, StatusCode::NOT_FOUND, "nothing stays behind");
+
+    let realm_admin = harness.admin().await;
+    super::installed(&harness, &realm_admin, NAME, NAME).await;
+    let imports = |query: &str| admin_path(&format!("/imports{query}"));
+    let overwritten = harness
+        .post(
+            &imports("?strategy=overwrite"),
+            &realm_admin,
+            validated_by(REALM, NAME),
+        )
+        .await;
+    assert_eq!(overwritten.fields(), [DEPARTMENT_VALIDATOR]);
+    let skipped = harness
+        .post(
+            &imports("?strategy=skip"),
+            &realm_admin,
+            validated_by(REALM, NAME),
+        )
+        .await;
+    assert_eq!(
+        skipped.status,
+        StatusCode::OK,
+        "settings the import leaves alone are not checked: {}",
+        skipped.body
+    );
+    let written = harness
+        .post(
+            &imports("?strategy=overwrite"),
+            &realm_admin,
+            validated_by(REALM, "unknown"),
+        )
+        .await;
+    assert_eq!(written.status, StatusCode::OK, "{}", written.body);
+    let profile = harness
+        .get(&admin_path("/settings/user-profile"), &realm_admin)
+        .await;
+    assert_eq!(profile.body["attributes"][2]["name"], "department");
+}

@@ -71,4 +71,5 @@ pub mod settings {
     pub const OAUTH: &str = "oauth";
     pub const CLIENT_POLICIES: &str = "clientPolicies";
     pub const THEME: &str = "theme";
+    pub const USER_PROFILE: &str = "userProfile";
 }

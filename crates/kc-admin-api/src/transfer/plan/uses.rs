@@ -5,6 +5,7 @@ use kc_model::validation::FieldPath;
 
 use super::ImportStrategy;
 use super::selection::{select_clients, select_identity_providers, select_scopes};
+use crate::representation::settings::{SettingsGroup, UserProfileRepresentation};
 use crate::representation::{IdpMappingRepresentation, MappingRepresentation};
 use crate::transfer::document::{MapperDocument, RealmDocument};
 use crate::transfer::snapshot::Snapshot;
@@ -12,9 +13,9 @@ use crate::usage::ComponentUse;
 use crate::vocabulary::document as member;
 use crate::vocabulary::point;
 
-/// The providers the protocol mappers and identity provider mappers the import writes name for
-/// a use, each at its mapping in the document; mappers of entities the import skips are left
-/// out.
+/// The providers the protocol mappers, identity provider mappers and user profile validators
+/// the import writes name for a use, each at its place in the document; mappers of entities the
+/// import skips are left out.
 pub(crate) fn component_uses<'a>(
     document: &'a RealmDocument,
     snapshot: &Snapshot,
@@ -46,7 +47,28 @@ pub(crate) fn component_uses<'a>(
                     _ => None,
                 })
         });
-    protocol_mappers.chain(idp_mappers).collect()
+    protocol_mappers
+        .chain(idp_mappers)
+        .chain(profile_uses(document, snapshot, strategy))
+        .collect()
+}
+
+/// The uses of the document's user profile when the realm is to hold it: overwritten, or
+/// created with it.
+fn profile_uses<'a>(
+    document: &'a RealmDocument,
+    snapshot: &Snapshot,
+    strategy: ImportStrategy,
+) -> impl Iterator<Item = ComponentUse<'a>> {
+    let at = FieldPath::member(member::SETTINGS).at(member::settings::USER_PROFILE);
+    let held = UserProfileRepresentation::read(&snapshot.realm);
+    document
+        .settings
+        .user_profile
+        .iter()
+        .filter(move |profile| strategy == ImportStrategy::Overwrite || **profile == held)
+        .flat_map(SettingsGroup::component_uses)
+        .map(move |component_use| component_use.within(&at))
 }
 
 /// The uses of the protocol mappers at `at`.
