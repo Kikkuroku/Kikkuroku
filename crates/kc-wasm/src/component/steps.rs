@@ -1,11 +1,15 @@
 use std::sync::Arc;
 
+use wasmtime::Store;
+use wasmtime::component::Instance;
+
 use crate::bindings::authenticator::AuthenticatorComponentIndices;
 use crate::bindings::authenticator::exports::kikkuroku::extension::authenticator::{
     Decision, Step,
 };
 use crate::bindings::plugin::kikkuroku::extension::types::Failure;
 use crate::error::WasmResult;
+use crate::host::HostState;
 use crate::outbound::Calls;
 use crate::runtime::Runtime;
 
@@ -22,6 +26,26 @@ pub(super) struct Steps {
 pub(crate) enum StepQuestion<'a> {
     Authenticate,
     Action(&'a [(String, String)]),
+}
+
+/// Whether a component exporting `authenticator` (`indices`) runs its steps only after an
+/// earlier one identified the user; `false` for other components.
+pub(super) async fn requires_user(
+    indices: Option<&AuthenticatorComponentIndices>,
+    store: &mut Store<HostState>,
+    instance: &Instance,
+) -> WasmResult<bool> {
+    let Some(indices) = indices else {
+        return Ok(false);
+    };
+    let exports = indices
+        .load(&mut *store, instance)
+        .map_err(|error| trapped(&error, store))?;
+    exports
+        .kikkuroku_extension_authenticator()
+        .call_requires_user(&mut *store)
+        .await
+        .map_err(|error| trapped(&error, store))
 }
 
 impl Component {

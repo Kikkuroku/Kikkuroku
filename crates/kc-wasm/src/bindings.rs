@@ -89,3 +89,17 @@ pub(crate) mod authenticator {
         },
     });
 }
+
+pub(crate) mod required_action {
+    wasmtime::component::bindgen!({
+        path: "../../wit",
+        world: "required-action-component",
+        exports: { default: async },
+        with: {
+            "kikkuroku:extension/types": super::plugin::kikkuroku::extension::types,
+            "kikkuroku:extension/log": super::plugin::kikkuroku::extension::log,
+            "kikkuroku:extension/http": super::event_sink::kikkuroku::extension::http,
+            "kikkuroku:extension/pages": super::authenticator::kikkuroku::extension::pages,
+        },
+    });
+}

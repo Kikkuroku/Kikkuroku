@@ -6,7 +6,7 @@ use kc_crypto::x509::Certificate;
 
 use chrono::TimeDelta;
 use futures::{StreamExt, TryStreamExt, stream};
-use kc_authn::component::RealmSteps;
+use kc_authn::component::{RealmActions, RealmSteps};
 use kc_authn::level::{Achievement, CredentialLevels, FlowLevels, SsoDecision, Standing};
 use kc_authn::vocabulary::{field, note as authn_note};
 use kc_authn::{
@@ -451,6 +451,15 @@ impl LoginService {
     pub fn with_realm_steps(self, realms: Arc<dyn RealmSteps>) -> Self {
         Self {
             engine: self.engine.with_realm_steps(realms),
+            ..self
+        }
+    }
+
+    /// The service also running the required actions realms install.
+    #[must_use]
+    pub fn with_realm_actions(self, realms: Arc<dyn RealmActions>) -> Self {
+        Self {
+            actions: self.actions.with_realm_actions(realms),
             ..self
         }
     }

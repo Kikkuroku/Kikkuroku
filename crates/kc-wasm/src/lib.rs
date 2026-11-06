@@ -2,6 +2,7 @@
 //! engine with its limits, loading components, and adapters that implement the server's
 //! extension traits with them.
 
+mod action;
 mod authenticator;
 mod bindings;
 mod component;
@@ -13,6 +14,7 @@ mod identity;
 mod mapper;
 mod observer;
 mod outbound;
+mod pages;
 mod point;
 mod route;
 mod runtime;
@@ -22,6 +24,7 @@ mod subject;
 mod text;
 mod validator;
 
+pub use self::action::ComponentAction;
 pub use self::authenticator::ComponentStep;
 pub use self::component::Component;
 pub use self::error::{WasmError, WasmErrorKind, WasmResult};

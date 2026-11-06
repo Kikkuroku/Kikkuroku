@@ -1,36 +1,23 @@
-use kc_authn::component::{ComponentField, ComponentInput, ComponentPage, StepCall, StepDecision};
-use kc_model::StringMap;
+use kc_authn::component::{StepCall, StepDecision};
 
 use crate::bindings::authenticator::exports::kikkuroku::extension::authenticator::{
-    Challenge, Decision, Field, Input, Page, Step,
+    Decision, Step,
 };
-use crate::bindings::plugin::kikkuroku::extension::types::CallContext;
+use crate::bindings::authenticator::kikkuroku::extension::pages::Challenge;
+use crate::pages::{context, locales, pairs, shown};
 use crate::subject;
 
 /// What the component reads of `call`.
 pub(super) fn step(call: &StepCall<'_>, installation: &str) -> Step {
     Step {
-        context: CallContext {
-            tenant: call.realm.tenant_id().to_string(),
-            realm: call.realm.realm_id().to_string(),
-        },
+        context: context(call.realm),
         installation: installation.to_owned(),
         settings: pairs(call.settings),
         client: call.client.as_str().to_owned(),
         user: call.user.map(subject::user),
-        locales: call
-            .locales
-            .iter()
-            .map(|locale| locale.as_str().to_owned())
-            .collect(),
+        locales: locales(call.locales),
         state: pairs(call.state),
     }
-}
-
-fn pairs(map: &StringMap) -> Vec<(String, String)> {
-    map.iter()
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect()
 }
 
 pub(super) fn decision(decision: Decision) -> StepDecision {
@@ -50,40 +37,16 @@ pub(super) fn decision(decision: Decision) -> StepDecision {
     }
 }
 
-fn shown(page: Page) -> ComponentPage {
-    ComponentPage {
-        title: page.title,
-        message: page.message,
-        error: page.error,
-        fields: page.fields.into_iter().map(field).collect(),
-        submit: page.submit,
-    }
-}
-
-fn field(field: Field) -> ComponentField {
-    ComponentField {
-        name: field.name,
-        label: field.label,
-        input: match field.input {
-            Input::Text => ComponentInput::Text,
-            Input::Password => ComponentInput::Password,
-            Input::Code => ComponentInput::Code,
-            Input::Email => ComponentInput::Email,
-            Input::Number => ComponentInput::Number,
-            Input::Checkbox => ComponentInput::Checkbox,
-            Input::Select(options) => ComponentInput::Select(options),
-        },
-        required: field.required,
-        value: field.value,
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use kc_model::{ClientIdentifier, Locale, RealmId, TenantContext, TenantId, User, UserId};
+    use kc_authn::component::{ComponentField, ComponentInput, ComponentPage};
+    use kc_model::{
+        ClientIdentifier, Locale, RealmId, StringMap, TenantContext, TenantId, User, UserId,
+    };
     use serde_json::Value;
 
     use super::*;
+    use crate::bindings::authenticator::kikkuroku::extension::pages::{Field, Input, Page};
 
     fn page() -> Page {
         Page {

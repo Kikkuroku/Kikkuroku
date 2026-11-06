@@ -10,16 +10,43 @@ const PACKAGE_NAME: &str = "kikkuroku:extension";
 const VERSION: &str = "0.1.0";
 /// The module the bindings are generated in, at the crate's root.
 const MODULE: &str = "__kikkuroku_bindings";
-/// Points, in the order of the WIT package: the rule's name, the world's, and whether the world
-/// imports `http`.
-const POINTS: [(&str, &str, bool); 6] = [
-    ("protocol_mapper", "protocol-mapper-component", false),
-    ("idp_mapper", "idp-mapper-component", false),
-    ("profile_validator", "profile-validator-component", false),
-    ("event_sink", "event-sink-component", true),
-    ("route", "route-component", true),
-    ("authenticator", "authenticator-component", true),
+/// An extension point as the macro offers it.
+struct Point {
+    /// The rule's name, and the module of the point's interface.
+    rule: &'static str,
+    world: &'static str,
+    /// The world imports `http`.
+    http: bool,
+    /// The world uses the interface `pages`.
+    pages: bool,
+}
+
+const fn point(rule: &'static str, world: &'static str, http: bool, pages: bool) -> Point {
+    Point {
+        rule,
+        world,
+        http,
+        pages,
+    }
+}
+
+/// Points, in the order of the WIT package.
+const POINTS: [Point; 7] = [
+    point("protocol_mapper", "protocol-mapper-component", false, false),
+    point("idp_mapper", "idp-mapper-component", false, false),
+    point(
+        "profile_validator",
+        "profile-validator-component",
+        false,
+        false,
+    ),
+    point("event_sink", "event-sink-component", true, false),
+    point("route", "route-component", true, false),
+    point("authenticator", "authenticator-component", true, true),
+    point("required_action", "required-action-component", true, true),
 ];
+/// The types-only interface of pages, re-exported beside the points using it.
+const PAGES: &str = "pages";
 
 fn main() -> io::Result<()> {
     println!("cargo::rerun-if-changed={WIT}");
@@ -35,8 +62,8 @@ fn main() -> io::Result<()> {
     let source = format!(
         "/// Generates the bindings of a component implementing the extension points named, in\n\
          /// the order `protocol_mapper, idp_mapper, profile_validator, event_sink, route,\n\
-         /// authenticator`: the modules `plugin` and one per point, with the traits to\n\
-         /// implement, and `export!`.\n\
+         /// authenticator, required_action`: the modules `plugin` and one per point, with the\n\
+         /// traits to implement, `pages` for points showing pages, and `export!`.\n\
          /// Invoke it at the crate's root.\n\
          #[macro_export]\nmacro_rules! bindings {{\n{rules}}}\n"
     );
@@ -46,7 +73,7 @@ fn main() -> io::Result<()> {
 
 /// The rule for the points whose bits `set` holds.
 fn rule(body: &str, set: u32) -> String {
-    let chosen: Vec<&(&str, &str, bool)> = POINTS
+    let chosen: Vec<&Point> = POINTS
         .iter()
         .enumerate()
         .filter(|(index, _)| set & (1 << index) != 0)
@@ -54,30 +81,41 @@ fn rule(body: &str, set: u32) -> String {
         .collect();
     let pattern = chosen
         .iter()
-        .map(|(name, _, _)| *name)
+        .map(|point| point.rule)
         .collect::<Vec<_>>()
         .join(", ");
     let includes = chosen
         .iter()
-        .map(|(_, world, _)| format!("include {PACKAGE_NAME}/{world}@{VERSION};\n"))
+        .map(|point| format!("include {PACKAGE_NAME}/{}@{VERSION};\n", point.world))
         .collect::<Vec<_>>()
         .concat();
-    let http = if chosen.iter().any(|(_, _, http)| *http) {
+    let http = if chosen.iter().any(|point| point.http) {
         format!("\"{PACKAGE_NAME}/http@{VERSION}\": ::kikkuroku_extension::http,")
     } else {
         String::new()
     };
-    let modules = ["plugin"]
+    let exported = ["plugin"]
         .into_iter()
-        .chain(chosen.iter().map(|(name, _, _)| *name))
+        .chain(chosen.iter().map(|point| point.rule))
         .map(|name| {
             format!(
                 "#[allow(unused_imports)]\n\
                  pub use self::{MODULE}::exports::kikkuroku::extension::{name};\n"
             )
-        })
-        .collect::<Vec<_>>()
-        .concat();
+        });
+    let shows_pages = chosen.iter().any(|point| point.pages);
+    let pages = shows_pages.then(|| {
+        format!(
+            "#[allow(unused_imports)]\n\
+             pub use self::{MODULE}::kikkuroku::extension::{PAGES};\n"
+        )
+    });
+    let modules = exported.chain(pages).collect::<Vec<_>>().concat();
+    let generated_pages = if shows_pages {
+        format!("\"{PACKAGE_NAME}/{PAGES}@{VERSION}\": generate,")
+    } else {
+        String::new()
+    };
     format!(
         "    ({pattern}) => {{\n\
          #[allow(\n\
@@ -98,6 +136,7 @@ fn rule(body: &str, set: u32) -> String {
          \"{PACKAGE_NAME}/types@{VERSION}\": ::kikkuroku_extension::types,\n\
          \"{PACKAGE_NAME}/log@{VERSION}\": ::kikkuroku_extension::log,\n\
          {http}\n\
+         {generated_pages}\n\
          }},\n\
          runtime_path: \"::kikkuroku_extension::__private::wit_bindgen::rt\",\n\
          default_bindings_module: \"crate::{MODULE}\",\n\

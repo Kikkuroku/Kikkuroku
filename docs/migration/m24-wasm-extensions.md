@@ -34,7 +34,7 @@ compiled-in and component providers share one registry per point.
 | `EventListenerProvider` | `EventSink`, `EventListener` | `event-sink` | 2 | yes |
 | `RealmResourceProvider` | `RouteHandler` | `route` under `…/realms/{realm}/ext/{name}/` | 2 | yes |
 | `Authenticator` | `StepComponent` (flow steps through `ComponentAuthenticator`), `RealmSteps` | `authenticator` | 3 | yes |
-| `RequiredActionProvider` | required actions | `required-action` | 3, after authenticators | yes |
+| `RequiredActionProvider` | `ActionComponent` (required actions through `ComponentRequiredAction`), `RealmActions` | `required-action` | 3 | yes |
 | `UserStorageProvider` | `UserFederation` | `user-federation` | 3 | yes |
 | client policy conditions and executors, authorization policies | (M17, M20) | later | later | yes |
 | `PasswordHashProvider` | `HashVerifier` | none | — | — |
@@ -73,7 +73,7 @@ world exports `plugin.describe`, which answers once, at installation:
 
 - name and version, one line of at most 128 characters each;
 - the extension points it implements (`points`: `protocol-mapper`, `idp-mapper`,
-  `profile-validator`, `event-sink`, `route`, `authenticator`);
+  `profile-validator`, `event-sink`, `route`, `authenticator`, `required-action`);
 - the JSON Schema of its installation settings and of its settings per use, with secret fields
   marked `"writeOnly": true`. A schema is at most 64 KiB. References outside it (`$ref`,
   `$schema`) are not resolved. It holds at most 32 regular expressions (`pattern`,
@@ -104,8 +104,8 @@ headers and body; the status, headers and body of the answer), not `wasi:http`. 
 it with its own client, whose resolver hands out checked addresses only, so the connection goes
 to the address that was checked; `wasi:http`'s streams would need a connector of the host's own
 to pin it. Libraries built on `wasi:http` therefore do not work in components for now. Only
-calls of extension points that do I/O may send (event sinks, routes and authenticators; later
-federation): a protocol mapper or validator that imports `http` is refused with every request.
+calls of extension points that do I/O may send (event sinks, routes, authenticators and
+required actions; later federation): a protocol mapper or validator that imports `http` is refused with every request.
 
 A component may implement several extension points: one file can be a protocol mapper and an
 identity provider mapper of the same name. The server asks every component through the world
@@ -148,8 +148,10 @@ with the same event id, after the transaction that recorded the event committed.
 answers, timeouts and host errors are retried with the outbox's backoff; every other failure,
 a trap included, gives the event up.
 
-The world `authenticator-component` exports `authenticator` and imports `http`; it is described
-under Authenticators below.
+The worlds `authenticator-component` and `required-action-component` export `authenticator`
+and `required-action` and import `http`; they are described under Authenticators and Required
+actions below. Both describe pages with the types of the interface `pages`, which holds no
+functions.
 
 Components hold no state between calls: every call gets a fresh instance. What a component has
 to remember lives in its own service, called over HTTP. So every instance of the server answers
@@ -216,7 +218,39 @@ sent through a channel of the tenant's. The world `authenticator-component` expo
   refusal names `steps[i].config` with the schema's reason (`ConfigErrorKind::Refused`, paths
   only, never values). Steps of names neither offers are refused as unknown providers, unless
   disabled.
-- **Required actions** get a world of their own (`required-action`), the next phase.
+
+## Required actions
+
+Keycloak's `RequiredActionProvider` as components: the world `required-action-component`
+exports `required-action` and imports `log` and `http`.
+
+| Keycloak | Kikkuroku |
+|---|---|
+| `evaluateTriggers(context)` adding the action to the user | `triggered(action)`, asked for each enabled action of the realm at every login: due though neither the user nor the login lists it |
+| `requiredActionChallenge(context)`, `processAction(context)` | `ask(action)` and `process(action, form)`, each answering a decision |
+| `context.success()`, `ignore()`, `failure()`, `challenge(...)` | `completed`, `skipped` (stays pending), `refused` (the login cannot complete), `challenge(page, state)` |
+| `RequiredActionFactory.isSupported`/`initiatedActionSupport()` | `initiated-by-applications`, asked once when the component loads; `kc_action=alias:parameter` hands the parameter in |
+| `getConfigMetadata()`, `RequiredActionConfigModel` | the usage schema, checked when the action is registered and when its settings change |
+| the user model, writable | the user as JSON, never credentials; components do not change the user |
+
+- **Pages and state** work as for authenticators: the same page types (interface `pages`),
+  the same limits, and the state kept as one note of the authentication session per action
+  (`component-action-state.<alias>`) until the answer.
+- **Users stay as they are.** An action component completes or not; what it records lives in
+  its own service, as `consent_record` (`sdk/rust/examples`) keeps consents to the terms'
+  versions in a consent service: it is due while the service holds an older consent and
+  records the new one once the user accepts. Profile changes stay with the built-in actions.
+- **Where they come from.** The operator's components exporting `required-action` are
+  required action providers under their name, as compiled-in extensions' are. A realm's
+  installations are providers of that realm's actions under the installation's name, looked
+  up before the realm's actions run (`RealmActions`), only for providers the server lacks;
+  installations cannot take the names of the server's actions.
+- **Registering.** A realm runs the actions it has registered: the admin API registers one of
+  a provider the server offers or of one of the realm's installations
+  (`POST /authentication/required-actions`), checks its settings against the usage schema,
+  and removes registered ones that are not built in (m8-admin-api.md).
+- **Failures** of a component (an answer it refuses to give, a trap, a timeout, a page or
+  state beyond the limits) fail the login with a server error, never completing the action.
 
 The example `push_approval` (`sdk/rust/examples`) asks an approval service at its `url` to send
 the user a request, waits on a page with no fields, and passes the step once the service answers

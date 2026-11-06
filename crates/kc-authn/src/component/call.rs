@@ -1,25 +1,32 @@
 use kc_model::vocabulary::attribute;
-use kc_model::{Locale, StringMap};
+use kc_model::{AuthenticationSession, Locale, Realm, StringMap, User};
 
-use super::{StepCall, state};
+use super::StepCall;
+use super::state::{self, StateKey};
 use crate::provider::StepContext;
 
 /// The step's settings, the locales its pages should be in, and what it kept.
 pub(super) fn inputs(ctx: &StepContext<'_>) -> (StringMap, Vec<Locale>, StringMap) {
     let settings = ctx.config.cloned().unwrap_or_default();
-    let kept = state::kept(&ctx.session.notes, ctx.step.id);
-    let own = ctx
-        .user
+    let kept = state::kept(&ctx.session.notes, &StateKey::step(ctx.step.id));
+    (settings, locales(ctx.user, ctx.session, ctx.realm), kept)
+}
+
+/// The locales a component's pages should be in.
+pub(super) fn locales(
+    user: Option<&User>,
+    session: &AuthenticationSession,
+    realm: &Realm,
+) -> Vec<Locale> {
+    let own = user
         .and_then(|user| user.attributes.get(attribute::LOCALE))
         .and_then(|values| values.first())
         .and_then(|locale| Locale::parse(locale).ok());
-    let default = ctx
-        .realm
+    let default = realm
         .localization
         .as_ref()
         .map(|localization| &localization.default_locale);
-    let locales = preferred(own, &ctx.session.request.ui_locales, default);
-    (settings, locales, kept)
+    preferred(own, &session.request.ui_locales, default)
 }
 
 pub(super) fn call<'a>(

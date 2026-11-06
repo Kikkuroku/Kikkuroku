@@ -36,7 +36,7 @@ impl RealmSteps for Realms {
 }
 
 /// A storage failure may pass; a module that does not run fails like a failing step.
-fn unresolved(error: Unresolved) -> AuthError {
+pub(super) fn unresolved(error: Unresolved) -> AuthError {
     let kind = match error {
         Unresolved::Storage(_) => AuthErrorKind::Storage,
         Unresolved::Module(_) => AuthErrorKind::Component,

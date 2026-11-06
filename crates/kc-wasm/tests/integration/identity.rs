@@ -45,7 +45,12 @@ async fn one_component_implements_several_extension_points() {
     assert!(component.maps_identities());
     let declared: Vec<_> = kc_wasm::ExtensionPoint::ALL
         .into_iter()
-        .filter(|point| *point != kc_wasm::ExtensionPoint::Authenticator)
+        .filter(|point| {
+            !matches!(
+                point,
+                kc_wasm::ExtensionPoint::Authenticator | kc_wasm::ExtensionPoint::RequiredAction
+            )
+        })
         .collect();
     assert_eq!(
         component.points().iter().copied().collect::<Vec<_>>(),

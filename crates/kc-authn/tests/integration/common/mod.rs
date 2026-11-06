@@ -93,6 +93,8 @@ pub(crate) struct Fixture {
     pub(crate) client: Client,
     pub(crate) flow: AuthenticationFlow,
     pub(crate) engine: FlowEngine,
+    /// The required actions the fixture runs.
+    pub(crate) actions: RequiredActions,
     /// The browser's TLS client certificate.
     pub(crate) certificate: Option<kc_crypto::x509::Certificate>,
     pub(crate) federations: Federations,
@@ -139,6 +141,7 @@ impl Fixture {
             client,
             flow,
             engine: FlowEngine::new(builtin::built_in()),
+            actions: RequiredActions::built_in(),
             certificate: None,
             federations: Federations::default(),
             verifiers: HashVerifiers::built_in(),
@@ -377,7 +380,8 @@ impl Fixture {
             verifiers: &self.verifiers,
             quotas: self.quotas,
         };
-        let result = RequiredActions::built_in()
+        let result = self
+            .actions
             .run(ctx, standing, session, user, answer)
             .await
             .unwrap();

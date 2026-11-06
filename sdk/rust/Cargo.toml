@@ -46,6 +46,11 @@ name = "push-approval"
 path = "examples/push_approval.rs"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "consent-record"
+path = "examples/consent_record.rs"
+crate-type = ["cdylib"]
+
 [profile.release]
 codegen-units = 1
 lto = true

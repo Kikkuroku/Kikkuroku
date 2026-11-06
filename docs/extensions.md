@@ -19,6 +19,7 @@ and lists the point in its metadata.
 | Event sink | `event-sink.deliver` | for each event of the realms naming it, at least once, after commit | nothing; `unavailable` is retried later |
 | Route | `route.handle` | for requests to `…/realms/{realm}/ext/{name}` and below | the HTTP answer |
 | Authenticator | `authenticator.authenticate`, `authenticator.action` | at the step of a login flow naming the component, and for the answer to its page | a decision: success, a page to show (and what to keep until the answer), a wrong answer, skip, deny |
+| Required action | `required-action.triggered`, `required-action.ask`, `required-action.process` | for each action the realm registered of the component, at every login, and for the answer to its page | whether it is due; a decision: completed, a page to show, skipped, refused |
 
 Every component also exports `plugin.describe`, answered once when the server loads it:
 
@@ -59,8 +60,8 @@ serde_json = "1"
 ```
 
 At the crate's root, `kikkuroku_extension::bindings!` names the points, in the order
-`protocol_mapper, idp_mapper, profile_validator, event_sink, route, authenticator`. It generates
-the module
+`protocol_mapper, idp_mapper, profile_validator, event_sink, route, authenticator,
+required_action`. It generates the module
 `plugin`, one module per point with the trait to implement and its records, and `export!`:
 
 ```rust
@@ -138,6 +139,7 @@ examples.rs`, rebuilt by `sdk/rust/build-examples.sh`):
 | `kafka_events` | event sink | produces events to Kafka through its REST API (below) |
 | `whoami` | route | answers who calls, from the request's access token |
 | `push_approval` | authenticator | a login step the user approves on their phone, through an approval service at its `url` |
+| `consent_record` | required action | asks users to accept the terms' current version, kept by a consent service at its `url` |
 
 ### Kafka
 
@@ -197,7 +199,7 @@ the limits of realms' components (10 ms of CPU, 16 MiB of memory).
 Any toolchain producing a WebAssembly component for the WIT package works: point it at `wit/`
 and one of its worlds (`protocol-mapper-component`, `idp-mapper-component`,
 `profile-validator-component`, `event-sink-component`, `route-component`,
-`authenticator-component`), or a world including
+`authenticator-component`, `required-action-component`), or a world including
 several.
 
 ## Authenticators
@@ -227,6 +229,19 @@ step. The operator's authenticators are steps of every realm; a realm's installa
 that realm's flows, under the installation's name, checked against its usage schema when a flow
 naming it is written.
 
+## Required actions
+
+A component exporting `required-action` performs a required action of the realms that
+register it (`POST /authentication/required-actions` with the component's name as `provider`).
+At every login the server asks `triggered` whether it is due though neither the user nor the
+login lists it; when due, `ask` answers what the action asks of the user, usually a page, and
+`process` judges the answer: `completed`, `challenge(page, state)`, `skipped` (it stays pending)
+or `refused` (the login cannot complete). The pages are those of authenticators (module
+`pages`); the call carries the user, the settings the realm registered the action with, the
+locales and, when an application asked for the action (`kc_action=alias:parameter`), the
+parameter. Components do not change users: what an action records lives in its own service
+(`sdk/rust/examples/consent_record.rs`).
+
 ## Failures
 
 A call answers `invalid` (the input cannot be handled; the same call fails the same way),
@@ -235,7 +250,7 @@ A call answers `invalid` (the input cannot be handled; the same call fails the s
 provider mapper the login, and a failing validator refuses the value; an event sink's
 `unavailable` deliveries are retried, the others given up; a route answers `503` for
 `unavailable`, `504` past its wall time and `502` otherwise; a failing authenticator fails the
-login with a server error, never letting the user through. A component that traps (a panic,
+login with a server error, never letting the user through, as does a failing required action. A component that traps (a panic,
 running out of memory or time) counts as failed; its standard error, up to 4 KiB, is logged with
 the trap.
 

@@ -6,10 +6,11 @@ use kc_core::Factor;
 use kc_model::StringMap;
 
 use super::call::{call, inputs};
-use super::{ComponentError, ComponentPage, StepComponent, StepDecision, state};
+use super::state::{self, StateKey};
+use super::{ComponentError, ComponentPage, StepComponent, StepDecision, failed};
 use crate::builtin::{find_user, record, succeeded};
 use crate::config::ConfigError;
-use crate::error::{AuthError, AuthErrorKind, AuthResult};
+use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Failure, Outcome, Page};
 use crate::provider::{Authenticator, StepContext};
@@ -108,13 +109,9 @@ fn challenge(ctx: &StepContext<'_>, page: ComponentPage, kept: &StringMap) -> Au
     let page = page
         .checked()
         .map_err(|reason| failed(ComponentError::new(reason)))?;
-    let notes = state::notes(ctx.step.id, kept).map_err(failed)?;
+    let notes = state::notes(&StateKey::step(ctx.step.id), kept).map_err(failed)?;
     Ok(Outcome::Challenge {
         page: Page::Component(page),
         notes,
     })
-}
-
-fn failed(error: ComponentError) -> AuthError {
-    AuthError::new(AuthErrorKind::Component, error)
 }

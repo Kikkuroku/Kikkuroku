@@ -7,12 +7,13 @@
 
 kikkuroku_extension::bindings!(authenticator);
 
-use authenticator::{Challenge, Decision, Page, Step};
+use authenticator::{Decision, Step};
 use kikkuroku_extension::http::Response;
 use kikkuroku_extension::json;
 use kikkuroku_extension::outbound::{get, post_json};
 use kikkuroku_extension::payload::User;
 use kikkuroku_extension::types::Failure;
+use pages::{Challenge, Page};
 use plugin::{ExtensionPoint, Metadata};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};

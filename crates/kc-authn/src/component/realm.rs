@@ -7,7 +7,7 @@ use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::{FlowStep, ProviderId, RealmContext, Requirement, StepAction};
 use kc_storage::TenantTransaction;
 
-use super::{ComponentAuthenticator, StepComponent};
+use super::{ActionComponent, ComponentAuthenticator, StepComponent};
 use crate::error::{AuthError, AuthResult};
 use crate::provider::{Provider, Registry};
 
@@ -22,6 +22,20 @@ pub trait RealmSteps: Send + Sync {
         realm: RealmContext,
         name: &ProviderId,
     ) -> AuthResult<Option<Arc<dyn StepComponent>>>;
+}
+
+/// The required action components realms install, found by the provider a realm's action
+/// names.
+#[async_trait]
+pub trait RealmActions: Send + Sync {
+    /// The required action component `realm` installed as `name`; `None` when it installed
+    /// none of that name, a disabled one, or one that performs no required action.
+    async fn action(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: RealmContext,
+        name: &ProviderId,
+    ) -> AuthResult<Option<Arc<dyn ActionComponent>>>;
 }
 
 impl Registry {

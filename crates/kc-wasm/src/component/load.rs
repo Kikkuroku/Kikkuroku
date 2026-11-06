@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use super::actions::{self, Actions};
 use super::run::{instance, matching, trapped, within};
-use super::steps::Steps;
+use super::steps::{self, Steps};
 use super::{Component, INSTALLING, Loaded};
 use crate::bindings::authenticator::AuthenticatorComponentIndices;
 use crate::bindings::event_sink::EventSinkComponentIndices;
@@ -10,6 +11,7 @@ use crate::bindings::idp_mapper::IdpMapperComponentIndices;
 use crate::bindings::plugin::PluginComponentIndices;
 use crate::bindings::profile_validator::ProfileValidatorComponentIndices;
 use crate::bindings::protocol_mapper::ProtocolMapperComponentIndices;
+use crate::bindings::required_action::RequiredActionComponentIndices;
 use crate::bindings::route::RouteComponentIndices;
 use crate::described;
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
@@ -41,8 +43,9 @@ impl Component {
         let events = EventSinkComponentIndices::new(&pre);
         let routes = RouteComponentIndices::new(&pre);
         let steps = AuthenticatorComponentIndices::new(&pre);
+        let actions = RequiredActionComponentIndices::new(&pre);
         let name: Arc<str> = Arc::from(name);
-        let (metadata, requires_user) = within(runtime, async {
+        let (metadata, requires_user, initiated) = within(runtime, async {
             let (mut store, instance) = instance(runtime, &pre, &name, INSTALLING, None).await?;
             let metadata = plugin
                 .load(&mut store, &instance)
@@ -51,17 +54,11 @@ impl Component {
                 .call_describe(&mut store)
                 .await
                 .map_err(|error| trapped(&error, &store))?;
-            let requires_user = match &steps {
-                Ok(indices) => indices
-                    .load(&mut store, &instance)
-                    .map_err(|error| trapped(&error, &store))?
-                    .kikkuroku_extension_authenticator()
-                    .call_requires_user(&mut store)
-                    .await
-                    .map_err(|error| trapped(&error, &store))?,
-                Err(_) => false,
-            };
-            Ok((metadata, requires_user))
+            let requires_user =
+                steps::requires_user(steps.as_ref().ok(), &mut store, &instance).await?;
+            let initiated =
+                actions::initiated(actions.as_ref().ok(), &mut store, &instance).await?;
+            Ok((metadata, requires_user, initiated))
         })
         .await?;
         described::checked(&metadata)?;
@@ -74,6 +71,7 @@ impl Component {
             ExtensionPoint::EventSink => events.as_ref().err(),
             ExtensionPoint::Route => routes.as_ref().err(),
             ExtensionPoint::Authenticator => steps.as_ref().err(),
+            ExtensionPoint::RequiredAction => actions.as_ref().err(),
         };
         matching(&declared, exports)?;
         let schema = |text: Option<String>| text.as_deref().map(SettingsSchema::parse).transpose();
@@ -95,6 +93,10 @@ impl Component {
                 steps: steps.ok().map(|indices| Steps {
                     indices,
                     requires_user,
+                }),
+                actions: actions.ok().map(|indices| Actions {
+                    indices,
+                    initiated_by_applications: initiated,
                 }),
                 hosts: metadata.hosts.into(),
                 points: declared,

@@ -25,6 +25,7 @@ mod organization_theme;
 mod password_check;
 mod protocol_mapper;
 mod realm;
+mod required_action;
 mod resource_server;
 mod role;
 mod saml;
@@ -50,8 +51,8 @@ use serde::{Deserialize, Serialize};
 pub use self::assertion_grants::AssertionGrantsRepresentation;
 pub use self::authentication::{
     FlowBindingsRepresentation, FlowCopy, FlowKindRepresentation, FlowRepresentation,
-    ProviderKindRepresentation, ProviderRepresentation, RequiredActionChange,
-    RequiredActionRepresentation, RequirementRepresentation, StepRepresentation, renumbered,
+    ProviderKindRepresentation, ProviderRepresentation, RequirementRepresentation,
+    StepRepresentation, renumbered,
 };
 pub use self::authz::{AdminPermissionRepresentation, PolicyRepresentation, aggregate_members};
 pub use self::client::{
@@ -109,6 +110,9 @@ pub use self::protocol_mapper::{
     ProtocolMapperRepresentation, TokenTargetRepresentation, UserPropertyRepresentation,
 };
 pub use self::realm::{RealmRepresentation, TlsRequired};
+pub use self::required_action::{
+    RequiredActionChange, RequiredActionRegistration, RequiredActionRepresentation,
+};
 pub use self::resource_server::{
     AccessRepresentation, DecisionRepresentation, EvaluationRepresentation, EvaluationRequest,
     PermissionDecisionRepresentation, ReasonRepresentation, RequestedRepresentation,

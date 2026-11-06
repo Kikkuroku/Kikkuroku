@@ -1,4 +1,7 @@
+mod actions;
 mod steps;
+
+pub(crate) use self::actions::usage;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;

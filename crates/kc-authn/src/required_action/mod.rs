@@ -3,6 +3,7 @@ mod delete_credential;
 mod locale;
 mod password;
 mod profile;
+mod realms;
 mod recovery_codes;
 mod registry;
 mod run;
