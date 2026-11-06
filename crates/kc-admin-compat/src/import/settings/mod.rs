@@ -11,6 +11,7 @@ mod otp;
 mod password_policy;
 mod sessions;
 mod tokens;
+mod user_profile;
 mod webauthn;
 
 use std::collections::BTreeMap;
@@ -18,6 +19,7 @@ use std::collections::BTreeMap;
 use kc_admin_api::representation::settings::AccountSettingsRepresentation;
 use kc_admin_api::transfer::SettingsDocument;
 use serde::Deserialize;
+use serde_json::Value;
 
 use self::brute_force::KcBruteForce;
 use self::events::KcEvents;
@@ -59,6 +61,9 @@ pub(crate) struct KcRealmSettings {
     /// Settings Keycloak keeps as realm attributes, all as text.
     #[serde(default)]
     attributes: BTreeMap<String, String>,
+    /// The realm's components by type; the user profile is one.
+    #[serde(default)]
+    components: Value,
 }
 
 /// Why a realm setting of Keycloak's export was refused.
@@ -100,6 +105,7 @@ impl KcRealmSettings {
             oauth: self.oauth.group(&self.attributes)?,
             acr_levels: acr::acr_levels(&self.attributes)?,
             webauthn: self.webauthn.group()?,
+            user_profile: user_profile::user_profile(&self.components)?,
             account: max_auth_age.map(|seconds| AccountSettingsRepresentation {
                 reauthentication_seconds: seconds,
                 level: None,

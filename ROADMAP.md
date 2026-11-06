@@ -971,14 +971,15 @@ Needs: M8 (admin services), M9 (import), M18 (impersonation).
       `impersonation.endpoint`; the actor must supervise the target's roles
 - [ ] Differential tests: the same requests against Keycloak 26 (testcontainers) and keycloak-rs,
       responses compared
-- [ ] Import of a Keycloak realm JSON subset (clients with given secrets, scopes and mappers, roles
+- [x] Import of a Keycloak realm JSON subset (clients with given secrets, scopes and mappers, roles
       with attributes and composites, groups, service-account role mappings, user profile) —
       `POST /admin/realms` translates scopes, roles, composites, clients (with secrets), groups,
       users (with exported hashes or plain passwords) and service-account mappings into a realm
       document imported in one transaction, with the OpenID Connect protocol mappers of clients and
-      client scopes, the scope mappings, and the realm's token, session, login, brute-force, OTP,
-      password policy, event, locale, security header, CIBA/PAR/device, ACR and WebAuthn
-      settings; SMTP and the user profile are open
+      client scopes, the scope mappings, the user profile component, and the realm's token,
+      session, login, brute-force, OTP, password policy, event, locale, security header,
+      CIBA/PAR/device, ACR and WebAuthn settings (SMTP, default scopes and groups, identity
+      providers and flows stay out, see m23)
 - [x] Migration guide for applications: password grant → headless login or client credentials,
       wildcard redirect URIs → a fixed callback, polling admin events → event sinks —
       [`docs/migrating-applications.md`](docs/migrating-applications.md)

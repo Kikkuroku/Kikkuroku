@@ -117,3 +117,12 @@ pub(crate) mod webauthn {
     pub(crate) const ACCEPTABLE_AAGUIDS: &str = "AcceptableAaguids";
     pub(crate) const EXTRA_ORIGINS: &str = "ExtraOrigins";
 }
+
+/// The user profile, kept as the configuration of Keycloak's user profile component.
+pub(crate) mod profile {
+    /// The component's type among the realm's `components`.
+    pub(crate) const COMPONENT: &str = "org.keycloak.userprofile.UserProfileProvider";
+    pub(crate) const CONFIG: &str = "config";
+    /// The configuration entry holding the profile as JSON.
+    pub(crate) const KEY: &str = "kc.user.profile.config";
+}
