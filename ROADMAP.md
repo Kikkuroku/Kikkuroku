@@ -925,8 +925,8 @@ Needs: everything planned for 1.0.
       *(PostgreSQL seals every `Secret` with per-tenant AES-256-GCM-SIV data keys wrapped by key
       files or by a key of an OpenBao or Vault Transit engine, `storage.encryption`;
       `kc-server rekey` rewraps data keys, rotates them and seals what was stored in the open;
-      keys of AWS KMS with access keys or a web identity (EKS); Google Cloud KMS and Azure Key
-      Vault to come)*
+      keys of AWS KMS with access keys or a web identity (EKS), keys of Google Cloud KMS with a
+      service account key or the metadata server (GKE); Azure Key Vault to come)*
 - [x] Secret references in configuration (`file:`, `env:`) for bootstrap and database secrets
       (and the webhook secret)
 - [x] Helm chart: deployment, main and management services, HPA, PDB, ServiceMonitor, migration

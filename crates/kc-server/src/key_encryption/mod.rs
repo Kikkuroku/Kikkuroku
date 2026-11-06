@@ -1,8 +1,11 @@
-//! The key encryption keys the configuration names: key files, keys of Transit engines and keys
-//! of AWS KMS.
+//! The key encryption keys the configuration names: key files, keys of Transit engines, and keys
+//! of AWS KMS and Google Cloud KMS.
 
+mod answer;
 mod aws;
+mod failure;
 mod file;
+mod gcp;
 mod transit;
 mod trust;
 
@@ -14,6 +17,7 @@ use kc_crypto::random_bytes;
 use kc_storage::{KeyEncryptionKey, KeyEncryptionKeys, StorageError, StorageResult};
 
 use self::aws::AwsKmsKey;
+use self::gcp::GcpKmsKey;
 use self::file::FileKey;
 use self::transit::TransitKey;
 use crate::config::{EncryptionConfig, KeyConfig, KeySource};
@@ -49,6 +53,7 @@ async fn key(config: &KeyConfig) -> StorageResult<Arc<dyn KeyEncryptionKey>> {
         KeySource::File { file } => Arc::new(FileKey::read(&config.id, file).await?),
         KeySource::Transit { transit } => Arc::new(TransitKey::new(&config.id, transit).await?),
         KeySource::AwsKms { aws_kms } => Arc::new(AwsKmsKey::new(&config.id, aws_kms).await?),
+        KeySource::GcpKms { gcp_kms } => Arc::new(GcpKmsKey::new(&config.id, gcp_kms).await?),
     })
 }
 

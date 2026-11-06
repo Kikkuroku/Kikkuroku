@@ -66,12 +66,17 @@ app.kubernetes.io/component: server
 {{- if and .Values.encryption.enabled .Values.encryption.awsKms.key }}true{{ end }}
 {{- end }}
 
+{{- define "kikkuroku.gcpKms" -}}
+{{- if and .Values.encryption.enabled .Values.encryption.gcpKms.key }}true{{ end }}
+{{- end }}
+
 {{/* Whether a service outside the release holds the key encryption key. */}}
 {{- define "kikkuroku.externalKey" -}}
-{{- if and (include "kikkuroku.transit" .) (include "kikkuroku.awsKms" .) }}
-{{- fail "set encryption.transit.address or encryption.awsKms.key, not both" }}
+{{- $sources := compact (list (include "kikkuroku.transit" .) (include "kikkuroku.awsKms" .) (include "kikkuroku.gcpKms" .)) }}
+{{- if gt (len $sources) 1 }}
+{{- fail "set one of encryption.transit.address, encryption.awsKms.key and encryption.gcpKms.key" }}
 {{- end }}
-{{- if or (include "kikkuroku.transit" .) (include "kikkuroku.awsKms" .) }}true{{ end }}
+{{- if $sources }}true{{ end }}
 {{- end }}
 
 {{/* Where the token the pods assume the AWS role with is mounted. */}}
@@ -114,6 +119,13 @@ app.kubernetes.io/component: server
 {{- $kms := dict "key" .key "region" (required "encryption.awsKms.region is required with an AWS KMS key" .region) "credentials" $credentials }}
 {{- with .endpoint }}{{ $_ := set $kms "endpoint" . }}{{ end }}
 {{- $key = dict "id" (toString $.Values.encryption.keyId) "aws_kms" $kms }}
+{{- end }}
+{{- end }}
+{{- with .Values.encryption.gcpKms }}
+{{- if .key }}
+{{- $kms := dict "key" .key "credentials" (dict "method" "metadata") }}
+{{- with .endpoint }}{{ $_ := set $kms "endpoint" . }}{{ end }}
+{{- $key = dict "id" (toString $.Values.encryption.keyId) "gcp_kms" $kms }}
 {{- end }}
 {{- end }}
 {{- $_ := set $storage "encryption" (dict "key" $key) }}

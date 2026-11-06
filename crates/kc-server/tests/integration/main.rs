@@ -10,6 +10,7 @@
 
 mod account_api;
 mod admin;
+#[cfg(feature = "postgres")]
 mod aws_kms;
 mod brokering;
 mod browser;
@@ -24,6 +25,8 @@ mod event_outbox;
 mod extensions;
 mod failover;
 mod federation_sync;
+#[cfg(feature = "postgres")]
+mod gcp_kms;
 mod http;
 mod impersonation;
 mod instances;

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::aws_kms::AwsKmsConfig;
+use super::gcp_kms::GcpKmsConfig;
 use super::defaults;
 
 /// The key encryption keys wrapping the data keys that seal secrets at rest.
@@ -37,6 +38,9 @@ pub enum KeySource {
     Transit { transit: Box<TransitConfig> },
     /// A key of AWS KMS, which wraps and unwraps data keys itself: the key never leaves KMS.
     AwsKms { aws_kms: Box<AwsKmsConfig> },
+    /// A key of Google Cloud KMS, which wraps and unwraps data keys itself: the key never leaves
+    /// KMS.
+    GcpKms { gcp_kms: Box<GcpKmsConfig> },
 }
 
 /// A key of a Transit secrets engine, and how to reach it.

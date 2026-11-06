@@ -177,6 +177,51 @@ fn storage_encryption_keys_come_from_the_file_and_the_environment() {
     clippy::result_large_err,
     reason = "figment::Jail returns figment errors"
 )]
+fn gcp_kms_keys_come_from_the_environment() {
+    Jail::expect_with(|jail| {
+        jail.create_file(
+            CONFIG_FILE,
+            "[storage]\nkind = \"postgres\"\nurl = \"postgres://db\"\n[storage.encryption.key]\nid = \"gcp-1\"\n",
+        )?;
+        jail.set_env(
+            "KC_STORAGE__ENCRYPTION__KEY__GCP_KMS",
+            "{key=\"projects/acme-iam/locations/europe-west3/keyRings/kikkuroku/cryptoKeys/kek\",credentials={method=\"service_account\",key_file=\"/run/secrets/kek-sa.json\"}}",
+        );
+        let config: ServerConfig = ServerConfig::figment(Some(Path::new(CONFIG_FILE))).extract()?;
+        let StorageConfig::Postgres {
+            encryption: Some(encryption),
+            ..
+        } = config.storage
+        else {
+            return Err("no encryption".into());
+        };
+        assert_eq!(
+            encryption.key.source,
+            KeySource::GcpKms {
+                gcp_kms: Box::new(GcpKmsConfig {
+                    key: GcpKeyName::try_from(
+                        "projects/acme-iam/locations/europe-west3/keyRings/kikkuroku/cryptoKeys/kek"
+                            .to_owned()
+                    )
+                    .unwrap(),
+                    endpoint: None,
+                    credentials: GcpCredentialsConfig::ServiceAccount {
+                        key_file: PathBuf::from("/run/secrets/kek-sa.json"),
+                    },
+                    ca_file: None,
+                    timeout_secs: NonZeroU64::new(5).unwrap(),
+                }),
+            }
+        );
+        Ok(())
+    });
+}
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
 fn aws_kms_keys_take_their_keys_from_references() {
     Jail::expect_with(|jail| {
         jail.create_file(

@@ -5,8 +5,9 @@ use kc_model::Secret;
 use kc_xmlsec::{Document, Limits, parse};
 
 use super::credentials::Keys;
-use super::failure::Failure;
-use super::service::{Answer, Service};
+use super::failure::{self, Failure};
+use super::service::Service;
+use crate::key_encryption::answer::Answer;
 use super::vocabulary::{
     ACCESS_KEY_ID, ACTION, ASSUME_ROLE, CONTENT_TYPE_HEADER, ERROR_CODE, ERROR_MESSAGE, EXPIRATION,
     ROLE_ARN, SECRET_ACCESS_KEY, SESSION_NAME, SESSION_TOKEN, STS_CONTENT_TYPE, STS_VERSION,
@@ -55,7 +56,7 @@ fn assumed(answer: &Answer) -> Result<Assumed, Failure> {
     if !answer.status.is_success() {
         let code = text(&document, ERROR_CODE).unwrap_or_default();
         let message = text(&document, ERROR_MESSAGE).unwrap_or_default();
-        return Err(Failure::of(answer.status, &code, &message));
+        return Err(failure::of(answer.status, &code, &message));
     }
     let required = |name: &str| {
         text(&document, name).ok_or_else(|| Failure::Rejected(format!("{MISSING} {name}")))

@@ -239,7 +239,7 @@ writes, transparently to the core and the other backends:
 | Sealed | every `kc_model::Secret` a row holds: the realm's SMTP password and `XOAUTH2` client secret, its identifier secret, identity provider client secrets and private keys, LDAP bind passwords, OTP seeds, realm key material, stored brokered tokens, the subject and bodies of queued e-mails (action links, codes), and the secret notes of logins |
 | Cipher | AES-256-GCM-SIV (RFC 8452) with a random 96-bit nonce per value (`kc_crypto::SealingKey`); a repeated nonce reveals no more than that two values were equal |
 | Data keys | one per tenant, versioned (`data_keys`), made on the tenant's first transaction and stored only wrapped |
-| Key encryption keys | outside the database, behind the `kc_storage::KeyEncryptionKey` port: key files the server reads, or keys of a Transit engine (OpenBao, Vault) or of AWS KMS that never leave them |
+| Key encryption keys | outside the database, behind the `kc_storage::KeyEncryptionKey` port: key files the server reads, or keys of a Transit engine (OpenBao, Vault), AWS KMS or Google Cloud KMS that never leave them |
 | Stored form | `$kc-sealed$v1$<data key version>$<base64url(nonce, ciphertext, tag)>` |
 | Binding | a sealed value opens only for `kc-sealed$v1$<tenant id>$<data key version>`, a wrapped data key unwraps only for `kc-data-key$v1$<tenant id>$<version>`: values copied into another tenant's rows do not open |
 
@@ -382,7 +382,50 @@ The Helm chart sets a key up with `encryption.awsKms` (`key`, `region`, `roleArn
 `sts.amazonaws.com`, which works on EKS without its pod identity webhook and on any cluster
 whose OIDC issuer IAM trusts.
 
-Keycloak has nothing like it; Google Cloud KMS and Azure Key Vault are to come.
+Keycloak has nothing like it.
+
+### Keys in Google Cloud KMS
+
+A symmetric key of Google Cloud KMS wraps data keys without ever leaving KMS.
+
+```toml
+[storage.encryption.key]
+id = "gcp-1"
+
+[storage.encryption.key.gcp_kms]
+key = "projects/acme-iam/locations/europe-west3/keyRings/kikkuroku/cryptoKeys/kek"
+# endpoint = "https://cloudkms-europe-west3.p.googleapis.com"   # default: cloudkms.googleapis.com
+# ca_file = "/run/secrets/proxy-ca.pem"
+# timeout_secs = 5
+credentials = { method = "metadata" }   # GKE Workload Identity, Compute Engine
+# or: credentials = { method = "service_account", key_file = "/run/secrets/kek-sa.json" }
+```
+
+- **Wrapping** is KMS's `encrypt` on the key (its primary version) with the data key as
+  plaintext and the context (`kc-data-key$v1$<tenant id>$<version>`) as additional authenticated
+  data, so a wrapped data key unwraps only for its tenant and version; the stored form is KMS's
+  ciphertext, which names the key version. Unwrapping is `decrypt` with the same data. The
+  caller needs `roles/cloudkms.cryptoKeyEncrypterDecrypter` on the key, nothing else.
+- **Credentials.** `metadata` takes the access tokens of the metadata server
+  (`http://metadata.google.internal`, or `endpoint`), as Compute Engine and GKE Workload Identity
+  give them. `service_account` reads a service account's JSON key file at startup and exchanges
+  assertions signed with its key (RS256, `kid` the key's id, the `cloudkms` scope) for access
+  tokens at the file's `token_uri` (RFC 7523), signing off the async threads. Tokens are kept
+  until two thirds of their life passed, and replaced once when KMS refuses one (401).
+  Workload identity federation outside Google Cloud (`external_account` files) is not read.
+- **Failures.** KMS not reached, a timeout, a 5xx or 429 answer, or a status of
+  `UNAVAILABLE`, `RESOURCE_EXHAUSTED`, `DEADLINE_EXCEEDED` or `INTERNAL` are
+  `ErrorKind::Unavailable` (503, retryable); refusals (`PERMISSION_DENIED`, a ciphertext that
+  does not open for the data, a disabled key version) are `ErrorKind::Encryption`.
+- **Rotation.** Rotating the key in KMS needs nothing here: new data keys are wrapped with the
+  new primary version, older versions still decrypt theirs while enabled. Moving to another key
+  works as for the other sources, with `previous` and `kc-server rekey`.
+
+The Helm chart sets a key up with `encryption.gcpKms` (`key`, optionally `endpoint`), taking
+tokens from the metadata server: the release's service account is bound to a Google service
+account (Workload Identity) or granted the role itself.
+
+Keycloak has nothing like it; Azure Key Vault is to come.
 
 ### Rekeying
 
@@ -411,8 +454,8 @@ Rotating the key encryption key: add the new key file, configure it as `key` wit
 run `kc-server rekey` to seal the secrets stored before.
 
 Not done yet: deleting data keys nothing is sealed with any more, rekeying on a schedule, key
-encryption keys in Google Cloud KMS and Azure Key Vault. Not sealed yet: settings of custom
-components (string maps of extensions).
+encryption keys in Azure Key Vault. Not sealed yet: settings of custom components (string maps
+of extensions).
 
 Logins keep secrets apart from their other notes (`AuthenticationSession::secret_notes`): the
 seed of a code generator being set up (Keycloak's `totpSecret` note) and the nonce and PKCE

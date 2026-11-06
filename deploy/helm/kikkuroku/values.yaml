@@ -92,6 +92,17 @@ encryption:
     endpoint: ""
     # The audience of the token the pods present, as the cluster's OIDC provider is registered.
     audience: sts.amazonaws.com
+  # A key of Google Cloud KMS in place of `secret.keyEncryptionKey`. The pods take the access
+  # tokens of the metadata server, as GKE Workload Identity gives them: bind the release's
+  # service account to a Google service account with `roles/cloudkms.cryptoKeyEncrypterDecrypter`
+  # on the key (`serviceAccount.annotations` with `iam.gke.io/gcp-service-account`), or grant
+  # the role to the Kubernetes service account's principal.
+  gcpKms:
+    # projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>; empty: another
+    # key source.
+    key: ""
+    # e.g. a Private Service Connect endpoint; empty: cloudkms.googleapis.com.
+    endpoint: ""
 
 bootstrap:
   adminUsername: admin

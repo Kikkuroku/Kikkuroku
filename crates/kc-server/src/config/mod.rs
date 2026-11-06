@@ -3,6 +3,7 @@ mod aws_kms;
 mod components;
 mod defaults;
 mod encryption;
+mod gcp_kms;
 mod health;
 mod impersonation;
 mod jobs;
@@ -34,6 +35,7 @@ pub use self::administration::{
 };
 pub use self::aws_kms::{AwsCredentialsConfig, AwsKmsConfig, AwsName, AwsRegion};
 pub use self::components::{ComponentsConfig, RealmComponentsConfig, RegistryConfig};
+pub use self::gcp_kms::{GcpCredentialsConfig, GcpKeyName, GcpKmsConfig};
 pub use self::encryption::{
     EncryptionConfig, KeyConfig, KeyId, KeySource, MAX_KEY_ID_CHARS, TransitAuth, TransitConfig,
     TransitPath,
