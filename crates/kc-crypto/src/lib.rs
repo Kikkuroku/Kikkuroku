@@ -44,6 +44,6 @@ pub use secret::{
     generate_secret, hash_secret, secret_mac, verifiable_secret_hash, verify_secret,
     verify_secret_mac,
 };
-pub use token_hash::{fingerprint, s256_challenge, sha256_hex, token_hash};
+pub use token_hash::{fingerprint, s256_challenge, same_bytes, sha256, sha256_hex, token_hash};
 pub use verifier::{Argon2Verifier, HashVerifier, HashVerifiers, Pbkdf2Verifier};
 pub use zeroize::Zeroizing;

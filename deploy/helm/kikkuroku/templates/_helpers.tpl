@@ -70,11 +70,20 @@ app.kubernetes.io/component: server
 {{- if and .Values.encryption.enabled .Values.encryption.gcpKms.key }}true{{ end }}
 {{- end }}
 
+{{- define "kikkuroku.azureKeyVault" -}}
+{{- if and .Values.encryption.enabled .Values.encryption.azureKeyVault.vault }}true{{ end }}
+{{- end }}
+
+{{/* Where the token the pods present to Microsoft Entra ID is mounted. */}}
+{{- define "kikkuroku.azureTokenPath" -}}
+/var/run/secrets/azure
+{{- end }}
+
 {{/* Whether a service outside the release holds the key encryption key. */}}
 {{- define "kikkuroku.externalKey" -}}
-{{- $sources := compact (list (include "kikkuroku.transit" .) (include "kikkuroku.awsKms" .) (include "kikkuroku.gcpKms" .)) }}
+{{- $sources := compact (list (include "kikkuroku.transit" .) (include "kikkuroku.awsKms" .) (include "kikkuroku.gcpKms" .) (include "kikkuroku.azureKeyVault" .)) }}
 {{- if gt (len $sources) 1 }}
-{{- fail "set one of encryption.transit.address, encryption.awsKms.key and encryption.gcpKms.key" }}
+{{- fail "set one of encryption.transit.address, encryption.awsKms.key, encryption.gcpKms.key and encryption.azureKeyVault.vault" }}
 {{- end }}
 {{- if $sources }}true{{ end }}
 {{- end }}
@@ -126,6 +135,14 @@ app.kubernetes.io/component: server
 {{- $kms := dict "key" .key "credentials" (dict "method" "metadata") }}
 {{- with .endpoint }}{{ $_ := set $kms "endpoint" . }}{{ end }}
 {{- $key = dict "id" (toString $.Values.encryption.keyId) "gcp_kms" $kms }}
+{{- end }}
+{{- end }}
+{{- with .Values.encryption.azureKeyVault }}
+{{- if .vault }}
+{{- $credentials := dict "method" "workload_identity" "tenant_id" (required "encryption.azureKeyVault.tenantId is required with a key vault" .tenantId) "client_id" (required "encryption.azureKeyVault.clientId is required with a key vault" .clientId) "token_file" (printf "%s/token" (include "kikkuroku.azureTokenPath" $)) }}
+{{- $vault := dict "vault" .vault "key" .key "credentials" $credentials }}
+{{- with .resource }}{{ $_ := set $vault "resource" . }}{{ end }}
+{{- $key = dict "id" (toString $.Values.encryption.keyId) "azure_key_vault" $vault }}
 {{- end }}
 {{- end }}
 {{- $_ := set $storage "encryption" (dict "key" $key) }}

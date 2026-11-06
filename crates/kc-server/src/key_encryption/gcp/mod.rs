@@ -3,7 +3,6 @@
 mod account;
 mod failure;
 mod metadata;
-mod tokens;
 mod vocabulary;
 
 use std::fmt;
@@ -14,20 +13,19 @@ use chrono::Utc;
 use kc_crypto::{Zeroizing, base64, from_base64};
 use kc_model::Secret;
 use kc_storage::{KeyEncryptionKey, StorageError, StorageResult};
-use reqwest::header::HeaderValue;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 use self::account::ServiceAccount;
-use self::failure::Failure;
+use self::failure::{Failure, of};
 use self::metadata::Metadata;
-use self::tokens::{TokenSource, Tokens};
 use self::vocabulary::{
-    API_VERSION, AUTHORIZATION, BEARER, DECRYPT, DEFAULT_ENDPOINT, DEFAULT_METADATA, ENCRYPT,
+    API_VERSION, AUTHORIZATION, DECRYPT, DEFAULT_ENDPOINT, DEFAULT_METADATA, ENCRYPT,
     METHOD_SEPARATOR, PATH_SEPARATOR,
 };
 use super::answer::answer;
+use super::tokens::{TokenSource, Tokens, bearer};
 use super::trust::authorities;
 use crate::config::{GcpCredentialsConfig, GcpKmsConfig, KeyId};
 use crate::outbound;
@@ -143,19 +141,9 @@ impl GcpKmsKey {
             serde_json::from_slice(&answer.body)
                 .map_err(|error| Failure::Rejected(format!("{UNREADABLE}: {error}")))
         } else {
-            Err(failure::of(answer.status, &answer.body))
+            Err(of(answer.status, &answer.body))
         }
     }
-}
-
-/// `token` as an `Authorization` header that is never logged.
-fn bearer(token: &Secret) -> Result<HeaderValue, Failure> {
-    HeaderValue::from_str(&format!("{BEARER} {}", token.expose()))
-        .map(|mut value| {
-            value.set_sensitive(true);
-            value
-        })
-        .map_err(|_| Failure::Rejected(UNSENDABLE_TOKEN.to_owned()))
 }
 
 impl fmt::Debug for GcpKmsKey {
@@ -201,7 +189,6 @@ impl KeyEncryptionKey for GcpKmsKey {
 }
 
 const UNREADABLE: &str = "the answer of KMS is unreadable";
-const UNSENDABLE_TOKEN: &str = "the access token holds characters a header cannot";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -225,17 +212,4 @@ struct Encrypted {
 #[derive(Deserialize)]
 struct Decrypted {
     plaintext: String,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn access_tokens_go_out_as_headers_that_are_never_logged() {
-        let header = bearer(&Secret::new("ya29.token")).ok().unwrap();
-        assert!(header.is_sensitive());
-        assert_eq!(header.to_str().ok(), Some("Bearer ya29.token"));
-        assert!(bearer(&Secret::new("line\nbreak")).is_err());
-    }
 }

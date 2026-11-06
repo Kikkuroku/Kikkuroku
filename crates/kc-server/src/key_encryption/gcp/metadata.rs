@@ -4,10 +4,10 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use url::Url;
 
-use super::failure::Failure;
-use super::tokens::{Token, TokenSource, token};
+use super::failure::{self, Failure};
 use super::vocabulary::{GOOGLE, METADATA_FLAVOR, METADATA_TOKEN};
 use crate::key_encryption::answer::answer;
+use crate::key_encryption::tokens::{Token, TokenSource, token};
 
 /// The token of the instance's or pod's service account the metadata server at its endpoint
 /// gives.
@@ -32,6 +32,6 @@ impl TokenSource for Metadata {
             .client
             .get(self.token.clone())
             .header(METADATA_FLAVOR, GOOGLE);
-        token(&answer(request).await?)
+        token(&answer(request).await?, failure::of)
     }
 }

@@ -1,17 +1,22 @@
-//! Access tokens for requests to KMS, kept until two thirds of their life passed.
+//! OAuth 2.0 access tokens for requests to a key service, kept until two thirds of their life
+//! passed.
 
 use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use kc_model::Secret;
-use serde::Deserialize;
+use reqwest::StatusCode;
+use reqwest::header::HeaderValue;
+use serde::{Deserialize, Deserializer};
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
-use super::failure::{self, Failure};
-use super::vocabulary::RENEWED_AFTER;
-use crate::key_encryption::answer::Answer;
+use super::answer::Answer;
+use super::failure::Failure;
+
+/// Tokens are renewed once this share of their life passed: two thirds.
+const RENEWED_AFTER: (u32, u32) = (2, 3);
 
 /// Where access tokens come from.
 #[async_trait]
@@ -24,16 +29,46 @@ pub(super) trait TokenSource: Send + Sync {
 #[derive(Deserialize)]
 pub(super) struct Token {
     access_token: Secret,
+    /// A number, or a string of one, as Azure's instance metadata service sends it.
+    #[serde(deserialize_with = "seconds")]
     expires_in: u64,
 }
 
-/// The token an answer of a token endpoint gives, or why it gives none.
-pub(super) fn token(answer: &Answer) -> Result<Token, Failure> {
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Seconds {
+    Number(u64),
+    Text(String),
+}
+
+fn seconds<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
+    match Seconds::deserialize(deserializer)? {
+        Seconds::Number(seconds) => Ok(seconds),
+        Seconds::Text(text) => text.parse().map_err(serde::de::Error::custom),
+    }
+}
+
+/// `token` as an `Authorization` header that is never logged.
+pub(super) fn bearer(token: &Secret) -> Result<HeaderValue, Failure> {
+    HeaderValue::from_str(&format!("{BEARER} {}", token.expose()))
+        .map(|mut value| {
+            value.set_sensitive(true);
+            value
+        })
+        .map_err(|_| Failure::Rejected(UNSENDABLE_TOKEN.to_owned()))
+}
+
+/// The token an answer of a token endpoint gives, or why it gives none: `refused` tells what an
+/// error answer means.
+pub(super) fn token(
+    answer: &Answer,
+    refused: fn(StatusCode, &[u8]) -> Failure,
+) -> Result<Token, Failure> {
     if answer.status.is_success() {
         serde_json::from_slice(&answer.body)
             .map_err(|error| Failure::Rejected(format!("{UNREADABLE}: {error}")))
     } else {
-        Err(failure::of(answer.status, &answer.body))
+        Err(refused(answer.status, &answer.body))
     }
 }
 
@@ -95,6 +130,8 @@ fn renewal_at(expires_in: u64, now: Instant) -> Instant {
 }
 
 const UNREADABLE: &str = "the answer of the token endpoint is unreadable";
+const UNSENDABLE_TOKEN: &str = "the access token holds characters a header cannot";
+const BEARER: &str = "Bearer";
 
 #[cfg(test)]
 mod tests {
@@ -114,6 +151,32 @@ mod tests {
                 expires_in: 3600,
             })
         }
+    }
+
+    #[test]
+    fn access_tokens_go_out_as_headers_that_are_never_logged() {
+        let header = bearer(&Secret::new("ya29.token")).ok().unwrap();
+        assert!(header.is_sensitive());
+        assert_eq!(header.to_str().ok(), Some("Bearer ya29.token"));
+        assert!(bearer(&Secret::new("line\nbreak")).is_err());
+    }
+
+    #[test]
+    fn lifetimes_are_numbers_or_strings_of_one() {
+        let read = |json: &str| {
+            serde_json::from_str::<Token>(json)
+                .map(|token| token.expires_in)
+                .ok()
+        };
+        assert_eq!(
+            read(r#"{"access_token": "t", "expires_in": 3599}"#),
+            Some(3599)
+        );
+        assert_eq!(
+            read(r#"{"access_token": "t", "expires_in": "3599"}"#),
+            Some(3599)
+        );
+        assert_eq!(read(r#"{"access_token": "t", "expires_in": "soon"}"#), None);
     }
 
     #[test]

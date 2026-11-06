@@ -239,7 +239,7 @@ writes, transparently to the core and the other backends:
 | Sealed | every `kc_model::Secret` a row holds: the realm's SMTP password and `XOAUTH2` client secret, its identifier secret, identity provider client secrets and private keys, LDAP bind passwords, OTP seeds, realm key material, stored brokered tokens, the subject and bodies of queued e-mails (action links, codes), and the secret notes of logins |
 | Cipher | AES-256-GCM-SIV (RFC 8452) with a random 96-bit nonce per value (`kc_crypto::SealingKey`); a repeated nonce reveals no more than that two values were equal |
 | Data keys | one per tenant, versioned (`data_keys`), made on the tenant's first transaction and stored only wrapped |
-| Key encryption keys | outside the database, behind the `kc_storage::KeyEncryptionKey` port: key files the server reads, or keys of a Transit engine (OpenBao, Vault), AWS KMS or Google Cloud KMS that never leave them |
+| Key encryption keys | outside the database, behind the `kc_storage::KeyEncryptionKey` port: key files the server reads, or keys of a Transit engine (OpenBao, Vault), AWS KMS, Google Cloud KMS or Azure Key Vault that never leave them |
 | Stored form | `$kc-sealed$v1$<data key version>$<base64url(nonce, ciphertext, tag)>` |
 | Binding | a sealed value opens only for `kc-sealed$v1$<tenant id>$<data key version>`, a wrapped data key unwraps only for `kc-data-key$v1$<tenant id>$<version>`: values copied into another tenant's rows do not open |
 
@@ -425,7 +425,54 @@ The Helm chart sets a key up with `encryption.gcpKms` (`key`, optionally `endpoi
 tokens from the metadata server: the release's service account is bound to a Google service
 account (Workload Identity) or granted the role itself.
 
-Keycloak has nothing like it; Azure Key Vault is to come.
+Keycloak has nothing like it.
+
+### Keys in Azure Key Vault
+
+An RSA key of an Azure key vault or managed HSM wraps data keys without ever leaving the vault.
+
+```toml
+[storage.encryption.key]
+id = "azure-1"
+
+[storage.encryption.key.azure_key_vault]
+vault = "https://acme-iam.vault.azure.net"
+key = "kikkuroku"                 # an RSA key (2048 bits or more)
+# resource = "https://vault.azure.net"   # default: the vault's host without its name
+# authority = "https://login.microsoftonline.us"   # default: login.microsoftonline.com
+# ca_file = "/run/secrets/proxy-ca.pem"
+# timeout_secs = 5
+credentials = { method = "workload_identity", tenant_id = "acme.onmicrosoft.com", client_id = "0b1c2d3e-…", token_file = "/var/run/secrets/azure/tokens/azure-identity-token" }
+# or: credentials = { method = "managed_identity" }   # optionally client_id of a user-assigned one
+# or: credentials = { method = "client_secret", tenant_id = "…", client_id = "…", client_secret = "file:/run/secrets/kek-client-secret" }
+```
+
+- **Wrapping** is the vault's `wrapkey` with RSA-OAEP-256. RSA-OAEP takes no associated data,
+  so what is wrapped is the SHA-256 of the context (`kc-data-key$v1$<tenant id>$<version>`)
+  followed by the data key; unwrapping (`unwrapkey` on the key version that wrapped it) checks
+  the digest in constant time, so a wrapped data key unwraps only for its tenant and version.
+  The stored form is `<key version>:<ciphertext>`, as the vault answers them. The caller needs
+  `wrapKey` and `unwrapKey` on the key (the role `Key Vault Crypto User`), nothing else.
+- **Credentials.** `workload_identity` presents the federated token in `token_file` (read at
+  every renewal) as the client assertion of `client_id`, as AKS workload identities do;
+  `client_secret` an application's secret; both at Microsoft Entra ID's v2.0 token endpoint of
+  `tenant_id`, for the scope `<resource>/.default`. `managed_identity` takes the tokens of the
+  instance metadata service (`http://169.254.169.254`, or `endpoint`) for `resource`. Tokens are
+  kept until two thirds of their life passed, and replaced once when the vault refuses one (401).
+  `resource` is needed when the vault's host does not tell it, e.g. behind a private endpoint.
+- **Failures.** The vault or Entra ID not reached, a timeout, a 5xx or 429 answer are
+  `ErrorKind::Unavailable` (503, retryable); refusals (403, a disabled key, a ciphertext the key
+  does not open, a digest of another context) are `ErrorKind::Encryption`.
+- **Rotation.** A new key version wraps new data keys; data keys keep the version that wrapped
+  them, which unwraps them while it is enabled. Moving to another key works as for the other
+  sources, with `previous` and `kc-server rekey`.
+
+The Helm chart sets a key up with `encryption.azureKeyVault` (`vault`, `key`, `tenantId`,
+`clientId`, optionally `resource`): the pods present a projected service account token with the
+audience `api://AzureADTokenExchange` as the application's client assertion, which needs a
+federated credential for the release's service account and no webhook.
+
+Keycloak has nothing like it.
 
 ### Rekeying
 
@@ -453,9 +500,8 @@ Rotating the key encryption key: add the new key file, configure it as `key` wit
 `kc-server rekey --rotate-data-keys`. Encryption for an existing database: configure `key`, then
 run `kc-server rekey` to seal the secrets stored before.
 
-Not done yet: deleting data keys nothing is sealed with any more, rekeying on a schedule, key
-encryption keys in Azure Key Vault. Not sealed yet: settings of custom components (string maps
-of extensions).
+Not done yet: deleting data keys nothing is sealed with any more, rekeying on a schedule. Not
+sealed yet: settings of custom components (string maps of extensions).
 
 Logins keep secrets apart from their other notes (`AuthenticationSession::secret_notes`): the
 seed of a code generator being set up (Keycloak's `totpSecret` note) and the nonce and PKCE

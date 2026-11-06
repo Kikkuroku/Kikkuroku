@@ -35,6 +35,17 @@ pub fn fingerprint(content: &[u8]) -> String {
     base64url(digest(&SHA256, content).as_ref())
 }
 
+/// The SHA-256 of `content`.
+pub fn sha256(content: &[u8]) -> Vec<u8> {
+    digest(&SHA256, content).as_ref().to_vec()
+}
+
+/// Whether `left` and `right` are the same bytes, in time that tells nothing about where they
+/// differ.
+pub fn same_bytes(left: &[u8], right: &[u8]) -> bool {
+    aws_lc_rs::constant_time::verify_slices_are_equal(left, right).is_ok()
+}
+
 /// The SHA-256 of `content` in lowercase hexadecimal, as OCI digests spell it.
 pub fn sha256_hex(content: &[u8]) -> String {
     HEXLOWER.encode(digest(&SHA256, content).as_ref())
@@ -48,6 +59,17 @@ pub fn s256_challenge(verifier: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn digests_and_comparisons() {
+        assert_eq!(
+            HEXLOWER.encode(&sha256(b"abc")),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert!(same_bytes(b"kek", b"kek"));
+        assert!(!same_bytes(b"kek", b"key"));
+        assert!(!same_bytes(b"kek", b"keks"));
+    }
 
     #[test]
     fn matches_the_oidc_example() {

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::aws_kms::AwsKmsConfig;
+use super::azure_key_vault::AzureKeyVaultConfig;
 use super::defaults;
 use super::gcp_kms::GcpKmsConfig;
 
@@ -41,6 +42,11 @@ pub enum KeySource {
     /// A key of Google Cloud KMS, which wraps and unwraps data keys itself: the key never leaves
     /// KMS.
     GcpKms { gcp_kms: Box<GcpKmsConfig> },
+    /// An RSA key of an Azure key vault or managed HSM, which wraps and unwraps data keys
+    /// itself: the key never leaves the vault.
+    AzureKeyVault {
+        azure_key_vault: Box<AzureKeyVaultConfig>,
+    },
 }
 
 /// A key of a Transit secrets engine, and how to reach it.

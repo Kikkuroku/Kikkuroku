@@ -177,6 +177,44 @@ fn storage_encryption_keys_come_from_the_file_and_the_environment() {
     clippy::result_large_err,
     reason = "figment::Jail returns figment errors"
 )]
+fn azure_key_vault_keys_take_their_secret_from_a_reference() {
+    Jail::expect_with(|jail| {
+        jail.create_file("client-secret", "s3cret\n")?;
+        jail.create_file(
+            CONFIG_FILE,
+            "[storage]\nkind = \"postgres\"\nurl = \"postgres://db\"\n[storage.encryption.key]\nid = \"azure-1\"\n[storage.encryption.key.azure_key_vault]\nvault = \"https://acme-iam.vault.azure.net\"\nkey = \"kikkuroku\"\ncredentials = { method = \"client_secret\", tenant_id = \"acme.onmicrosoft.com\", client_id = \"0b1c2d3e\", client_secret = \"file:client-secret\" }\n",
+        )?;
+        let config: ServerConfig = ServerConfig::figment(Some(Path::new(CONFIG_FILE))).extract()?;
+        let StorageConfig::Postgres {
+            encryption: Some(encryption),
+            ..
+        } = config.storage
+        else {
+            return Err("no encryption".into());
+        };
+        let KeySource::AzureKeyVault { azure_key_vault } = encryption.key.source else {
+            return Err("an Azure key".into());
+        };
+        let name = |name: &str| AzureName::try_from(name.to_owned()).unwrap();
+        assert_eq!(
+            azure_key_vault.credentials,
+            AzureCredentialsConfig::ClientSecret {
+                tenant_id: name("acme.onmicrosoft.com"),
+                client_id: name("0b1c2d3e"),
+                client_secret: Secret::new("s3cret"),
+            }
+        );
+        assert_eq!(azure_key_vault.key, name("kikkuroku"));
+        assert_eq!(azure_key_vault.resource, None);
+        Ok(())
+    });
+}
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
 fn gcp_kms_keys_come_from_the_environment() {
     Jail::expect_with(|jail| {
         jail.create_file(
