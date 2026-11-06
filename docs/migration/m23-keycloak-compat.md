@@ -1,7 +1,8 @@
 # M23 — Keycloak compatibility profile (`kc-admin-compat`)
 
 Opt-in pieces that let applications built against Keycloak run unchanged. The core and the
-native APIs stay as they are; everything here sits at the edges.
+native APIs stay as they are; everything here sits at the edges. What applications change when
+they move: [migrating-applications.md](../migrating-applications.md).
 
 ## Admin REST API
 
