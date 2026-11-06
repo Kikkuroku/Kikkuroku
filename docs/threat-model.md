@@ -2,8 +2,8 @@
 
 One entry per surface (M22 in `ROADMAP.md`). An entry names what crosses the surface, what is
 defended and against whom, each threat with what stops it and what shows it does, and what
-remains open. Entries so far: WebAssembly components. To come: login pages, the token
-endpoint, the admin API, brokering, SAML and LDAP.
+remains open. Entries so far: WebAssembly components, OAuth endpoints. To come: login pages,
+the admin API, brokering, SAML and LDAP.
 
 ## WebAssembly components
 
@@ -115,3 +115,75 @@ Three fuzz targets cover the boundary ([testing](testing.md#fuzzing)):
 - **wasmtime's own vulnerabilities.** Keeping it current is part of the supply-chain work in M22.
 - **Who published a component.** A digest proves the bytes are the ones pinned, not who built
   them. Signatures (cosign) come with the supply-chain work of M22.
+
+## OAuth endpoints
+
+The authorization endpoint (with pushed requests and request objects) and the token endpoint
+of every realm (`kc-oidc`, [m6-oidc.md](migration/m6-oidc.md),
+[m17-registration-policies.md](migration/m17-registration-policies.md),
+[m18-grants.md](migration/m18-grants.md)). The entry follows the threats of RFC 9700, the
+OAuth 2.0 Security Best Current Practice.
+
+### What crosses
+
+| From | Read by |
+|---|---|
+| Authorization requests: query parameters, pushed requests, request objects (signed or encrypted JWTs) | `authorize::request`, `authorize::object`, the login service |
+| Token requests: grant parameters, client authentication (secrets, assertions, TLS client certificates), DPoP proofs | `grant::*`, `client_auth`, `dpop` |
+| Codes, refresh tokens, device and backchannel codes, assertions of identity providers | the grants, which take them from single-use entries or verify them |
+
+Out of it go authorization responses (to the redirect URI, by query, fragment, form post or as a
+signed JWT) and tokens.
+
+### Assets
+
+- **Users' accounts and sessions** at every client of the realm.
+- **Tokens:** access, refresh and ID tokens, and the codes they are exchanged for.
+- **Clients' credentials.**
+- **The server's origin and its login pages,** which every tenant's users trust.
+
+### Threats
+
+| Threat (RFC 9700) | Mitigation | Shown by |
+|---|---|---|
+| Insufficient redirect URI validation (4.1) | <ul><li>Redirect URIs match exactly, as parsed URLs; no wildcards. A loopback redirect URI of a native app matches on any port, the exception the BCP allows.</li><li>An unregistered redirect URI or an unknown client is shown an error page; nothing is redirected.</li><li>Dynamically registered clients' redirect URIs are checked by client policies (`SecureClientUris`).</li></ul> | `authorize::redirect` tests; `authorize::request::untrusted_clients_and_redirects_are_shown_not_redirected`, `native_apps_name_the_port_they_listen_on`; `client_policy` tests |
+| Credential leakage via `Referer` and browser history (4.2, 4.3) | <ul><li>Only the code flow: no tokens in front-channel URLs.</li><li>Login pages send `Referrer-Policy: same-origin` and load nothing from other origins.</li><li>Codes are single-use and live 60 s by default.</li></ul> | `browser::browsers_sign_in_and_clients_exchange_the_code` |
+| Mix-up (4.4) | <ul><li>Every authorization response carries `iss` (RFC 9207); discovery says so.</li><li>Each realm has its own issuer and endpoints.</li></ul> | `authorize::response` tests; `oidc::discovery_describes_the_realm` |
+| Authorization code injection, CSRF (4.5, 4.7) | <ul><li>PKCE with `S256` only, required for public clients and for clients that ask for it; `plain` is refused.</li><li>A code is bound to its client and redirect URI, and to the DPoP key its request named (`dpop_jkt`).</li><li>A code presented again revokes the refresh token family its first redemption started.</li></ul> | `pkce` tests; `authorize::request::public_clients_need_pkce`; `grants::authorization_code_is_exchanged_once_with_pkce`, `codes_with_dpop_jkt_need_a_proof_of_that_key` |
+| PKCE downgrade (4.8) | <ul><li>A `code_verifier` for a code issued without a challenge is refused.</li></ul> | `pkce` tests |
+| Access token leakage at and misuse by resource servers (4.9, 4.10) | <ul><li>Sender-constrained tokens: DPoP (RFC 9449) and certificate-bound tokens (RFC 8705), required per client.</li><li>Audience restriction with resource indicators (RFC 8707).</li><li>DPoP proofs are single-use.</li></ul> | `dpop` and `mtls` tests; `dpop::proofs_name_their_key_and_are_used_once`; `resources` tests |
+| Open redirectors (4.11) | <ul><li>Errors before the client and its redirect URI are known show a page.</li><li>Logout redirects only to registered post-logout redirect URIs.</li></ul> | `authorize::request::untrusted_clients_and_redirects_are_shown_not_redirected`; `logout::request::redirects_need_a_client_and_an_exactly_registered_uri` |
+| 307 redirects (4.12) | <ul><li>Sign-in pages answer form posts with `303 See Other` or `302 Found`, never `307`. The only `307` sends a tenant's alias domain to its canonical domain, the same tenant.</li></ul> | `browser::browsers_sign_in_and_clients_exchange_the_code` |
+| TLS-terminating proxies (4.13) | <ul><li>Forwarded headers count only from trusted proxies; client certificates only from a trusted proxy's header.</li></ul> | `proxies` tests (`untrusted_peers_are_the_client_whatever_they_forward`); `mtls` tests |
+| Refresh token protection (4.14) | <ul><li>Refresh tokens are bound to their client and client session, and to the DPoP key of public clients.</li><li>Public clients' refresh tokens that no key binds always rotate; rotation is per token family.</li><li>A rotated token presented again revokes its family.</li></ul> | `rotation` tests; `refresh_rotation` tests; `concurrency::client_sessions` |
+| Assertions of identity providers (JWT bearer grant, RFC 7523) | <ul><li>An identity provider's assertion is exchanged once, unless the provider is configured to allow replays.</li></ul> | `jwt_bearer::assertions_are_exchanged_once_unless_the_provider_allows_replays` |
+| Client impersonating a resource owner (4.15) | <ul><li>Service accounts are users of their own, with ids no other user has; `sub` of a client credentials token is the service account.</li></ul> | `oidc::client_credentials_tokens_can_be_introspected_and_revoked` |
+| Clickjacking (4.16) | <ul><li>`X-Frame-Options: SAMEORIGIN` and `frame-ancestors 'self'` by default, per realm.</li></ul> | `browser::browsers_sign_in_and_clients_exchange_the_code` |
+| Implicit grant, resource owner password credentials (2.1.2, 2.4) | <ul><li>Neither is implemented: `response_type` is `code` only, and the password grant is unknown.</li></ul> | `authorize::request::protocol_errors_go_back_to_the_client` |
+| Client authentication | <ul><li>Secrets are stored hashed, so `client_secret_jwt`, which needs them in plain text, is not offered.</li><li>`private_key_jwt`, `tls_client_auth` and `self_signed_tls_client_auth`; client assertions are single-use.</li><li>Certificate headers count only from `http.proxies.trusted`.</li></ul> | `client_auth` tests; `oidc::private_key_jwt_clients_authenticate_with_remote_keys` (a replayed assertion is refused); `mtls` tests |
+
+The analysis behind this entry found and fixed the following.
+
+- **Refresh tokens of public clients could be neither sender-constrained nor rotated**: the
+  realm's default policy (`Reusable`) applied to them, against 4.14's MUST (#578).
+- **Presenting a rotated refresh token again only refused it,** so a thief who refreshed first
+  kept going (#578).
+- **Rotation kept one chain per client session,** and every completed authorization reset it:
+  two tabs, or a silent renewal, made the earlier chain stale. Rotation is per family now (#578).
+- **A replayed authorization code left the tokens of its first redemption valid** (4.5, RFC 6749
+  section 4.1.2) (#580).
+- **Loopback redirect URIs of native apps matched on their registered port only,** although
+  RFC 8252 requires any port (#581).
+- **The code exchange required `redirect_uri` even when the authorization request left it
+  out,** and compared it as text (#582).
+
+### Open
+
+- **Confidential clients without PKCE.** PKCE is required for public clients only; a
+  confidential client that does not set `require_pkce` relies on its client authentication and
+  the OpenID Connect `nonce` against code injection, as 4.5.3 allows.
+- **Malicious clients as redirectors.** A client registered with a phishing redirect URI can use
+  the server's error redirects to send users there (4.11.2). Anonymous dynamic registration
+  takes requests from trusted hosts only, none by default; otherwise registering needs an
+  initial access token an administrator handed out. Client policies (`SecureClientUris`) decide
+  which redirect URIs registration takes.
