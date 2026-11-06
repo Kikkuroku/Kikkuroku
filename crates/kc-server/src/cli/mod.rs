@@ -11,6 +11,7 @@ mod transfer;
 use std::error::Error;
 use std::io;
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
 use kc_admin_api::transfer::document_schema;
@@ -23,7 +24,7 @@ use self::rekey::{RekeyArgs, rekey};
 use self::serve::serve;
 use self::theme::{ThemeArgs, theme};
 use self::transfer::{ExportArgs, ImportArgs, export, import};
-use crate::components::ComponentCalls;
+use crate::components::{ComponentCalls, DefaultShares};
 use crate::extension::{self, Extension, Extensions};
 use crate::telemetry::init_tracing;
 use crate::{ServerConfig, components};
@@ -126,7 +127,8 @@ async fn run_command(
     match command {
         Command::Serve => Box::pin(serve(config, extensions)).await,
         Command::Import(args) => {
-            let providers = components::realms(&config, &extensions)?
+            let shares = Arc::new(DefaultShares(config.limits));
+            let providers = components::realms(&config, &extensions, shares)?
                 .imports(extensions.import_providers())
                 .with_default_limits(config.limits);
             Box::pin(import(config, args, &providers)).await

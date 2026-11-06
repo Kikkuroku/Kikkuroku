@@ -1029,7 +1029,9 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
       provider mappers and profile validations naming an installation, through the admin API)
       and imported (the mappers of realm and tenant documents, dry runs included)
 - [x] Tenants' components: quotas per tenant (installations, stored module bytes)
-- [ ] Tenants' components: limits per tenant
+- [x] Tenants' components: limits per tenant — `limits.extension_concurrency`,
+      `extension_cpu_millis`, `extension_memory_mib` (server defaults and each tenant's own): a
+      tenant's calls hold its own slots besides the runtime's and run with its CPU and memory
 - [x] Realm routes as components (world `route-component`, the server's own request and
       response records): the operator's and realms' components answer at
       `…/realms/{realm}/ext/{name}`, with the token's subject; credentials withheld, cookies and

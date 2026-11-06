@@ -1,8 +1,13 @@
-use std::num::NonZeroU32;
+mod kinds;
 
-use kc_model::{Limit, RequestRate, TenantLimits};
+use kc_model::TenantLimits;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+pub use self::kinds::{
+    QuotaRepresentation, RateLimitRepresentation, RequestRateRepresentation, ShareRepresentation,
+    Unlimited,
+};
 
 /// What a tenant may use where it differs from the server's defaults. Operators set it; every
 /// instance applies a change with the tenant's next request.
@@ -33,78 +38,18 @@ pub struct LimitsRepresentation {
     /// Bytes of component modules it may store across its realms; unset: the server's default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extension_module_bytes: Option<QuotaRepresentation>,
-}
-
-/// How many may be held at most, or `"unlimited"`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(untagged)]
-pub enum QuotaRepresentation {
-    AtMost(u64),
-    Unlimited(Unlimited),
-}
-
-impl From<Limit<u64>> for QuotaRepresentation {
-    fn from(limit: Limit<u64>) -> Self {
-        match limit {
-            Limit::At(most) => Self::AtMost(most),
-            Limit::Unlimited => Self::Unlimited(Unlimited::Unlimited),
-        }
-    }
-}
-
-impl From<QuotaRepresentation> for Limit<u64> {
-    fn from(quota: QuotaRepresentation) -> Self {
-        match quota {
-            QuotaRepresentation::AtMost(most) => Self::At(most),
-            QuotaRepresentation::Unlimited(Unlimited::Unlimited) => Self::Unlimited,
-        }
-    }
-}
-
-/// A rate of requests with a burst on top, or `"unlimited"`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(untagged)]
-pub enum RateLimitRepresentation {
-    Rate(RequestRateRepresentation),
-    Unlimited(Unlimited),
-}
-
-/// Up to `burst` requests at once, refilled at `perSecond`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RequestRateRepresentation {
-    pub per_second: NonZeroU32,
-    pub burst: NonZeroU32,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum Unlimited {
-    Unlimited,
-}
-
-impl From<Limit<RequestRate>> for RateLimitRepresentation {
-    fn from(limit: Limit<RequestRate>) -> Self {
-        match limit {
-            Limit::At(rate) => Self::Rate(RequestRateRepresentation {
-                per_second: rate.per_second,
-                burst: rate.burst,
-            }),
-            Limit::Unlimited => Self::Unlimited(Unlimited::Unlimited),
-        }
-    }
-}
-
-impl From<RateLimitRepresentation> for Limit<RequestRate> {
-    fn from(limit: RateLimitRepresentation) -> Self {
-        match limit {
-            RateLimitRepresentation::Rate(rate) => Self::At(RequestRate {
-                per_second: rate.per_second,
-                burst: rate.burst,
-            }),
-            RateLimitRepresentation::Unlimited(Unlimited::Unlimited) => Self::Unlimited,
-        }
-    }
+    /// Calls of its components running at once on each instance, at most the runtime's;
+    /// unset: the server's default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extension_concurrency: Option<ShareRepresentation>,
+    /// CPU milliseconds of each call of its components, at most the runtime's; unset: the
+    /// server's default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extension_cpu_millis: Option<ShareRepresentation>,
+    /// MiB of memory of each instance of its components, at most the runtime's; unset: the
+    /// server's default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extension_memory_mib: Option<ShareRepresentation>,
 }
 
 impl From<&TenantLimits> for LimitsRepresentation {
@@ -117,6 +62,9 @@ impl From<&TenantLimits> for LimitsRepresentation {
             users: limits.users.map(Into::into),
             extensions: limits.extensions.map(Into::into),
             extension_module_bytes: limits.extension_module_bytes.map(Into::into),
+            extension_concurrency: limits.extension_concurrency.map(Into::into),
+            extension_cpu_millis: limits.extension_cpu_millis.map(Into::into),
+            extension_memory_mib: limits.extension_memory_mib.map(Into::into),
         }
     }
 }
@@ -131,12 +79,19 @@ impl From<LimitsRepresentation> for TenantLimits {
             users: limits.users.map(Into::into),
             extensions: limits.extensions.map(Into::into),
             extension_module_bytes: limits.extension_module_bytes.map(Into::into),
+            extension_concurrency: limits.extension_concurrency.map(Into::into),
+            extension_cpu_millis: limits.extension_cpu_millis.map(Into::into),
+            extension_memory_mib: limits.extension_memory_mib.map(Into::into),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::num::NonZeroU32;
+
+    use kc_model::{Limit, RequestRate};
+
     use super::*;
 
     #[test]

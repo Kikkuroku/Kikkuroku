@@ -288,6 +288,7 @@ fn management_and_telemetry_are_configurable() {
         jail.set_env("KC_LIMITS__REALM_REQUESTS__BURST", "200");
         jail.set_env("KC_LIMITS__ADMIN_REQUESTS", "unlimited");
         jail.set_env("KC_LIMITS__USERS", "1000");
+        jail.set_env("KC_LIMITS__EXTENSION_CONCURRENCY", "2");
         let sampled: ServerConfig = ServerConfig::figment(Some(Path::new("kc.toml"))).extract()?;
         assert_eq!(sampled.telemetry.sample_ratio.get(), 0.25);
         assert_eq!(sampled.shutdown.delay_secs, 5);
@@ -304,6 +305,7 @@ fn management_and_telemetry_are_configurable() {
                 })),
                 admin_requests: Some(Limit::Unlimited),
                 users: Some(Limit::At(1_000)),
+                extension_concurrency: NonZeroU64::new(2).map(Limit::At),
                 ..TenantLimits::default()
             }
         );

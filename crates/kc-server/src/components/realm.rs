@@ -24,6 +24,8 @@ use tokio::sync::Semaphore;
 use super::answering::{ComponentRoutes, failure};
 use super::observed::Observed;
 use super::operator::{ComponentEvents, limits};
+use super::shares::TenantShares;
+use super::tenant_runtimes::TenantRuntimes;
 use super::{ComponentOrigin, MIB, RealmProviders, RealmRoutes, RouteFailure, RouteHandler};
 use crate::ServerConfig;
 use crate::email_events::EMAIL_LISTENER;
@@ -35,11 +37,12 @@ const MISMATCHED: &str = "the module's bytes do not hash to its name";
 const MISSING: &str = "the module of the installation is missing";
 
 /// The components realms install: none unless `components.realms.enabled`. They run with the
-/// realms' limits and never reach private networks; they cannot take the ids the server
-/// provides.
+/// realms' limits, within the share of their tenant `shares` tells, and never reach private
+/// networks; they cannot take the ids the server provides.
 pub fn realms(
     server: &ServerConfig,
     extensions: &Extensions,
+    shares: Arc<dyn TenantShares>,
 ) -> Result<RealmProviders, ExtensionError> {
     let config = &server.components;
     let realms = &config.realms;
@@ -75,7 +78,7 @@ pub fn realms(
         )
         .collect();
     let components = Arc::new(Realms {
-        runtime,
+        runtimes: TenantRuntimes::new(runtime, shares),
         module_limit: realms.module_max_bytes,
         provided,
         compiling: Semaphore::new(usize::try_from(realms.concurrency.get()).unwrap_or(usize::MAX)),
@@ -117,7 +120,7 @@ fn module(error: impl fmt::Display) -> Unresolved {
 /// stays among the most recently used, whichever realms install it; as many compile at once as
 /// calls run.
 struct Realms {
-    runtime: Arc<Runtime>,
+    runtimes: TenantRuntimes,
     module_limit: usize,
     provided: BTreeSet<ProviderId>,
     compiling: Semaphore,
@@ -139,7 +142,7 @@ impl Realms {
                     return Err(module(MISMATCHED));
                 }
                 let _slot = self.compiling.acquire().await.map_err(module)?;
-                Component::load(&self.runtime, hash.as_str(), bytes)
+                Component::load(self.runtimes.whole(), hash.as_str(), bytes)
                     .await
                     .map_err(module)
             })
@@ -233,9 +236,13 @@ impl RealmMappers for Realms {
         else {
             return Ok(None);
         };
-        ComponentMapper::new(Arc::clone(&self.runtime), component, &settings)
-            .map(|mapper| Some(Arc::new(mapper) as Arc<dyn CustomMapper>))
-            .map_err(MapperError::new)
+        ComponentMapper::new(
+            self.runtimes.of(realm.tenant_id()).await,
+            component,
+            &settings,
+        )
+        .map(|mapper| Some(Arc::new(mapper) as Arc<dyn CustomMapper>))
+        .map_err(MapperError::new)
     }
 }
 
@@ -258,9 +265,13 @@ impl RealmIdpMappers for Realms {
         else {
             return Ok(None);
         };
-        ComponentIdpMapper::new(Arc::clone(&self.runtime), component, &settings)
-            .map(|mapper| Some(Arc::new(mapper) as Arc<dyn CustomIdpMapper>))
-            .map_err(BrokerError::misconfigured)
+        ComponentIdpMapper::new(
+            self.runtimes.of(realm.tenant_id()).await,
+            component,
+            &settings,
+        )
+        .map(|mapper| Some(Arc::new(mapper) as Arc<dyn CustomIdpMapper>))
+        .map_err(BrokerError::misconfigured)
     }
 }
 
@@ -303,7 +314,7 @@ impl RealmValidators for Realms {
             return Ok(None);
         }
         ComponentValidator::new(
-            Arc::clone(&self.runtime),
+            self.runtimes.of(realm.tenant_id()).await,
             Arc::new(component),
             &extension.settings.exposed(),
         )
@@ -343,9 +354,13 @@ impl RealmSinks for Realms {
         else {
             return Ok(None);
         };
-        ComponentSink::new(Arc::clone(&self.runtime), component, &settings)
-            .map(|sink| Some(Arc::new(ComponentEvents(sink)) as Arc<dyn EventSink>))
-            .map_err(SinkError::permanent)
+        ComponentSink::new(
+            self.runtimes.of(realm.tenant_id()).await,
+            component,
+            &settings,
+        )
+        .map(|sink| Some(Arc::new(ComponentEvents(sink)) as Arc<dyn EventSink>))
+        .map_err(SinkError::permanent)
     }
 }
 
@@ -368,9 +383,13 @@ impl RealmRoutes for Realms {
         else {
             return Ok(None);
         };
-        ComponentRoute::new(Arc::clone(&self.runtime), component, &settings)
-            .map(|route| Some(Arc::new(ComponentRoutes(route)) as Arc<dyn RouteHandler>))
-            .map_err(|error| failure(&error))
+        ComponentRoute::new(
+            self.runtimes.of(realm.tenant_id()).await,
+            component,
+            &settings,
+        )
+        .map(|route| Some(Arc::new(ComponentRoutes(route)) as Arc<dyn RouteHandler>))
+        .map_err(|error| failure(&error))
     }
 }
 
@@ -413,6 +432,7 @@ impl InspectedComponent for Inspected {
 
 #[cfg(test)]
 mod tests {
+    use crate::components::DefaultShares;
     use crate::config::{ComponentsConfig, RealmComponentsConfig};
 
     use super::*;
@@ -433,7 +453,13 @@ mod tests {
             },
             ..ServerConfig::default()
         };
-        realms(&config, &Extensions::default()).unwrap().admin()
+        realms(
+            &config,
+            &Extensions::default(),
+            Arc::new(DefaultShares::default()),
+        )
+        .unwrap()
+        .admin()
     }
 
     #[tokio::test]

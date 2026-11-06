@@ -11,6 +11,7 @@ use chrono::Utc;
 use futures::future::OptionFuture;
 use kc_email::TrustAnchors;
 use kc_model::InstanceId;
+use kc_storage::Store;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -18,8 +19,8 @@ use tokio_util::sync::CancellationToken;
 use super::BoxError;
 use crate::bootstrap::bootstrap;
 use crate::client_certificates::ClientCertificates;
-use crate::components;
-use crate::extension::Extensions;
+use crate::components::{self, RealmProviders, StoredShares};
+use crate::extension::{ExtensionError, Extensions};
 use crate::health::{Draining, HealthMonitor};
 use crate::jobs::FollowsInvalidations;
 use crate::telemetry::{Metrics, PoolStatistics};
@@ -35,10 +36,20 @@ mod job {
     pub(super) const INVALIDATIONS: &str = "invalidations";
 }
 
+/// The components realms install, each tenant's within the share its stored limits give it.
+fn realm_components(
+    config: &ServerConfig,
+    extensions: &Extensions,
+    store: Arc<dyn Store>,
+) -> Result<RealmProviders, ExtensionError> {
+    let shares = StoredShares::new(store, config.limits);
+    components::realms(config, extensions, Arc::new(shares))
+}
+
 pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxError> {
-    let realm_components = components::realms(&config, &extensions)?;
     let metrics = Metrics::install()?;
     let storage = open_storage(&config.storage, config.cache).await?;
+    let realm_components = realm_components(&config, &extensions, storage.store.clone())?;
     let instance = InstanceId::generate();
     Box::pin(jobs::at_startup(storage.store.clone(), instance, async {
         bootstrap(

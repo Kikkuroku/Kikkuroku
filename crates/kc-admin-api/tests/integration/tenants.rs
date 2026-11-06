@@ -138,6 +138,9 @@ async fn operators_set_a_tenant_s_limits() {
     let limits = json!({
         "realmRequests": {"perSecond": 50, "burst": 100},
         "adminRequests": "unlimited",
+        "extensionConcurrency": 2,
+        "extensionCpuMillis": 5,
+        "extensionMemoryMib": "unlimited",
     });
 
     let limited = harness
@@ -159,6 +162,14 @@ async fn operators_set_a_tenant_s_limits() {
         )
         .await;
     assert!(zero.status.is_client_error(), "{}", zero.body);
+    let no_slots = harness
+        .put(
+            &tenant,
+            &operator,
+            json!({"name": TENANT, "limits": {"extensionConcurrency": 0}}),
+        )
+        .await;
+    assert!(no_slots.status.is_client_error(), "{}", no_slots.body);
 
     let defaults = harness
         .put(&tenant, &operator, json!({"name": TENANT}))

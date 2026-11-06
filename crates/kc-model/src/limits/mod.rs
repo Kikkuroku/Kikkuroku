@@ -1,9 +1,15 @@
-//! What a tenant may use: how many requests each instance serves it, and how many realms,
-//! clients, users and components it may hold.
+//! What a tenant may use: how many requests each instance serves it, how many realms, clients,
+//! users and components it may hold, and how much of the components' runtime they may take.
 
-use std::num::NonZeroU32;
+mod quotas;
+mod share;
+
+use std::num::{NonZeroU32, NonZeroU64};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+pub use self::quotas::{Quota, Quotas};
+pub use self::share::ComponentShare;
 
 /// A sustained rate of requests with a burst on top: up to `burst` at once, refilled at
 /// `per_second`.
@@ -19,6 +25,16 @@ pub struct RequestRate {
 pub enum Limit<T> {
     At(T),
     Unlimited,
+}
+
+impl<T> Limit<T> {
+    /// The bound `limit` sets; none when it is unlimited or unset.
+    pub fn bound(limit: Option<Self>) -> Option<T> {
+        match limit {
+            Some(Self::At(bound)) => Some(bound),
+            Some(Self::Unlimited) | None => None,
+        }
+    }
 }
 
 /// [`Limit`] as it is written.
@@ -78,6 +94,15 @@ pub struct TenantLimits {
     /// Bytes of the component modules stored across its realms.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extension_module_bytes: Option<Limit<u64>>,
+    /// Calls of its components running at once on each instance.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extension_concurrency: Option<Limit<NonZeroU64>>,
+    /// CPU time of each call of its components, in milliseconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extension_cpu_millis: Option<Limit<NonZeroU64>>,
+    /// Memory of each instance of its components, in MiB.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extension_memory_mib: Option<Limit<NonZeroU64>>,
 }
 
 impl TenantLimits {
@@ -99,60 +124,11 @@ impl TenantLimits {
             extension_module_bytes: self
                 .extension_module_bytes
                 .or(defaults.extension_module_bytes),
-        }
-    }
-
-    /// The quotas among these limits; unset ones are unlimited.
-    #[must_use]
-    pub fn quotas(&self) -> Quotas {
-        let at_most = |limit: Option<Limit<u64>>| match limit {
-            Some(Limit::At(most)) => Some(most),
-            Some(Limit::Unlimited) | None => None,
-        };
-        Quotas {
-            realms: at_most(self.realms),
-            clients: at_most(self.clients),
-            users: at_most(self.users),
-            extensions: at_most(self.extensions),
-            extension_module_bytes: at_most(self.extension_module_bytes),
-        }
-    }
-}
-
-/// How many realms, clients, users and components a tenant may hold at most; `None` is
-/// unlimited.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Quotas {
-    pub realms: Option<u64>,
-    pub clients: Option<u64>,
-    pub users: Option<u64>,
-    pub extensions: Option<u64>,
-    pub extension_module_bytes: Option<u64>,
-}
-
-/// What a quota counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Quota {
-    Realms,
-    Clients,
-    /// Users, service accounts not counted.
-    Users,
-    /// Installed components.
-    Extensions,
-    /// Bytes of the stored component modules.
-    ExtensionModuleBytes,
-}
-
-impl Quotas {
-    /// The most of `quota` a tenant may hold; `None` is unlimited.
-    #[must_use]
-    pub const fn of(self, quota: Quota) -> Option<u64> {
-        match quota {
-            Quota::Realms => self.realms,
-            Quota::Clients => self.clients,
-            Quota::Users => self.users,
-            Quota::Extensions => self.extensions,
-            Quota::ExtensionModuleBytes => self.extension_module_bytes,
+            extension_concurrency: self
+                .extension_concurrency
+                .or(defaults.extension_concurrency),
+            extension_cpu_millis: self.extension_cpu_millis.or(defaults.extension_cpu_millis),
+            extension_memory_mib: self.extension_memory_mib.or(defaults.extension_memory_mib),
         }
     }
 }

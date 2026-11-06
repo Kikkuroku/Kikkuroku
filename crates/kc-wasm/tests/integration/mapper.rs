@@ -37,12 +37,12 @@ pub(crate) fn subject() -> TokenSubject {
     }
 }
 
-async fn mapper(runtime: &Arc<Runtime>) -> ComponentMapper {
+pub(crate) async fn mapper(runtime: &Arc<Runtime>) -> ComponentMapper {
     let installation = json!({"prefix": "acme-", "apiKey": SECRET});
     ComponentMapper::new(Arc::clone(runtime), component(runtime).await, &installation).unwrap()
 }
 
-async fn behaving(mapper: &ComponentMapper, behaviour: &str) -> String {
+pub(crate) async fn behaving(mapper: &ComponentMapper, behaviour: &str) -> String {
     mapper
         .map(
             &settings(&[("behaviour", behaviour)]),

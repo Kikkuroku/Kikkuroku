@@ -1,14 +1,16 @@
+mod engine;
+mod slots;
+
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
+use tokio::sync::Semaphore;
 use wasmtime::component::Linker;
-use wasmtime::{
-    Config, Engine, EngineWeak, InstanceAllocationStrategy, PoolingAllocationConfig, Store,
-    UpdateDeadline,
-};
+use wasmtime::{Engine, Store, UpdateDeadline};
 
+use self::engine::{TICKER_THREAD, config, tick};
+pub use self::slots::Share;
 use crate::bindings::event_sink::kikkuroku::extension::http;
 use crate::bindings::plugin::PluginComponent;
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
@@ -16,13 +18,6 @@ use crate::host::HostState;
 use crate::observer::{CallObserver, Unobserved};
 use crate::outbound::{self, HttpLimits};
 
-/// How often the engine's epoch advances: the unit of a call's CPU budget.
-const TICK: Duration = Duration::from_millis(1);
-const TICKER_THREAD: &str = "kc-wasm-epoch";
-/// Core instances, memories and tables a component instance may hold at most.
-const CORE_INSTANCES_PER_COMPONENT: u32 = 16;
-const MEMORIES_PER_COMPONENT: u32 = 4;
-const TABLES_PER_COMPONENT: u32 = 16;
 const MIB: usize = 1 << 20;
 
 /// What a call of a component may use.
@@ -54,12 +49,19 @@ impl Default for Limits {
 }
 
 /// One engine for every component: compiled code, a pool of instance slots sized by the
-/// limits, and a thread that advances the epoch while the engine lives.
+/// limits, and a thread that advances the epoch while the engine lives. Views of it for one
+/// tenant ([`Runtime::share`]) share all of that.
 pub struct Runtime {
+    shared: Arc<Shared>,
+    limits: Limits,
+    /// The slots of the share this view is for, held besides the runtime's.
+    share: Option<Arc<Semaphore>>,
+}
+
+struct Shared {
     engine: Engine,
     linker: Linker<HostState>,
     client: reqwest::Client,
-    limits: Limits,
     slots: Arc<Semaphore>,
     observer: Arc<dyn CallObserver>,
 }
@@ -87,20 +89,43 @@ impl Runtime {
             .name(TICKER_THREAD.to_owned())
             .spawn(move || tick(&ticking))
             .map_err(host)?;
+        let slots = Arc::new(Semaphore::new(
+            usize::try_from(limits.concurrency).unwrap_or(usize::MAX),
+        ));
         Ok(Arc::new(Self {
-            engine,
-            linker,
-            client,
+            shared: Arc::new(Shared {
+                engine,
+                linker,
+                client,
+                slots,
+                observer,
+            }),
             limits,
-            slots: Arc::new(Semaphore::new(
-                usize::try_from(limits.concurrency).unwrap_or(usize::MAX),
-            )),
-            observer,
+            share: None,
         }))
     }
 
+    /// This runtime as `share` allows it: calls hold one of its slots too, and run with its CPU
+    /// and memory where they are below the runtime's.
+    #[must_use]
+    pub fn share(&self, share: Share) -> Arc<Self> {
+        Arc::new(Self {
+            shared: Arc::clone(&self.shared),
+            limits: Limits {
+                cpu: share
+                    .cpu
+                    .map_or(self.limits.cpu, |cpu| cpu.min(self.limits.cpu)),
+                memory: share
+                    .memory
+                    .map_or(self.limits.memory, |memory| memory.min(self.limits.memory)),
+                ..self.limits
+            },
+            share: share.slots,
+        })
+    }
+
     pub(crate) fn observer(&self) -> &dyn CallObserver {
-        self.observer.as_ref()
+        self.shared.observer.as_ref()
     }
 
     pub fn limits(&self) -> Limits {
@@ -108,34 +133,22 @@ impl Runtime {
     }
 
     pub(crate) fn engine(&self) -> &Engine {
-        &self.engine
+        &self.shared.engine
     }
 
     pub(crate) fn linker(&self) -> &Linker<HostState> {
-        &self.linker
+        &self.shared.linker
     }
 
     /// The client HTTP requests of components go out with.
     pub(crate) fn client(&self) -> &reqwest::Client {
-        &self.client
-    }
-
-    /// A free slot, waited for; the observer hears of every call that has to wait.
-    pub(crate) async fn slot(&self) -> WasmResult<OwnedSemaphorePermit> {
-        match Arc::clone(&self.slots).try_acquire_owned() {
-            Ok(slot) => Ok(slot),
-            Err(TryAcquireError::NoPermits) => {
-                self.observer.waited();
-                Arc::clone(&self.slots).acquire_owned().await.map_err(host)
-            }
-            Err(error) => Err(host(error)),
-        }
+        &self.shared.client
     }
 
     /// A store for one call: its memory limited, and interrupted once it ran for the CPU
     /// budget, yielding to tokio at every tick until then.
     pub(crate) fn store(&self, host: HostState) -> Store<HostState> {
-        let mut store = Store::new(&self.engine, host);
+        let mut store = Store::new(&self.shared.engine, host);
         store.limiter(|state| state.limits());
         store.set_epoch_deadline(1);
         let mut budget = u64::try_from(self.limits.cpu.as_millis()).unwrap_or(u64::MAX);
@@ -158,41 +171,11 @@ impl std::fmt::Debug for Runtime {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Runtime")
             .field("limits", &self.limits)
+            .field("share", &self.share.is_some())
             .finish_non_exhaustive()
     }
 }
 
-fn config(limits: Limits) -> Config {
-    let mut pool = PoolingAllocationConfig::default();
-    pool.total_component_instances(limits.concurrency)
-        .total_core_instances(
-            limits
-                .concurrency
-                .saturating_mul(CORE_INSTANCES_PER_COMPONENT),
-        )
-        .total_memories(limits.concurrency.saturating_mul(MEMORIES_PER_COMPONENT))
-        .total_tables(limits.concurrency.saturating_mul(TABLES_PER_COMPONENT))
-        .total_stacks(limits.concurrency)
-        .max_memories_per_component(MEMORIES_PER_COMPONENT)
-        .max_tables_per_component(TABLES_PER_COMPONENT)
-        .max_memory_size(limits.memory);
-    let mut config = Config::new();
-    config
-        .wasm_component_model(true)
-        .epoch_interruption(true)
-        .allocation_strategy(InstanceAllocationStrategy::Pooling(pool));
-    config
-}
-
 fn host(error: impl std::fmt::Display) -> WasmError {
     WasmError::new(WasmErrorKind::Host, error)
-}
-
-/// Advances the epoch of the engine every tick, until the engine is gone.
-fn tick(engine: &EngineWeak) {
-    while let Some(engine) = engine.upgrade() {
-        engine.increment_epoch();
-        drop(engine);
-        thread::sleep(TICK);
-    }
 }
