@@ -13,6 +13,7 @@ use serde_json::Value;
 use testcontainers_modules::testcontainers::core::{IntoContainerPort, WaitFor};
 use testcontainers_modules::testcontainers::runners::AsyncRunner;
 use testcontainers_modules::testcontainers::{ContainerAsync, GenericImage, ImageExt};
+use tokio::io::AsyncBufReadExt;
 
 const IMAGE: &str = "axllent/mailpit";
 const TAG: &str = "v1.27";
@@ -25,6 +26,11 @@ const CERT_PATH: &str = "/certs/cert.pem";
 const KEY_PATH: &str = "/certs/key.pem";
 const SERVER_NAME: &str = "localhost";
 const STARTUP: Duration = Duration::from_secs(60);
+/// What an SMTP server greets with.
+const GREETING: &str = "220";
+/// How long a held connection shows a TLS listener waiting for the client's hello.
+const HELD: Duration = Duration::from_millis(200);
+const POLL: Duration = Duration::from_millis(100);
 
 const FROM: &str = "noreply@example.com";
 const FROM_NAME: &str = "ACME";
@@ -118,12 +124,42 @@ async fn mailpit(security: Security, pki: &Pki) -> Mailpit {
         .expect("start Mailpit");
     let host = container.get_host().await.unwrap().to_string();
     let smtp = container.get_host_port_ipv4(SMTP_PORT).await.unwrap();
+    listening(&host, smtp).await;
     let api_port = container.get_host_port_ipv4(API_PORT).await.unwrap();
     Mailpit {
         api: format!("http://{host}:{api_port}"),
         _container: container,
         host,
         smtp,
+    }
+}
+
+/// Waits until Mailpit's SMTP listener is up: the log line marking it ready can come first, and
+/// the container's port accepts connections before anything inside does. It is up once it
+/// greets, or, with implicit TLS, holds the connection waiting for the client's hello.
+async fn listening(host: &str, port: u16) {
+    let deadline = tokio::time::Instant::now() + STARTUP;
+    loop {
+        let up = match tokio::net::TcpStream::connect((host, port)).await {
+            Ok(stream) => {
+                let mut line = String::new();
+                let mut reader = tokio::io::BufReader::new(stream);
+                match tokio::time::timeout(HELD, reader.read_line(&mut line)).await {
+                    Ok(Ok(read)) => read > 0 && line.starts_with(GREETING),
+                    Ok(Err(_)) => false,
+                    Err(_) => true,
+                }
+            }
+            Err(_) => false,
+        };
+        if up {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "Mailpit's SMTP listener did not come up"
+        );
+        tokio::time::sleep(POLL).await;
     }
 }
 
