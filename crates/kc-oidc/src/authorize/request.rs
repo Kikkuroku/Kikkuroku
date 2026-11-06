@@ -10,6 +10,7 @@ use kc_model::{
 use url::Url;
 
 use super::acr::requested_acr;
+use super::redirect::registered;
 use super::response::ResponseTarget;
 use crate::error::{OAuthError, Reason};
 use crate::issue::Issuer;
@@ -162,12 +163,13 @@ pub fn with_id_token_hint(
     }
 }
 
-/// The given redirect URI if registered, or the only registered one when none is given.
+/// The given redirect URI if registered ([`registered`]), or the only registered one when none
+/// is given.
 fn registered_redirect_uri(settings: &OidcSettings, given: Option<&str>) -> Result<Url, Reason> {
     match given {
         Some(raw) => Url::parse(raw)
             .ok()
-            .filter(|uri| settings.redirect_uris.contains(uri))
+            .filter(|uri| registered(settings, uri))
             .ok_or(Reason::UnregisteredRedirectUri),
         None => match settings.redirect_uris.iter().collect::<Vec<_>>().as_slice() {
             [only] => Ok((*only).clone()),
@@ -298,6 +300,30 @@ mod tests {
         let oidc = request.oidc().unwrap();
         assert_eq!(oidc.redirect_uri.as_str(), REDIRECT_URI);
         assert_eq!(oidc.code_challenge.as_deref(), Some(CHALLENGE));
+    }
+
+    #[test]
+    fn native_apps_name_the_port_they_listen_on() {
+        let native = client().with_oidc(OidcSettings {
+            redirect_uris: [Url::parse("http://127.0.0.1/callback").unwrap()].into(),
+            ..OidcSettings::default()
+        });
+        let given = "http://127.0.0.1:51004/callback";
+        let request = validate(
+            Some(&native),
+            Vec::new(),
+            &params(&[(param::REDIRECT_URI, given)]),
+        )
+        .unwrap();
+        assert_eq!(request.oidc().unwrap().redirect_uri.as_str(), given);
+        assert!(matches!(
+            validate(
+                Some(&client()),
+                Vec::new(),
+                &params(&[(param::REDIRECT_URI, "https://app.example:8443/cb")])
+            ),
+            Err(AuthorizeError::Show(_))
+        ));
     }
 
     #[test]

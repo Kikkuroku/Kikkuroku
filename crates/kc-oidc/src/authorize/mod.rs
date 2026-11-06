@@ -2,6 +2,7 @@ mod acr;
 mod complete;
 mod object;
 mod pushed;
+mod redirect;
 mod request;
 mod response;
 

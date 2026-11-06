@@ -52,6 +52,10 @@ register each one, or give each its own client. After logout, `postLogoutRedirec
 also_redirect_uris` (Keycloak's `+`) also allows the redirect URIs. Web origins for CORS match
 exactly too.
 
+The one exception is native apps listening on the loopback interface (RFC 8252): a registered
+`http://127.0.0.1/callback`, `http://[::1]/callback` or `http://localhost/callback` matches the
+same URI on any port, so the app can take whichever port it gets.
+
 ## Client secrets
 
 Secrets are stored hashed, so they cannot be read back. `GET /clients/{id}/client-secret`
