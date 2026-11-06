@@ -185,6 +185,13 @@ pub mod token_type {
     pub const LOGOUT: &str = "logout+jwt";
 }
 
+/// What loopback redirect URIs of native apps are made of.
+pub mod redirect_uri {
+    pub const HTTP: &str = "http";
+    /// The name of the loopback interface.
+    pub const LOCALHOST: &str = "localhost";
+}
+
 /// HTTP `Authorization` schemes, matched case-insensitively.
 pub mod scheme {
     pub const BASIC: &str = "Basic";

@@ -66,6 +66,11 @@ its last presented one within `max_reuse`, is accepted.
 
 ## Grants
 
+- Redirect URIs match exactly, as parsed URLs; a registered loopback redirect URI of a native
+  app (`http` to `localhost`, `127.0.0.1` or `[::1]`) matches on any port (RFC 8252 section
+  7.3, the exception RFC 9700 section 2.1 allows), whatever port it was registered with.
+  Keycloak relaxes the same hosts, but only for redirect URIs registered without a port, and
+  also accepts wildcards.
 - `authorization_code`: codes are single-use entries keyed by a hash of the code; PKCE is
   `S256` only, required for public clients and clients with `require_pkce`, and a
   `code_verifier` without a challenge is rejected (downgrade protection, RFC 9700). A redeemed
