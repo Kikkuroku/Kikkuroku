@@ -99,6 +99,14 @@
             "endpoint": { "type": "string" },
             "audience": { "type": "string", "minLength": 1 }
           }
+        },
+        "gcpKms": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "key": { "type": "string" },
+            "endpoint": { "type": "string" }
+          }
         }
       }
     },

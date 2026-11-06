@@ -55,18 +55,13 @@ impl AwsKmsKey {
         let client =
             outbound::client_trusting(Duration::from_secs(config.timeout_secs.get()), roots)
                 .map_err(|error| rejected(error.to_string()))?;
-        let reason = |failure: Failure| match failure {
-            Failure::Unavailable(reason) | Failure::Keys(reason) | Failure::Rejected(reason) => {
-                reason
-            }
-        };
         let kms = Service::new(
             client.clone(),
             config.endpoint.as_ref(),
             &config.region,
             KMS,
         )
-        .map_err(|failure| rejected(reason(failure)))?;
+        .map_err(|failure| rejected(failure.reason()))?;
         let credentials: Box<dyn Credentials> = match &config.credentials {
             AwsCredentialsConfig::Keys {
                 access_key_id,
@@ -84,7 +79,7 @@ impl AwsKmsKey {
                 sts_endpoint,
             } => {
                 let sts = Service::new(client, sts_endpoint.as_ref(), &config.region, STS)
-                    .map_err(|failure| rejected(reason(failure)))?;
+                    .map_err(|failure| rejected(failure.reason()))?;
                 Box::new(WebIdentity::new(
                     sts,
                     role_arn.clone(),
@@ -142,7 +137,7 @@ impl AwsKmsKey {
                 .map_err(|error| Failure::Rejected(format!("{UNREADABLE}: {error}")))
         } else {
             let error: KmsError = serde_json::from_slice(&answer.body).unwrap_or_default();
-            Err(Failure::of(answer.status, &error.kind, &error.message))
+            Err(failure::of(answer.status, &error.kind, &error.message))
         }
     }
 

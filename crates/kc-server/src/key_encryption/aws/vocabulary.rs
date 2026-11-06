@@ -56,7 +56,5 @@ pub(super) const ERROR_MESSAGE: &str = "Message";
 /// The endpoints of a region, unless configured.
 pub(super) const ENDPOINT_SCHEME: &str = "https://";
 pub(super) const ENDPOINT_DOMAIN: &str = "amazonaws.com";
-/// The most bytes of an answer read.
-pub(super) const MAX_ANSWER_BYTES: usize = 64 * 1024;
 /// Temporary keys are renewed once this share of their life passed: two thirds.
 pub(super) const RENEWED_AFTER: (u32, u32) = (2, 3);

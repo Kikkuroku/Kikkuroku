@@ -1,20 +1,16 @@
 //! Requests to an AWS service at its endpoint, signed when keys are given.
 
 use chrono::{DateTime, Utc};
-use kc_crypto::Zeroizing;
 use kc_model::Secret;
-use reqwest::StatusCode;
 use reqwest::header::HeaderValue;
 use url::Url;
 
 use super::credentials::Keys;
 use super::failure::Failure;
 use super::sigv4::{Scope, Signed, Signer, signature_headers};
-use super::vocabulary::{
-    AUTHORIZATION, ENDPOINT_DOMAIN, ENDPOINT_SCHEME, MAX_ANSWER_BYTES, POST, TOKEN_HEADER,
-};
+use super::vocabulary::{AUTHORIZATION, ENDPOINT_DOMAIN, ENDPOINT_SCHEME, POST, TOKEN_HEADER};
 use crate::config::AwsRegion;
-use crate::outbound::{self, BodyError, limited_body};
+use crate::key_encryption::answer::{Answer, answer};
 
 /// A service of a region, at its endpoint.
 pub(super) struct Service {
@@ -22,12 +18,6 @@ pub(super) struct Service {
     pub(super) endpoint: Url,
     region: AwsRegion,
     name: &'static str,
-}
-
-/// An answer: its status and its body.
-pub(super) struct Answer {
-    pub(super) status: StatusCode,
-    pub(super) body: Zeroizing<Vec<u8>>,
 }
 
 impl Service {
@@ -90,21 +80,7 @@ impl Service {
             )
             .map_err(|_| Failure::Rejected(UNSENDABLE_HEADER.to_owned()))?
             .body(body);
-        let response = outbound::traced(request)
-            .send()
-            .await
-            .map_err(|error| Failure::Unavailable(error.to_string()))?;
-        let status = response.status();
-        let body = limited_body(response, MAX_ANSWER_BYTES)
-            .await
-            .map_err(|error| match error {
-                BodyError::Transport(error) => Failure::Unavailable(error.to_string()),
-                BodyError::TooLarge => Failure::Rejected(TOO_LARGE.to_owned()),
-            })?;
-        Ok(Answer {
-            status,
-            body: Zeroizing::new(body),
-        })
+        answer(request).await
     }
 }
 
@@ -127,7 +103,6 @@ fn sensitive_value(
 }
 
 const UNSENDABLE_HEADER: &str = "a header holds characters a header cannot";
-const TOO_LARGE: &str = "the answer is too large";
 
 #[cfg(test)]
 mod tests {

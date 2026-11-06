@@ -25,6 +25,8 @@ mod event_outbox;
 mod extensions;
 mod failover;
 mod federation_sync;
+#[cfg(feature = "postgres")]
+mod gcp_kms;
 mod http;
 mod impersonation;
 mod instances;
