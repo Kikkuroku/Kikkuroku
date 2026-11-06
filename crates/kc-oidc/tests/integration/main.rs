@@ -16,6 +16,7 @@ mod impersonation;
 mod jwt_bearer;
 mod logout;
 mod mtls;
+mod refresh_rotation;
 mod registration;
 mod request_object;
 mod resources;

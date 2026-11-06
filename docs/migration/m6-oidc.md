@@ -42,6 +42,16 @@ its `iat`-based staleness heuristic: the session records the newest issued token
 presented last with its use count. Under `RefreshTokenPolicy::Rotating { max_reuse }` only the
 newest token, or a retry of the last presented one within `max_reuse`, is accepted.
 
+- Refresh tokens of public clients that no key binds rotate whatever the realm's policy (RFC
+  9700 section 4.14.2: they must be sender-constrained or rotated). Under the realm's
+  `Reusable` they rotate with `max_reuse = 0`; DPoP- or certificate-bound ones keep the realm's
+  policy, as do confidential clients'. Keycloak leaves this to the realm's `revokeRefreshToken`.
+- Presenting a rotated token again ends the client's part of the session, the newest token with
+  it: the server cannot tell whether the owner or a thief presented the old one, so neither keeps
+  the session (RFC 9700 section 4.14.2). The answer is `invalid_grant` (stale refresh token),
+  and the revocation is committed with it (`OAuthError::keeps_writes`). Keycloak only refuses the
+  old token.
+
 ## Grants
 
 - `authorization_code`: codes are single-use entries keyed by a hash of the code; PKCE is

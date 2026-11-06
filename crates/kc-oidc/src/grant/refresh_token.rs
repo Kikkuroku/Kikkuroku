@@ -4,7 +4,7 @@ use kc_core::{client_session_expiry, refresh_worth_writing, user_session_expiry}
 use kc_model::{ClientSession, GrantType};
 
 use super::pipeline::{SessionTokens, active_user, realm_scopes};
-use super::rotation::present_refresh_token;
+use super::rotation::{policy_for, present_refresh_token};
 use super::{Grant, GrantContext};
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::issue::TokenResponse;
@@ -61,12 +61,20 @@ impl Grant for RefreshTokenGrant {
             .get(realm, session.id, ctx.client.id, now)
             .await?
             .ok_or(Reason::SessionExpired)?;
-        let rotation = present_refresh_token(
-            &client_session.refresh_tokens,
-            &token.jti,
+        let policy = policy_for(
             ctx.realm.tokens.refresh_tokens,
-        )
-        .ok_or(Reason::StaleRefreshToken)?;
+            ctx.client.is_public(),
+            token.cnf.is_some(),
+        );
+        let Some(rotation) =
+            present_refresh_token(&client_session.refresh_tokens, &token.jti, policy)
+        else {
+            ctx.tx
+                .client_sessions()
+                .delete(realm, session.id, ctx.client.id)
+                .await?;
+            return Err(Reason::StaleRefreshToken.into());
+        };
 
         let granted = GrantedScopes::restore(
             token

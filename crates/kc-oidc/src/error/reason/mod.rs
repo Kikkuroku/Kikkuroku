@@ -174,6 +174,7 @@ pub enum Reason {
     RemoteKeysUnavailable,
 
     InvalidRefreshToken,
+    /// A rotated refresh token was presented again: the client's part of the session ended.
     StaleRefreshToken,
     SessionExpired,
     UserInactive,

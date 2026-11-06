@@ -1,6 +1,21 @@
 use kc_model::realm::RefreshTokenPolicy;
 use kc_model::{PresentedToken, RefreshTokenState};
 
+/// The policy for refresh tokens of a client: the realm's, but those of a `public` client that
+/// no key binds rotate, as a stolen one would otherwise stay usable (RFC 9700 section 4.14.2).
+pub(super) fn policy_for(
+    realm: RefreshTokenPolicy,
+    public: bool,
+    bound: bool,
+) -> RefreshTokenPolicy {
+    match realm {
+        RefreshTokenPolicy::Reusable if public && !bound => {
+            RefreshTokenPolicy::Rotating { max_reuse: 0 }
+        }
+        policy => policy,
+    }
+}
+
 /// The rotation state after the refresh token `jti` was presented, or `None` when the token
 /// may not be used. Under rotation only the newest token is usable, and the token presented
 /// last may be presented again `max_reuse` times (for retries after lost responses).
@@ -68,6 +83,25 @@ mod tests {
         assert_eq!(retried.presented.as_ref().unwrap().uses, 2);
         let state = reissued(retried, "c");
         assert!(present_refresh_token(&state, "a", policy).is_none());
+    }
+
+    #[test]
+    fn public_clients_rotate_unless_a_key_binds_their_tokens() {
+        let rotating = RefreshTokenPolicy::Rotating { max_reuse: 0 };
+        let generous = RefreshTokenPolicy::Rotating { max_reuse: 2 };
+        assert_eq!(
+            policy_for(RefreshTokenPolicy::Reusable, true, false),
+            rotating
+        );
+        assert_eq!(
+            policy_for(RefreshTokenPolicy::Reusable, true, true),
+            RefreshTokenPolicy::Reusable
+        );
+        assert_eq!(
+            policy_for(RefreshTokenPolicy::Reusable, false, false),
+            RefreshTokenPolicy::Reusable
+        );
+        assert_eq!(policy_for(generous, true, false), generous);
     }
 
     #[test]

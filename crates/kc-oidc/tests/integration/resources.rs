@@ -186,7 +186,7 @@ async fn grants_without_resources_let_token_requests_name_allowed_ones() {
         .unwrap();
     assert!(!audience_of(&f, &unrestricted).await.contains(STOCK));
     let orders = f
-        .token(&login.client, &refreshing(&stock, &[ORDERS]), now)
+        .token(&login.client, &refreshing(&unrestricted, &[ORDERS]), now)
         .await
         .unwrap();
     assert_eq!(audience_of(&f, &orders).await, audiences(&[ORDERS]));

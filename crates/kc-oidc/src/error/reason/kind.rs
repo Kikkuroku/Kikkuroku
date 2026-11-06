@@ -161,4 +161,9 @@ impl Reason {
             | Self::ProviderUnavailable => OAuthErrorKind::TemporarilyUnavailable,
         }
     }
+
+    /// Whether answering with this reason revoked something, which has to stay revoked.
+    pub const fn revokes(&self) -> bool {
+        matches!(self, Self::StaleRefreshToken)
+    }
 }

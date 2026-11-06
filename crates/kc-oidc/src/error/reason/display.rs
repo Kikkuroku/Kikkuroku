@@ -225,7 +225,9 @@ impl fmt::Display for Reason {
             Self::RemoteKeysUnsupported => f.write_str("remote JWK Sets are not supported"),
             Self::RemoteKeysUnavailable => f.write_str("the client's JWK Set is unavailable"),
             Self::InvalidRefreshToken => f.write_str("invalid refresh token"),
-            Self::StaleRefreshToken => f.write_str("stale refresh token"),
+            Self::StaleRefreshToken => {
+                f.write_str("stale refresh token; the session ended for the client")
+            }
             Self::SessionExpired => f.write_str("session expired"),
             Self::UserInactive => f.write_str("user disabled or deleted"),
             Self::TokenRevoked => f.write_str("token revoked"),
