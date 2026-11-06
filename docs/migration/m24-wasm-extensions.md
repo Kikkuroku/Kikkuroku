@@ -33,7 +33,7 @@ compiled-in and component providers share one registry per point.
 | user profile `Validator` | `AsyncValidator` | `profile-validator` | 1 | yes |
 | `EventListenerProvider` | `EventSink`, `EventListener` | `event-sink` | 2 | yes |
 | `RealmResourceProvider` | `RouteHandler` | `route` under `…/realms/{realm}/ext/{name}/` | 2 | yes |
-| `Authenticator` | `StepComponent` (flow steps through `ComponentAuthenticator`) | `authenticator` | 3: the operator's; realms' next | yes |
+| `Authenticator` | `StepComponent` (flow steps through `ComponentAuthenticator`), `RealmSteps` | `authenticator` | 3 | yes |
 | `RequiredActionProvider` | required actions | `required-action` | 3, after authenticators | yes |
 | `UserStorageProvider` | `UserFederation` | `user-federation` | 3 | yes |
 | client policy conditions and executors, authorization policies | (M17, M20) | later | later | yes |
@@ -203,9 +203,20 @@ sent through a channel of the tenant's. The world `authenticator-component` expo
 - **Where they come from.** The operator's components (`components.directory`, installation by
   reference) that export `authenticator` are registered as flow steps under their name at
   startup, beside the built-in ones; flows name them like any step, and `providers` of
-  `GET /v1/server-info` lists them. Realms' installations will be found among the realm's
-  installations when a flow runs, as realms' mappers are, and required actions get a world of
-  their own (`required-action`); both are the next phases.
+  `GET /v1/server-info` lists them. A realm's installations are steps of that realm's flows
+  under the installation's name: before a flow runs, the engine looks up the steps its registry
+  lacks among the realm's enabled installations that implement `authenticator` (`RealmSteps`),
+  through the request's transaction, as realms' mappers are found; the server's own steps are
+  never looked up, and installations cannot take their names. A step naming no such
+  installation (removed, disabled, or not implementing `authenticator`) fails the login with a
+  server error.
+- **Writing flows.** The admin API checks a flow against the server's steps and the realm's
+  installations together: a step naming an installation must implement `authenticator`, sit
+  where steps sit (not as a sub-flow's `form`), and have settings its usage schema takes; a
+  refusal names `steps[i].config` with the schema's reason (`ConfigErrorKind::Refused`, paths
+  only, never values). Steps of names neither offers are refused as unknown providers, unless
+  disabled.
+- **Required actions** get a world of their own (`required-action`), the next phase.
 
 The example `push_approval` (`sdk/rust/examples`) asks an approval service at its `url` to send
 the user a request, waits on a page with no fields, and passes the step once the service answers

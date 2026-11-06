@@ -223,7 +223,9 @@ wrong), fields (`text`, `password`, `code`, `email`, `number`, `checkbox`, `sele
 submit button's text; at most 16 fields, 64 options to a select and 1,024 characters to a text.
 The theme shows it with the realm's look; texts are shown as they are, so the component writes
 them in the first locale it has texts for. `sdk/rust/examples/push_approval.rs` is a complete
-step. Realms' installations cannot be flow steps yet: the operator installs authenticators.
+step. The operator's authenticators are steps of every realm; a realm's installation is a step of
+that realm's flows, under the installation's name, checked against its usage schema when a flow
+naming it is written.
 
 ## Failures
 

@@ -3,6 +3,7 @@
 
 mod call;
 mod page;
+mod realm;
 mod state;
 mod step;
 
@@ -15,6 +16,8 @@ use kc_model::{ClientIdentifier, Locale, RealmContext, StringMap, User};
 pub use self::page::{
     ComponentField, ComponentInput, ComponentPage, MAX_FIELDS, MAX_NAME, MAX_OPTIONS, MAX_TEXT,
 };
+pub use self::realm::RealmSteps;
+pub(crate) use self::realm::with_realm_steps;
 pub use self::state::{MAX_STATE_ENTRIES, MAX_STATE_VALUE};
 pub use self::step::ComponentAuthenticator;
 

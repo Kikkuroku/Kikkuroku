@@ -164,6 +164,7 @@ pub mod point {
     pub const PROTOCOL_MAPPER: &str = "protocol-mapper";
     pub const IDP_MAPPER: &str = "idp-mapper";
     pub const PROFILE_VALIDATOR: &str = "profile-validator";
+    pub const AUTHENTICATOR: &str = "authenticator";
 }
 
 /// File extensions of documents.

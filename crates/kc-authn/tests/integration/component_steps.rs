@@ -7,7 +7,6 @@ use kc_authn::component::{
     ComponentAuthenticator, ComponentError, ComponentField, ComponentInput, ComponentPage,
     MAX_FIELDS, StepCall, StepComponent, StepDecision,
 };
-use kc_authn::vocabulary::config;
 use kc_authn::{
     AuthErrorKind, ConfigError, FlowEngine, FlowProblem, FlowResult, Form, Page, Provider, Run,
     StepProblem, builtin,
@@ -21,7 +20,7 @@ use crate::common::{Fixture, PASSWORD, configured, credentials, provider, step};
 
 const RIDDLE: &str = "riddle";
 const ANSWER: &str = "answer";
-const RIGHT: &str = "42";
+pub(crate) const RIGHT: &str = "42";
 const WRONG: &str = "41";
 /// What the riddle keeps between its pages: the id of the user it asked.
 const ASKED: &str = "asked";
@@ -31,9 +30,9 @@ const HUGE: &str = "huge";
 
 /// Asks the identified user a riddle; the `mode` setting makes it fail or describe a page too
 /// large.
-struct Riddle;
+pub(crate) struct Riddle;
 
-fn page(error: bool) -> ComponentPage {
+pub(crate) fn page(error: bool) -> ComponentPage {
     ComponentPage {
         title: "Riddle".to_owned(),
         message: error.then(|| "Wrong".to_owned()),
@@ -113,7 +112,7 @@ impl StepComponent for Riddle {
     }
 }
 
-fn answer(value: &str) -> Form {
+pub(crate) fn answer(value: &str) -> Form {
     Form::new([(ANSWER.to_owned(), value.to_owned())])
 }
 
@@ -221,7 +220,7 @@ fn flows_naming_settings_the_component_refuses_are_invalid() {
         registry.check(&flow("riddles")),
         vec![FlowProblem {
             path: vec![0],
-            problem: StepProblem::InvalidConfig(ConfigError::invalid(config::COMPONENT_SETTINGS)),
+            problem: StepProblem::InvalidConfig(ConfigError::refused("no mode riddles")),
         }]
     );
 }

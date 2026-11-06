@@ -15,11 +15,16 @@ pub fn check_config<C: StepConfig>(config: Option<&StringMap>) -> Result<(), Con
     C::parse(config).map(drop)
 }
 
-/// A step configuration entry that is missing or cannot be read.
+/// A step configuration entry that is missing or cannot be read, or a configuration the step
+/// refuses as a whole.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConfigError {
-    kind: ConfigErrorKind,
-    key: &'static str,
+pub struct ConfigError(Fault);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Fault {
+    Missing(&'static str),
+    Invalid(&'static str),
+    Refused(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -27,40 +32,48 @@ pub struct ConfigError {
 pub enum ConfigErrorKind {
     Missing,
     Invalid,
+    /// The configuration as a whole is not one the step takes, e.g. one a component's usage
+    /// schema refuses.
+    Refused,
 }
 
 impl ConfigError {
     pub const fn missing(key: &'static str) -> Self {
-        Self {
-            kind: ConfigErrorKind::Missing,
-            key,
-        }
+        Self(Fault::Missing(key))
     }
 
     pub const fn invalid(key: &'static str) -> Self {
-        Self {
-            kind: ConfigErrorKind::Invalid,
-            key,
-        }
+        Self(Fault::Invalid(key))
+    }
+
+    /// `reason` names entries, never their values: it is shown to administrators.
+    pub fn refused(reason: impl Into<String>) -> Self {
+        Self(Fault::Refused(reason.into()))
     }
 
     pub const fn kind(&self) -> ConfigErrorKind {
-        self.kind
+        match self.0 {
+            Fault::Missing(_) => ConfigErrorKind::Missing,
+            Fault::Invalid(_) => ConfigErrorKind::Invalid,
+            Fault::Refused(_) => ConfigErrorKind::Refused,
+        }
     }
 
-    /// The configuration key at fault.
-    pub const fn key(&self) -> &'static str {
-        self.key
+    /// The configuration key at fault; `None` when the configuration as a whole is.
+    pub const fn key(&self) -> Option<&'static str> {
+        match self.0 {
+            Fault::Missing(key) | Fault::Invalid(key) => Some(key),
+            Fault::Refused(_) => None,
+        }
     }
 }
 
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.kind {
-            ConfigErrorKind::Missing => write!(f, "step configuration lacks `{}`", self.key),
-            ConfigErrorKind::Invalid => {
-                write!(f, "step configuration has an invalid `{}`", self.key)
-            }
+        match &self.0 {
+            Fault::Missing(key) => write!(f, "step configuration lacks `{key}`"),
+            Fault::Invalid(key) => write!(f, "step configuration has an invalid `{key}`"),
+            Fault::Refused(reason) => write!(f, "step configuration is refused: {reason}"),
         }
     }
 }
@@ -128,6 +141,15 @@ mod tests {
             .iter()
             .map(|&(key, value)| (key.to_owned(), value.to_owned()))
             .collect()
+    }
+
+    #[test]
+    fn refusals_concern_the_whole_configuration_and_say_why() {
+        let refused = ConfigError::refused("`answer` is required");
+        assert_eq!(refused.kind(), ConfigErrorKind::Refused);
+        assert_eq!(refused.key(), None);
+        assert!(refused.to_string().contains("`answer` is required"));
+        assert_eq!(ConfigError::missing("role").key(), Some("role"));
     }
 
     #[test]
