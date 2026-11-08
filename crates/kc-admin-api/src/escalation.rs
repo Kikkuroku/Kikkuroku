@@ -1,12 +1,14 @@
 //! Guards against admins handing out more than they hold. Roles of `realm-management` reach
 //! users and groups, themselves or through composites, only through realm admins and admins
-//! holding them; and an admin manages only users whose admin roles they hold too. They apply
-//! whatever authorized the request: roles or fine-grained permissions.
+//! holding them; an admin manages only users, and clients whose service accounts, hold admin
+//! roles the admin holds too; and some changes that let a lesser admin take over accounts are
+//! for realm admins only. They apply whatever authorized the request: roles or fine-grained
+//! permissions.
 
 use std::collections::BTreeSet;
 
 use kc_core::{effective_roles, expand_roles, group_roles};
-use kc_model::{GroupId, RealmContext, RoleContainer, RoleId, UserId};
+use kc_model::{ClientId, GroupId, RealmContext, RoleContainer, RoleId, UserId};
 use kc_storage::TenantTransaction;
 
 use crate::auth::bearer::management_client_id;
@@ -91,6 +93,29 @@ pub(crate) async fn may_manage(
     }
 }
 
+/// Fails with 403 unless `actor` holds every admin role the service account of `client`
+/// holds: managing a client sets its credentials, which sign in as its service account.
+async fn may_manage_client(
+    tx: &dyn TenantTransaction,
+    realm: RealmContext,
+    actor: &AdminActor,
+    client: ClientId,
+) -> Result<(), AdminError> {
+    match tx.users().get_service_account(realm, client).await? {
+        Some(account) => may_manage(tx, realm, actor, account.id).await,
+        None => Ok(()),
+    }
+}
+
+/// Fails with 403 unless `actor` administers `realm` as a whole.
+pub(crate) fn only_realm_admins(actor: &AdminActor, realm: RealmContext) -> Result<(), AdminError> {
+    if administers(actor, realm) {
+        Ok(())
+    } else {
+        Err(AdminError::forbidden(&Refusal::RealmAdminOnly))
+    }
+}
+
 /// The guards an authorized request on `target` is subject to.
 pub(crate) async fn check(
     tx: &dyn TenantTransaction,
@@ -111,6 +136,11 @@ pub(crate) async fn check(
         {
             may_manage(tx, realm, actor, user).await
         }
+        AdminTarget::Client { realm, client }
+            if actions.contains(&AdminAction::Manage(AdminArea::Clients)) =>
+        {
+            may_manage_client(tx, realm, actor, client).await
+        }
         _ => Ok(()),
     }
 }
@@ -128,6 +158,16 @@ impl<P> AdminRequest<P> {
             roles.into_iter().collect(),
         )
         .await
+    }
+
+    /// [`may_manage`] for the request's actor in its realm.
+    pub(crate) async fn may_manage(&self, user: UserId) -> Result<(), AdminError> {
+        may_manage(self.tx.as_ref(), self.context(), &self.actor, user).await
+    }
+
+    /// [`only_realm_admins`] for the request's actor in its realm.
+    pub(crate) fn only_realm_admins(&self) -> Result<(), AdminError> {
+        only_realm_admins(&self.actor, self.context())
     }
 
     /// [`may_hand_out_groups`] for the request's actor in its realm.

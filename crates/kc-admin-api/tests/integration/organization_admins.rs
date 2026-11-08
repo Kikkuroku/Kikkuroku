@@ -419,3 +419,68 @@ async fn managed_members_removed_by_organization_admins_are_deleted() {
         )
     );
 }
+
+#[tokio::test]
+async fn organization_admins_delete_no_members_who_outrank_them() {
+    let c = Customers::new().await;
+    let managed = c
+        .harness
+        .put(
+            &at(
+                &c.acme,
+                &format!("/members/{}?membershipType=managed", c.bob),
+            ),
+            &c.admin,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(managed.status, StatusCode::NO_CONTENT);
+    let clients = c
+        .harness
+        .get(&admin_path("/clients?clientId=realm-management"), &c.admin)
+        .await;
+    let management = clients.body["items"][0]["id"].as_str().unwrap().to_owned();
+    let roles = c
+        .harness
+        .get(
+            &admin_path(&format!("/clients/{management}/roles")),
+            &c.admin,
+        )
+        .await;
+    let realm_admin = roles.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|role| role["name"] == "realm-admin")
+        .and_then(|role| role["id"].as_str())
+        .unwrap()
+        .to_owned();
+    let granted = c
+        .harness
+        .put(
+            &admin_path(&format!("/users/{}/role-mappings/{realm_admin}", c.bob)),
+            &c.admin,
+            json!({}),
+        )
+        .await;
+    assert_eq!(granted.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        c.appoint(&c.admin, &c.acme, &c.alice, "manage").await,
+        StatusCode::OK
+    );
+    let alice = c.token_of(&c.alice).await;
+    let refused = c
+        .harness
+        .delete(&at(&c.acme, &format!("/members/{}", c.bob)), &alice)
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    assert_eq!(refused.body["code"], "error-superior");
+    assert_eq!(
+        c.harness
+            .get(&admin_path(&format!("/users/{}", c.bob)), &c.admin)
+            .await
+            .status,
+        StatusCode::OK,
+        "the member stays"
+    );
+}

@@ -222,6 +222,17 @@ than they hold (`kc_admin_api` module `escalation`, checked after authorization)
 - Importing into an existing realm needs `realm-admin` (`AdminAction::Administer`): a document
   can hand out any role, membership and composite at once. Editing role supervision needs it
   too.
+- Managing a client whose service account holds admin roles the actor does not hold is refused
+  (403 `error-superior`): changing its credentials (a secret, a rotation, keys) would sign in
+  as its service account. Keycloak lets `manage-clients` regenerate any client's secret.
+- What lets a lesser admin take over accounts is for realm admins only (403
+  `error-realm-admin-only`): trusting a provider's e-mails (`trustEmail`, which links accounts
+  with the same verified e-mail), exporting with `secrets=true` (secrets and password hashes),
+  and changing a built-in client (`admin-cli`, `realm-management`), whose redirect URIs could
+  send admins' codes elsewhere. A provider's trust a realm admin gave stays when lesser admins
+  change the provider otherwise.
+- Organization admins remove only members whose admin roles they hold, and take away only
+  organization groups whose roles they could hand out.
 - Mapping roles to a user (`MapRoles`) and changing their memberships (`ManageMembership`) are
   managing them: both need their admin roles as well.
 - Deleting a group takes the roles of its whole subtree from the members: admin roles among

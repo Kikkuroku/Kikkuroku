@@ -187,6 +187,9 @@ async fn create(
         request.context(),
         request.state.presets(),
     )?;
+    if provider.trust_email {
+        request.only_realm_admins()?;
+    }
     flows_exist(&request, &provider).await?;
     issuer_unique(&request, &provider).await?;
     let created = request.tx.identity_providers().create(provider).await?;
@@ -214,7 +217,11 @@ async fn update(
 ) -> Result<Versioned<IdentityProviderRepresentation>, AdminError> {
     let existing = find(&request, path.identity_provider).await?;
     precondition.check(&IdentityProviderRepresentation::from(&existing))?;
+    let trusted_before = existing.trust_email;
     let provider = body.apply(existing, request.state.presets())?;
+    if provider.trust_email && !trusted_before {
+        request.only_realm_admins()?;
+    }
     flows_exist(&request, &provider).await?;
     issuer_unique(&request, &provider).await?;
     let updated = request.tx.identity_providers().update(provider).await?;

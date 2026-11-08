@@ -276,7 +276,9 @@ fn membership_event<P>(
     )
 }
 
+/// Deletes a managed member, unless they hold admin roles the actor does not.
 async fn delete_user<P>(request: &AdminRequest<P>, user: UserId) -> Result<Change, AdminError> {
+    request.may_manage(user).await?;
     request.tx.users().delete(request.context(), user).await?;
     let id = user.to_string();
     Ok(Change::delete(AdminResource::User, &[segment::USERS, &id]))
@@ -436,20 +438,23 @@ async fn leave_groups<P>(
         .groups()
         .get_many(request.context(), &ids)
         .await?;
-    stream::iter(
-        groups
-            .iter()
-            .filter(|group| group.organization_id == Some(organization.id)),
-    )
-    .then(|group| async move {
-        request
-            .tx
-            .users()
-            .leave_group(request.context(), user.id, group.id)
-            .await
-    })
-    .try_collect::<Vec<bool>>()
-    .await?;
+    let left: Vec<_> = groups
+        .iter()
+        .filter(|group| group.organization_id == Some(organization.id))
+        .collect();
+    request
+        .may_hand_out_groups(left.iter().map(|group| group.id))
+        .await?;
+    stream::iter(left)
+        .then(|group| async move {
+            request
+                .tx
+                .users()
+                .leave_group(request.context(), user.id, group.id)
+                .await
+        })
+        .try_collect::<Vec<bool>>()
+        .await?;
     Ok(())
 }
 

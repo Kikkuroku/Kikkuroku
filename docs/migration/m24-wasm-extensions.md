@@ -454,8 +454,10 @@ it unset, uploads are refused.
   component never stands in for one. Settings are checked against the component's installation
   schema, keys matched like the operator's (`API_KEY` sets `apiKey`). Secret settings must be
   text; they are stored sealed and never answered: `secretSettings` names the ones that hold a
-  value, a write leaving one out keeps it and `null` removes it. A representation read can be
-  written back unchanged.
+  value, a write leaving one out keeps it and `null` removes it. A kept secret goes nowhere
+  else: it stays only while the module and the settings the component's hosts name
+  (`{setting}`) stay the same; another module, or another URL it sends to, takes its secrets
+  anew. A representation read can be written back unchanged.
 - **Uses:** a client's or client scope's protocol mapper, an identity provider mapper and a
   custom validation of the user profile that name one of the realm's installations (a name the
   server does not provide) are checked when written: the installation's component must

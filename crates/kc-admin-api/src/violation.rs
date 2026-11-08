@@ -71,6 +71,9 @@ kc_model::violations! {
         AdminRoleNotHeld = ADMIN_ROLE_NOT_HELD,
         /// A user holding admin roles the actor does not hold.
         Superior = SUPERIOR,
+        /// What only realm admins may do: trust a provider's e-mails, export secrets, change a
+        /// built-in client.
+        RealmAdminOnly = REALM_ADMIN_ONLY,
         /// A role the actor, acting through fine-grained permissions, does not supervise.
         RoleNotSupervised = ROLE_NOT_SUPERVISED,
         /// A user holding roles the actor, acting through fine-grained permissions, does not
