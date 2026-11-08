@@ -220,7 +220,7 @@ impl UserFederationRepresentation {
     }
 
     /// The provider's settings; a simple bind without a password keeps the one of `current`
-    /// when that binds by the same name.
+    /// when that binds by the same name to the same servers.
     pub fn settings(&self, current: Option<&LdapFederation>) -> Validated<LdapFederation> {
         let named = (!self.name.trim().is_empty())
             .then_some(())
@@ -260,6 +260,15 @@ impl UserFederationRepresentation {
         })
     }
 
+    /// Whether these settings reach the servers `current` reaches, as `current` trusts them:
+    /// the same URLs, transport and trusted certificates. A kept password goes nowhere else.
+    fn same_destination(&self, current: &LdapFederation) -> bool {
+        let next = self.connection(LdapBind::Anonymous);
+        next.urls == current.connection.urls
+            && next.transport == current.connection.transport
+            && next.trusted_certificates == current.connection.trusted_certificates
+    }
+
     fn bind(&self, current: Option<&LdapFederation>) -> Result<LdapBind, Refused> {
         match &self.connection.bind {
             LdapBindRepresentation::Anonymous => Ok(LdapBind::Anonymous),
@@ -272,7 +281,9 @@ impl UserFederationRepresentation {
                         LdapBind::Simple {
                             name: kept,
                             password,
-                        } if kept == name => Some(password.clone()),
+                        } if kept == name && self.same_destination(current) => {
+                            Some(password.clone())
+                        }
                         _ => None,
                     })
                 })

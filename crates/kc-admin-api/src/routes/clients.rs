@@ -263,8 +263,11 @@ async fn update(
 ) -> Result<Versioned<ClientResponse>, AdminError> {
     let existing = find(&request, path.client).await?;
     precondition.check(&ClientRepresentation::from(&existing))?;
-    if is_built_in(&existing) && body.client_id != existing.client_id {
-        return Err(AdminError::conflict(&Refusal::BuiltIn));
+    if is_built_in(&existing) {
+        if body.client_id != existing.client_id {
+            return Err(AdminError::conflict(&Refusal::BuiltIn));
+        }
+        request.only_realm_admins()?;
     }
     let (secret, hash) = generate_secret()?;
     let applied = body.apply(existing, Some(&hash))?;

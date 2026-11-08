@@ -475,6 +475,18 @@ impl OAuth2ProviderRepresentation {
     }
 }
 
+/// Where a provider's secret or key goes: the issuer and endpoints of an OpenID provider, the
+/// token endpoint of an OAuth 2.0 one.
+fn destination(config: &IdentityProviderConfig) -> Option<String> {
+    match config {
+        IdentityProviderConfig::Oidc(oidc) => {
+            serde_json::to_string(&(&oidc.issuer, &oidc.endpoints)).ok()
+        }
+        IdentityProviderConfig::OAuth2(oauth2) => Some(oauth2.endpoints.token.to_string()),
+        IdentityProviderConfig::Saml(_) | IdentityProviderConfig::Custom(_) => None,
+    }
+}
+
 /// How the realm authenticates to its provider as `given` says, at `at`; a method without its
 /// secret or key keeps the one of the `current` method of its kind.
 fn client_authentication(
@@ -550,10 +562,19 @@ impl IdentityProviderRepresentation {
     }
 
     /// `base` with this representation applied; a secret method without a secret keeps the
-    /// secret `base` holds. Whether the flows exist is left to the caller.
+    /// secret `base` holds while the provider stays where it was (its issuer and endpoints), so
+    /// a kept secret goes nowhere else. Whether the flows exist is left to the caller.
     pub fn apply(self, base: IdentityProvider, presets: &Presets) -> Validated<IdentityProvider> {
         let current = base.config.client_authentication().cloned();
-        self.built(current.as_ref(), presets, |_| base)
+        let before = destination(&base.config);
+        let kept = self
+            .clone()
+            .built(current.as_ref(), presets, |_| base.clone())?;
+        if destination(&kept.config) == before {
+            Ok(kept)
+        } else {
+            self.built(None, presets, |_| base)
+        }
     }
 
     fn built(

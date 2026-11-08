@@ -296,6 +296,9 @@ async fn export_document(
     Params(params): Params<ExportParams>,
     Accepted(format): Accepted,
 ) -> Result<Formatted<RealmDocument>, AdminError> {
+    if params.secrets {
+        request.only_realm_admins()?;
+    }
     let administration = request
         .state
         .tenancy()

@@ -115,6 +115,21 @@ async fn providers_are_created_with_default_mappers_and_keep_their_password() {
         .await;
     assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
     assert_eq!(refused.fields(), ["connection.bind.password"]);
+    let mut elsewhere = body.clone();
+    elsewhere["connection"]["urls"] = json!(["ldap://attacker.example"]);
+    let refused = harness
+        .put(&path(&format!("/{id}")), &admin, elsewhere.clone())
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert_eq!(
+        refused.fields(),
+        ["connection.bind.password"],
+        "a kept password goes to no other server"
+    );
+    elsewhere["id"] = json!(id);
+    let checked = harness.post(&path("/checks"), &admin, elsewhere).await;
+    assert_eq!(checked.status, StatusCode::BAD_REQUEST, "{}", checked.body);
+    assert_eq!(checked.fields(), ["connection.bind.password"]);
 }
 
 #[tokio::test]

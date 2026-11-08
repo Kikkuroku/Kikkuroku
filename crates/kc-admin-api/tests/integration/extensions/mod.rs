@@ -25,6 +25,7 @@ const API_KEY: &str = "apiKey";
 const SECRET: &str = "s3cret-api-key";
 const CLAIM: &str = "claim";
 const VERSATILE: &str = "versatile";
+const FORWARDING: &str = "forwarding";
 const PROTOCOL_MAPPER: &str = "protocol-mapper";
 const EVERY_POINT: [&str; 3] = [PROTOCOL_MAPPER, "idp-mapper", "profile-validator"];
 const OTHER_TENANT: &str = "globex";
@@ -47,17 +48,25 @@ impl RealmComponents for Components {
         bytes: Vec<u8>,
     ) -> Result<Arc<dyn InspectedComponent>, String> {
         let versatile = bytes.ends_with(VERSATILE.as_bytes());
+        let forwarding = bytes.ends_with(FORWARDING.as_bytes());
         bytes
             .starts_with(MAGIC)
-            .then(|| Arc::new(Greeter { versatile }) as Arc<dyn InspectedComponent>)
+            .then(|| {
+                Arc::new(Greeter {
+                    versatile,
+                    forwarding,
+                }) as Arc<dyn InspectedComponent>
+            })
             .ok_or_else(|| NOT_A_COMPONENT.to_owned())
     }
 }
 
 /// Takes an endpoint and a secret API key, and a claim for each use; maps claims, and when
-/// versatile also identities and validates values.
+/// versatile also identities and validates values. A forwarding one sends to the endpoint it
+/// is given (`{endpoint}`) instead of a host of its own.
 struct Greeter {
     versatile: bool,
+    forwarding: bool,
 }
 
 impl InspectedComponent for Greeter {
@@ -70,7 +79,11 @@ impl InspectedComponent for Greeter {
             } else {
                 vec![PROTOCOL_MAPPER.to_owned()]
             },
-            hosts: vec!["api.example.com".to_owned()],
+            hosts: vec![if self.forwarding {
+                format!("{{{ENDPOINT}}}")
+            } else {
+                "api.example.com".to_owned()
+            }],
             installation_schema: Some(json!({"required": [ENDPOINT, API_KEY]})),
             usage_schema: Some(json!({"properties": {CLAIM: {"type": "string"}},
                                       "additionalProperties": false})),
@@ -320,6 +333,60 @@ async fn installations_keep_their_secret_settings_write_only() {
 }
 
 #[tokio::test]
+async fn secret_settings_are_kept_only_for_the_same_destination() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    let hash = uploaded(&harness, &admin, module("greeter-forwarding")).await;
+    let endpoint = |url: &str| json!({ENDPOINT: url});
+    let created = harness
+        .post(
+            &admin_path(EXTENSIONS),
+            &admin,
+            installation(
+                &hash,
+                &json!({ENDPOINT: "https://api.example.com", API_KEY: SECRET}),
+            ),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let path = admin_path(&extension(NAME));
+    let same = harness
+        .put(
+            &path,
+            &admin,
+            installation(&hash, &endpoint("https://api.example.com")),
+        )
+        .await;
+    assert_eq!(same.status, StatusCode::OK, "{}", same.body);
+    assert_eq!(stored_secret(&harness).await.as_deref(), Some(SECRET));
+
+    let elsewhere = harness
+        .put(
+            &path,
+            &admin,
+            installation(&hash, &endpoint("https://attacker.example")),
+        )
+        .await;
+    assert_eq!(
+        elsewhere.status,
+        StatusCode::BAD_REQUEST,
+        "{}",
+        elsewhere.body
+    );
+    assert_eq!(elsewhere.fields(), ["settings"]);
+    let other_module = uploaded(&harness, &admin, module("another-forwarding")).await;
+    let swapped = harness
+        .put(
+            &path,
+            &admin,
+            installation(&other_module, &endpoint("https://api.example.com")),
+        )
+        .await;
+    assert_eq!(swapped.status, StatusCode::BAD_REQUEST, "{}", swapped.body);
+    assert_eq!(stored_secret(&harness).await.as_deref(), Some(SECRET));
+}
+
+#[tokio::test]
 async fn installations_are_refused_what_they_cannot_take() {
     let harness = harness().await;
     let admin = harness.admin().await;
@@ -388,10 +455,15 @@ async fn removing_the_last_installation_of_a_module_removes_the_module() {
         .put(
             &admin_path(&extension(NAME)),
             &admin,
-            installation(&second, &json!({ENDPOINT: "https://api.example.com"})),
+            installation(&second, &settings),
         )
         .await;
-    assert_eq!(moved.status, StatusCode::OK, "{}", moved.body);
+    assert_eq!(
+        moved.status,
+        StatusCode::OK,
+        "another module takes its secrets anew: {}",
+        moved.body
+    );
     assert_eq!(stored_secret(&harness).await.as_deref(), Some(SECRET));
     let module_path = |hash: &str| admin_path(&format!("{MODULES}/{hash}"));
     assert_eq!(

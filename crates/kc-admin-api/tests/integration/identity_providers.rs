@@ -98,6 +98,30 @@ async fn providers_keep_their_secret_unless_given_another() {
         stored_secret(&harness, &id).await.as_deref(),
         Some(OTHER_SECRET)
     );
+    let elsewhere = harness
+        .put(
+            &one,
+            &admin,
+            json!({"alias": CORP,
+                   "config": {"type": "oidc", "issuer": "https://attacker.example", "clientId": CLIENT_ID,
+                              "clientAuthentication": {"method": CLIENT_SECRET_POST}}}),
+        )
+        .await;
+    assert_eq!(
+        elsewhere.status,
+        StatusCode::BAD_REQUEST,
+        "{}",
+        elsewhere.body
+    );
+    assert_eq!(
+        elsewhere.fields(),
+        ["config.clientAuthentication.secret"],
+        "a kept secret goes to no other provider"
+    );
+    assert_eq!(
+        stored_secret(&harness, &id).await.as_deref(),
+        Some(OTHER_SECRET)
+    );
 
     let keyed = harness
         .put(

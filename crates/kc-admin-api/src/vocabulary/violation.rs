@@ -51,6 +51,7 @@ pub mod key {
     pub const NOT_OPENID_CONNECT: &str = "error-not-openid-connect";
     pub const ADMIN_ROLE_NOT_HELD: &str = "error-admin-role-not-held";
     pub const SUPERIOR: &str = "error-superior";
+    pub const REALM_ADMIN_ONLY: &str = "error-realm-admin-only";
     pub const ROLE_NOT_SUPERVISED: &str = "error-role-not-supervised";
     pub const UNSUPERVISED: &str = "error-unsupervised";
     pub const REVERSED_INTERVAL: &str = "error-reversed-interval";
@@ -121,6 +122,7 @@ pub mod template {
     pub const ADMIN_ROLE_NOT_HELD: &str =
         "only realm admins and admins holding them may hand out admin roles";
     pub const SUPERIOR: &str = "the user holds admin roles the actor does not hold";
+    pub const REALM_ADMIN_ONLY: &str = "only realm admins may do this";
     pub const ROLE_NOT_SUPERVISED: &str =
         "admins acting through permissions hand out only roles they supervise";
     pub const UNSUPERVISED: &str = "the user holds roles the actor does not supervise";

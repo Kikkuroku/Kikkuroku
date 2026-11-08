@@ -48,6 +48,7 @@ mod settings_transfers;
 mod subgroup_attributes;
 mod subtree_delegation;
 mod supervision;
+mod takeovers;
 mod tenant_transfers;
 mod tenants;
 mod theme_settings;

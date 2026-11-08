@@ -295,8 +295,10 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
   a provider whose `adminRoles` is (or becomes) `allowed`, and to its mappers, take a realm
   admin, since they decide who gets admin roles. Hardcoded role and group mappers need roles and
   groups the acting admin may hand out, as identity provider mappers do.
-- **Secrets:** the bind password is write-only; an update without one keeps the stored password
-  while the bind name stays the same, and needs a new one when the name changes.
+- **Secrets:** the bind password is write-only; an update or a check without one keeps the
+  stored password only while the bind name, the URLs, the transport and the trusted
+  certificates stay the same, and needs a new one otherwise, so a stored password goes to no
+  other server.
 - **Defaults:** a new provider gets the default mappers of its vendor (see Mappers).
 - **Validation:** field errors at `name`, `users.objectClasses`, `connection` (no URL, StartTLS
   with `ldaps://`, a simple bind without a password, a zero timeout), `connection.bind.password`,

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Json;
@@ -11,6 +12,7 @@ use kc_model::{
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
+use serde_json::Value;
 
 use super::realm_route;
 use crate::api::{Api, Binary, Doc, WASM_MODULE, get, post};
@@ -25,6 +27,9 @@ use crate::vocabulary::{capture, field, segment, tag};
 
 /// How long an uploaded module waits for an installation before later uploads delete it.
 const UNUSED_MODULES_KEPT: TimeDelta = TimeDelta::hours(1);
+/// Around the setting a declared host stands for, as `{url}`.
+const HOST_SETTING_START: char = '{';
+const HOST_SETTING_END: char = '}';
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct ModulePath {
@@ -290,8 +295,16 @@ async fn update(
         )]));
     }
     let (_, component) = inspected(&request, &body.module).await?;
+    let kept = if same_destination(&existing, &body, component.as_ref()) {
+        existing.settings.clone()
+    } else {
+        ExtensionSettings {
+            secrets: BTreeMap::new(),
+            ..existing.settings.clone()
+        }
+    };
     let settings = body
-        .settings(component.as_ref(), &existing.settings)
+        .settings(component.as_ref(), &kept)
         .map_err(AdminError::validation)?;
     let updated = request
         .tx
@@ -309,6 +322,26 @@ async fn update(
         .with_representation(&representation);
     request.commit([change]).await?;
     Versioned::new(representation)
+}
+
+/// Whether secret settings kept from `existing` go where they went: the same module, and the
+/// same values of the settings the component's declared hosts name (`{setting}`).
+fn same_destination(
+    existing: &RealmExtension,
+    body: &ExtensionRepresentation,
+    component: &dyn InspectedComponent,
+) -> bool {
+    let named = component.installation_settings(Value::Object(body.settings.clone()));
+    body.module == existing.module
+        && component
+            .description()
+            .hosts
+            .iter()
+            .filter_map(|host| {
+                host.strip_prefix(HOST_SETTING_START)
+                    .and_then(|rest| rest.strip_suffix(HOST_SETTING_END))
+            })
+            .all(|setting| named.get(setting) == existing.settings.values.get(setting))
 }
 
 async fn remove(
