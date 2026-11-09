@@ -3,7 +3,7 @@
 One entry per surface (M22 in `ROADMAP.md`). An entry names what crosses the surface, what is
 defended and against whom, each threat with what stops it and what shows it does, and what
 remains open. Entries so far: WebAssembly components, OAuth endpoints, login pages, the admin
-API, LDAP. To come: brokering and SAML.
+API, LDAP, brokering. To come: SAML.
 
 ## WebAssembly components
 
@@ -397,3 +397,68 @@ The analysis behind this entry found and fixed the following.
   provider's account can create a clashing local user.
 - **Checks** tell a refused connection from a timeout, which probes the allowed networks.
 - **Untested:** hostname mismatch, a server refusing StartTLS, passwords containing NUL.
+
+## Brokering
+
+Signing users in through other identity providers: OpenID Connect, OAuth 2.0 and SAML 2.0
+providers, first broker logins that create or link accounts, mappers, stored provider tokens,
+and logouts the providers send (`kc-broker`, `kc-login`, `kc-saml`;
+[m14-brokering.md](migration/m14-brokering.md), [m19-saml.md](migration/m19-saml.md)).
+
+### What crosses
+
+| From | Read by |
+|---|---|
+| The browser's return from the provider: `state`, `code`, `error`, a posted `SAMLResponse` | `kc_broker::login`, the connectors |
+| The provider's answers: tokens, ID tokens, user info, SAML assertions, JWK Sets, discovery documents | the connectors, `kc_saml::ExpectedResponse::asserted` |
+| Claims and attributes naming the user, their e-mail and what they may get | the mappers, first broker login |
+| Logout tokens and SAML logout requests | the back-channel and SAML logout endpoints |
+
+### Assets
+
+- **Accounts linked to a provider,** and accounts a provider's claims could be linked to.
+- **Admin roles,** which mappers could grant.
+- **The tokens providers issue** for users, stored for clients that retrieve them.
+
+### Threats
+
+| Threat | Mitigation | Shown by |
+|---|---|---|
+| Login CSRF, a callback finished in another browser, replays | <ul><li>`state` names the pending login and carries a secret stored hashed, bound to the browser; it is taken once, within the login's lifetime.</li><li>The answer's `iss` (RFC 9207) must be the provider's, and must be there when the provider's metadata promises it.</li></ul> | `login::tests::the_state_names_the_session_and_is_given_up_once`, `other_secrets_providers_and_sessions_are_refused`; `broker_login::answers_from_other_browsers_or_refusals_do_not_sign_in`; `first_login::answers_that_do_not_verify_are_rejected` |
+| Forged ID tokens | <ul><li>Signatures verify with the provider's keys only, each key with its own algorithm; `none` and symmetric algorithms are refused.</li><li>`iss` matches byte for byte, `aud` holds the realm's client (and `azp` names it among several), `exp` and `nbf` hold within the clock skew, `nonce` is the login's, `at_hash` matches when present; codes go with PKCE.</li></ul> | `signed::tests::symmetric_and_unsigned_tokens_are_refused`; `id_token::tests::every_expectation_is_checked`, `matching_tokens_pass`; `keys_verify_only_their_own_algorithm` |
+| Spoofed subjects of OAuth 2.0 providers | <ul><li>The subject comes from the configured path of the user endpoint's answer only; an empty one is refused.</li></ul> | `oauth2::tests::identities_are_read_from_the_configured_paths`; `identity::tests::identities_need_a_subject` |
+| Forged, wrapped or replayed SAML assertions | <ul><li>Every signature present verifies with the provider's certificates and covers the element read (no signature wrapping); comments are dropped and text joined.</li><li>`Destination`, `Recipient`, the audience and the times hold; the subject confirmation must name this login's request, so an assertion signed unasked or for another login signs in no one, whatever response wraps it.</li><li>Encrypted assertions use AES-GCM only.</li></ul> | `wrapping::wrapped_responses_assert_nobody`; `sign_on::signatures_are_those_the_provider_gives`, `responses_for_others_or_out_of_time_are_refused`, `assertions_naming_no_request_are_refused_whatever_wraps_them`, `encrypted_assertions_are_decrypted_with_the_realms_keys`; `saml_brokering::browsers_sign_in_through_a_saml_provider` |
+| Taking over local accounts by linking | <ul><li>An account is linked without asking only when the provider's e-mails are trusted, the provider verified the address and so did the account; otherwise its owner proves it theirs (password or e-mailed link).</li><li>Disabled accounts and accounts linked to another identity of the provider are refused.</li></ul> | `first_login::trusted_verified_emails_link_existing_accounts`, `untrusted_or_unverified_matches_ask_to_confirm_the_link`, `accounts_linked_to_another_identity_of_the_provider_are_refused`, `disabled_accounts_are_refused`; `existing_accounts_confirm_the_link_with_their_password`, `existing_accounts_confirm_the_link_by_email` |
+| Lesser admins making a provider sign in as others | <ul><li>Only realm admins trust a provider's e-mails, point an existing provider at another source (issuer, endpoints, claims naming the user, SAML entity, certificates), or create, change or delete a provider that may grant admin roles.</li></ul> | `takeovers` tests (`only_realm_admins_trust_providers_e_mails`, `only_realm_admins_point_providers_elsewhere`, `only_realm_admins_run_providers_that_grant_admin_roles`) |
+| Admin roles from claims | <ul><li>Mappers grant admin roles, and groups carrying them, only when the provider allows it; syncing logins take away only what the provider granted.</li></ul> | `mappers::mappers_grant_admin_roles_only_when_the_provider_allows_it`, `groups_granting_admin_roles_are_joined_only_when_the_provider_allows_it`, `synchronizing_logins_take_away_only_what_the_provider_granted`; `identity_providers::providers_refuse_mapped_admin_roles_unless_they_allow_them` |
+| Forged logouts | <ul><li>Logout tokens are verified like ID tokens, carry the logout event and no `nonce`, and end the sessions they name; SAML logout requests must be signed.</li></ul> | `logout_token::tests::foreign_old_or_nonced_tokens_are_refused`, `tokens_without_the_logout_event_do_not_parse`; `brokering::providers_log_users_out_over_the_back_channel`; `saml_brokering::unsigned_logout_requests_of_providers_are_refused` |
+| Leaking provider tokens | <ul><li>Stored tokens are sealed at rest and never exported; only confidential clients the token names, for providers they list, retrieve them.</li></ul> | `token_retrieval::retrieval_is_refused_unless_client_user_and_provider_qualify`; `stored_tokens::confidential_clients_retrieve_the_access_token_of_the_users_provider` |
+| Requests into the operator's network | <ul><li>Providers are reached at public addresses and `outbound.allowed_networks` only ([Admin API](#admin-api)).</li></ul> | `kc_net` tests |
+| Forged log lines | <ul><li>Users see a generic failure; the provider's own text is logged quoted, its control characters escaped.</li></ul> | `provider_errors_show_a_page` |
+
+The analysis behind this entry found and fixed the following.
+
+- **A provider admin could make a trusted provider answer from elsewhere.** Trust in e-mails
+  survived a change of issuer, so `manage-identity-providers` could point it at a provider they
+  ran and link to any account with a verified address, realm admins included.
+- **`adminRoles: allowed` needed no realm admin** on identity providers.
+- **SAML assertions naming no request were accepted** in an unsigned response naming the
+  login's request.
+- **Provider error texts were logged raw.**
+
+### Open
+
+- **Custom connectors and component mappers** may mark an e-mail verified whatever
+  `trust_email` says.
+- **Logout tokens** are not kept single-use; one replayed within its lifetime ends the user's
+  newer sessions with the provider. With both `sid` and `sub`, `sub` is not compared.
+- **Linking by e-mailed link:** the e-mail names the provider, not the identity at it, and
+  opening it in another browser moves the login there after a generic confirmation; a user
+  tricked into confirming links the attacker's identity to their own account.
+- **`kc_action=idp-link`** sends the user to the provider without asking first.
+- **Enumeration:** the confirm-link page names the colliding e-mail or username, which some
+  providers let users choose; each such login can send the account's owner an e-mail.
+- **Stored tokens** go to any confidential client the token names and that lists the
+  provider, without the user's consent.
+- **First broker login flows** are realm admins' to compose: a flow confirming a link with no
+  step proving the account links without proof.

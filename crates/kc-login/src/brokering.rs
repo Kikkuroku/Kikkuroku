@@ -348,7 +348,7 @@ impl LoginService {
         if err.is_infrastructure() {
             return Err(err.into());
         }
-        tracing::warn!(kind = ?err.kind(), error = %err, "brokered login failed");
+        tracing::warn!(kind = ?err.kind(), error = ?err.to_string(), "brokered login failed");
         self.provider_failed(browser, client, session).await
     }
 }

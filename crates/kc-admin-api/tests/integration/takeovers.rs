@@ -1,6 +1,6 @@
 //! What lesser admins could take over accounts with: credentials of clients whose service
-//! accounts outrank them, providers whose e-mails the realm trusts, exported secrets and the
-//! built-in clients admins sign in with.
+//! accounts outrank them, providers whose e-mails the realm trusts, that grant admin roles or
+//! that answer from elsewhere, exported secrets and the built-in clients admins sign in with.
 
 use crate::common::{Harness, admin_path, created_id};
 use axum::http::StatusCode;
@@ -127,6 +127,79 @@ async fn only_realm_admins_trust_providers_e_mails() {
         "a trust realm admins gave stays: {}",
         kept.body
     );
+}
+
+fn corp_provider(issuer: &str, secret: &str) -> Value {
+    json!({
+        "alias": "corp",
+        "config": {"type": "oidc", "issuer": issuer, "clientId": "kikkuroku",
+                   "clientAuthentication": {"method": "client_secret_post", "secret": secret}},
+    })
+}
+
+#[tokio::test]
+async fn only_realm_admins_point_providers_elsewhere() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let manager = harness
+        .token(TENANT, REALM, &[role::MANAGE_IDENTITY_PROVIDERS])
+        .await;
+    let providers = admin_path("/identity-providers");
+    let created = harness
+        .post(
+            &providers,
+            &manager,
+            corp_provider("https://idp.example.com", "s3cret"),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let path = admin_path(&format!(
+        "/identity-providers/{}",
+        created.body["id"].as_str().unwrap()
+    ));
+    let mut renamed = corp_provider("https://idp.example.com", "rotated");
+    renamed["displayName"] = json!("Corporate sign-in");
+    let changed = harness.put(&path, &manager, renamed).await;
+    assert_eq!(changed.status, StatusCode::OK, "{}", changed.body);
+    let elsewhere = corp_provider("https://attacker.example", "theirs");
+    let refused = harness.put(&path, &manager, elsewhere.clone()).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    assert_eq!(refused.body["code"], REALM_ADMIN_ONLY);
+    let by_realm_admin = harness.put(&path, &admin, elsewhere).await;
+    assert_eq!(
+        by_realm_admin.status,
+        StatusCode::OK,
+        "{}",
+        by_realm_admin.body
+    );
+}
+
+#[tokio::test]
+async fn only_realm_admins_run_providers_that_grant_admin_roles() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let manager = harness
+        .token(TENANT, REALM, &[role::MANAGE_IDENTITY_PROVIDERS])
+        .await;
+    let providers = admin_path("/identity-providers");
+    let mut granting = corp_provider("https://idp.example.com", "s3cret");
+    granting["adminRoles"] = json!("allowed");
+    let refused = harness.post(&providers, &manager, granting.clone()).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    assert_eq!(refused.body["code"], REALM_ADMIN_ONLY);
+    let created = harness.post(&providers, &admin, granting.clone()).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let path = admin_path(&format!(
+        "/identity-providers/{}",
+        created.body["id"].as_str().unwrap()
+    ));
+    granting["displayName"] = json!("Corporate sign-in");
+    let changed = harness.put(&path, &manager, granting).await;
+    assert_eq!(changed.status, StatusCode::FORBIDDEN, "{}", changed.body);
+    let deleted = harness.delete(&path, &manager).await;
+    assert_eq!(deleted.status, StatusCode::FORBIDDEN, "{}", deleted.body);
+    let by_realm_admin = harness.delete(&path, &admin).await;
+    assert_eq!(by_realm_admin.status, StatusCode::NO_CONTENT);
 }
 
 #[tokio::test]

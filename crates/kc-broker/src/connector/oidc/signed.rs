@@ -68,3 +68,35 @@ pub(super) fn audiences<'de, D: Deserializer<'de>>(
         Audience::Many(all) => all,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use kc_crypto::base64url;
+    use kc_oidc::client_auth::NoRemoteJwks;
+    use serde_json::json;
+
+    use super::*;
+    use crate::error::BrokerErrorKind;
+
+    fn token(alg: &str) -> String {
+        let header = json!({"alg": alg, "kid": "provider-key"}).to_string();
+        let claims = json!({"iss": "https://idp.example", "sub": "jane"}).to_string();
+        [
+            base64url(header.as_bytes()),
+            base64url(claims.as_bytes()),
+            base64url(b"signed with the provider's public key as a secret"),
+        ]
+        .join(".")
+    }
+
+    #[tokio::test]
+    async fn symmetric_and_unsigned_tokens_are_refused() {
+        let jwks = Url::parse("https://idp.example/keys").unwrap();
+        for alg in ["HS256", "HS512", "none"] {
+            let refused = verified(&NoRemoteJwks, &jwks, &token(alg), "ID token")
+                .await
+                .unwrap_err();
+            assert_eq!(refused.kind(), BrokerErrorKind::InvalidResponse, "{alg}");
+        }
+    }
+}

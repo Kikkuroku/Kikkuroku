@@ -227,7 +227,9 @@ than they hold (`kc_admin_api` module `escalation`, checked after authorization)
   as its service account. Keycloak lets `manage-clients` regenerate any client's secret.
 - What lets a lesser admin take over accounts is for realm admins only (403
   `error-realm-admin-only`): trusting a provider's e-mails (`trustEmail`, which links accounts
-  with the same verified e-mail), exporting with `secrets=true` (secrets and password hashes,
+  with the same verified e-mail), pointing an identity provider at another source (which
+  would sign in as its linked users), any change to a provider that may grant admin roles,
+  exporting with `secrets=true` (secrets and password hashes,
   from `…/document` and `…/document/users` alike),
   and changing a built-in client (`admin-cli`, `realm-management`), whose redirect URIs could
   send admins' codes elsewhere. A provider's trust a realm admin gave stays when lesser admins

@@ -2,7 +2,8 @@ use axum::Json;
 use axum::http::StatusCode;
 use kc_model::validation::{FieldPath, Refused, validated};
 use kc_model::{
-    AdminResource, AuthenticationFlowId, EntityKind, IdentityProvider, IdentityProviderId, Invalid,
+    AdminResource, AdminRoleMapping, AuthenticationFlowId, EntityKind, IdentityProvider,
+    IdentityProviderId, Invalid,
 };
 use kc_storage::Page;
 use schemars::JsonSchema;
@@ -91,6 +92,30 @@ pub(super) async fn find<P>(
         .get(request.context(), id)
         .await?
         .ok_or_else(AdminError::not_found)
+}
+
+/// Changing `existing` into `changed` (either absent for a creation or a deletion) is a realm
+/// admin's when it decides whom the provider signs in as: a provider that may grant admin
+/// roles, trusting its e-mails, or a new source of its answers.
+fn may_change<P>(
+    request: &AdminRequest<P>,
+    existing: Option<&IdentityProvider>,
+    changed: Option<&IdentityProvider>,
+) -> Result<(), AdminError> {
+    let grants_admin_roles = existing
+        .into_iter()
+        .chain(changed)
+        .any(|provider| provider.admin_roles == AdminRoleMapping::Allowed);
+    let newly_trusted = changed.is_some_and(|provider| provider.trust_email)
+        && !existing.is_some_and(|provider| provider.trust_email);
+    let repointed = existing
+        .zip(changed)
+        .is_some_and(|(existing, changed)| !existing.config.same_source(&changed.config));
+    if grants_admin_roles || newly_trusted || repointed {
+        request.only_realm_admins()
+    } else {
+        Ok(())
+    }
 }
 
 /// Fails with a field error for each flow `provider` names that the realm does not hold.
@@ -187,9 +212,7 @@ async fn create(
         request.context(),
         request.state.presets(),
     )?;
-    if provider.trust_email {
-        request.only_realm_admins()?;
-    }
+    may_change(&request, None, Some(&provider))?;
     flows_exist(&request, &provider).await?;
     issuer_unique(&request, &provider).await?;
     let created = request.tx.identity_providers().create(provider).await?;
@@ -217,11 +240,8 @@ async fn update(
 ) -> Result<Versioned<IdentityProviderRepresentation>, AdminError> {
     let existing = find(&request, path.identity_provider).await?;
     precondition.check(&IdentityProviderRepresentation::from(&existing))?;
-    let trusted_before = existing.trust_email;
-    let provider = body.apply(existing, request.state.presets())?;
-    if provider.trust_email && !trusted_before {
-        request.only_realm_admins()?;
-    }
+    let provider = body.apply(existing.clone(), request.state.presets())?;
+    may_change(&request, Some(&existing), Some(&provider))?;
     flows_exist(&request, &provider).await?;
     issuer_unique(&request, &provider).await?;
     let updated = request.tx.identity_providers().update(provider).await?;
@@ -237,6 +257,7 @@ async fn remove(
     Ids(path): Ids<ProviderPath>,
 ) -> Result<StatusCode, AdminError> {
     let existing = find(&request, path.identity_provider).await?;
+    may_change(&request, Some(&existing), None)?;
     request
         .tx
         .identity_providers()

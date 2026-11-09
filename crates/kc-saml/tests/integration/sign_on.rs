@@ -49,16 +49,24 @@ pub(crate) fn answered(
     status: &Status,
     change: impl Fn(&str) -> String,
 ) -> Received {
-    answered_with(idp, signed, &AssertionEncryption::Disabled, status, change)
+    answered_with(
+        idp,
+        signed,
+        &AssertionEncryption::Disabled,
+        status,
+        Some(REQUEST_ID),
+        change,
+    )
 }
 
-/// The provider's response to the realm's request, signed as `signed` says, its assertion
-/// encrypted as `encryption` says.
+/// The provider's response to the request `in_response_to` (none for one the provider sends
+/// unasked), signed as `signed` says, its assertion encrypted as `encryption` says.
 fn answered_with(
     idp: &Idp,
     signed: SignedParts,
     encryption: &AssertionEncryption,
     status: &Status,
+    in_response_to: Option<&str>,
     change: impl Fn(&str) -> String,
 ) -> Received {
     let destination = Url::parse(ACS).unwrap();
@@ -85,7 +93,7 @@ fn answered_with(
         id: "ID_response",
         issuer: IDP,
         destination: &destination,
-        in_response_to: Some(REQUEST_ID),
+        in_response_to,
         issued_at: issued_at(),
         status,
     };
@@ -237,6 +245,34 @@ fn signatures_are_those_the_provider_gives() {
     );
 }
 
+/// An assertion the provider signed unasked, put in an unsigned response naming the realm's
+/// request, as one taken from elsewhere would be.
+#[test]
+fn assertions_naming_no_request_are_refused_whatever_wraps_them() {
+    const RESPONSE_START: &str = "<samlp:Response ";
+    let idp = idp();
+    let now = issued_at() + TimeDelta::minutes(1);
+    let wrapped = answered_with(
+        &idp,
+        SignedParts::Assertions,
+        &AssertionEncryption::Disabled,
+        &Status::Success,
+        None,
+        |xml| {
+            assert!(xml.contains(RESPONSE_START));
+            xml.replacen(
+                RESPONSE_START,
+                &format!("{RESPONSE_START}InResponseTo=\"{REQUEST_ID}\" "),
+                1,
+            )
+        },
+    );
+    assert_eq!(
+        kind(expected(&idp, ProviderSignatures::ResponseOrAssertion, now).asserted(&wrapped)),
+        SamlErrorKind::Malformed
+    );
+}
+
 #[test]
 fn responses_for_others_or_out_of_time_are_refused() {
     let idp = idp();
@@ -373,7 +409,14 @@ fn encrypted_assertions_are_decrypted_with_the_realms_keys() {
         .map_err(|err| err.kind())
     };
     for signed in [SignedParts::Assertions, SignedParts::Response] {
-        let received = answered_with(&idp, signed, &encryption, &Status::Success, str::to_owned);
+        let received = answered_with(
+            &idp,
+            signed,
+            &encryption,
+            &Status::Success,
+            Some(REQUEST_ID),
+            str::to_owned,
+        );
         assert!(serialize(received.document().root()).contains("EncryptedAssertion"));
         let decryption = std::slice::from_ref(&ours);
         assert_eq!(
@@ -405,6 +448,7 @@ fn encrypted_assertions_are_decrypted_with_the_realms_keys() {
         SignedParts::Assertions,
         &encryption,
         &Status::Success,
+        Some(REQUEST_ID),
         |xml| {
             let at = xml.rfind(CIPHER_VALUE_CLOSE).unwrap() - CORRUPTED_FROM_END;
             let flipped = if &xml[at..=at] == "A" { "B" } else { "A" };
