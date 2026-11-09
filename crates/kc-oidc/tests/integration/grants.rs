@@ -439,6 +439,27 @@ async fn client_credentials_reject_unknown_scopes_and_foreign_grants() {
     );
 }
 
+/// The resource owner password credentials grant (RFC 9700, 2.4) and the implicit grant's
+/// `token` are no grant types at all.
+#[tokio::test]
+async fn unknown_grants_are_unsupported() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let (client, _) = backend(&f, now).await;
+    for grant in ["password", "token", "urn:example:made-up"] {
+        let request = [
+            (param::GRANT_TYPE, grant),
+            ("username", "jane"),
+            ("password", "secret"),
+        ];
+        assert_eq!(
+            reason(f.token(&client, &request, now).await),
+            Reason::UnsupportedGrantType,
+            "{grant}"
+        );
+    }
+}
+
 pub(super) struct Login {
     pub(super) client: Client,
     pub(super) user: User,

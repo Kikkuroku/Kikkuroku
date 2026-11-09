@@ -172,6 +172,7 @@ async fn discovery_describes_the_realm() {
         "frontchannel_logout_session_supported",
         "backchannel_logout_supported",
         "backchannel_logout_session_supported",
+        "authorization_response_iss_parameter_supported",
     ] {
         assert_eq!(response.body[supported], true, "{supported}");
     }

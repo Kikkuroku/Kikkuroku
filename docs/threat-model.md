@@ -1,6 +1,7 @@
 # Threat model
 
-One entry per surface (M22 in `ROADMAP.md`). An entry names what crosses the surface, what is
+One entry per surface (M22 in `ROADMAP.md`); how the server stands against RFC 9700 is in
+[security-checklist.md](security-checklist.md). An entry names what crosses the surface, what is
 defended and against whom, each threat with what stops it and what shows it does, and what
 remains open. Entries so far: WebAssembly components, OAuth endpoints, login pages, the admin
 API, LDAP, brokering, SAML.
@@ -149,7 +150,7 @@ signed JWT) and tokens.
 | Insufficient redirect URI validation (4.1) | <ul><li>Redirect URIs match exactly, as parsed URLs; no wildcards. A loopback redirect URI of a native app matches on any port, the exception the BCP allows.</li><li>An unregistered redirect URI or an unknown client is shown an error page; nothing is redirected.</li><li>Dynamically registered clients' redirect URIs are checked by client policies (`SecureClientUris`).</li></ul> | `authorize::redirect` tests; `authorize::request::untrusted_clients_and_redirects_are_shown_not_redirected`, `native_apps_name_the_port_they_listen_on`; `client_policy` tests |
 | Credential leakage via `Referer` and browser history (4.2, 4.3) | <ul><li>Only the code flow: no tokens in front-channel URLs.</li><li>Login pages send `Referrer-Policy: same-origin` and load nothing from other origins.</li><li>Codes are single-use and live 60 s by default.</li></ul> | `browser::browsers_sign_in_and_clients_exchange_the_code` |
 | Mix-up (4.4) | <ul><li>Every authorization response carries `iss` (RFC 9207); discovery says so.</li><li>Each realm has its own issuer and endpoints.</li></ul> | `authorize::response` tests; `oidc::discovery_describes_the_realm` |
-| Authorization code injection, CSRF (4.5, 4.7) | <ul><li>PKCE with `S256` only, required for public clients and for clients that ask for it; `plain` is refused.</li><li>A code is bound to its client and redirect URI, and to the DPoP key its request named (`dpop_jkt`).</li><li>A code presented again revokes the refresh token family its first redemption started.</li></ul> | `pkce` tests; `authorize::request::public_clients_need_pkce`; `grants::authorization_code_is_exchanged_once_with_pkce`, `codes_with_dpop_jkt_need_a_proof_of_that_key` |
+| Authorization code injection, CSRF (4.5, 4.7) | <ul><li>PKCE with `S256` only, required for public clients and, by default, for every new client; `plain` is refused.</li><li>A code is bound to its client and redirect URI, and to the DPoP key its request named (`dpop_jkt`).</li><li>A code presented again revokes the refresh token family its first redemption started.</li></ul> | `pkce` tests; `authorize::request::public_clients_need_pkce`; `grants::authorization_code_is_exchanged_once_with_pkce`, `codes_with_dpop_jkt_need_a_proof_of_that_key` |
 | PKCE downgrade (4.8) | <ul><li>A `code_verifier` for a code issued without a challenge is refused.</li></ul> | `pkce` tests |
 | Access token leakage at and misuse by resource servers (4.9, 4.10) | <ul><li>Sender-constrained tokens: DPoP (RFC 9449) and certificate-bound tokens (RFC 8705), required per client.</li><li>Audience restriction with resource indicators (RFC 8707).</li><li>DPoP proofs are single-use.</li></ul> | `dpop` and `mtls` tests; `dpop::proofs_name_their_key_and_are_used_once`; `resources` tests |
 | Open redirectors (4.11) | <ul><li>Errors before the client and its redirect URI are known show a page.</li><li>Logout redirects only to registered post-logout redirect URIs.</li></ul> | `authorize::request::untrusted_clients_and_redirects_are_shown_not_redirected`; `logout::request::redirects_need_a_client_and_an_exactly_registered_uri` |
@@ -179,9 +180,10 @@ The analysis behind this entry found and fixed the following.
 
 ### Open
 
-- **Confidential clients without PKCE.** PKCE is required for public clients only; a
-  confidential client that does not set `require_pkce` relies on its client authentication and
-  the OpenID Connect `nonce` against code injection, as 4.5.3 allows.
+- **Confidential clients without PKCE.** PKCE is required of public clients and, by default
+  (`require_pkce` on), of every new client; a confidential client whose admins turned it off
+  relies on its client authentication and the OpenID Connect `nonce` against code injection, as
+  4.5.3 allows.
 - **Malicious clients as redirectors.** A client registered with a phishing redirect URI can use
   the server's error redirects to send users there (4.11.2). Anonymous dynamic registration
   takes requests from trusted hosts only, none by default; otherwise registering needs an

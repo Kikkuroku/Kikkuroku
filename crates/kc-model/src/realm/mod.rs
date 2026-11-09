@@ -174,7 +174,8 @@ impl RealmScoped for Realm {
     }
 }
 
-/// Which requests must use TLS. Plain HTTP is never accepted from public addresses.
+/// Which requests the realm asks to use TLS, as Keycloak's `sslRequired`. Stored and exposed, not
+/// enforced: the server's public URL decides the scheme (`docs/security-checklist.md`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TlsRequirement {
@@ -238,6 +239,10 @@ mod tests {
         assert_eq!(
             realm.tokens.access_token_lifespan,
             Duration::from_secs(5 * 60)
+        );
+        assert_eq!(
+            realm.tokens.authorization_code_lifespan,
+            Duration::from_secs(60)
         );
         assert_eq!(realm.brute_force, BruteForceProtection::Disabled);
         assert_eq!(
