@@ -96,7 +96,11 @@ pub enum ProviderConfigRepresentation<A = ProviderAuthenticationRepresentation> 
 
 /// A provider speaking OAuth 2.0 without OpenID Connect.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", bound(deserialize = "A: Deserialize<'de>"))]
+#[serde(
+    rename_all = "camelCase",
+    deny_unknown_fields,
+    bound(deserialize = "A: Deserialize<'de>")
+)]
 #[schemars(rename = "OAuth2Provider{A}")]
 pub struct OAuth2ProviderRepresentation<A = ProviderAuthenticationRepresentation> {
     pub endpoints: OAuth2EndpointsRepresentation,
@@ -179,7 +183,11 @@ impl From<UserClaimsRepresentation> for UserClaims {
 
 /// An OpenID Provider.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", bound(deserialize = "A: Deserialize<'de>"))]
+#[serde(
+    rename_all = "camelCase",
+    deny_unknown_fields,
+    bound(deserialize = "A: Deserialize<'de>")
+)]
 #[schemars(rename = "OidcProvider{A}")]
 pub struct OidcProviderRepresentation<A = ProviderAuthenticationRepresentation> {
     /// ID tokens must carry it as `iss`, byte for byte.

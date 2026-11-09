@@ -158,6 +158,9 @@ async fn export_users(
     Params(page): Params<CursorParams>,
     Accepted(format): Accepted,
 ) -> Result<Formatted<CursorPage<UserDocument>>, AdminError> {
+    if params.secrets {
+        request.only_realm_admins()?;
+    }
     let keyset: Keyset<Username> = page.keyset(LISTING)?;
     let secrets = if params.secrets {
         Secrets::Included

@@ -217,6 +217,22 @@ mod tests {
         );
     }
 
+    /// Nine levels of ten aliases each: a billion leaves once expanded.
+    #[test]
+    fn alias_bombs_are_refused_before_they_expand() {
+        const LEVELS: [&str; 9] = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
+        const FAN_OUT: usize = 10;
+        let first = format!("a: &a [{}]\n", ["\"lol\""; FAN_OUT].join(", "));
+        let bomb = LEVELS.windows(2).fold(first, |yaml, pair| {
+            let (previous, name) = (pair[0], pair[1]);
+            let aliases = vec![format!("*{previous}"); FAN_OUT].join(", ");
+            format!("{yaml}{name}: &{name} [{aliases}]\n")
+        });
+        let parsed = DocumentFormat::Yaml.parse::<serde_json::Value>(bomb.as_bytes());
+        let refusal = parsed.unwrap_err().to_string();
+        assert!(refusal.contains("budget"), "{refusal}");
+    }
+
     #[test]
     fn formats_follow_extensions_and_media_types() {
         assert_eq!(

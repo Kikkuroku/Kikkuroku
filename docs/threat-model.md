@@ -2,8 +2,8 @@
 
 One entry per surface (M22 in `ROADMAP.md`). An entry names what crosses the surface, what is
 defended and against whom, each threat with what stops it and what shows it does, and what
-remains open. Entries so far: WebAssembly components, OAuth endpoints, login pages. To come:
-the admin API, brokering, SAML and LDAP.
+remains open. Entries so far: WebAssembly components, OAuth endpoints, login pages, the admin
+API. To come: brokering, SAML and LDAP.
 
 ## WebAssembly components
 
@@ -257,3 +257,76 @@ The analysis behind this entry found and fixed the following.
   hashes are imported or federated take different times. No test measures it.
 - **Clients' home links.** A client's `root_url` is not limited to `https`; the page's CSP
   blocks `javascript:` links, and only realm administrators set it.
+
+## Admin API
+
+The REST API of realm, tenant and organization administrators and of operators (`/admin/v1`,
+`kc-admin-api`; [m8-admin-api.md](migration/m8-admin-api.md),
+[m9-export-import.md](migration/m9-export-import.md)), and what it sets in motion: the servers
+realms name, which the server then connects to.
+
+### What crosses
+
+| From | Read by |
+|---|---|
+| Bearer access tokens with the `admin-api` audience, of the addressed realm, the tenant's admin realm or the system tenant's | `auth::bearer`, the authorizer and the escalation guards |
+| JSON request bodies; realm, user and tenant documents in JSON or YAML | the representations, the document importer |
+| Secrets: client secrets, identity provider secrets and keys, SMTP and LDAP passwords, components' secret settings | storage, which seals them |
+| URLs and servers in settings: identity providers, clients' `jwks_uri` and back-channel URIs, SMTP and LDAP servers | the outbound adapters, at once for connection checks and later for logins and mail |
+
+Out of it go representations, documents (exports), admin events, and requests to the servers
+realms name.
+
+### Assets
+
+- **The realms' configuration,** which decides who signs in where and with which claims.
+- **Admin roles:** an admin role is a key to every account it may manage.
+- **Secrets the realms hold for other systems.**
+- **The operator's network and the other tenants.**
+
+### Threats
+
+| Threat | Mitigation | Shown by |
+|---|---|---|
+| Forged, stolen or misdirected tokens | <ul><li>The token's unverified issuer only picks the realm that may have issued it: the addressed realm, the tenant's admin realm or the system tenant's; tenant and realm must be enabled.</li><li>The token must verify with that realm's keys, be unexpired, unrevoked, of an enabled client and user, of a live session, and carry the `admin-api` audience.</li><li>Admin roles are read from storage on every request, limited to the client's role scope unless it has full scope; organizations are administered with full-scope tokens only.</li></ul> | `authorization` tests (`requests_without_a_valid_token_are_unauthenticated`, `expired_misdirected_or_tampered_tokens_are_unauthenticated`, `tokens_of_other_realms_are_rejected`, `disabled_clients_lose_access`); `tenants::suspended_tenants_lock_their_admins_out_until_resumed`; `organization_admins::only_full_scope_tokens_carry_the_administration` |
+| Reaching other realms and tenants | <ul><li>Ids of other realms and tenants are not found; tenant routes take tokens of the tenant's admin realm, installation routes the system tenant's.</li><li>Unknown tenants and realms look like unauthenticated requests.</li></ul> | `authorization_matrix::ids_of_other_realms_and_tenants_are_not_found`; `authorization` tests (`the_tenant_admin_realm_administers_every_realm_of_its_tenant`, `operators_of_the_system_tenant_administer_every_tenant`, `unknown_tenants_and_realms_are_not_revealed_to_unauthenticated_callers`); `tenants::only_operators_manage_tenants` |
+| Admins raising themselves | <ul><li>Every operation names the roles it needs.</li><li>Escalation guards: admin roles, and groups and composites carrying them, are handed out only by their holders; admins manage no users, and no clients whose service accounts, hold admin roles they lack.</li><li>Fine-grained permissions reach the single users and clients they name; delegated admins hand out, and act on users holding, only the roles they supervise; organization admins act on their organizations' members only.</li><li>Identity provider and federation mappers grant admin roles only where realm admins allowed it.</li></ul> | `authorization_matrix::every_operation_answers_by_the_roles_it_documents`; `escalation` tests (`admin_roles_are_handed_out_only_by_their_holders`, `groups_carrying_admin_roles_are_guarded`, `admins_manage_no_users_holding_admin_roles_they_lack`); `takeovers::admins_manage_no_clients_whose_service_accounts_outrank_them`; `supervision` tests; `fine_grained` tests; `organization_admins::organization_admins_delete_no_members_who_outrank_them`; `identity_providers::providers_refuse_mapped_admin_roles_unless_they_allow_them`; `user_federation::only_realm_admins_let_providers_grant_admin_roles` |
+| Taking over accounts through settings | <ul><li>Only realm admins trust a provider's e-mail addresses (which links accounts by address), change the built-in clients admins sign in with, change supervision, or import into existing realms.</li></ul> | `takeovers` tests (`only_realm_admins_trust_providers_e_mails`, `only_realm_admins_change_the_built_in_clients`); `supervision::only_realm_admins_change_supervision`; `escalation::imports_into_existing_realms_need_realm_admins` |
+| Reading secrets | <ul><li>Secrets are write-only: answers and admin events leave them out.</li><li>Exports with secrets (realm documents, user pages with password hashes) are for realm admins only.</li><li>A stored secret is kept on an update only while it goes to the same place: an LDAP password while the servers stay, a provider's secret while its issuer and endpoints stay, an SMTP password while the server stays, a component's secrets while its module and declared hosts stay.</li></ul> | `email_settings` tests (`mail_settings_are_stored_without_answering_secrets`, `secrets_are_kept_only_for_the_same_destination`, `admin_events_never_carry_secrets`); `identity_providers::providers_keep_their_secret_unless_given_another`; `extensions` tests (`installations_keep_their_secret_settings_write_only`, `secret_settings_are_kept_only_for_the_same_destination`, `admin_events_never_hold_secret_settings`); `takeovers::only_realm_admins_export_secrets`; `keys::keys_are_listed_with_their_public_parts_only` |
+| Requests into the operator's network (SSRF) | <ul><li>The servers realms name are reached at public addresses and in `outbound.allowed_networks` only ([m4-server.md](migration/m4-server.md#outbound-destinations-m22)): names resolve to allowed addresses only and the connection goes to the address checked; addresses in URLs are checked before sending; no proxy, no redirects.</li><li>SMTP and LDAP connect to a checked address and verify certificates for the configured name.</li></ul> | `kc_net` tests; `backchannel::addresses_outside_the_allowed_networks_are_unreachable`; `smtp_tokens::token_urls_outside_the_allowed_networks_are_not_requested`; `smtp::servers_outside_the_allowed_networks_are_not_connected_to`; `directory::directories_outside_the_allowed_networks_are_not_connected_to` |
+| Unexpected members | <ul><li>Request bodies and documents refuse unknown members, naming the field.</li></ul> | `realm::bodies_are_checked_strictly`; `identity_providers::unknown_members_of_provider_configs_are_refused`; `document_schema::the_schema_describes_closed_documents_with_every_member` |
+| Exhausting the server | <ul><li>Documents up to `admin.document_max_bytes` (16 MiB), parsed off the async workers; other bodies up to 2 MiB.</li><li>YAML within the parser's budget (nodes, aliases, depth), so alias bombs are refused before they expand.</li><li>Pages of at most 1000 (user queries 100); per-tenant quotas and request rates.</li></ul> | `extensions::transfer::documents_beyond_the_server_s_limit_are_refused`; `format::tests::alias_bombs_are_refused_before_they_expand`; `paging::tests::page_size_is_bounded`; `quotas` tests; `limits` tests |
+| Lost updates | <ul><li>Resources and settings groups carry strong versions; a change with `If-Match` applies only to the version it names.</li></ul> | `versions` tests (`changes_apply_only_to_the_version_they_were_made_against`, `each_settings_group_has_its_own_version`) |
+| Cross-site requests | <ul><li>The API reads bearer tokens only, never cookies, and grants no cross-origin access.</li></ul> | `admin::the_admin_api_grants_no_cross_origin_access` |
+| Unrecorded changes | <ul><li>Every change records an admin event in its own transaction, in the realm and, for realm changes, in the tenant's admin realm.</li></ul> | `realm::changes_are_recorded_as_admin_events_when_the_realm_stores_them`; `realms::realm_changes_are_admin_events_of_the_tenants_admin_realm` |
+
+The analysis behind this entry found and fixed the following.
+
+- **Taking over the accounts of superior clients.** `manage-clients` could rotate the secret of a
+  client whose service account is a realm admin.
+- **Trusted e-mails and built-in clients.** `manage-identity-providers` could make the realm
+  trust a provider's e-mail addresses and sign in as any user; `manage-clients` could redirect
+  `admin-cli`.
+- **Secrets.** Exports with secrets needed no realm admin. Stored LDAP passwords, provider
+  secrets and component secrets went to whatever new server an update named, including one the
+  admin ran.
+- **Organization admins** could delete members who outrank them.
+- **SSRF.** Every server a realm named was connected to wherever it pointed.
+- **Provider configs** ignored unknown members.
+
+### Open
+
+- **Strong roles.** `manage-realm` changes flows, required actions and policies, and
+  `manage-clients` the redirect URIs and mappers of every client but the built-in ones: either
+  shapes every login of the realm. They are as strong as Keycloak's.
+- **Operators** with `manage-tenants` export any tenant with its secrets.
+- **Rates before authentication.** The admin request rate is counted per tenant before the token
+  is checked, so unauthenticated traffic can keep a tenant's admins out.
+- **Quotas under concurrency.** Creations racing in other transactions may pass a quota by the
+  few that race.
+- **`If-Match` is optional.** A change without it applies to whatever version is current.
+- **Audit.** Reads, refusals, failures and exports (with secrets too) leave no admin event, nor
+  do federation syncs, removals and unlinks. An admin acting in an impersonation session is
+  recorded as the impersonated user.
+- **Outbound requests** go direct, without a proxy; SMTP tries only the first allowed address of
+  its server.

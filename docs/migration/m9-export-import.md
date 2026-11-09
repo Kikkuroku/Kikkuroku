@@ -50,7 +50,8 @@ the realm authenticates to identity providers with, in plain text, as the server
 call the provider. Every list is sorted by natural key, so documents diff well in git.
 
 Users are read from storage in pages of 500. For realms too large for one answer,
-`GET /admin/v1/realms/{realm}/document/users?max=&cursor=` (`?secrets=true` for password hashes)
+`GET /admin/v1/realms/{realm}/document/users?max=&cursor=` (`?secrets=true` for password hashes,
+realm admins only)
 answers one page of the local users as the realm's document would show them, by username, with
 a cursor continuing after the last user read; a page may hold fewer users than `max`, as users
 of user storage are left out. Together with `GET …/document` (without `users`) it yields the

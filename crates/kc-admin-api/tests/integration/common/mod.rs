@@ -210,6 +210,18 @@ impl Harness {
     /// A token of a new confidential client of `realm` whose service account holds the given
     /// `realm-management` roles.
     pub async fn token(&self, tenant: &str, realm: &str, roles: &[&str]) -> String {
+        self.shaped_token(tenant, realm, roles, |claims| claims)
+            .await
+    }
+
+    /// A [`Harness::token`] whose claims `shape` changes before it is signed.
+    pub async fn shaped_token(
+        &self,
+        tenant: &str,
+        realm: &str,
+        roles: &[&str],
+        shape: impl FnOnce(AccessToken) -> AccessToken,
+    ) -> String {
         let tenant = self.find_tenant(tenant).await;
         let tx = self.store.begin(tenant.context()).await.unwrap();
         let realm = tx
@@ -275,7 +287,7 @@ impl Harness {
         }
         let ring = KeyRing::load(&tx.keys().list(ctx).await.unwrap()).unwrap();
         tx.commit().await.unwrap();
-        self.signed(&tenant, &realm, &ring, client.client_id, None)
+        self.signed(&tenant, &realm, &ring, client.client_id, None, shape)
     }
 
     /// An access token of the user `user` of `tenant/realm`, issued in a new session to a new
@@ -332,7 +344,14 @@ impl Harness {
             .unwrap();
         let ring = KeyRing::load(&tx.keys().list(ctx).await.unwrap()).unwrap();
         tx.commit().await.unwrap();
-        self.signed(&tenant, &realm, &ring, client.client_id, Some(session.id))
+        self.signed(
+            &tenant,
+            &realm,
+            &ring,
+            client.client_id,
+            Some(session.id),
+            |claims| claims,
+        )
     }
 
     fn signed(
@@ -342,6 +361,7 @@ impl Harness {
         ring: &KeyRing,
         client_id: ClientIdentifier,
         sid: Option<UserSessionId>,
+        shape: impl FnOnce(AccessToken) -> AccessToken,
     ) -> String {
         let now = Utc::now();
         let claims = AccessToken {
@@ -362,7 +382,7 @@ impl Harness {
             claims: Claims::new(),
         };
         sign(
-            &claims,
+            &shape(claims),
             ring.signer(realm.tokens.signature_algorithm.into())
                 .unwrap(),
         )

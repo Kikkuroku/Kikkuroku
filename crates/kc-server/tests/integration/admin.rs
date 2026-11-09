@@ -3,7 +3,10 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, HOST};
+use axum::http::header::{
+    ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_HEADERS, ACCESS_CONTROL_REQUEST_METHOD,
+    AUTHORIZATION, CONTENT_TYPE, HOST, ORIGIN,
+};
 use axum::http::{Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
@@ -435,6 +438,40 @@ async fn rotated_keys_sign_new_tokens_while_old_ones_still_verify() {
         assert!(
             kid.as_deref().is_some_and(|kid| published.contains(&kid)),
             "the rotated-out key stays published while its tokens live: {kid:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_admin_api_grants_no_cross_origin_access() {
+    const FOREIGN: &str = "https://evil.example";
+    const REALM: &str = "/t/acme/admin/v1/realms/main";
+    let server = server(TenantResolution::Path).await;
+    server.operator_client().await;
+    let token = server
+        .token(
+            "/t/system/realms/master/protocol/openid-connect/token",
+            None,
+        )
+        .await;
+    let preflight = Request::options(REALM)
+        .header(ORIGIN, FOREIGN)
+        .header(ACCESS_CONTROL_REQUEST_METHOD, "PUT")
+        .header(ACCESS_CONTROL_REQUEST_HEADERS, "authorization")
+        .body(Body::empty())
+        .unwrap();
+    let read = Request::get(REALM)
+        .header(ORIGIN, FOREIGN)
+        .header(AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    for request in [preflight, read] {
+        let method = request.method().clone();
+        let response = server.app.clone().oneshot(request).await.unwrap();
+        assert!(
+            !response.headers().contains_key(ACCESS_CONTROL_ALLOW_ORIGIN),
+            "{method}: {:?}",
+            response.headers()
         );
     }
 }
