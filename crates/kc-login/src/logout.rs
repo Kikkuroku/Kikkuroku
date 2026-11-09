@@ -39,17 +39,27 @@ impl TokenClaims for LogoutConfirmation {
     const TYPE: &'static str = LOGOUT_CONFIRMATION_TOKEN_TYPE;
 }
 
+/// What becomes of the browser's identity cookie once a logout ended sessions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserIdentity {
+    /// The browser's session ended, or it had none: the cookie goes.
+    Cleared,
+    /// The browser's session lives on, as the logout ended other sessions or none.
+    Kept,
+}
+
 /// What the browser is shown after a logout request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LogoutOutcome {
     /// Ask the user before ending the browser's session; the form posts `confirmation` back.
     Confirm { confirmation: String },
-    /// The session ended, or there was none: clear the identity cookie, tell the front-channel
+    /// Sessions ended: settle the identity cookie as `identity` says, tell the front-channel
     /// clients, then go on as `then` says (back to the client, or on to the identity provider
     /// the session came from) or say the user is logged out.
     LoggedOut {
         logged_out: LoggedOut,
         then: Option<AuthorizationResponse>,
+        identity: BrowserIdentity,
     },
     /// The request cannot go on.
     Error(Message),
@@ -65,9 +75,28 @@ pub struct Logout {
 }
 
 impl Logout {
-    /// The logout that ended `logged_out` and says the user is logged out.
-    pub fn ended_with(logged_out: LoggedOut) -> Self {
-        Self::answered(logged_out, None, Vec::new(), Vec::new())
+    /// A logout a client reports finished: nothing ends here, and the browser keeps its
+    /// session, whoever sent the report.
+    pub fn acknowledged() -> Self {
+        Self::answered(LoggedOut::default(), None, Vec::new(), Vec::new()).keeping_identity()
+    }
+
+    /// `self`, leaving the browser's identity cookie alone.
+    #[must_use]
+    pub(crate) fn keeping_identity(self) -> Self {
+        match self.outcome {
+            LogoutOutcome::LoggedOut {
+                logged_out, then, ..
+            } => Self {
+                outcome: LogoutOutcome::LoggedOut {
+                    logged_out,
+                    then,
+                    identity: BrowserIdentity::Kept,
+                },
+                ..self
+            },
+            outcome => Self { outcome, ..self },
+        }
     }
 
     pub fn error(message: Message) -> Self {
@@ -106,7 +135,11 @@ impl Logout {
         events: Vec<Dispatch>,
     ) -> Self {
         Self {
-            outcome: LogoutOutcome::LoggedOut { logged_out, then },
+            outcome: LogoutOutcome::LoggedOut {
+                logged_out,
+                then,
+                identity: BrowserIdentity::Cleared,
+            },
             ui_locales,
             events,
         }
@@ -201,6 +234,14 @@ impl LoginService {
         };
         let ctx = endpoint(browser, registry);
         let ctx = &ctx;
+        let browser_session = sso_session(
+            browser.tx,
+            browser.realm,
+            browser.issuer.now,
+            browser.identity,
+        )
+        .await?
+        .map(|(session, _)| session.id);
         let sessions = saml::logout_sessions(browser, &client, &request).await?;
         let logged_out = stream::iter(sessions)
             .then(|session| log_out_session(ctx, session))
@@ -228,7 +269,18 @@ impl LoginService {
             received.binding(),
             received.relay_state(),
         )?;
-        Ok(Logout::answered(logged_out, then, Vec::new(), events))
+        let browser_ended = browser_session.is_none_or(|ended| {
+            logged_out
+                .sessions
+                .iter()
+                .any(|session| session.id == ended)
+        });
+        let logout = Logout::answered(logged_out, then, Vec::new(), events);
+        Ok(if browser_ended {
+            logout
+        } else {
+            logout.keeping_identity()
+        })
     }
 
     /// Stores the logout event of `session`, which the SAML provider `client` ended.

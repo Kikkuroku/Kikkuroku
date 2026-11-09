@@ -6,8 +6,8 @@ use kc_authn::Message;
 use kc_crypto::{SigningKey, random_token};
 use kc_model::{
     Alias, AuthnContextComparison, AuthorizationRequest, Client, ClientIdentifier, Mapping,
-    NameIdFormat, Prompt, ProtocolMapper, Realm, RequestedAcr, SamlAuthnRequest, SamlBinding,
-    SamlSettings, StringMap, TokenTarget, User, UserSessionId,
+    NameIdFormat, Prompt, ProtocolMapper, Realm, RequestSigning, RequestedAcr, SamlAuthnRequest,
+    SamlBinding, SamlSettings, StringMap, TokenTarget, User, UserSessionId,
 };
 use kc_oidc::authorize::{AuthorizationResponse, SignedIn};
 use kc_oidc::grant::{GrantContext, load_subject, mappers};
@@ -342,17 +342,23 @@ pub(crate) async fn logout_request(
     }
 }
 
-/// The sessions `request` of `client` ends: those its session indexes name, else the
-/// browser's single sign-on session; of them, those the provider has a part in under the name
-/// the request gives.
+/// The sessions `request` of `client` ends: those its session indexes name when the client
+/// signs its requests, else the browser's single sign-on session; of them, those the provider
+/// has a part in under the name the request gives. An unsigned request could come from anyone
+/// who learnt a session's index (every client sees it as `sid`), so it reaches the browser's
+/// own session only.
 pub(crate) async fn logout_sessions(
     browser: Browser<'_>,
     client: &Client,
     request: &LogoutRequest,
 ) -> LoginResult<Vec<UserSessionId>> {
+    let signed = client
+        .saml()
+        .is_some_and(|settings| matches!(settings.requests, RequestSigning::Required { .. }));
     let named: Vec<UserSessionId> = request
         .session_indexes
         .iter()
+        .filter(|_| signed)
         .filter_map(|index| index.parse().ok())
         .collect();
     let candidates = if named.is_empty() {

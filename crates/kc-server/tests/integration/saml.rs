@@ -571,6 +571,77 @@ async fn providers_log_their_users_out() {
     assert_eq!(acknowledged.status, StatusCode::OK, "{}", acknowledged.body);
 }
 
+/// Whether `answer` clears the identity cookie.
+fn clears_identity(answer: &Answer) -> bool {
+    answer
+        .cookies
+        .iter()
+        .any(|cookie| cookie.starts_with("KC_IDENTITY=") && cookie.ends_with('='))
+}
+
+#[tokio::test]
+async fn unsigned_or_stray_logout_messages_leave_other_sessions_alone() {
+    let setup = setup().await;
+    let app = &setup.app;
+    let page = redirected(app, &request("_login", ""), &[]).await;
+    let answer = signed_in(app, &page).await;
+    let (received, _) = posted(&answer, &setup.keys);
+    let index = child(
+        child(received.document().root(), ASSERTION, "Assertion"),
+        ASSERTION,
+        "AuthnStatement",
+    )
+    .attribute(None, "SessionIndex")
+    .unwrap()
+    .to_owned();
+    let jar: Vec<String> = page
+        .cookies
+        .iter()
+        .chain(&answer.cookies)
+        .cloned()
+        .collect();
+    let alive = |id: &'static str| {
+        let jar = jar.clone();
+        async move {
+            redirected(app, &request(id, ""), &jar)
+                .await
+                .body
+                .contains("SAMLResponse")
+        }
+    };
+
+    let elsewhere = logout_requested(app, "jane", &index, "").await;
+    assert!(elsewhere.location.is_some(), "{}", elsewhere.body);
+    assert!(
+        alive("_after_unsigned").await,
+        "an unsigned request names no session but the browser's own"
+    );
+    let foreign = logout_requested(app, "bob", &index, &jar.join("; ")).await;
+    assert!(!clears_identity(&foreign), "{:?}", foreign.cookies);
+
+    let xml = format!(
+        "<samlp:LogoutResponse xmlns:samlp=\"{PROTOCOL}\" ID=\"_stray\" Version=\"2.0\" \
+         IssueInstant=\"2026-10-28T12:00:00Z\"><samlp:Status><samlp:StatusCode \
+         Value=\"urn:oasis:names:tc:SAML:2.0:status:Success\"/></samlp:Status>\
+         </samlp:LogoutResponse>"
+    );
+    let message = base64(&compress_to_vec(xml.as_bytes(), DEFLATE_LEVEL));
+    let stray = send(
+        app,
+        Request::get(format!(
+            "{ENDPOINT}?{}",
+            encoded(&[("SAMLResponse", &message)])
+        ))
+        .header(COOKIE, jar.join("; "))
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+    assert_eq!(stray.status, StatusCode::OK, "{}", stray.body);
+    assert!(!clears_identity(&stray), "{:?}", stray.cookies);
+    assert!(alive("_after_stray").await);
+}
+
 #[tokio::test]
 async fn passive_requests_without_a_session_fail_at_the_provider() {
     let setup = setup().await;

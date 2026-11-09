@@ -490,19 +490,23 @@ Iframes are cross-site for the providers: a provider whose own session cookie is
 
 A `LogoutRequest` to `/realms/{realm}/protocol/saml` (either binding) is read and validated
 against its enabled provider (`kc_login::LoginService::log_out_saml`). It ends the sessions its
-`SessionIndex`es name, or the browser's single sign-on session without any, of those in which
-the provider has a part under the name the request gives (the noted name ID); a request naming
-someone else ends nothing. The other parts' clients are told as in any logout (OpenID Connect
+`SessionIndex`es name when the provider's requests must be signed (`RequestSigning::Required`),
+else the browser's single sign-on session, of those in which the provider has a part under the
+name the request gives (the noted name ID); a request naming someone else ends nothing. A
+`SessionIndex` is the user session's id, which every OpenID Connect client sees as `sid`, so an
+unsigned request naming one could come from anyone: it reaches only the session of the browser
+that carries it. The identity cookie is cleared only when the browser's own session ended. The other parts' clients are told as in any logout (OpenID Connect
 front- and back-channel, other SAML providers in iframes); the requesting provider is answered
 with a signed `LogoutResponse` (Success, its `RelayState`) at its logout endpoint of the
 request's binding, else its other one, once the iframes loaded: a redirect, or a form the
 logout page posts (`kc_theme::Next::Post`). A provider without a logout endpoint gets the
 logged-out page. `LogoutResponse`s providers send back from their iframes get the logged-out
-page too.
+page too, without anything ending: they are not checked, so they leave the browser's identity
+cookie alone (a link with a forged one signed browsers out).
 
 | Keycloak (`SamlService` logout, `SamlProtocol.finishBrowserLogout`) | keycloak-rs |
 |----------|-------------|
-| the browser's session when its identity cookie comes along, else the sessions the `SessionIndex`es name, refused when one is another provider's | the sessions the `SessionIndex`es name, else the browser's; only those in which the provider has a part under the request's name ID, the others are left alone |
+| the browser's session when its identity cookie comes along, else the sessions the `SessionIndex`es name, refused when one is another provider's | the sessions the `SessionIndex`es name in signed requests, else the browser's; only those in which the provider has a part under the request's name ID, the others are left alone |
 | `PartialLogout` when a provider did not confirm | Success: the iframes' answers are not awaited |
 | the browser walks through the other providers before the response | the other providers are told in iframes on the page that then answers |
 

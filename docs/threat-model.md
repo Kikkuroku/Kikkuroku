@@ -3,7 +3,7 @@
 One entry per surface (M22 in `ROADMAP.md`). An entry names what crosses the surface, what is
 defended and against whom, each threat with what stops it and what shows it does, and what
 remains open. Entries so far: WebAssembly components, OAuth endpoints, login pages, the admin
-API, LDAP, brokering. To come: SAML.
+API, LDAP, brokering, SAML.
 
 ## WebAssembly components
 
@@ -462,3 +462,68 @@ The analysis behind this entry found and fixed the following.
   provider, without the user's consent.
 - **First broker login flows** are realm admins' to compose: a flow confirming a link with no
   step proving the account links without proof.
+
+## SAML
+
+Realms as SAML 2.0 identity providers of SAML clients: authentication requests, the responses
+and assertions the realm issues, single logout and metadata, and the XML and signature code
+under them (`kc-saml`, `kc-xmlsec`, the server's `routes::saml`;
+[m19-saml.md](migration/m19-saml.md)). The realm as a SAML client of other providers is in
+[Brokering](#brokering).
+
+### What crosses
+
+| From | Read by |
+|---|---|
+| `AuthnRequest`s and `LogoutRequest`s over HTTP-Redirect (deflated, signed in the query) or HTTP-POST (enveloped signature), with `RelayState` | `kc_saml::binding`, `kc_xmlsec`, the request validation |
+| `LogoutResponse`s from the clients' logout iframes | the SAML endpoint |
+| Client settings: entity id, assertion consumer and logout URLs, certificates, name ID policy | the realm's answers |
+
+Out of it go signed responses and assertions, optionally encrypted, to the clients' assertion
+consumers, logout requests and responses, and the realm's metadata.
+
+### Assets
+
+- **Assertions,** which sign users in to the clients.
+- **Users' identifiers** across clients, and their sessions.
+
+### Threats
+
+| Threat | Mitigation | Shown by |
+|---|---|---|
+| Assertions sent to an attacker | <ul><li>The assertion consumer must be one the client registered, compared as parsed URLs; `Destination` must be the endpoint.</li><li>Unknown or disabled clients and refused requests get an error page; SAML errors go only to a registered consumer.</li></ul> | `authn_request::consumers_and_bindings_follow_the_provider`; `saml::requests_of_unknown_providers_are_refused`; `response::failed_requests_get_their_status_only` |
+| Forged requests | <ul><li>Required signatures verify with the client's certificates: over the raw query (`SAMLRequest`, `RelayState`, `SigAlg`) or the enveloped signature; a signed request names its destination; RSA-SHA1 is refused.</li></ul> | `authn_request::required_signatures_are_checked_with_the_provider_certificates`; `binding::redirect_messages_inflate_and_verify_by_their_query`, `post_messages_verify_by_their_enveloped_signature`; `logout::logout_requests_are_checked_like_authentication_requests` |
+| XML attacks | <ul><li>No document types, entities beyond the predefined ones, or processing instructions (no XXE, no entity bombs); at most 1 MiB, depth 64, 10,000 elements, 64 attributes; inflating stops at its limit.</li><li>Prefixes must be bound; comments are dropped and text joined.</li></ul> | `parse::document_types_entities_and_instructions_are_forbidden`, `limits_bound_documents`, `namespaces_must_be_declared_and_bound_correctly`; `binding::malformed_redirect_queries_are_refused`; fuzz targets `xml`, `saml_binding`, `saml_metadata` |
+| Signature wrapping, weak algorithms, embedded keys | <ul><li>Exactly one enveloped signature, on the element read, whose id is unique; the transforms are enveloped-signature then exclusive canonicalization; SHA-2 and asymmetric methods only; `KeyInfo` is ignored, keys come from the client's certificates.</li></ul> | `signature::wrapped_signatures_do_not_vouch_for_other_elements`, `only_trusted_keys_verify_and_key_info_is_ignored`, `weak_or_unexpected_algorithms_and_transforms_are_refused`; `c14n::canonical_forms_parse_to_themselves`; `saml_interop::answers_signed_with_another_key_than_the_provider_s_are_refused` |
+| Misdirected or replayed assertions | <ul><li>The audience is the client, `Recipient` and `Destination` the checked consumer, `InResponseTo` the request; assertions expire and are always signed; encryption is AES-GCM with RSA-OAEP for the client's certificate.</li></ul> | `response::successful_responses_carry_a_signed_assertion`, `encrypted_assertions_decrypt_for_the_provider_only`; `encryption::weak_or_mismatched_algorithms_are_refused`; `saml_interop::simplesamlphp_signs_users_in_through_the_realm` |
+| Correlating users across clients | <ul><li>Persistent name IDs are pairwise (an HMAC per client); a forced format wins over the request.</li></ul> | `name_id::persistent_name_ids_are_pairwise_and_stable`; `authn_request::name_id_formats_follow_the_provider_policy` |
+| Script injection through `RelayState` | <ul><li>The auto-posting form escapes every value.</li></ul> | `rendering::form_post_responses_carry_escaped_fields` |
+| Logging users out from elsewhere | <ul><li>A logout request ends sessions only where the client has a part under the name it gives; session indexes count only in requests the client must sign, otherwise only the session of the browser carrying the request ends.</li><li>The identity cookie is cleared only when the browser's own session ended; `LogoutResponse`s, which nothing checks, end nothing and leave it alone.</li></ul> | `saml::providers_log_their_users_out`, `unsigned_or_stray_logout_messages_leave_other_sessions_alone` |
+| Unsolicited logins | <ul><li>Only clients that enable them, with a configured name; the response goes to their registered consumer.</li></ul> | `saml::providers_take_logins_they_did_not_ask_for_when_enabled`; `authn_request::unsolicited_logins_answer_the_provider_s_consumer` |
+
+The analysis behind this entry found and fixed the following.
+
+- **Unsigned logout requests ended other people's sessions.** With signing optional (the
+  default), a request naming a session's index (its `sid`, which every OpenID Connect client
+  sees) and the user's name at the client ended that session, without the user's browser.
+- **Any `LogoutResponse` signed the browser out:** a link carrying an unchecked one, or a
+  logout request naming someone else, cleared the identity cookie.
+
+### Open
+
+- **Unsigned requests are the default.** Logout through a cross-site link carrying the
+  browser's cookie ends the browser's session without asking (as in Keycloak); a request
+  signed by a client that need not sign is not verified.
+- **Replays:** `IssueInstant` is not checked and request ids are not kept, so a signed logout
+  request without `NotOnOrAfter` stays usable.
+- **Name IDs:** unless the format is forced, a request can ask for the username or the e-mail
+  instead of the pairwise id; the e-mail format does not ask whether the address is verified.
+  A `Subject` in an authentication request is only a hint; the assertion may name the user
+  already signed in.
+- **Bindings:** with `Requested`, an unsigned request can get its assertion over HTTP-Redirect,
+  in the URL.
+- **`RelayState`** has no length limit of its own, and unsolicited logins take the query's over
+  the configured one.
+- **Clients' URLs:** assertion consumer and logout URLs are not limited to `http(s)`; only
+  realm administrators set them, and the page's CSP blocks `javascript:`.
+- **Assertion lifetime** defaults to the access token lifespan; metadata is unsigned.

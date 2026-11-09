@@ -19,7 +19,8 @@ use kc_crypto::otp::{hotp, totp_step};
 use kc_crypto::{KeyRing, PasswordHashing, from_base32, s256_challenge};
 use kc_login::vocabulary::link;
 use kc_login::{
-    BackchannelLogout, Browser, Login, LoginService, Logout, LogoutOutcome, MailKind, Outcome,
+    BackchannelLogout, Browser, BrowserIdentity, Login, LoginService, Logout, LogoutOutcome,
+    MailKind, Outcome,
 };
 use kc_model::realm::{OtpAlgorithm, OtpDigits, SmtpEncryption, SmtpSettings};
 use kc_model::vocabulary::{action_status, attribute, authenticator};
@@ -971,6 +972,7 @@ async fn logging_out_of_the_realm_logs_out_at_the_provider_too() {
     let LogoutOutcome::LoggedOut {
         logged_out,
         then: Some(AuthorizationResponse::Redirect(upstream)),
+        identity: BrowserIdentity::Cleared,
     } = &logout.outcome
     else {
         panic!(

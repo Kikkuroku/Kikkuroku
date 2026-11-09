@@ -911,10 +911,10 @@ Goal: a security-reviewed, fuzzed and documented release with supported deployme
 Needs: everything planned for 1.0.
 
 - [ ] Threat model per surface (login pages, token endpoint, admin API, brokering, SAML, LDAP);
-      checklist against OWASP ASVS L2 and RFC 9700 *(`docs/threat-model.md`: WebAssembly
-      components, OAuth endpoints, login pages, admin API, LDAP, brokering; servers realms
-      name are reached at public addresses and the operator's `outbound.allowed_networks`
-      only)*
+      checklist against OWASP ASVS L2 and RFC 9700 *(`docs/threat-model.md` has an entry for
+      every surface: WebAssembly components, OAuth endpoints, login pages, admin API, LDAP,
+      brokering, SAML; servers realms name are reached at public addresses and the operator's
+      `outbound.allowed_networks` only; the ASVS and RFC 9700 checklist is still to do)*
 - [ ] External security review and fixes
 - [x] Property tests (`proptest`) for validated names, claim paths, encodings, JOSE, OTP,
       request parameters, client credentials, claims, brute force and password policies

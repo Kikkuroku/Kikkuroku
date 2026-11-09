@@ -8,7 +8,7 @@ use kc_crypto::webauthn::{
     Ceremony, Challenge, CreationOptions, RelyingParty, UserEntity, register, user_handle,
 };
 use kc_login::vocabulary::event_detail;
-use kc_login::{Logout, LogoutOutcome, Outcome, SsoCookie};
+use kc_login::{BrowserIdentity, Logout, LogoutOutcome, Outcome, SsoCookie};
 use kc_model::{
     ClientIdentifier, Credential, CredentialData, CredentialId, EventKind, Realm, Secret,
 };
@@ -228,6 +228,7 @@ async fn logout_without_a_hint_is_confirmed_by_the_signed_in_browser_only() {
     let LogoutOutcome::LoggedOut {
         logged_out,
         then: None,
+        identity: BrowserIdentity::Cleared,
     } = &confirmed.outcome
     else {
         panic!("a logout was expected, got {:?}", confirmed.outcome)
