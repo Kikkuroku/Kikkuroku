@@ -1,0 +1,153 @@
+use futures::{StreamExt, TryStreamExt, stream};
+use kc_authn::ActionEvent;
+use kc_core::Dispatch;
+use kc_model::{
+    Client, ClientIdentifier, EventId, EventKind, LoginEvent, OrganizationId, UserId, UserSessionId,
+};
+use kc_oidc::MapperRegistry;
+use kc_oidc::logout::{LoggedOut, log_out_session};
+
+use crate::error::LoginResult;
+use crate::logout;
+use crate::vocabulary::event_detail;
+
+use super::LoginService;
+use super::browser::Browser;
+
+/// An event of `kind` in the request's realm, for `client`, from the browser's address.
+fn login_event(
+    browser: Browser<'_>,
+    client: &ClientIdentifier,
+    kind: EventKind,
+    user: Option<UserId>,
+    session: Option<UserSessionId>,
+) -> LoginEvent {
+    let event = LoginEvent::new(
+        EventId::generate(),
+        browser.realm.context(),
+        kind,
+        browser.issuer.now,
+    )
+    .for_client(client.clone());
+    let event = user.into_iter().fold(event, LoginEvent::for_user);
+    let event = session.into_iter().fold(event, LoginEvent::in_session);
+    browser
+        .ip_address
+        .into_iter()
+        .fold(event, LoginEvent::from_ip)
+}
+
+/// Ends the sessions the flow's steps asked to end, e.g. to keep within a session limit.
+pub(super) async fn end_sessions(
+    browser: Browser<'_>,
+    sessions: Vec<UserSessionId>,
+) -> LoginResult<LoggedOut> {
+    let registry = MapperRegistry::default();
+    let ctx = logout::endpoint(browser, &registry);
+    let ctx = &ctx;
+    Ok(stream::iter(sessions)
+        .then(|session| log_out_session(ctx, session))
+        .try_fold(LoggedOut::default(), |all, ended| async move {
+            Ok(all.and(ended))
+        })
+        .await?)
+}
+
+impl LoginService {
+    /// Stores `events` of `user` at `client`, e.g. those of the required actions they completed,
+    /// within the request's transaction.
+    pub(crate) async fn record_events(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        user: Option<UserId>,
+        events: Vec<ActionEvent>,
+    ) -> LoginResult<Vec<Dispatch>> {
+        let recorded = stream::iter(events).then(|action| {
+            let event = LoginEvent::new(
+                EventId::generate(),
+                browser.realm.context(),
+                action.kind,
+                browser.issuer.now,
+            )
+            .for_client(client.client_id.clone());
+            let event = action
+                .user
+                .or(user)
+                .into_iter()
+                .fold(event, LoginEvent::for_user);
+            let event = browser
+                .ip_address
+                .into_iter()
+                .fold(event, LoginEvent::from_ip);
+            let event = action
+                .details
+                .into_iter()
+                .fold(event, |event, (key, value)| event.with_detail(key, value));
+            self.events.record_login(browser.tx, browser.realm, event)
+        });
+        Ok(recorded.try_collect().await?)
+    }
+
+    /// Stores a `kind` event for `client` and `user` within the request's transaction.
+    pub(crate) async fn event(
+        &self,
+        browser: Browser<'_>,
+        client: &ClientIdentifier,
+        kind: EventKind,
+        user: Option<UserId>,
+        session: Option<UserSessionId>,
+        error: Option<&str>,
+    ) -> LoginResult<Dispatch> {
+        let event = login_event(browser, client, kind, user, session);
+        let event = error.into_iter().fold(event, LoginEvent::failed);
+        Ok(self
+            .events
+            .record_login(browser.tx, browser.realm, event)
+            .await?)
+    }
+
+    /// Records `join_organization` for each of `organizations`.
+    pub(crate) async fn joined(
+        &self,
+        browser: Browser<'_>,
+        client: &ClientIdentifier,
+        user: UserId,
+        session: Option<UserSessionId>,
+        organizations: &[OrganizationId],
+    ) -> LoginResult<Vec<Dispatch>> {
+        let events = organizations.iter().map(|organization| {
+            login_event(
+                browser,
+                client,
+                EventKind::JoinOrganization,
+                Some(user),
+                session,
+            )
+            .with_detail(event_detail::ORGANIZATION, organization.to_string())
+        });
+        Ok(stream::iter(events)
+            .then(|event| self.events.record_login(browser.tx, browser.realm, event))
+            .try_collect()
+            .await?)
+    }
+
+    /// A failed login event for `client`.
+    pub(crate) async fn failed(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        user: Option<UserId>,
+        error: &str,
+    ) -> LoginResult<Dispatch> {
+        self.event(
+            browser,
+            &client.client_id,
+            EventKind::Login,
+            user,
+            None,
+            Some(error),
+        )
+        .await
+    }
+}
