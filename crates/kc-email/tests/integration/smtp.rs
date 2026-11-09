@@ -16,6 +16,8 @@ use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 use tokio_stream::wrappers::LinesStream;
 
+use crate::local;
+
 const LOOPBACK: &str = "127.0.0.1";
 const ANY_PORT: &str = "127.0.0.1:0";
 
@@ -162,7 +164,7 @@ async fn delivers_the_message_with_envelope_headers_and_both_bodies() {
     let server = tokio::spawn(fake::serve(listener, fake::ACCEPT_ALL));
     let settings = settings(port);
 
-    SmtpSender::new(&settings)
+    SmtpSender::configured(&settings, &local())
         .unwrap()
         .send(&email(&settings))
         .await
@@ -223,7 +225,7 @@ async fn sends_rendered_templates() {
         content,
     );
 
-    SmtpSender::new(&settings)
+    SmtpSender::configured(&settings, &local())
         .unwrap()
         .send(&email)
         .await
@@ -251,7 +253,7 @@ async fn required_starttls_is_never_downgraded() {
         ..settings(port)
     };
 
-    let err = SmtpSender::new(&settings)
+    let err = SmtpSender::configured(&settings, &local())
         .unwrap()
         .send(&email(&settings))
         .await
@@ -276,7 +278,7 @@ async fn refused_recipients_are_permanent_failures() {
     let server = tokio::spawn(fake::serve(listener, script));
     let settings = settings(port);
 
-    let err = SmtpSender::new(&settings)
+    let err = SmtpSender::configured(&settings, &local())
         .unwrap()
         .send(&email(&settings))
         .await
@@ -297,7 +299,7 @@ async fn servers_requiring_authentication_refuse_anonymous_senders() {
     let server = tokio::spawn(fake::serve(listener, script));
     let settings = settings(port);
 
-    let err = SmtpSender::new(&settings)
+    let err = SmtpSender::configured(&settings, &local())
         .unwrap()
         .send(&email(&settings))
         .await
@@ -306,6 +308,22 @@ async fn servers_requiring_authentication_refuse_anonymous_senders() {
     assert_eq!(err.kind(), EmailErrorKind::Unauthenticated);
     assert!(!err.is_transient());
     assert!(!has_line_starting(&server.await.unwrap(), "RCPT"));
+}
+
+#[tokio::test]
+async fn servers_outside_the_allowed_networks_are_not_connected_to() {
+    let (listener, port) = listener().await;
+    let settings = settings(port);
+
+    let err = SmtpSender::new(&settings)
+        .unwrap()
+        .send(&email(&settings))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.kind(), EmailErrorKind::Configuration);
+    let connected = tokio::time::timeout(Duration::from_millis(100), listener.accept()).await;
+    assert!(connected.is_err(), "nothing connected");
 }
 
 #[tokio::test]
@@ -318,11 +336,17 @@ async fn silent_servers_time_out() {
         ..Timeouts::default()
     };
 
-    let err = SmtpSender::with_timeouts(&settings, timeouts)
-        .unwrap()
-        .send(&email(&settings))
-        .await
-        .unwrap_err();
+    let err = SmtpSender::configured(
+        &settings,
+        &SmtpSenders {
+            timeouts,
+            ..local()
+        },
+    )
+    .unwrap()
+    .send(&email(&settings))
+    .await
+    .unwrap_err();
 
     assert_eq!(err.kind(), EmailErrorKind::Timeout);
     assert!(err.is_transient());
@@ -335,7 +359,7 @@ async fn unreachable_servers_are_transient_failures() {
     drop(listener);
     let settings = settings(port);
 
-    let err = SmtpSender::new(&settings)
+    let err = SmtpSender::configured(&settings, &local())
         .unwrap()
         .send(&email(&settings))
         .await
@@ -350,7 +374,7 @@ async fn test_connection_checks_the_server_without_sending() {
     let (listener, port) = listener().await;
     let server = tokio::spawn(fake::serve(listener, fake::ACCEPT_ALL));
 
-    SmtpSender::new(&settings(port))
+    SmtpSender::configured(&settings(port), &local())
         .unwrap()
         .test_connection()
         .await
@@ -371,7 +395,7 @@ fn credentials_require_an_encrypted_connection() {
         ..settings(25)
     };
 
-    let err = SmtpSender::new(&settings).unwrap_err();
+    let err = SmtpSender::configured(&settings, &local()).unwrap_err();
 
     assert_eq!(err.kind(), EmailErrorKind::Configuration);
     assert!(!err.to_string().contains("hunter2"));
@@ -388,7 +412,7 @@ fn debug_output_omits_credentials() {
         ..settings(465)
     };
 
-    let debug = format!("{:?}", SmtpSender::new(&settings).unwrap());
+    let debug = format!("{:?}", SmtpSender::configured(&settings, &local()).unwrap());
 
     assert!(debug.contains("127.0.0.1"));
     assert!(!debug.contains("hunter2"));
@@ -429,7 +453,7 @@ fn oauth2(encryption: SmtpEncryption, port: u16) -> SmtpSettings {
 
 #[test]
 fn oauth2_requires_an_encrypted_connection() {
-    let err = SmtpSender::new(&oauth2(SmtpEncryption::None, 25)).unwrap_err();
+    let err = SmtpSender::configured(&oauth2(SmtpEncryption::None, 25), &local()).unwrap_err();
 
     assert_eq!(err.kind(), EmailErrorKind::Configuration);
 }
@@ -440,7 +464,7 @@ async fn oauth2_needs_a_token_source_before_connecting() {
     drop(listener);
     let settings = oauth2(SmtpEncryption::Tls, port);
 
-    let err = SmtpSender::new(&settings)
+    let err = SmtpSender::configured(&settings, &local())
         .unwrap()
         .send(&email(&settings))
         .await
@@ -456,7 +480,7 @@ async fn oauth2_tokens_never_reach_a_server_without_starttls() {
     let tokens = Arc::new(CountingTokens::default());
     let senders = SmtpSenders {
         tokens: tokens.clone(),
-        ..SmtpSenders::default()
+        ..local()
     };
     let settings = oauth2(SmtpEncryption::StartTls, port);
 

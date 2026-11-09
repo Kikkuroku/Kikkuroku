@@ -360,7 +360,9 @@ components cannot take every slot:
   URL naming such an address directly is refused before anything is sent. IPv6 addresses must
   be global unicast (`2000::/3`) outside protocol assignments (Teredo included) and
   documentation; NAT64 (`64:ff9b::/96`) and 6to4 (`2002::/16`) addresses count by the IPv4
-  address they embed, since DNS64 maps any name into NAT64's prefix. `components.private_networks` allows them for
+  address they embed, since DNS64 maps any name into NAT64's prefix (`kc_net::public`, which
+  also confines the servers realms name, [m4-server.md](m4-server.md#outbound-destinations-m22)).
+  `components.private_networks` allows them for
   the operator's components that call services of its own network; tenants' components never
   get it. A refused request is `refused` (the component's failure is permanent); one the
   receiver did not answer is `unavailable`.

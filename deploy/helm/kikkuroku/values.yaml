@@ -29,6 +29,10 @@ config:
     timeout_secs: 25
   log:
     format: json
+  # Identity providers, clients' URLs, SMTP and LDAP servers that realms configure are reached at
+  # public addresses only; list the networks of those inside yours.
+  # outbound:
+  #   allowed_networks: ["10.20.0.0/16"]
   # WebAssembly components pulled when the server starts, pinned by digest, and their settings
   # (docs/extensions.md); secrets as `env:` or `file:` references, e.g. from `extraEnv`.
   # components:

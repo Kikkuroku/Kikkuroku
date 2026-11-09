@@ -1,8 +1,7 @@
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
-use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+use kc_net::Destinations;
 use reqwest::header::{HOST, HeaderMap, HeaderName, HeaderValue};
 use reqwest::redirect::Policy;
 use url::{Host, Url};
@@ -16,6 +15,8 @@ const SUBDOMAINS: &str = "*.";
 const SUBDOMAIN_SEPARATOR: char = '.';
 const NO_PUBLIC_ADDRESS: &str = "the host resolves to no address the server reaches";
 const USER_AGENT: &str = concat!("kikkuroku-component/", env!("CARGO_PKG_VERSION"));
+/// The port names are resolved with; the request goes to the URL's.
+const ANY_PORT: u16 = 0;
 /// Headers a request may carry.
 const HEADERS: usize = 64;
 
@@ -58,88 +59,11 @@ pub(crate) fn client(limits: &HttpLimits) -> WasmResult<reqwest::Client> {
     let builder = if limits.private_networks {
         builder
     } else {
-        builder.dns_resolver(Arc::new(PublicOnly))
+        Destinations::default().confine(builder)
     };
     builder
         .build()
         .map_err(|error| WasmError::new(WasmErrorKind::Host, error))
-}
-
-/// Resolves names to their public addresses only.
-struct PublicOnly;
-
-impl Resolve for PublicOnly {
-    fn resolve(&self, name: Name) -> Resolving {
-        let host = name.as_str().to_owned();
-        Box::pin(async move {
-            let addresses = public_addresses(&host).await?;
-            Ok(Box::new(addresses.into_iter()) as Addrs)
-        })
-    }
-}
-
-async fn public_addresses(
-    host: &str,
-) -> Result<Vec<SocketAddr>, Box<dyn std::error::Error + Send + Sync>> {
-    let addresses: Vec<SocketAddr> = tokio::net::lookup_host((host, 0))
-        .await?
-        .filter(|address| public(address.ip()))
-        .collect();
-    if addresses.is_empty() {
-        Err(NO_PUBLIC_ADDRESS.into())
-    } else {
-        Ok(addresses)
-    }
-}
-
-/// Whether `address` is on the public internet: not loopback, private, link-local (cloud
-/// metadata included), shared, reserved, documentation, multicast or unspecified.
-pub(crate) fn public(address: IpAddr) -> bool {
-    match address {
-        IpAddr::V4(v4) => public_v4(v4),
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or_else(|| public_v6(v6), public_v4),
-    }
-}
-
-fn public_v4(address: Ipv4Addr) -> bool {
-    let [first, second, third, _] = address.octets();
-    let shared = first == 100 && (64..128).contains(&second);
-    let protocol_assignments = first == 192 && second == 0 && third == 0;
-    let benchmarking = first == 198 && (second == 18 || second == 19);
-    let reserved = first == 0 || first >= 240;
-    !(address.is_loopback()
-        || address.is_private()
-        || address.is_link_local()
-        || address.is_unspecified()
-        || address.is_broadcast()
-        || address.is_multicast()
-        || address.is_documentation()
-        || shared
-        || protocol_assignments
-        || benchmarking
-        || reserved)
-}
-
-/// Whether `address` is global unicast (`2000::/3`) outside the ranges set aside in it
-/// (protocol assignments with Teredo, documentation); NAT64 and 6to4 addresses lead to the IPv4
-/// address they embed, which decides.
-fn public_v6(address: Ipv6Addr) -> bool {
-    match address.segments() {
-        [0x64, 0xff9b, 0, 0, 0, 0, high, low] | [0x2002, high, low, ..] => {
-            public_v4(embedded(high, low))
-        }
-        [first, second, ..] => {
-            let global = first & 0xe000 == 0x2000;
-            let protocol_assignments = first == 0x2001 && second < 0x0200;
-            let documentation =
-                (first == 0x2001 && second == 0x0db8) || (first == 0x3fff && second < 0x1000);
-            global && !protocol_assignments && !documentation
-        }
-    }
-}
-
-fn embedded(high: u16, low: u16) -> Ipv4Addr {
-    Ipv4Addr::from(u32::from(high) << 16 | u32::from(low))
 }
 
 /// Whether `host` is one of `declared`: a name, an address, or `*.example.com` for the
@@ -237,10 +161,10 @@ impl Calls {
             )));
         }
         if !self.limits.private_networks {
+            let destinations = Destinations::default();
             let reachable = match url.host() {
-                Some(Host::Ipv4(address)) => public(IpAddr::V4(address)),
-                Some(Host::Ipv6(address)) => public(IpAddr::V6(address)),
-                Some(Host::Domain(name)) => public_addresses(name).await.is_ok(),
+                Some(Host::Domain(name)) => destinations.addresses(name, ANY_PORT).await.is_ok(),
+                Some(host) => destinations.allows_host(&host),
                 None => false,
             };
             if !reachable {
@@ -290,76 +214,7 @@ async fn limited(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8
 
 #[cfg(test)]
 mod tests {
-    use proptest::prelude::*;
-
     use super::*;
-
-    proptest! {
-        #[test]
-        fn ipv6_forms_of_an_ipv4_address_are_public_as_it_is(bits in any::<u32>()) {
-            let v4 = Ipv4Addr::from(bits);
-            let [a, b, c, d] = v4.octets();
-            let [high, low] = [u16::from_be_bytes([a, b]), u16::from_be_bytes([c, d])];
-            let forms = [
-                v4.to_ipv6_mapped(),
-                Ipv6Addr::new(0x64, 0xff9b, 0, 0, 0, 0, high, low),
-                Ipv6Addr::new(0x2002, high, low, 0, 0, 0, 0, 1),
-            ];
-            for v6 in forms {
-                prop_assert_eq!(public(IpAddr::V6(v6)), public(IpAddr::V4(v4)), "{}", v6);
-            }
-        }
-    }
-
-    #[test]
-    fn only_public_addresses_are_public() {
-        for address in [
-            "127.0.0.1",
-            "10.1.2.3",
-            "172.16.0.1",
-            "192.168.1.1",
-            "169.254.169.254",
-            "100.64.0.1",
-            "0.0.0.0",
-            "255.255.255.255",
-            "224.0.0.1",
-            "192.0.2.1",
-            "198.18.0.1",
-            "240.0.0.1",
-            "::1",
-            "::",
-            "fd00::1",
-            "fe80::1",
-            "2001:db8::1",
-            "::ffff:127.0.0.1",
-            "::ffff:169.254.169.254",
-            "::7f00:1",
-            "64:ff9b::a9fe:a9fe",
-            "64:ff9b::a00:1",
-            "64:ff9b:1::1",
-            "2002:7f00:1::1",
-            "2002:a00:1::",
-            "2001::1",
-            "2001:2::1",
-            "3fff::1",
-            "fec0::1",
-            "100::1",
-            "5f00::1",
-        ] {
-            assert!(!public(address.parse().unwrap()), "{address}");
-        }
-        for address in [
-            "93.184.215.14",
-            "1.1.1.1",
-            "2606:4700:4700::1111",
-            "::ffff:8.8.8.8",
-            "64:ff9b::808:808",
-            "2002:808:808::1",
-            "2a00:1450:4001::200e",
-        ] {
-            assert!(public(address.parse().unwrap()), "{address}");
-        }
-    }
 
     #[test]
     fn requests_carry_few_headers_without_host() {

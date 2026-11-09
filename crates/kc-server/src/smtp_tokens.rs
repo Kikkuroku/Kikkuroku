@@ -8,6 +8,7 @@ use kc_media::MediaType;
 use kc_model::Secret;
 use kc_model::realm::SmtpTokenGrant;
 use kc_model::vocabulary::grant_type;
+use kc_net::Destinations;
 use kc_oidc::vocabulary::param;
 use moka::Expiry;
 use moka::sync::Cache;
@@ -25,12 +26,14 @@ const UNSTATED_LIFETIME: Duration = Duration::from_secs(60);
 /// How long before it expires a token is renewed.
 const RENEWAL_MARGIN: Duration = Duration::from_secs(30);
 
-/// Obtains SMTP access tokens with the client credentials grant over HTTPS, without following
-/// redirects, within a time and size limit, and keeps each until shortly before it expires.
+/// Obtains SMTP access tokens with the client credentials grant over HTTPS, at the addresses
+/// `destinations` allow, without following redirects, within a time and size limit, and keeps
+/// each until shortly before it expires.
 #[derive(Clone)]
 pub struct HttpSmtpTokens {
     http: reqwest::Client,
     config: SmtpTokensConfig,
+    destinations: Destinations,
     tokens: Cache<SmtpTokenGrant, Arc<Issued>>,
 }
 
@@ -72,8 +75,11 @@ impl Expiry<SmtpTokenGrant, Arc<Issued>> for UntilRenewal {
 }
 
 impl HttpSmtpTokens {
-    pub fn new(config: SmtpTokensConfig) -> reqwest::Result<Self> {
-        let http = outbound::client(Duration::from_secs(config.timeout_secs.get()))?;
+    pub fn new(config: SmtpTokensConfig, destinations: Destinations) -> reqwest::Result<Self> {
+        let http = outbound::confined(
+            Duration::from_secs(config.timeout_secs.get()),
+            &destinations,
+        )?;
         let tokens = Cache::builder()
             .max_capacity(config.cache_entries)
             .expire_after(UntilRenewal)
@@ -81,6 +87,7 @@ impl HttpSmtpTokens {
         Ok(Self {
             http,
             config,
+            destinations,
             tokens,
         })
     }
@@ -89,6 +96,12 @@ impl HttpSmtpTokens {
         let url = &grant.token_url;
         if url.scheme() != HTTPS && !self.config.allow_http {
             return Err(EmailError::new(EmailErrorKind::Configuration, NOT_HTTPS));
+        }
+        if !self.destinations.allows_url(url) {
+            return Err(EmailError::new(
+                EmailErrorKind::Configuration,
+                NOT_REACHABLE,
+            ));
         }
         let response = outbound::traced(self.http.post(url.clone()))
             .header(ACCEPT, MediaType::Json.as_str())
@@ -147,6 +160,7 @@ impl fmt::Debug for HttpSmtpTokens {
 }
 
 const NOT_HTTPS: &str = "the SMTP token URL is not HTTPS";
+const NOT_REACHABLE: &str = "the SMTP token URL is not an address the server may reach";
 const TOO_LARGE: &str = "the token response is too large";
 
 /// The client credentials grant's request body, with the client's secret in it.
@@ -245,11 +259,14 @@ mod tests {
 
     /// Tokens over plain HTTP, read up to `max_bytes`.
     fn tokens(max_bytes: usize) -> HttpSmtpTokens {
-        HttpSmtpTokens::new(SmtpTokensConfig {
-            allow_http: true,
-            max_bytes,
-            ..SmtpTokensConfig::default()
-        })
+        HttpSmtpTokens::new(
+            SmtpTokensConfig {
+                allow_http: true,
+                max_bytes,
+                ..SmtpTokensConfig::default()
+            },
+            Destinations::new(["127.0.0.0/8".parse().unwrap()]),
+        )
         .unwrap()
     }
 
@@ -281,6 +298,25 @@ mod tests {
         assert!(form.contains(&(param::CLIENT_ID.to_owned(), CLIENT.to_owned())));
         assert!(form.contains(&(param::CLIENT_SECRET.to_owned(), SECRET.to_owned())));
         assert!(form.contains(&(param::SCOPE.to_owned(), SCOPE.to_owned())));
+    }
+
+    #[tokio::test]
+    async fn token_urls_outside_the_allowed_networks_are_not_requested() {
+        let (grant, endpoint) = serve(Status::OK, issued(3600)).await;
+        let public_only = HttpSmtpTokens::new(
+            SmtpTokensConfig {
+                allow_http: true,
+                ..SmtpTokensConfig::default()
+            },
+            Destinations::default(),
+        )
+        .unwrap();
+        let refused = public_only
+            .token(&grant, Renewal::Cached)
+            .await
+            .unwrap_err();
+        assert_eq!(refused.kind(), EmailErrorKind::Configuration);
+        assert_eq!(endpoint.requests(), Vec::<String>::new());
     }
 
     #[tokio::test]
@@ -319,7 +355,11 @@ mod tests {
     #[tokio::test]
     async fn plain_http_needs_to_be_allowed() {
         let (grant, endpoint) = serve(Status::OK, issued(3600)).await;
-        let tokens = HttpSmtpTokens::new(SmtpTokensConfig::default()).unwrap();
+        let tokens = HttpSmtpTokens::new(
+            SmtpTokensConfig::default(),
+            Destinations::new(["127.0.0.0/8".parse().unwrap()]),
+        )
+        .unwrap();
 
         let err = tokens.token(&grant, Renewal::Cached).await.unwrap_err();
 

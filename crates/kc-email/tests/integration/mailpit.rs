@@ -15,6 +15,8 @@ use testcontainers_modules::testcontainers::runners::AsyncRunner;
 use testcontainers_modules::testcontainers::{ContainerAsync, GenericImage, ImageExt};
 use tokio::io::AsyncBufReadExt;
 
+use crate::local;
+
 const IMAGE: &str = "axllent/mailpit";
 const TAG: &str = "v1.27";
 const READY: &str = "accessible via";
@@ -231,7 +233,7 @@ fn email(settings: &SmtpSettings) -> Email {
 fn trusting(pki: &Pki) -> SmtpSenders {
     SmtpSenders {
         trust: TrustAnchors::from_pem(pki.authority.as_bytes()).unwrap(),
-        ..SmtpSenders::default()
+        ..local()
     }
 }
 
@@ -257,7 +259,7 @@ async fn plain_connections_deliver_the_whole_message() {
     let server = mailpit(Security::Plain, &pki).await;
     let settings = server.settings(Security::Plain);
 
-    SmtpSender::new(&settings)
+    SmtpSender::configured(&settings, &local())
         .unwrap()
         .send(&email(&settings))
         .await
@@ -275,7 +277,7 @@ async fn starttls_servers_are_verified_against_the_trust_anchors() {
     let server = mailpit(Security::StartTls, &pki).await;
     let settings = server.settings(Security::StartTls);
 
-    let untrusted = SmtpSender::new(&settings)
+    let untrusted = SmtpSender::configured(&settings, &local())
         .unwrap()
         .send(&email(&settings))
         .await
@@ -297,7 +299,7 @@ async fn implicit_tls_authenticates_and_delivers() {
     let pki = pki();
     let server = mailpit(Security::ImplicitTls, &pki).await;
     let settings = server.settings(Security::ImplicitTls);
-    let untrusted = SmtpSender::new(&settings)
+    let untrusted = SmtpSender::configured(&settings, &local())
         .unwrap()
         .send(&email(&settings))
         .await

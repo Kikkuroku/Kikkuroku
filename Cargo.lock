@@ -2476,6 +2476,7 @@ dependencies = [
  "imbl",
  "kc-i18n",
  "kc-model",
+ "kc-net",
  "lettre",
  "minijinja",
  "rcgen",
@@ -2512,6 +2513,7 @@ dependencies = [
  "kc-crypto",
  "kc-federation",
  "kc-model",
+ "kc-net",
  "ldap3",
  "moka",
  "rcgen",
@@ -2575,6 +2577,17 @@ dependencies = [
  "unicode-properties",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "kc-net"
+version = "0.1.0"
+dependencies = [
+ "ipnet",
+ "proptest",
+ "reqwest",
+ "tokio",
+ "url",
 ]
 
 [[package]]
@@ -2655,6 +2668,7 @@ dependencies = [
  "kc-login",
  "kc-media",
  "kc-model",
+ "kc-net",
  "kc-oidc",
  "kc-openapi",
  "kc-saml",
@@ -2773,8 +2787,8 @@ dependencies = [
  "kc-core",
  "kc-media",
  "kc-model",
+ "kc-net",
  "kc-oidc",
- "proptest",
  "reqwest",
  "serde",
  "serde_json",

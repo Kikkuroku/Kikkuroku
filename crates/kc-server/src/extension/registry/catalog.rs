@@ -1,5 +1,6 @@
 use kc_admin_api::representation::{ExtensionPoint, ProviderCatalog};
 use kc_model::ProviderId;
+use kc_net::Destinations;
 
 use super::Extensions;
 
@@ -12,7 +13,7 @@ impl Extensions {
         let steps = self.flow_steps();
         let actions = self.all_required_actions();
         let presets = self.presets();
-        let federations = self.federations();
+        let federations = self.federations(&Destinations::default());
         let ldap_mappers = self.ldap_mappers();
         ProviderCatalog::default()
             .with(

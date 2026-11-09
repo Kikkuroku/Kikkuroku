@@ -57,6 +57,9 @@ Decisions:
     same as Keycloak.
     - It accepts HTTPS only, unless `allow_http`. It follows no redirects and enforces a timeout
       (10 s) and a size limit (64 KiB).
+    - Token endpoints and SMTP servers are reached only at public addresses and in
+      `outbound.allowed_networks` ([m4-server.md](m4-server.md#outbound-destinations-m22)). The SMTP connection goes to the first
+      allowed address of the host; TLS still verifies the host name.
     - It keeps each grant's token until 30 s before it expires; without `expires_in`, for
       60 s. Keycloak keeps tokens until 30 s *after* they expire.
     - A refused token request (4xx) is `Unauthenticated`; network and 5xx failures are

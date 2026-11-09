@@ -201,6 +201,20 @@ impl LdapUrl {
         self.0.scheme() == ldap::TLS_SCHEME
     }
 
+    /// The server's name or address, an IPv6 address in brackets.
+    pub fn host(&self) -> &str {
+        self.0.host_str().unwrap_or_default()
+    }
+
+    /// The port named, or the scheme's.
+    pub fn port(&self) -> u16 {
+        self.0.port().unwrap_or(if self.is_tls() {
+            ldap::TLS_PORT
+        } else {
+            ldap::PORT
+        })
+    }
+
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
@@ -372,6 +386,9 @@ mod tests {
                 .unwrap()
                 .is_tls()
         );
+        assert_eq!((plain.host(), plain.port()), ("directory.example", 389));
+        let addressed = LdapUrl::parse("ldaps://[::1]").unwrap();
+        assert_eq!((addressed.host(), addressed.port()), ("[::1]", 636));
         for invalid in [
             "http://directory.example",
             "ldap://",

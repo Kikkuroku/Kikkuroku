@@ -36,6 +36,10 @@ mounted secret.
 Components that send HTTP (event sinks) reach only the hosts they declare, over `https`, at
 public addresses; `components.private_networks = true` lets them call services of your own
 network, and `KC_COMPONENTS__ALLOW_HTTP=true` plain `http` for development.
+Identity providers, clients' URLs, SMTP and LDAP servers that realms configure are reached at
+public addresses only; list the networks of those inside yours in `outbound.allowed_networks`
+(`KC_OUTBOUND__ALLOWED_NETWORKS='["10.20.0.0/16"]'`), e.g. a directory or a mail relay on the
+cluster's network.
 `KC_COMPONENTS__REALMS__ENABLED=true` lets realm administrators upload and install components
 through the admin API, within the `components.realms` limits; theirs never reach private
 networks.

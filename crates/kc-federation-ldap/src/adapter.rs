@@ -4,9 +4,12 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use kc_model::{LdapBind, LdapConnection, LdapDn, LdapTransport, LdapUrl, Secret};
+use kc_net::Destinations;
 use ldap3::adapters::{Adapter, EntriesOnly, PagedResults};
 use ldap3::exop::PasswordModify;
-use ldap3::{Ldap, LdapConnAsync, LdapConnSettings, LdapError as ProtocolError, Mod, SearchEntry};
+use ldap3::{
+    Ldap, LdapConnAsync, LdapConnSettings, LdapError as ProtocolError, Mod, SearchEntry, StdStream,
+};
 use rustls::ClientConfig;
 
 use crate::directory::{Bind, BindRefusal, Change, Directory, PasswordWrite, Scope, Search};
@@ -38,18 +41,21 @@ impl fmt::Debug for LdapDirectory {
 struct Settings {
     connection: LdapConnection,
     tls: Arc<ClientConfig>,
+    destinations: Destinations,
 }
 
 impl LdapDirectory {
-    /// The directory `connection` describes. Connects only when used; refused for settings
-    /// that do not validate or certificates that do not parse.
-    pub fn new(connection: &LdapConnection) -> LdapResult<Self> {
+    /// The directory `connection` describes, at the addresses `destinations` allow. Connects
+    /// only when used; refused for settings that do not validate or certificates that do not
+    /// parse.
+    pub fn new(connection: &LdapConnection, destinations: &Destinations) -> LdapResult<Self> {
         connection
             .validate()
             .map_err(|err| LdapError::configuration(err.to_string()))?;
         let settings = Settings {
             connection: connection.clone(),
             tls: client_config(&connection.trusted_certificates)?,
+            destinations: destinations.clone(),
         };
         Ok(Self {
             pool: Pool::new(settings, connection.pool_size),
@@ -93,11 +99,19 @@ impl Settings {
         )))
     }
 
+    /// A connection to an address of `url` that `destinations` allow; certificates are still
+    /// verified for the URL's host.
     async fn connect(&self, url: &LdapUrl) -> Result<Ldap, ProtocolError> {
+        let stream = self
+            .destinations
+            .connect(url.host(), url.port(), self.connection.connect_timeout)
+            .await?
+            .into_std()?;
         let settings = LdapConnSettings::new()
             .set_conn_timeout(self.connection.connect_timeout)
             .set_config(Arc::clone(&self.tls))
-            .set_starttls(self.connection.transport == LdapTransport::StartTls);
+            .set_starttls(self.connection.transport == LdapTransport::StartTls)
+            .set_std_stream(StdStream::Tcp(stream));
         let (connection, ldap) = LdapConnAsync::with_settings(settings, url.as_str()).await?;
         tokio::spawn(async move {
             if let Err(err) = connection.drive().await {

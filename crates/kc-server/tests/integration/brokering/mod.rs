@@ -208,6 +208,7 @@ async fn server_with_realm_components(
     setup(tx.as_ref(), &realm).await;
     tx.commit().await.unwrap();
     let config = ServerConfig {
+        outbound: crate::common::loopback(),
         brokering: Some(BrokeringConfig {
             allow_http: true,
             ..BrokeringConfig::default()

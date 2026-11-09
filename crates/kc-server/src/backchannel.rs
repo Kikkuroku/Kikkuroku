@@ -4,6 +4,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures::{StreamExt, stream};
 use kc_media::MediaType;
+use kc_net::Destinations;
 use kc_oidc::grant::ciba::{ClientNotifier, Ping};
 use kc_oidc::logout::{BackchannelNotifier, BackchannelOutcome};
 use kc_oidc::vocabulary::param;
@@ -19,19 +20,30 @@ use crate::outbound::{self, HTTPS};
 const BACKOFF_FACTOR: u32 = 2;
 
 /// Posts logout tokens to clients' back-channel logout URLs and backchannel authentication
-/// pings to their notification endpoints over HTTPS, without following redirects, each attempt
-/// within a timeout. Unreachable clients and server errors are retried with exponential
+/// pings to their notification endpoints over HTTPS, at the addresses `destinations` allow,
+/// without following redirects, each attempt within a timeout. Unreachable clients and server errors are retried with exponential
 /// backoff; tokens and URL queries never reach the logs.
 #[derive(Clone)]
 pub struct HttpBackchannelNotifier {
     http: reqwest::Client,
     config: BackchannelLogoutConfig,
+    destinations: Destinations,
 }
 
 impl HttpBackchannelNotifier {
-    pub fn new(config: BackchannelLogoutConfig) -> reqwest::Result<Self> {
-        outbound::client(Duration::from_secs(config.timeout_secs.get()))
-            .map(|http| Self { http, config })
+    pub fn new(
+        config: BackchannelLogoutConfig,
+        destinations: Destinations,
+    ) -> reqwest::Result<Self> {
+        outbound::confined(
+            Duration::from_secs(config.timeout_secs.get()),
+            &destinations,
+        )
+        .map(|http| Self {
+            http,
+            config,
+            destinations,
+        })
     }
 
     /// Posts to `url` what `prepare` adds, until the client takes it, rejects it for good or
@@ -45,6 +57,13 @@ impl HttpBackchannelNotifier {
             tracing::warn!(
                 host = url.host_str(),
                 "back-channel notification URL is not https"
+            );
+            return BackchannelOutcome::Unreachable;
+        }
+        if !self.destinations.allows_url(url) {
+            tracing::warn!(
+                host = url.host_str(),
+                "back-channel notification URL is not an address the server may reach"
             );
             return BackchannelOutcome::Unreachable;
         }
@@ -228,13 +247,39 @@ mod tests {
     }
 
     fn notifier(allow_http: bool) -> HttpBackchannelNotifier {
-        HttpBackchannelNotifier::new(BackchannelLogoutConfig {
+        reaching(
             allow_http,
-            attempts: NonZeroU32::new(3).unwrap(),
-            backoff_millis: 1,
-            ..BackchannelLogoutConfig::default()
-        })
+            Destinations::new(["127.0.0.0/8".parse().unwrap()]),
+        )
+    }
+
+    fn reaching(allow_http: bool, destinations: Destinations) -> HttpBackchannelNotifier {
+        HttpBackchannelNotifier::new(
+            BackchannelLogoutConfig {
+                allow_http,
+                attempts: NonZeroU32::new(3).unwrap(),
+                backoff_millis: 1,
+                ..BackchannelLogoutConfig::default()
+            },
+            destinations,
+        )
         .unwrap()
+    }
+
+    #[tokio::test]
+    async fn addresses_outside_the_allowed_networks_are_unreachable() {
+        let (url, client, _received) = serve(&[Status::NO_CONTENT]).await;
+        let outcome = reaching(true, Destinations::default())
+            .notify(&url, TOKEN)
+            .await;
+        assert_eq!(outcome, BackchannelOutcome::Unreachable);
+        assert_eq!(client.calls.load(Ordering::SeqCst), 0);
+        let named = Url::parse(&url.as_str().replace("127.0.0.1", "localhost")).unwrap();
+        let outcome = reaching(true, Destinations::default())
+            .notify(&named, TOKEN)
+            .await;
+        assert_eq!(outcome, BackchannelOutcome::Unreachable);
+        assert_eq!(client.calls.load(Ordering::SeqCst), 0);
     }
 
     #[tokio::test]
@@ -344,10 +389,13 @@ mod tests {
 
     #[test]
     fn retries_back_off_exponentially() {
-        let notifier = HttpBackchannelNotifier::new(BackchannelLogoutConfig {
-            backoff_millis: 100,
-            ..BackchannelLogoutConfig::default()
-        })
+        let notifier = HttpBackchannelNotifier::new(
+            BackchannelLogoutConfig {
+                backoff_millis: 100,
+                ..BackchannelLogoutConfig::default()
+            },
+            Destinations::default(),
+        )
         .unwrap();
         let waits: Vec<Duration> = (0..4).map(|attempt| notifier.backoff(attempt)).collect();
         assert_eq!(waits, [0, 100, 200, 400].map(Duration::from_millis));
