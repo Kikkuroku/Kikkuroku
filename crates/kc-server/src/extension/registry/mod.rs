@@ -22,6 +22,7 @@ use kc_federation::{Federations, UserFederation};
 use kc_federation_ldap::{LdapMappers, LdapUserFederation, MapperKind};
 use kc_model::ProviderId;
 use kc_model::vocabulary::component;
+use kc_net::Destinations;
 use kc_oidc::{CustomMapper, MapperRegistry};
 
 use crate::components::{ComponentCalls, RouteHandler};
@@ -225,13 +226,17 @@ impl Extensions {
             .wrapped(|verifier| Arc::new(MeasuredVerifier(verifier)))
     }
 
-    /// The built-in LDAP federation with the built-in and the extensions' mappers, and the
-    /// extensions' kinds of provider, which replace those of the same id.
-    pub fn federations(&self) -> Federations {
+    /// The built-in LDAP federation with the built-in and the extensions' mappers, reaching
+    /// directories at the addresses `destinations` allow, and the extensions' kinds of
+    /// provider, which replace those of the same id.
+    pub fn federations(&self, destinations: &Destinations) -> Federations {
         self.user_federations.iter().cloned().fold(
             Federations::default().with(
                 component::LDAP,
-                Arc::new(LdapUserFederation::new(self.ldap_mappers())),
+                Arc::new(
+                    LdapUserFederation::new(self.ldap_mappers())
+                        .with_destinations(destinations.clone()),
+                ),
             ),
             |federations, (id, kind)| federations.with(id.as_str(), kind),
         )

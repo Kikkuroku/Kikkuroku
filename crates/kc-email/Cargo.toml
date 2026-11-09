@@ -15,6 +15,7 @@ async-trait.workspace = true
 imbl = { workspace = true, optional = true }
 kc-i18n.workspace = true
 kc-model.workspace = true
+kc-net.workspace = true
 lettre.workspace = true
 minijinja.workspace = true
 rustls-pki-types.workspace = true

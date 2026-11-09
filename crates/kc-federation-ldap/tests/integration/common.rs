@@ -4,7 +4,9 @@
 use std::collections::HashSet;
 
 use kc_crypto::base64;
+use kc_federation_ldap::{LdapDirectory, LdapResult, LdapUserFederation};
 use kc_model::{LdapBind, LdapBindName, LdapConnection, LdapUrl, Secret, X509Certificate};
+use kc_net::Destinations;
 use ldap3::{Ldap, LdapConnAsync};
 use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, IsCa, KeyPair};
 use testcontainers_modules::testcontainers::core::{IntoContainerPort, WaitFor};
@@ -34,6 +36,19 @@ pub(crate) struct Server {
     pub(crate) tls: LdapUrl,
     /// The certificate of the CA that issued the server's.
     pub(crate) ca: X509Certificate,
+}
+
+/// The test servers' addresses: the loopback interface.
+pub(crate) fn local() -> Destinations {
+    Destinations::new(["127.0.0.0/8".parse().unwrap(), "::1/128".parse().unwrap()])
+}
+
+pub(crate) fn directory(connection: &LdapConnection) -> LdapResult<LdapDirectory> {
+    LdapDirectory::new(connection, &local())
+}
+
+pub(crate) fn federation() -> LdapUserFederation {
+    LdapUserFederation::default().with_destinations(local())
 }
 
 impl Server {

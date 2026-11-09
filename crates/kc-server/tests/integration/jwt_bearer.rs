@@ -135,6 +135,7 @@ async fn server(idp: &FakeIdp, encryption: ClientEncryption) -> (Router, UserId)
         .unwrap();
     tx.commit().await.unwrap();
     let config = ServerConfig {
+        outbound: crate::common::loopback(),
         brokering: Some(BrokeringConfig {
             allow_http: true,
             ..BrokeringConfig::default()

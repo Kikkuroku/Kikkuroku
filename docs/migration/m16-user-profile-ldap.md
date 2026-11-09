@@ -13,7 +13,7 @@ behind the `Directory` port (search, password check, connection check).
 
 | Keycloak (`LDAPConfig`, component config) | keycloak-rs |
 |----------|-------------|
-| `connectionUrl`, several URLs separated by spaces | `urls: Vec<LdapUrl>` (`ldap://host[:port]`, `ldaps://host[:port]`), tried in order until one connects |
+| `connectionUrl`, several URLs separated by spaces | `urls: Vec<LdapUrl>` (`ldap://host[:port]`, `ldaps://host[:port]`), tried in order until one connects; each at a public address or in `outbound.allowed_networks` ([m4-server.md](m4-server.md#outbound-destinations-m22)), the first of its allowed addresses that answers, the certificate verified for the URL's host |
 | `startTls` | `transport: LdapTransport::{Plain, StartTls}`; StartTLS with an `ldaps://` URL is refused |
 | `useTruststoreSpi` (`always`, `ldapsOnly`, `never`) and the server's truststore | `trusted_certificates`: the certificates TLS trusts, the public web's roots (`webpki-roots`) when empty |
 | `authType` (`none`, `simple`), `bindDn`, `bindCredential` | `bind: LdapBind::{Anonymous, Simple { name, password }}` with a `Secret`; the `LdapBindName` is a distinguished name or an Active Directory account (`DOMAIN\user`, `user@domain`), which `bindDn` takes too though named a DN; a simple bind without a password is refused |

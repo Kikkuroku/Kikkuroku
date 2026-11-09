@@ -3,6 +3,7 @@ mod aws_kms;
 mod azure_key_vault;
 mod components;
 mod defaults;
+mod destinations;
 mod encryption;
 mod gcp_kms;
 mod health;
@@ -37,6 +38,7 @@ pub use self::administration::{
 pub use self::aws_kms::{AwsCredentialsConfig, AwsKmsConfig, AwsName, AwsRegion};
 pub use self::azure_key_vault::{AzureCredentialsConfig, AzureKeyVaultConfig, AzureName};
 pub use self::components::{ComponentsConfig, RealmComponentsConfig, RegistryConfig};
+pub use self::destinations::OutboundConfig;
 pub use self::encryption::{
     EncryptionConfig, KeyConfig, KeyId, KeySource, MAX_KEY_ID_CHARS, TransitAuth, TransitConfig,
     TransitPath,
@@ -118,6 +120,8 @@ pub struct ServerConfig {
     /// TLS client certificates passed on by a TLS-terminating proxy (RFC 8705 mutual TLS);
     /// `None` takes none.
     pub client_certificates: Option<ClientCertificateConfig>,
+    /// The addresses requests on realms' behalf may go to.
+    pub outbound: OutboundConfig,
     pub admin: AdminConfig,
     pub account: AccountConfig,
     pub impersonation: ImpersonationConfig,
@@ -206,6 +210,7 @@ impl Default for ServerConfig {
             smtp_tokens: Some(SmtpTokensConfig::default()),
             smtp_trust_anchors: None,
             client_certificates: None,
+            outbound: OutboundConfig::default(),
             admin: AdminConfig::default(),
             account: AccountConfig::default(),
             impersonation: ImpersonationConfig::default(),

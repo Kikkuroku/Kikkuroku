@@ -4,32 +4,33 @@ use std::time::Duration;
 use async_trait::async_trait;
 use kc_broker::{BrokerError, BrokerResult, HttpClient, HttpRequest, HttpResponse};
 use kc_media::MediaType;
+use kc_net::Destinations;
 use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE};
-use reqwest::redirect::Policy;
 use url::form_urlencoded::Serializer;
 
 use crate::config::BrokeringConfig;
-use crate::outbound::{self, BodyError};
-
-const HTTPS: &str = "https";
-const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
+use crate::outbound::{self, BodyError, HTTPS};
 
 /// Talks to identity providers over HTTPS without following redirects, within a time and size
-/// limit.
+/// limit, at the addresses `destinations` allow.
 #[derive(Clone)]
 pub struct ProviderHttp {
     http: reqwest::Client,
     config: BrokeringConfig,
+    destinations: Destinations,
 }
 
 impl ProviderHttp {
-    pub fn new(config: BrokeringConfig) -> reqwest::Result<Self> {
-        let http = reqwest::Client::builder()
-            .redirect(Policy::none())
-            .timeout(Duration::from_secs(config.timeout_secs.get()))
-            .user_agent(USER_AGENT)
-            .build()?;
-        Ok(Self { http, config })
+    pub fn new(config: BrokeringConfig, destinations: Destinations) -> reqwest::Result<Self> {
+        let http = outbound::confined(
+            Duration::from_secs(config.timeout_secs.get()),
+            &destinations,
+        )?;
+        Ok(Self {
+            http,
+            config,
+            destinations,
+        })
     }
 }
 
@@ -39,6 +40,11 @@ impl HttpClient for ProviderHttp {
         let url = request.url().clone();
         if url.scheme() != HTTPS && !self.config.allow_http {
             return Err(BrokerError::unavailable(format!("{url} is not HTTPS")));
+        }
+        if !self.destinations.allows_url(&url) {
+            return Err(BrokerError::unavailable(format!(
+                "{url} is not an address the server may reach"
+            )));
         }
         let (builder, authorization) = match request {
             HttpRequest::Get { url, authorization } => (self.http.get(url), authorization),

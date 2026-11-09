@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use futures::TryStreamExt;
+use kc_net::Destinations;
 use reqwest::redirect::Policy;
 
 pub(crate) const HTTPS: &str = "https";
@@ -45,6 +46,15 @@ pub(crate) async fn limited_body(
 /// A client that never follows redirects and gives up on a request after `timeout`.
 pub(crate) fn client(timeout: Duration) -> reqwest::Result<reqwest::Client> {
     builder(timeout).build()
+}
+
+/// A [`client`] for requests on realms' behalf, connecting only to the addresses
+/// `destinations` allow.
+pub(crate) fn confined(
+    timeout: Duration,
+    destinations: &Destinations,
+) -> reqwest::Result<reqwest::Client> {
+    destinations.confine(builder(timeout)).build()
 }
 
 /// A [`client`] that trusts `roots` for servers' certificates besides the system's.

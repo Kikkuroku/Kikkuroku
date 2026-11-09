@@ -55,7 +55,8 @@
   `timeout_secs` per attempt. 200 and 204 count as delivered; unreachable clients and 5xx
   answers are retried up to `attempts` in all, waiting `backoff_millis` before the first retry
   and twice as long before each further one; any other status is final.
-- Only `https` URLs, unless `allow_http` is set (development); Keycloak posts to any URL.
+- Only `https` URLs, unless `allow_http` is set (development), at public addresses and in
+  `outbound.allowed_networks` ([m4-server.md](m4-server.md#outbound-destinations-m22)); Keycloak posts to any URL.
 - Configuration (`[backchannel_logout]`, `KC_BACKCHANNEL_LOGOUT__*`): `allow_http = false`,
   `timeout_secs = 5`, `attempts = 3`, `backoff_millis = 500`. `OidcServices::default()` sends
   nothing (`NoBackchannel`); `OidcServices::for_config` builds the HTTP notifier.

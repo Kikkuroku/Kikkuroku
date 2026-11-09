@@ -12,6 +12,7 @@ use kc_model::{
     Component, ComponentId, LdapConnection, LdapDn, LdapFederation, LdapScope, LdapVendor, Secret,
     Timestamp, User, Username,
 };
+use kc_net::Destinations;
 use moka::sync::Cache;
 
 use crate::adapter::LdapDirectory;
@@ -33,6 +34,7 @@ const DIRECTORIES: u64 = 1024;
 pub struct LdapUserFederation {
     directories: Cache<ComponentId, Arc<Cached>>,
     mappers: LdapMappers,
+    destinations: Destinations,
 }
 
 struct Cached {
@@ -51,15 +53,26 @@ impl fmt::Debug for LdapUserFederation {
         f.debug_struct("LdapUserFederation")
             .field("directories", &self.directories.entry_count())
             .field("mappers", &self.mappers)
+            .field("destinations", &self.destinations)
             .finish()
     }
 }
 
 impl LdapUserFederation {
+    /// Directories at public addresses only, unless [`Self::with_destinations`] allows more.
     pub fn new(mappers: LdapMappers) -> Self {
         Self {
             directories: Cache::new(DIRECTORIES),
             mappers,
+            destinations: Destinations::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_destinations(self, destinations: Destinations) -> Self {
+        Self {
+            destinations,
+            ..self
         }
     }
 
@@ -76,7 +89,9 @@ impl LdapUserFederation {
         {
             return Ok((federation, Arc::clone(&cached.directory)));
         }
-        let directory = Arc::new(LdapDirectory::new(&federation.connection).map_err(failed)?);
+        let directory = Arc::new(
+            LdapDirectory::new(&federation.connection, &self.destinations).map_err(failed)?,
+        );
         self.directories.insert(
             provider.id,
             Arc::new(Cached {
@@ -182,7 +197,7 @@ impl UserFederation for LdapUserFederation {
     /// the settings checked may not be saved yet.
     async fn check(&self, provider: FederationProvider<'_>) -> FederationResult<()> {
         let federation = ldap_settings(provider.component)?;
-        LdapDirectory::new(&federation.connection)
+        LdapDirectory::new(&federation.connection, &self.destinations)
             .map_err(failed)?
             .check()
             .await

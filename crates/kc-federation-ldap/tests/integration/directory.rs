@@ -6,8 +6,11 @@ use kc_federation_ldap::{
     Scope, Search,
 };
 use kc_model::{LdapConnection, LdapDn, LdapTransport, LdapUrl, Secret, X509Certificate};
+use kc_net::Destinations;
 
-use crate::common::{PEOPLE, PERSON_CLASS, USERS, admin, person, refer_elsewhere, server};
+use crate::common::{
+    PEOPLE, PERSON_CLASS, USERS, admin, directory, person, refer_elsewhere, server,
+};
 
 /// A port nothing listens on.
 const CLOSED: &str = "ldap://127.0.0.1:1";
@@ -28,12 +31,12 @@ async fn searches_read_every_page_and_passwords_are_checked_by_binding() {
     let server = server().await;
     let people = LdapDn::parse(PEOPLE).unwrap();
     let everyone = Filter::equals("objectClass", PERSON_CLASS);
-    let paged = LdapDirectory::new(&LdapConnection {
+    let paged = directory(&LdapConnection {
         page_size: NonZeroU32::new(PAGE_SIZE),
         ..server.connection()
     })
     .unwrap();
-    let unpaged = LdapDirectory::new(&server.connection()).unwrap();
+    let unpaged = directory(&server.connection()).unwrap();
     for directory in [&paged, &unpaged] {
         let found = directory
             .search(&Search {
@@ -112,7 +115,7 @@ async fn searches_pass_over_references_to_other_servers() {
     let people = LdapDn::parse(PEOPLE).unwrap();
     let everyone = Filter::equals("objectClass", PERSON_CLASS);
     for page_size in [NonZeroU32::new(PAGE_SIZE), None] {
-        let directory = LdapDirectory::new(&LdapConnection {
+        let directory = directory(&LdapConnection {
             page_size,
             ..server.connection()
         })
@@ -131,11 +134,26 @@ async fn searches_pass_over_references_to_other_servers() {
 }
 
 #[tokio::test]
+async fn directories_outside_the_allowed_networks_are_not_connected_to() {
+    let server = server().await;
+    let refused = LdapDirectory::new(&server.connection(), &Destinations::default())
+        .unwrap()
+        .check()
+        .await
+        .unwrap_err();
+    assert_eq!(refused.kind(), LdapErrorKind::Unavailable);
+    assert!(refused.to_string().contains("may reach"), "{refused}");
+    assert_eq!(
+        kind(directory(&server.connection()).unwrap().check().await),
+        None
+    );
+}
+
+#[tokio::test]
 async fn the_realm_binds_as_configured_at_the_first_server_that_answers() {
     let server = server().await;
-    let check = |connection: LdapConnection| async move {
-        LdapDirectory::new(&connection).unwrap().check().await
-    };
+    let check =
+        |connection: LdapConnection| async move { directory(&connection).unwrap().check().await };
     assert_eq!(kind(check(server.connection()).await), None);
     assert_eq!(
         kind(
@@ -148,7 +166,7 @@ async fn the_realm_binds_as_configured_at_the_first_server_that_answers() {
         Some(LdapErrorKind::Credentials)
     );
     assert_eq!(
-        kind(LdapDirectory::new(&LdapConnection {
+        kind(directory(&LdapConnection {
             bind: admin(""),
             ..server.connection()
         })),
@@ -193,7 +211,7 @@ async fn tls_connections_trust_the_given_certificates() {
         ..server.connection()
     };
     for connection in [trusting(start_tls.clone()), trusting(ldaps.clone())] {
-        let directory = LdapDirectory::new(&connection).unwrap();
+        let directory = directory(&connection).unwrap();
         assert_eq!(kind(directory.check().await), None);
         let (dn, password) = credentials(0);
         assert_eq!(
@@ -203,7 +221,7 @@ async fn tls_connections_trust_the_given_certificates() {
     }
     for untrusted in [start_tls, ldaps] {
         assert_eq!(
-            kind(LdapDirectory::new(&untrusted).unwrap().check().await),
+            kind(directory(&untrusted).unwrap().check().await),
             Some(LdapErrorKind::Unavailable)
         );
     }
@@ -211,16 +229,13 @@ async fn tls_connections_trust_the_given_certificates() {
         trusted_certificates: vec![X509Certificate::new("bm90IGEgY2VydGlmaWNhdGU=")],
         ..server.connection()
     };
-    assert_eq!(
-        kind(LdapDirectory::new(&broken)),
-        Some(LdapErrorKind::Configuration)
-    );
+    assert_eq!(kind(directory(&broken)), Some(LdapErrorKind::Configuration));
 }
 
 #[tokio::test]
 async fn entries_are_added_changed_given_passwords_and_deleted() {
     let server = server().await;
-    let directory = LdapDirectory::new(&server.connection()).unwrap();
+    let directory = directory(&server.connection()).unwrap();
     let dn = LdapDn::parse(&format!("uid=newcomer,{PEOPLE}")).unwrap();
     let new_password = Secret::new("a-new-password");
     let text = |values: &[&str]| {

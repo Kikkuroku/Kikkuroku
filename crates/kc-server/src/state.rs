@@ -13,6 +13,7 @@ use kc_email::{
 };
 use kc_login::LoginService;
 use kc_model::{ProviderId, Quotas, Realm, Tenant, TenantAddress, TenantLimits};
+use kc_net::Destinations;
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
 use kc_oidc::grant::ciba::{
     AuthenticationChannel, ClientNotifier, NoAuthenticationChannel, NoClientNotifier,
@@ -119,7 +120,7 @@ impl Default for OidcServices {
                 FlowEngine::new(Extensions::default().flow_steps()),
                 Extensions::default().all_required_actions(),
             )
-            .with_federations(Extensions::default().federations())
+            .with_federations(Extensions::default().federations(&Destinations::default()))
             .with_password_verifiers(Extensions::default().password_verifiers()),
             theme: Arc::new(ThemeCell::default()),
             backchannel: Arc::new(NoBackchannel),
@@ -155,11 +156,16 @@ impl OidcServices {
         extensions: &Extensions,
         trust: TrustAnchors,
     ) -> reqwest::Result<Self> {
-        let jwks = config.client_jwks.clone().map(HttpJwks::new).transpose()?;
+        let destinations = config.outbound.destinations();
+        let jwks = config
+            .client_jwks
+            .clone()
+            .map(|jwks| HttpJwks::new(jwks, destinations.clone()))
+            .transpose()?;
         let backchannel = config
             .backchannel_logout
             .clone()
-            .map(HttpBackchannelNotifier::new)
+            .map(|backchannel| HttpBackchannelNotifier::new(backchannel, destinations.clone()))
             .transpose()?;
         let channel = config
             .authentication_channel
@@ -169,12 +175,12 @@ impl OidcServices {
         let broker = config
             .brokering
             .as_ref()
-            .map(|brokering| broker(brokering, extensions))
+            .map(|brokering| broker(brokering, extensions, &destinations))
             .transpose()?;
         let smtp_tokens = config
             .smtp_tokens
             .clone()
-            .map(HttpSmtpTokens::new)
+            .map(|tokens| HttpSmtpTokens::new(tokens, destinations.clone()))
             .transpose()?;
         let webhook = config
             .event_webhook
@@ -189,7 +195,7 @@ impl OidcServices {
             extensions.all_required_actions(),
         )
         .with_client_keys(Arc::clone(&jwks))
-        .with_federations(extensions.federations())
+        .with_federations(extensions.federations(&destinations))
         .with_password_verifiers(extensions.password_verifiers());
         Ok(Self {
             tokens: broker
@@ -208,6 +214,7 @@ impl OidcServices {
             webhook: webhook.map(|webhook| Arc::new(webhook) as Arc<dyn EventSink>),
             senders: Arc::new(SmtpSenders {
                 trust,
+                destinations,
                 ..smtp_tokens.map_or_else(SmtpSenders::default, |tokens| SmtpSenders {
                     tokens: Arc::new(tokens),
                     ..SmtpSenders::default()
@@ -223,11 +230,12 @@ impl OidcServices {
 fn broker(
     config: &BrokeringConfig,
     extensions: &Extensions,
+    destinations: &Destinations,
 ) -> reqwest::Result<(Broker, Arc<dyn ProviderKeys>)> {
-    let http = Arc::new(ProviderHttp::new(config.clone())?);
+    let http = Arc::new(ProviderHttp::new(config.clone(), destinations.clone())?);
     let oidc = Arc::new(OidcConnector::new(
         http.clone(),
-        Arc::new(HttpJwks::new(config.jwks())?),
+        Arc::new(HttpJwks::new(config.jwks(), destinations.clone())?),
     ));
     let connectors = Connectors::new(oidc.clone())
         .with_oauth2(Arc::new(OAuth2Connector::new(http)))

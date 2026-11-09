@@ -25,6 +25,7 @@ use kc_model::{
     GrantType, OidcSettings, ProviderId, RealmId, StoredSecret, Tenant, TenantId, User, UserId,
     UserOrigin,
 };
+use kc_net::Destinations;
 use kc_oidc::vocabulary::param;
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::extension::configure;
@@ -338,7 +339,7 @@ async fn extensions_add_kinds_of_user_federation() {
         .unwrap();
     let username = JANE.parse().unwrap();
     let imported = extensions
-        .federations()
+        .federations(&Destinations::default())
         .import(tx.as_ref(), &realm, &[Lookup::Username(&username)], now)
         .await
         .unwrap()

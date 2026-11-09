@@ -18,7 +18,8 @@ use kc_model::{
 };
 
 use crate::common::{
-    GROUPS, PEOPLE, PERSON_CLASS, Server, USERS, add_group, add_posix_group, email, person, server,
+    GROUPS, PEOPLE, PERSON_CLASS, Server, USERS, add_group, add_posix_group, email, federation,
+    local, person, server,
 };
 
 const CLOSED: &str = "ldap://127.0.0.1:1";
@@ -110,7 +111,7 @@ fn shouting(provider: &Component) -> Component {
 #[tokio::test]
 async fn users_are_found_by_name_or_address_read_by_mappers_and_checked_by_binding() {
     let server = server().await;
-    let federation = LdapUserFederation::default();
+    let federation = federation();
     let directory = component(ComponentId::generate(), settings(&server));
     let role = RoleId::generate();
     let hardcoded = Component::new(
@@ -208,7 +209,7 @@ async fn extensions_add_kinds_of_mapper() {
     };
     let username = person(2).0.parse().unwrap();
 
-    let without = LdapUserFederation::default();
+    let without = federation();
     assert_eq!(
         kind(without.find(provider, Lookup::Username(&username)).await),
         Some(FederationErrorKind::Misconfigured),
@@ -217,7 +218,8 @@ async fn extensions_add_kinds_of_mapper() {
 
     let extended = LdapUserFederation::new(
         LdapMappers::built_in().with(SHOUTING, Arc::new(Shouting) as Arc<dyn MapperKind>),
-    );
+    )
+    .with_destinations(local());
     let found = extended
         .find(provider, Lookup::Username(&username))
         .await
@@ -230,7 +232,7 @@ async fn extensions_add_kinds_of_mapper() {
 #[tokio::test]
 async fn searches_keep_to_the_filter_and_refuse_ambiguous_names() {
     let server = server().await;
-    let federation = LdapUserFederation::default();
+    let federation = federation();
     let filtered = component(
         ComponentId::generate(),
         LdapFederation {
@@ -281,7 +283,7 @@ async fn searches_keep_to_the_filter_and_refuse_ambiguous_names() {
 #[tokio::test]
 async fn changed_connections_are_used_at_once() {
     let server = server().await;
-    let federation = LdapUserFederation::default();
+    let federation = federation();
     let id = ComponentId::generate();
     let check = |component: &Component| {
         let federation = &federation;
@@ -441,7 +443,7 @@ async fn one_provider_translates_directory_groups_into_roles_groups_and_attribut
         component: &directory,
         mappers: &mappers,
     };
-    let federation = LdapUserFederation::default();
+    let federation = federation();
     let find = |index: usize| {
         let federation = &federation;
         async move {
@@ -484,7 +486,7 @@ async fn one_provider_translates_directory_groups_into_roles_groups_and_attribut
 #[tokio::test]
 async fn users_are_listed_whole_or_changed_since() {
     let server = server().await;
-    let federation = LdapUserFederation::default();
+    let federation = federation();
     let directory = component(ComponentId::generate(), settings(&server));
     let mappers = mappers(&directory, Vec::new());
     let provider = FederationProvider {
@@ -579,7 +581,7 @@ async fn memberships_are_read_from_group_entries_by_dn_or_uid() {
         component: &directory,
         mappers: &mappers,
     };
-    let federation = LdapUserFederation::default();
+    let federation = federation();
     let find = |uid: String| {
         let federation = &federation;
         async move {
@@ -606,7 +608,7 @@ async fn memberships_are_read_from_group_entries_by_dn_or_uid() {
 #[tokio::test]
 async fn writable_providers_write_profiles_and_passwords_to_the_directory() {
     let server = server().await;
-    let federation = LdapUserFederation::default();
+    let federation = federation();
     let directory = component(
         ComponentId::generate(),
         LdapFederation {
@@ -683,7 +685,7 @@ async fn writable_providers_write_profiles_and_passwords_to_the_directory() {
 #[tokio::test]
 async fn writable_providers_create_and_delete_entries() {
     let server = server().await;
-    let federation = LdapUserFederation::default();
+    let federation = federation();
     let directory = component(
         ComponentId::generate(),
         LdapFederation {
@@ -732,7 +734,7 @@ async fn writable_providers_create_and_delete_entries() {
     assert_eq!(found.username, newbie.username);
     assert_eq!(found.attributes[attribute::EMAIL], ["newbie@example.org"]);
     assert_eq!(found.attributes[attribute::LAST_NAME], ["Bie"]);
-    let entries = LdapDirectory::new(&settings(&server).connection)
+    let entries = LdapDirectory::new(&settings(&server).connection, &local())
         .unwrap()
         .search(&Search {
             base: &LdapDn::parse(PEOPLE).unwrap(),
@@ -862,7 +864,7 @@ async fn directory_groups_take_the_memberships_the_realm_grants() {
         component: &directory,
         mappers: &mappers,
     };
-    let federation = LdapUserFederation::default();
+    let federation = federation();
     let find = |uid: String| {
         let federation = &federation;
         async move {

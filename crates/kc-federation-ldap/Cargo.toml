@@ -11,6 +11,7 @@ async-trait.workspace = true
 kc-crypto.workspace = true
 kc-federation.workspace = true
 kc-model.workspace = true
+kc-net.workspace = true
 ldap3.workspace = true
 moka.workspace = true
 regex.workspace = true

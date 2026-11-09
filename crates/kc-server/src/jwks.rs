@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use kc_crypto::JwkSet;
+use kc_net::Destinations;
 use kc_oidc::client_auth::JwksResolver;
 use kc_oidc::{OAuthResult, Reason};
 use moka::sync::Cache;
@@ -13,11 +14,13 @@ use crate::config::ClientJwksConfig;
 use crate::outbound::{self, BodyError, HTTPS};
 
 /// Fetches clients' JWK Sets over HTTPS without following redirects, within a time and size
-/// limit, and caches them. A refresh refetches at most once per `min_refresh_interval`.
+/// limit, at the addresses `destinations` allow, and caches them. A refresh refetches at most
+/// once per `min_refresh_interval`.
 #[derive(Clone)]
 pub struct HttpJwks {
     http: reqwest::Client,
     config: ClientJwksConfig,
+    destinations: Destinations,
     sets: Cache<Url, Arc<Fetched>>,
 }
 
@@ -27,17 +30,26 @@ struct Fetched {
 }
 
 impl HttpJwks {
-    pub fn new(config: ClientJwksConfig) -> reqwest::Result<Self> {
-        let http = outbound::client(Duration::from_secs(config.timeout_secs.get()))?;
+    pub fn new(config: ClientJwksConfig, destinations: Destinations) -> reqwest::Result<Self> {
+        let http = outbound::confined(
+            Duration::from_secs(config.timeout_secs.get()),
+            &destinations,
+        )?;
         let sets = Cache::builder()
             .max_capacity(config.cache_entries)
             .time_to_live(Duration::from_secs(config.cache_ttl_secs))
             .build();
-        Ok(Self { http, config, sets })
+        Ok(Self {
+            http,
+            config,
+            destinations,
+            sets,
+        })
     }
 
     async fn fetch(&self, url: &Url) -> OAuthResult<JwkSet> {
-        if url.scheme() != HTTPS && !self.config.allow_http {
+        if (url.scheme() != HTTPS && !self.config.allow_http) || !self.destinations.allows_url(url)
+        {
             return Err(Reason::RemoteKeysUnavailable.into());
         }
         let unavailable = |err: &dyn fmt::Display| {

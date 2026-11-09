@@ -97,7 +97,8 @@ its last presented one within `max_reuse`, is accepted.
 (RFC 7523: `iss` = `sub` = client, `aud` = issuer or endpoint, single-use `jti`) and `none`.
 Using more than one method is `invalid_request`. Remote JWK Sets go through the
 `JwksResolver` port; the server's `HttpJwks` fetches them over HTTPS only (`http` when
-`client_jwks.allow_http`), without redirects, within a timeout and size limit, caches them and
+`client_jwks.allow_http`), without redirects, at public addresses and in
+`outbound.allowed_networks` ([m4-server.md](m4-server.md#outbound-destinations-m22)), within a timeout and size limit, caches them and
 refetches for unknown key ids at most once per `min_refresh_interval_secs`. Setting
 `client_jwks` to `None` accepts inline JWK Sets only.
 

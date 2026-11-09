@@ -314,7 +314,8 @@ where noted.
   default. The ping target (endpoint, token, `auth_req_id`) is stored with the request, as
   Keycloak keeps the `auth_req_id` only for ping mode requests.
 - **HTTP adapter:** `HttpBackchannelNotifier`, shared with back-channel logout and configured
-  by `[backchannel_logout]`: only `https` unless `allow_http`, no redirects, a timeout per
+  by `[backchannel_logout]`: only `https` unless `allow_http`, only public addresses and
+  `outbound.allowed_networks` ([m4-server.md](m4-server.md#outbound-destinations-m22)), no redirects, a timeout per
   attempt, retries with exponential backoff for unreachable clients and 5xx answers; 200 and
   204 deliver. Keycloak sends once.
 - **Failures:** a ping that is not delivered is logged; the device's answer stays 200 (Keycloak

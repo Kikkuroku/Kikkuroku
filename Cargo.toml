@@ -23,6 +23,7 @@ kc-i18n = { path = "crates/kc-i18n" }
 kc-core = { path = "crates/kc-core" }
 kc-media = { path = "crates/kc-media" }
 kc-model = { path = "crates/kc-model" }
+kc-net = { path = "crates/kc-net" }
 kc-oidc = { path = "crates/kc-oidc" }
 kc-wasm = { path = "crates/kc-wasm" }
 kc-openapi = { path = "crates/kc-openapi" }

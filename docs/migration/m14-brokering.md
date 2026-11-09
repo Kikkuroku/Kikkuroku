@@ -141,7 +141,8 @@ compatibility API maps the `external.token.*` attributes, m23-keycloak-compat.md
   foreign state) show `identityProviderAuthenticationFailedMessage` and record a failed login
   event `identity_provider_error`; storage failures fail the request.
 - Server configuration `brokering` (`allow_http`, `timeout_secs`, `max_bytes`); provider calls
-  never follow redirects. Without it every provider is unavailable.
+  never follow redirects, and reach only public addresses and `outbound.allowed_networks`
+  ([m4-server.md](m4-server.md#outbound-destinations-m22)). Without it every provider is unavailable.
 - Tests use `kc_broker::testkit::FakeIdp`: an axum OpenID Provider issuing codes and RS256 ID
   tokens, reachable in process or on a real port. End to end, a second tenant of the server is
   the upstream provider of the first (`kc-server/tests/integration/upstream_tenant.rs`): a first broker

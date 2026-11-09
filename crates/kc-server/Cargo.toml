@@ -31,6 +31,7 @@ kc-federation-ldap.workspace = true
 kc-login.workspace = true
 kc-oidc.workspace = true
 kc-model.workspace = true
+kc-net = { workspace = true, features = ["reqwest"] }
 kc-saml.workspace = true
 kc-storage.workspace = true
 kc-storage-memory.workspace = true

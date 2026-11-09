@@ -218,6 +218,8 @@ pub mod ldap {
     pub const SCHEME: &str = "ldap";
     /// LDAP over TLS from the start.
     pub const TLS_SCHEME: &str = "ldaps";
+    pub const PORT: u16 = 389;
+    pub const TLS_PORT: u16 = 636;
     pub const ROOT_PATH: &str = "/";
     pub const ESCAPE: char = '\\';
     /// The characters an [`ESCAPE`] may precede in a distinguished name besides two hex digits

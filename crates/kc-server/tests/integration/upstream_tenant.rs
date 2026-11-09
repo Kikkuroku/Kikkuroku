@@ -252,6 +252,7 @@ async fn server() -> Server {
     let (upstream, upstream_realm) = upstream_realm(store.as_ref(), &base).await;
     let (downstream, downstream_realm) = downstream_realm(store.as_ref(), &base).await;
     let config = ServerConfig {
+        outbound: crate::common::loopback(),
         http: HttpConfig {
             public_url: PublicUrl::parse(base.as_str()).unwrap(),
             ..HttpConfig::default()

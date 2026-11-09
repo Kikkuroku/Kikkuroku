@@ -53,6 +53,37 @@ domains are the operator's, outside the server.
 
 Prometheus metrics, OpenTelemetry and the management port came with M10.
 
+## Outbound destinations (M22)
+
+Realm administrators name servers the server then talks to: identity providers (discovery,
+token, user info and JWK Set endpoints), clients' `jwks_uri`, back-channel logout URIs and CIBA
+notification endpoints, SMTP servers and their `XOAUTH2` token endpoints, and LDAP servers.
+Keycloak connects wherever they point, so a realm administrator can reach the operator's
+internal network (cloud metadata at `169.254.169.254`, the database, other services) and read
+what answers through error messages or a check endpoint. Here those connections go only to
+public addresses (`kc_net::public`, the same classification components use,
+[m24-wasm-extensions.md](m24-wasm-extensions.md)) and to the networks the operator lists:
+
+```toml
+[outbound]
+# e.g. the directory and the mail relay on the operator's own network
+allowed_networks = ["10.20.0.0/16", "fd00:20::/48"]
+```
+
+`0.0.0.0/0` and `::/0` allow every address. Each refusal names the host and says it
+"resolves to no address the server may reach".
+
+- HTTP: names resolve to allowed addresses only, so the client connects to an address that was
+  checked (a name cannot resolve to one address when checked and to another when connected).
+  Addresses in URLs are checked before the request. These requests use no proxy: a proxy would
+  resolve the name itself.
+- SMTP connects to the first allowed address of the host; LDAP to the first that answers. Both
+  verify the server's certificate for the configured host name, not the address.
+- Operator-configured destinations are not confined: the event webhook, the backchannel
+  authentication channel, component registries and the key encryption services.
+- Components keep their own setting (`components.private_networks`); realms' components never
+  reach private networks.
+
 ## Provider registry
 
 Keycloak keeps one registry of `ProviderFactory` instances per SPI. The admin console reads it

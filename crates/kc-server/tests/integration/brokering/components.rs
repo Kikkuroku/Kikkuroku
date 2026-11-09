@@ -114,6 +114,7 @@ async fn team_after_login(app: &Router, state: &AppState, idp: &FakeIdp) -> Opti
 async fn a_realm_s_component_shapes_the_accounts_its_providers_bring() {
     let idp = upstream().await;
     let config = ServerConfig {
+        outbound: crate::common::loopback(),
         components: ComponentsConfig {
             realms: RealmComponentsConfig {
                 enabled: true,

@@ -1,14 +1,17 @@
+mod address;
 mod failure;
 mod mime;
 mod trust;
 
 use std::fmt;
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
 use kc_model::duration::seconds;
 use kc_model::realm::{SmtpAuth, SmtpEncryption, SmtpSettings, SmtpTokenGrant};
+use kc_net::Destinations;
 use lettre::address::Address;
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::{CertificateStore, Tls, TlsParameters};
@@ -31,6 +34,8 @@ pub struct SmtpSenders {
     /// Where `XOAUTH2` access tokens come from.
     pub tokens: Arc<dyn SmtpTokens>,
     pub trust: TrustAnchors,
+    /// The addresses servers may have.
+    pub destinations: Destinations,
 }
 
 impl Default for SmtpSenders {
@@ -39,6 +44,7 @@ impl Default for SmtpSenders {
             timeouts: Timeouts::default(),
             tokens: Arc::new(NoSmtpTokens),
             trust: TrustAnchors::default(),
+            destinations: Destinations::default(),
         }
     }
 }
@@ -48,6 +54,7 @@ impl fmt::Debug for SmtpSenders {
         f.debug_struct("SmtpSenders")
             .field("timeouts", &self.timeouts)
             .field("trust", &self.trust)
+            .field("destinations", &self.destinations)
             .finish_non_exhaustive()
     }
 }
@@ -80,8 +87,9 @@ impl Default for Timeouts {
 
 /// Sends through the SMTP server of one realm's mail settings, one connection per e-mail.
 ///
-/// Server certificates are verified against the Mozilla root store and the senders' trust
-/// anchors. Credentials are only
+/// The connection goes to an address the senders' destinations allow; server certificates are
+/// verified for the host against the Mozilla root store and the senders' trust anchors.
+/// Credentials are only
 /// accepted together with an encrypted connection; `Debug` output never contains them. An
 /// `XOAUTH2` login the server refuses is tried once more with a fresh token.
 pub struct SmtpSender {
@@ -92,6 +100,7 @@ pub struct SmtpSender {
     login: Login,
     envelope_from: Option<Address>,
     timeouts: Timeouts,
+    destinations: Destinations,
 }
 
 /// How the sender authenticates.
@@ -116,17 +125,8 @@ impl SmtpSender {
         Self::configured(settings, &SmtpSenders::default())
     }
 
-    pub fn with_timeouts(settings: &SmtpSettings, timeouts: Timeouts) -> EmailResult<Self> {
-        Self::configured(
-            settings,
-            &SmtpSenders {
-                timeouts,
-                ..SmtpSenders::default()
-            },
-        )
-    }
-
-    /// The sender for `settings` with the time limits and token source of `senders`.
+    /// The sender for `settings` with the time limits, token source, trust anchors and
+    /// destinations of `senders`.
     pub fn configured(settings: &SmtpSettings, senders: &SmtpSenders) -> EmailResult<Self> {
         let envelope_from = settings
             .envelope_from
@@ -141,6 +141,7 @@ impl SmtpSender {
             login: login(settings, senders)?,
             envelope_from,
             timeouts: senders.timeouts,
+            destinations: senders.destinations.clone(),
         })
     }
 
@@ -160,11 +161,27 @@ impl SmtpSender {
         F: Fn(AsyncSmtpTransport<Tokio1Executor>) -> Fut,
         Fut: Future<Output = Result<T, SmtpError>>,
     {
+        let server = address::address(
+            &self.destinations,
+            &self.host,
+            self.port,
+            self.timeouts.connect,
+        )
+        .await?;
         let first = self.login.authentication(Renewal::Cached).await?;
-        match within(self.timeouts.delivery, exchange(self.transport(first))).await {
+        match within(
+            self.timeouts.delivery,
+            exchange(self.transport(server, first)),
+        )
+        .await
+        {
             Err(err) if self.login.renews_after(&err) => {
                 let fresh = self.login.authentication(Renewal::Fresh).await?;
-                within(self.timeouts.delivery, exchange(self.transport(fresh))).await
+                within(
+                    self.timeouts.delivery,
+                    exchange(self.transport(server, fresh)),
+                )
+                .await
             }
             result => result,
         }
@@ -172,9 +189,10 @@ impl SmtpSender {
 
     fn transport(
         &self,
+        server: IpAddr,
         authentication: Option<Authentication>,
     ) -> AsyncSmtpTransport<Tokio1Executor> {
-        let builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(self.host.as_str())
+        let builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(server.to_string())
             .port(self.port)
             .tls(self.tls.clone())
             .timeout(Some(self.timeouts.connect));

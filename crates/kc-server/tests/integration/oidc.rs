@@ -315,6 +315,7 @@ async fn private_key_jwt_clients_authenticate_with_remote_keys() {
     })
     .await;
     let config = ServerConfig {
+        outbound: crate::common::loopback(),
         client_jwks: Some(ClientJwksConfig {
             allow_http: true,
             ..ClientJwksConfig::default()

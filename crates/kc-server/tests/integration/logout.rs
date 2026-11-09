@@ -451,6 +451,7 @@ async fn backchannel_client() -> (Url, mpsc::UnboundedReceiver<String>) {
 async fn backchannel_clients_receive_a_logout_token() {
     let (url, mut received) = backchannel_client().await;
     let config = ServerConfig {
+        outbound: crate::common::loopback(),
         backchannel_logout: Some(BackchannelLogoutConfig {
             allow_http: true,
             ..BackchannelLogoutConfig::default()
@@ -512,6 +513,7 @@ async fn log_out_with(app: &Router, refresh_token: &str) -> Response {
 async fn refresh_tokens_log_their_session_out() {
     let (url, mut received) = backchannel_client().await;
     let config = ServerConfig {
+        outbound: crate::common::loopback(),
         backchannel_logout: Some(BackchannelLogoutConfig {
             allow_http: true,
             ..BackchannelLogoutConfig::default()
