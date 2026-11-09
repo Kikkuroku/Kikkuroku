@@ -2,6 +2,7 @@ mod assertion;
 mod config;
 mod mapper;
 mod saml;
+mod source;
 mod template;
 
 use serde::{Deserialize, Serialize};

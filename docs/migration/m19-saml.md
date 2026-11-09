@@ -551,8 +551,11 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
   signed as `signatures` asks, every signature present verified against the provider's
   certificates, an encrypted assertion's own signature within its decrypted form; issued by
   the provider, with a bearer
-  `SubjectConfirmation` for the endpoint and the request whose `NotOnOrAfter` has not passed,
-  and `Conditions` within their times and with an `AudienceRestriction` naming the realm's
+  `SubjectConfirmation` for the endpoint whose `NotOnOrAfter` has not passed and whose
+  `InResponseTo` names the request (required, as the Web Browser SSO profile asks of answers
+  to an `AuthnRequest`: without it, an assertion the provider signed unasked or for another
+  service could be put in an unsigned response naming this login's request), and `Conditions`
+  within their times and with an `AudienceRestriction` naming the realm's
   issuer. Times allow the provider's clock skew.
 - **Single use:** the request's `ID` derives from the pending login, which the first answer
   takes from the authentication session; a replayed response finds none, and once the login

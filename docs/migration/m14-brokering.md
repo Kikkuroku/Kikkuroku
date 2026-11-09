@@ -78,7 +78,12 @@ compatibility API maps the `external.token.*` attributes, m23-keycloak-compat.md
     is verified (Keycloak's `idp-auto-link` links on any match once configured; the extra
     condition prevents pre-registration account takeover). Since this lets a provider sign in
     to every account with a verified e-mail it names, only realm admins turn `trust_email` on
-    (m8-admin-api.md, escalation guards);
+    (m8-admin-api.md, escalation guards). For the same reason only realm admins point an
+    existing provider at another source (`IdentityProviderConfig::same_source`: another
+    issuer or endpoints, other claims naming the user, another SAML entity, service,
+    certificates, signature rules or principal, other custom settings): the new source would
+    sign in as every account linked to the provider. Rotating its secret, scopes and the like
+    stay with `manage-identity-providers`;
   - any other account with the same e-mail or username is offered on the confirm-link page;
     its owner proves it theirs by the e-mailed link when the realm sends e-mail and the account
     has an address, else by signing in (password, then OTP when they have one). Reviewing the
@@ -105,7 +110,9 @@ compatibility API maps the `external.token.*` attributes, m23-keycloak-compat.md
   the roles of `realm-management` and composites that include one, nor join groups whose
   roles, or their ancestors' roles, include one, so a provider's claims cannot make anyone an
   administrator by accident. Such grants and groups are dropped silently on first and later
-  logins; the rest of the mapping applies. The admin API refuses group mappers whose group
+  logins; the rest of the mapping applies. Creating, changing or deleting a provider whose
+  `admin_roles` is (or becomes) `Allowed` takes a realm admin, as for its mappers and for user
+  federation providers. The admin API refuses group mappers whose group
   hands out roles the acting admin does not hold, as for role mappers.
 - The user session remembers the provider session (`BrokerSession`: alias, `sid`, subject):
   logouts of the realm reach the provider when it logs browsers out, and the provider's
@@ -139,7 +146,10 @@ compatibility API maps the `external.token.*` attributes, m23-keycloak-compat.md
   `account-link-url`, no client policy event.
 - Failures the provider or the browser caused (refused login, invalid answer, expired or
   foreign state) show `identityProviderAuthenticationFailedMessage` and record a failed login
-  event `identity_provider_error`; storage failures fail the request.
+  event `identity_provider_error`; storage failures fail the request. The warning logged with
+  them quotes the provider's own text (`error_description`, which anyone can send with the
+  `state` of their own login) with its control characters escaped, so it cannot forge lines
+  of the plain log format.
 - Server configuration `brokering` (`allow_http`, `timeout_secs`, `max_bytes`); provider calls
   never follow redirects, and reach only public addresses and `outbound.allowed_networks`
   ([m4-server.md](m4-server.md#outbound-destinations-m22)). Without it every provider is unavailable.

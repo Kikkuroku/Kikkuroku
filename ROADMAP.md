@@ -912,8 +912,9 @@ Needs: everything planned for 1.0.
 
 - [ ] Threat model per surface (login pages, token endpoint, admin API, brokering, SAML, LDAP);
       checklist against OWASP ASVS L2 and RFC 9700 *(`docs/threat-model.md`: WebAssembly
-      components, OAuth endpoints, login pages, admin API, LDAP; servers realms name are
-      reached at public addresses and the operator's `outbound.allowed_networks` only)*
+      components, OAuth endpoints, login pages, admin API, LDAP, brokering; servers realms
+      name are reached at public addresses and the operator's `outbound.allowed_networks`
+      only)*
 - [ ] External security review and fixes
 - [x] Property tests (`proptest`) for validated names, claim paths, encodings, JOSE, OTP,
       request parameters, client credentials, claims, brute force and password policies

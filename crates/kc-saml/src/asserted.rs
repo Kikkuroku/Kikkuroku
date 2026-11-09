@@ -309,8 +309,9 @@ impl ExpectedResponse<'_> {
         })
     }
 
-    /// Whether the subject confirmation `data` is for the recipient and the request, and has
-    /// not expired.
+    /// Whether the subject confirmation `data` is for the recipient and names the request, and
+    /// has not expired. Without the request's id, an assertion taken from one login would sign
+    /// in another, even when only the assertion is signed.
     fn confirms(&self, data: &Element) -> SamlResult<bool> {
         let expired = match data.attribute(None, saml::NOT_ON_OR_AFTER) {
             Some(expiry) => instant(expiry)?.saturating_add(self.clock_skew) <= self.now,
@@ -318,9 +319,7 @@ impl ExpectedResponse<'_> {
         };
         Ok(
             data.attribute(None, saml::RECIPIENT) == Some(self.recipient)
-                && data
-                    .attribute(None, saml::IN_RESPONSE_TO)
-                    .is_none_or(|request| request == self.in_response_to)
+                && data.attribute(None, saml::IN_RESPONSE_TO) == Some(self.in_response_to)
                 && !expired,
         )
     }
