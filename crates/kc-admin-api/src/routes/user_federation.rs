@@ -395,6 +395,7 @@ async fn remove(
     Ids(path): Ids<ProviderPath>,
 ) -> Result<StatusCode, AdminError> {
     let existing = find(&request, path.federation_provider).await?;
+    may_change(&request, &[ldap(&existing)])?;
     request
         .tx
         .components()

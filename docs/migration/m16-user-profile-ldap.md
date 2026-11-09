@@ -144,9 +144,12 @@ reach the registry through the flow context (`LoginService::with_federations`).
   as a failure. A provider's user whose username or e-mail clashes with another user of the
   realm is passed over the same way. Keycloak fails the login with an error page in both cases.
 - **Profile:** the provider's mappers set the user's attributes (see Mappers); `email`,
-  `firstName` and `lastName` go to the e-mail and names. The e-mail counts as verified with
-  `trust_email`, or when it is the address the user had verified. Attributes no mapper sets
-  stay as they are.
+  `firstName` and `lastName` go to the e-mail and names. The e-mail counts as verified when it
+  is the address the user had verified, else with `trust_email`, except that a writable
+  provider's address the user has unverified stays unverified: the realm wrote it there when
+  the user chose it, so reading it back proves nothing. Keycloak trusts it, letting users of a
+  writable directory verify any address by setting it. Attributes no mapper sets stay as they
+  are.
 - **Searches** join the user object classes, the configured filter and the condition with
   AND; several matching entries refuse the lookup, as Keycloak's `getFirstResult` does.
 - **Active Directory:** with the `ActiveDirectory` vendor and `objectGUID` as the UUID
@@ -293,7 +296,8 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
 
 - **Permissions:** `view-realm` reads, `manage-realm` writes and checks, as in Keycloak. Writes to
   a provider whose `adminRoles` is (or becomes) `allowed`, and to its mappers, take a realm
-  admin, since they decide who gets admin roles. Hardcoded role and group mappers need roles and
+  admin, since they decide who gets admin roles; so do deleting it, which deletes the admins
+  it imported, and removing or unlinking its users. Hardcoded role and group mappers need roles and
   groups the acting admin may hand out, as identity provider mappers do.
 - **Secrets:** the bind password is write-only; an update or a check without one keeps the
   stored password only while the bind name, the URLs, the transport and the trusted
@@ -328,6 +332,9 @@ providers are not synced.
   (60) for providers with a `sync` period. A due sync is claimed by a single-use entry
   (`federation-sync:<provider>:<full|changed>`) expiring after the period: the instance that
   stores it runs the sync, the others pass, and the sync is due again once the entry expired.
+  A round claims its due syncs first and runs four at a time, each until its claim expires: a
+  directory that stalls (a slow or hostile server answering one entry at a time) fails its own
+  sync after a period and holds up no other realm's.
   Keycloak's timer tasks and cluster-wide locks do the same, and record `lastSync` in the
   provider's config; here nothing is recorded. A changed-users sync reads the changes of the
   last two periods, so a late or missed round loses none.

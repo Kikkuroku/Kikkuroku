@@ -744,8 +744,7 @@ fn with_update_password(user: User, required: bool) -> User {
 }
 
 /// `user` with the attribute `name` set to `values`: the e-mail and names go to their
-/// fields, taking the first value. The e-mail is verified when the provider's addresses are
-/// trusted, else when it is the address the user had verified.
+/// fields, taking the first value. See [`verified`] for the e-mail.
 fn with_attribute(user: User, settings: ProviderSettings, name: &str, values: &[String]) -> User {
     let first = values.first().filter(|value| !value.is_empty()).cloned();
     match name {
@@ -753,11 +752,7 @@ fn with_attribute(user: User, settings: ProviderSettings, name: &str, values: &[
             let email = first
                 .and_then(|value| Email::parse(&value).ok())
                 .map(|address| UserEmail {
-                    verified: settings.trust_email
-                        || user
-                            .email
-                            .as_ref()
-                            .is_some_and(|email| email.verified && email.address == address),
+                    verified: verified(user.email.as_ref(), &address, settings),
                     address,
                 });
             User { email, ..user }
@@ -780,5 +775,16 @@ fn with_attribute(user: User, settings: ProviderSettings, name: &str, values: &[
                 .collect();
             User { attributes, ..user }
         }
+    }
+}
+
+/// Whether the provider's `address` counts as verified: as the user's own address was, when
+/// it is the same; else when the provider's addresses are trusted. A writable provider's
+/// unverified address is the user's own, written there by the realm, so it stays unverified.
+fn verified(current: Option<&UserEmail>, address: &Email, settings: ProviderSettings) -> bool {
+    match current.filter(|email| email.address == *address) {
+        Some(email) if email.verified => true,
+        Some(_) if settings.edit_mode == FederationEditMode::Writable => false,
+        _ => settings.trust_email,
     }
 }

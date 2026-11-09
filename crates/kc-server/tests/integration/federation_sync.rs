@@ -96,3 +96,66 @@ async fn providers_are_synced_once_per_period() {
         2
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_stalling_directory_holds_up_no_other_sync() {
+    let store = Arc::new(MemoryStore::new());
+    let now = Utc::now();
+    let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
+    let realm_id = RealmId::generate();
+    let keys = default_keys(tenant.context().realm(realm_id), now)
+        .await
+        .unwrap();
+    let (tenant, realm) = provision_tenant(
+        store.as_ref(),
+        tenant,
+        realm_id,
+        "main".parse().unwrap(),
+        keys,
+    )
+    .await
+    .unwrap();
+    let tx = store.begin(tenant.context()).await.unwrap();
+    for name in ["stalling", "directory"] {
+        tx.components()
+            .create(Component::new(
+                ComponentId::generate(),
+                realm.context(),
+                name,
+                LdapFederation {
+                    sync: FederationSync {
+                        full_every: Some(HOUR),
+                        changed_every: None,
+                    },
+                    ..settings()
+                },
+            ))
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    let directory = FakeFederation::default()
+        .with_user(FederatedUser::new("1", "jane".parse().unwrap()), "secret")
+        .stalling("stalling");
+    let job = FederationSyncJob::new(
+        store.clone(),
+        Federations::default().with(component::LDAP, Arc::new(directory)),
+    );
+
+    assert_eq!(
+        job.round(now).await.unwrap(),
+        FederationSyncRound {
+            synced: 1,
+            failed: 1
+        },
+        "the stalling sync ends with its period, the other one ran meanwhile"
+    );
+    let tx = store.begin(tenant.context()).await.unwrap();
+    assert_eq!(
+        tx.users()
+            .count(realm.context(), &UserQuery::default())
+            .await
+            .unwrap(),
+        1
+    );
+}

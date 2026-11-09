@@ -3,11 +3,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{TimeDelta, Utc};
+use futures::{StreamExt, stream};
 use kc_federation::{Federations, SyncMode};
 use kc_model::vocabulary::component;
 use kc_model::{Component, ProviderId, Realm, SaturatingTime, SingleUseEntry, Tenant, Timestamp};
 use kc_storage::{ComponentQuery, ErrorKind, Page, StorageResult, Store};
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::spawn_every;
@@ -23,10 +25,21 @@ mod vocabulary {
 
 /// A changed-users sync reads the changes of this many periods: a late round misses none.
 const CHANGED_PERIODS: i32 = 2;
+/// Syncs running at once in a round.
+const SYNCS_AT_ONCE: usize = 4;
+
+/// A sync this instance claimed, until its claim expires.
+struct Claimed {
+    realm: Realm,
+    provider: Component,
+    mode: SyncMode,
+    name: &'static str,
+    until: Option<Instant>,
+}
 
 /// Syncs user federation providers on their schedules. A due sync is claimed by a single-use
-/// entry that lives for the provider's period: one instance runs it, and the next is due once
-/// the entry expired.
+/// entry that lives for the provider's period: one instance runs it, for no longer than that,
+/// and the next is due once the entry expired.
 #[derive(Clone)]
 pub struct FederationSyncJob {
     store: Arc<dyn Store>,
@@ -76,30 +89,47 @@ impl FederationSyncJob {
         })
     }
 
-    /// Runs the syncs due at `now` in every realm of every tenant.
+    /// Runs the syncs due at `now` in every realm of every tenant, [`SYNCS_AT_ONCE`] at a time,
+    /// each until its claim expires: a directory that stalls holds up no other.
     pub async fn round(&self, now: Timestamp) -> StorageResult<FederationSyncRound> {
         let sys = self.store.begin_system().await?;
         let tenants = sys.tenants().list(Page::ALL).await?;
         sys.rollback().await?;
-        let mut round = FederationSyncRound::default();
+        let mut claimed = Vec::new();
         for tenant in tenants {
             let tx = self.store.begin(tenant.context()).await?;
             let realms = tx.realms().list().await?;
             tx.rollback().await?;
             for realm in realms {
-                round = self.realm_round(&tenant, &realm, now, round).await?;
+                claimed.extend(self.claimed_syncs(&tenant, &realm, now).await?);
             }
         }
-        Ok(round)
+        Ok(stream::iter(claimed)
+            .map(|sync| self.run(sync, now))
+            .buffer_unordered(SYNCS_AT_ONCE)
+            .fold(FederationSyncRound::default(), |round, synced| async move {
+                if synced {
+                    FederationSyncRound {
+                        synced: round.synced + 1,
+                        ..round
+                    }
+                } else {
+                    FederationSyncRound {
+                        failed: round.failed + 1,
+                        ..round
+                    }
+                }
+            })
+            .await)
     }
 
-    async fn realm_round(
+    /// The syncs of `realm` due at `now` that this instance claimed.
+    async fn claimed_syncs(
         &self,
         tenant: &Tenant,
         realm: &Realm,
         now: Timestamp,
-        round: FederationSyncRound,
-    ) -> StorageResult<FederationSyncRound> {
+    ) -> StorageResult<Vec<Claimed>> {
         let provider_type = ProviderId::from_builtin(component::USER_FEDERATION);
         let tx = self.store.begin(tenant.context()).await?;
         let providers = tx
@@ -113,35 +143,51 @@ impl FederationSyncJob {
             )
             .await?;
         tx.rollback().await?;
-        let mut round = round;
+        let mut claimed = Vec::new();
         for provider in providers {
             for (mode, name, period) in self.due(&provider, now) {
-                if !self.claimed(realm, &provider, name, period, now).await? {
-                    continue;
+                if self.claimed(realm, &provider, name, period, now).await? {
+                    claimed.push(Claimed {
+                        realm: realm.clone(),
+                        provider: provider.clone(),
+                        mode,
+                        name,
+                        until: Instant::now().checked_add(period),
+                    });
                 }
-                round = match self
-                    .federations
-                    .sync(self.store.as_ref(), realm, provider.id, mode, now)
-                    .await
-                {
-                    Ok(outcome) => {
-                        tracing::info!(provider = %provider.name, mode = name, added = outcome.added, refreshed = outcome.refreshed, removed = outcome.removed, failed = outcome.failed, "user federation synced");
-                        FederationSyncRound {
-                            synced: round.synced + 1,
-                            ..round
-                        }
-                    }
-                    Err(err) => {
-                        tracing::warn!(provider = %provider.name, mode = name, error = %err, "user federation sync failed");
-                        FederationSyncRound {
-                            failed: round.failed + 1,
-                            ..round
-                        }
-                    }
-                };
             }
         }
-        Ok(round)
+        Ok(claimed)
+    }
+
+    /// Runs `sync` until its claim expires; whether it succeeded.
+    async fn run(&self, sync: Claimed, now: Timestamp) -> bool {
+        let syncing = self.federations.sync(
+            self.store.as_ref(),
+            &sync.realm,
+            sync.provider.id,
+            sync.mode,
+            now,
+        );
+        let outcome = match sync.until {
+            Some(until) => tokio::time::timeout_at(until, syncing).await.ok(),
+            None => Some(syncing.await),
+        };
+        let (provider, mode) = (&sync.provider.name, sync.name);
+        match outcome {
+            Some(Ok(outcome)) => {
+                tracing::info!(%provider, mode, added = outcome.added, refreshed = outcome.refreshed, removed = outcome.removed, failed = outcome.failed, "user federation synced");
+                true
+            }
+            Some(Err(err)) => {
+                tracing::warn!(%provider, mode, error = %err, "user federation sync failed");
+                false
+            }
+            None => {
+                tracing::warn!(%provider, mode, "user federation sync outlasted its period");
+                false
+            }
+        }
     }
 
     /// The syncs `provider` schedules, with their names and periods; none when it is disabled.

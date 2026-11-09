@@ -48,7 +48,8 @@ const OTHER_SETTINGS: ProviderSettings = ProviderSettings {
 
 /// A kind of federation provider whose providers all have the same users and passwords; LDAP
 /// components keep their settings, others make enabled read-only providers. It reads no
-/// mappers. The providers named as unavailable fail every call as unreachable.
+/// mappers. The providers named as unavailable fail every call as unreachable; listing the
+/// users of those named as stalling never ends.
 #[derive(Debug, Clone, Default)]
 pub struct FakeFederation {
     users: Vec<(FederatedUser, String)>,
@@ -58,6 +59,7 @@ pub struct FakeFederation {
     /// The roles and groups it takes changes of, as a mapper translating them back would.
     translated: Vec<GrantRef>,
     unavailable: BTreeSet<String>,
+    stalling: BTreeSet<String>,
     writes: Arc<Mutex<Vec<FakeWrite>>>,
 }
 
@@ -119,6 +121,15 @@ impl FakeFederation {
     pub fn with_translated(self, grant: GrantRef) -> Self {
         Self {
             translated: self.translated.into_iter().chain([grant]).collect(),
+            ..self
+        }
+    }
+
+    /// `self` with the users of the provider called `provider` never listed.
+    #[must_use]
+    pub fn stalling(self, provider: impl Into<String>) -> Self {
+        Self {
+            stalling: self.stalling.into_iter().chain([provider.into()]).collect(),
             ..self
         }
     }
@@ -317,6 +328,9 @@ impl UserFederation for FakeFederation {
         provider: FederationProvider<'_>,
         _changed_since: Option<Timestamp>,
     ) -> FederationResult<Vec<FederatedUser>> {
+        if self.stalling.contains(&provider.component.name) {
+            std::future::pending::<()>().await;
+        }
         Ok(self
             .reachable(provider)?
             .iter()
