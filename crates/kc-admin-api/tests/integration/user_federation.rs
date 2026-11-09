@@ -184,6 +184,14 @@ async fn only_realm_admins_let_providers_grant_admin_roles() {
         .post(&path(&format!("/{id}/mappers")), &admin, mapper)
         .await;
     assert_eq!(added.status, StatusCode::CREATED, "{}", added.body);
+    let kept = harness.delete(&path(&format!("/{id}")), &manager).await;
+    assert_eq!(
+        kept.status,
+        StatusCode::FORBIDDEN,
+        "deleting it would delete the admins it imported"
+    );
+    let deleted = harness.delete(&path(&format!("/{id}")), &admin).await;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
 }
 
 #[tokio::test]

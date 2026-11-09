@@ -22,7 +22,7 @@ use kc_model::vocabulary::{attribute, component, management, required_action};
 use kc_model::{
     AdminRoleMapping, Client, ClientId, Component, ComponentId, Email, FederationEditMode,
     FederationLink, GrantOwner, Group, GroupId, LdapFederation, NewUsers, Realm, RealmContext,
-    RealmId, Role, RoleId, Tenant, TenantId, User, UserId, UserOrigin, Username,
+    RealmId, Role, RoleId, Tenant, TenantId, User, UserEmail, UserId, UserOrigin, Username,
 };
 use kc_storage::{Page, Store, TenantTransaction, UserQuery};
 use kc_storage_memory::MemoryStore;
@@ -1392,6 +1392,66 @@ async fn writable_providers_take_profiles_and_passwords() {
         "a local user's password is the realm's"
     );
     assert_eq!(directory.writes().len(), 3);
+}
+
+#[tokio::test]
+async fn addresses_users_write_to_trusted_providers_stay_unverified() {
+    let fixture = Fixture::new().await;
+    fixture
+        .provider("directory", |settings| LdapFederation {
+            edit_mode: FederationEditMode::Writable,
+            trust_email: true,
+            ..settings
+        })
+        .await;
+    let directory = FakeFederation::default().with_user(person("1", "jane"), PASSWORD);
+    let tx = fixture.tx().await;
+    let jane = username("jane");
+    let imported = federations(directory.clone())
+        .import(
+            tx.as_ref(),
+            &fixture.realm,
+            &[Lookup::Username(&jane)],
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(imported.email.as_ref().is_some_and(|email| email.verified));
+    let address = |text: &str| text.parse::<Email>().unwrap();
+    let changed = User {
+        email: Some(UserEmail {
+            address: address("chosen@example.org"),
+            verified: false,
+        }),
+        ..imported
+    };
+    let written_back =
+        person("1", "jane").with_attribute(attribute::EMAIL, vec!["chosen@example.org".to_owned()]);
+    let refreshed = federations(directory.clone().with_user(written_back, PASSWORD))
+        .refresh(tx.as_ref(), &fixture.realm, changed)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        refreshed.email,
+        Some(UserEmail {
+            address: address("chosen@example.org"),
+            verified: false,
+        }),
+        "the user's own address read back is not the directory's word"
+    );
+    let moved =
+        person("1", "jane").with_attribute(attribute::EMAIL, vec!["moved@example.org".to_owned()]);
+    let trusted = federations(directory.with_user(moved, PASSWORD))
+        .refresh(tx.as_ref(), &fixture.realm, refreshed)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        trusted.email.is_some_and(|email| email.verified),
+        "an address the directory changed is trusted"
+    );
 }
 
 #[tokio::test]

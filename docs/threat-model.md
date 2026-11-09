@@ -3,7 +3,7 @@
 One entry per surface (M22 in `ROADMAP.md`). An entry names what crosses the surface, what is
 defended and against whom, each threat with what stops it and what shows it does, and what
 remains open. Entries so far: WebAssembly components, OAuth endpoints, login pages, the admin
-API. To come: brokering, SAML and LDAP.
+API, LDAP. To come: brokering and SAML.
 
 ## WebAssembly components
 
@@ -330,3 +330,70 @@ The analysis behind this entry found and fixed the following.
   recorded as the impersonated user.
 - **Outbound requests** go direct, without a proxy; SMTP tries only the first allowed address of
   its server.
+
+## LDAP
+
+User federation with LDAP directories and Active Directory: lookups and password checks at
+login, imports, syncs, and writes back to writable directories (`kc-federation`,
+`kc-federation-ldap`, the server's `FederationSyncJob`;
+[m16-user-profile-ldap.md](migration/m16-user-profile-ldap.md)).
+
+### What crosses
+
+| From | Read by |
+|---|---|
+| Usernames, e-mail addresses and passwords typed at login | the filters and binds of `LdapDirectory` |
+| Entries the directory answers: names, attributes, memberships, GUIDs | the mappers, the import, the sync |
+| Provider and mapper settings from realm admins: URLs, bind name and password, filters, membership translation patterns | the adapter, the admin API's checks |
+| Profile changes, passwords and grants of users of writable directories | writes back to the directory |
+
+### Assets
+
+- **The directory's users' accounts** in the realm, and the realm's trust in the directory's
+  word: its passwords, e-mail addresses and grants.
+- **The bind password,** often a privileged account of the directory.
+- **The server's availability** to other realms and tenants.
+
+### Threats
+
+| Threat | Mitigation | Shown by |
+|---|---|---|
+| Filter injection | <ul><li>Every value in a filter is escaped (RFC 4515), GUIDs byte by byte; attribute names must parse as attribute names.</li></ul> | `filter::tests::values_cannot_change_the_filter`; `directory::searches_read_every_page_and_passwords_are_checked_by_binding` (`*` and `user1)(uid=*` find nobody); `federation::tests::active_directory_guids_are_read_and_searched_as_bytes` |
+| DN injection | <ul><li>The relative name of a new entry is escaped (RFC 4514) and the result parsed again; control characters are refused.</li></ul> | `dn::tests::values_are_escaped_for_relative_names` |
+| Signing in without a password | <ul><li>An empty password is refused before any bind (an unauthenticated bind succeeds on many servers); the bind name comes from the directory's search, never from what the user typed; several matching entries refuse the lookup.</li></ul> | `directory::searches_read_every_page_and_passwords_are_checked_by_binding`, `searches_keep_to_the_filter_and_refuse_ambiguous_names` |
+| Password guessing through the directory | <ul><li>The realm's lockout is checked before any bind, and refusals count; an unreachable directory counts as no failure.</li></ul> | `federation::users_their_provider_disables_are_refused`, `users_of_unreachable_providers_are_kept_but_refused`; `active_directory_tells_why_it_refused_a_bind` |
+| Eavesdropping, impostor servers | <ul><li>Certificates are verified against the given authorities or the web's roots; a refused StartTLS is an error, never a fall back to plain; StartTLS with `ldaps://` is refused.</li><li>Connections go only to public addresses and `outbound.allowed_networks`; referrals are not followed.</li></ul> | `directory::tls_connections_trust_the_given_certificates`, `directories_outside_the_allowed_networks_are_not_connected_to`, `searches_pass_over_references_to_other_servers`; `start_tls_needs_plain_urls` |
+| Directory users taking over local accounts | <ul><li>An import creates a new user; a username or e-mail clashing with a local user is a conflict, not a link.</li></ul> | `users_clashing_with_local_ones_are_conflicts`; `users_found_at_a_provider_are_imported_once` |
+| Verifying an address without proving it | <ul><li>With `trust_email`, the directory's addresses count as verified, except one the user set and the realm wrote to a writable directory, which stays as unverified as the user left it.</li></ul> | `addresses_users_write_to_trusted_providers_stay_unverified` |
+| Admin roles from the directory | <ul><li>Mappers grant admin roles and groups carrying them only when the provider allows it, after names and patterns resolve; only realm admins allow it, change such a provider or its mappers, or delete it with its users.</li></ul> | `providers_grant_admin_roles_only_when_allowed`; `roles_and_groups_are_also_named_by_name_and_path`; `user_federation::only_realm_admins_let_providers_grant_admin_roles` |
+| Users changing what they should not | <ul><li>The username is locked; users edit only the attributes mappers write back, and passwords reach writable directories only.</li></ul> | `read_only_providers_lock_what_they_set`; `writable_providers_take_profiles_and_passwords`; `directory_groups_take_the_memberships_the_realm_grants` |
+| Reading or redirecting the bind password | <ul><li>Write-only, sealed at rest, redacted in `Debug`; kept on an update or a check only while the bind name, URLs, transport and trusted certificates stay.</li></ul> | `user_federation::providers_are_created_with_default_mappers_and_keep_their_password` |
+| A directory stalling syncs | <ul><li>Syncs run four at a time, each until its claim expires after one period; one instance runs each.</li></ul> | `federation_sync::a_stalling_directory_holds_up_no_other_sync`, `providers_are_synced_once_per_period` |
+
+The analysis behind this entry found and fixed the following.
+
+- **Users of a writable, trusted directory could verify any address** by setting it in their
+  profile: the realm wrote it to the directory and read it back as trusted.
+- **Lesser admins could delete a provider that may grant admin roles,** and with it the admins
+  it imported.
+- **A stalling directory stopped every scheduled sync** of the instance that claimed it.
+
+### Open
+
+- **Plain transport** is the default; with it, bind and user passwords travel in clear text, and
+  failover may move from an `ldaps://` URL to a plain one.
+- **Hostile directories.** A realm admin may name a directory they run: its answers are read
+  into memory without a cap on entries, a page's entries may trickle in until each message's
+  timeout, and every password check opens a connection of its own.
+- **Grant writes** reach every group of that name in the subtree.
+- **Membership translation:** a mapper's source attribute may be one users can edit through a
+  writable attribute mapper; patterns are limited only by `regex`'s own limits.
+- **The UUID attribute** is not checked to be one the server assigns; duplicate external ids
+  in a sync merge into one account.
+- **The user filter** is raw text from realm admins; an unbalanced one can change the lookup.
+- **Syncs:** a full sync deletes users imported by logins after it read the directory; a
+  failure midway leaves earlier batches committed and skips removals.
+- **First broker login** does not see directory users not yet imported, so an identity
+  provider's account can create a clashing local user.
+- **Checks** tell a refused connection from a timeout, which probes the allowed networks.
+- **Untested:** hostname mismatch, a server refusing StartTLS, passwords containing NUL.
