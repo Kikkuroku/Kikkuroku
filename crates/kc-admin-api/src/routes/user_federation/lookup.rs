@@ -1,0 +1,64 @@
+use kc_model::{AdminRoleMapping, Component, ComponentId, LdapFederation};
+
+use crate::error::AdminError;
+use crate::escalation::administers;
+use crate::representation::LdapMapperRepresentation;
+use crate::request::AdminRequest;
+use crate::violation::Refusal;
+
+/// The LDAP provider `id` of the realm.
+pub(super) async fn find<P>(
+    request: &AdminRequest<P>,
+    id: ComponentId,
+) -> Result<Component, AdminError> {
+    request
+        .tx
+        .components()
+        .get(request.context(), id)
+        .await?
+        .filter(|component| component.config.ldap_federation().is_some())
+        .ok_or_else(AdminError::not_found)
+}
+
+/// The mapper `id` below `provider`.
+pub(super) async fn find_mapper<P>(
+    request: &AdminRequest<P>,
+    provider: &Component,
+    id: ComponentId,
+) -> Result<Component, AdminError> {
+    request
+        .tx
+        .components()
+        .get(request.context(), id)
+        .await?
+        .filter(|component| {
+            component.parent_id == Some(provider.id)
+                && LdapMapperRepresentation::of(component).is_some()
+        })
+        .ok_or_else(AdminError::not_found)
+}
+
+pub(super) fn ldap(provider: &Component) -> Option<&LdapFederation> {
+    provider.config.ldap_federation()
+}
+
+fn allows_admin_roles(federation: Option<&LdapFederation>) -> bool {
+    federation.is_some_and(|federation| federation.admin_roles == AdminRoleMapping::Allowed)
+}
+
+/// Fails with 403 unless the actor administers the realm when any of `providers` may grant
+/// admin roles: changing such a provider or its mappers changes who gets them.
+pub(super) fn may_change<P>(
+    request: &AdminRequest<P>,
+    providers: &[Option<&LdapFederation>],
+) -> Result<(), AdminError> {
+    if providers
+        .iter()
+        .any(|provider| allows_admin_roles(*provider))
+        && !administers(&request.actor, request.context())
+    {
+        Err(AdminError::forbidden(&Refusal::AdminRoleNotHeld))
+    } else {
+        Ok(())
+    }
+}
