@@ -1,9 +1,18 @@
+use std::collections::BTreeSet;
+
 use crate::common::{ADMIN_REALM, Harness, REALM, SYSTEM, TENANT, admin_path};
 use axum::http::header::WWW_AUTHENTICATE;
 use axum::http::{Method, StatusCode};
 use kc_media::MediaType;
 use kc_model::vocabulary::management::role;
+use kc_oidc::AccessToken;
 use serde_json::json;
+
+/// An audience other than the admin API's.
+const ACCOUNT: &str = "account";
+/// How long ago an expired token expired.
+const EXPIRED_FOR: i64 = 3_600;
+const JWS_SEPARATOR: char = '.';
 
 #[tokio::test]
 async fn requests_without_a_valid_token_are_unauthenticated() {
@@ -23,6 +32,45 @@ async fn requests_without_a_valid_token_are_unauthenticated() {
         garbage.headers[WWW_AUTHENTICATE],
         r#"Bearer error="invalid_token""#
     );
+}
+
+#[tokio::test]
+async fn expired_misdirected_or_tampered_tokens_are_unauthenticated() {
+    let harness = Harness::new().await;
+    let admin = [role::REALM_ADMIN];
+    let expired = harness
+        .shaped_token(TENANT, REALM, &admin, |claims| AccessToken {
+            exp: claims.iat - EXPIRED_FOR,
+            ..claims
+        })
+        .await;
+    let misdirected = harness
+        .shaped_token(TENANT, REALM, &admin, |claims| AccessToken {
+            aud: BTreeSet::from([ACCOUNT.to_owned()]),
+            ..claims
+        })
+        .await;
+    let valid = harness.token(TENANT, REALM, &admin).await;
+    let (signed, _) = valid.rsplit_once(JWS_SEPARATOR).unwrap();
+    let (_, other_signature) = misdirected.rsplit_once(JWS_SEPARATOR).unwrap();
+    let tampered = format!("{signed}{JWS_SEPARATOR}{other_signature}");
+
+    assert_eq!(
+        harness.get(&admin_path(""), &valid).await.status,
+        StatusCode::OK
+    );
+    for (token, why) in [
+        (expired, "expired"),
+        (misdirected, "for another audience"),
+        (tampered, "with another token's signature"),
+    ] {
+        let refused = harness.get(&admin_path(""), &token).await;
+        assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{why}");
+        assert_eq!(
+            refused.headers[WWW_AUTHENTICATE], r#"Bearer error="invalid_token""#,
+            "{why}"
+        );
+    }
 }
 
 #[tokio::test]

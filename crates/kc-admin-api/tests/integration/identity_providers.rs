@@ -968,3 +968,26 @@ async fn saml_providers_name_their_services_and_certificates() {
         .await;
     assert_eq!(without.fields(), ["config.certificates"]);
 }
+
+#[tokio::test]
+async fn unknown_members_of_provider_configs_are_refused() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let mut misspelled = oidc(json!({"method": CLIENT_SECRET_POST, "secret": SECRET}));
+    misspelled["config"]["jwksUrl"] = json!("https://idp.example.com/keys");
+    let mut oauth2 = json!({
+        "alias": HUB,
+        "config": {"type": "oauth2", "clientId": CLIENT_ID,
+                   "clientAuthentication": {"method": CLIENT_SECRET_POST, "secret": SECRET},
+                   "endpoints": {"authorization": "https://hub.example/authorize",
+                                 "token": "https://hub.example/token",
+                                 "user": "https://api.hub.example/user"},
+                   "claims": {"subject": "id"}},
+    });
+    oauth2["config"]["trustEmail"] = json!(true);
+    for body in [misspelled, oauth2] {
+        let refused = harness.post(&providers(""), &admin, body).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+        assert_eq!(refused.kind(), "invalid_request");
+    }
+}

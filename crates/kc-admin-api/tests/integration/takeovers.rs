@@ -139,15 +139,17 @@ async fn only_realm_admins_export_secrets() {
             &[role::MANAGE_REALM, role::MANAGE_CLIENTS, role::MANAGE_USERS],
         )
         .await;
-    let document = |query: &str| admin_path(&format!("/document{query}"));
-    let plain = harness.get(&document("?users=true"), &transferring).await;
-    assert_eq!(plain.status, StatusCode::OK, "{}", plain.body);
-    let secrets = harness.get(&document("?secrets=true"), &transferring).await;
-    assert_eq!(secrets.status, StatusCode::FORBIDDEN, "{}", secrets.body);
-    assert_eq!(secrets.body["code"], REALM_ADMIN_ONLY);
     let admin = harness.admin().await;
-    let by_realm_admin = harness.get(&document("?secrets=true"), &admin).await;
-    assert_eq!(by_realm_admin.status, StatusCode::OK);
+    for exported in ["/document", "/document/users"] {
+        let document = |query: &str| admin_path(&format!("{exported}{query}"));
+        let plain = harness.get(&document(""), &transferring).await;
+        assert_eq!(plain.status, StatusCode::OK, "{exported}: {}", plain.body);
+        let secrets = harness.get(&document("?secrets=true"), &transferring).await;
+        assert_eq!(secrets.status, StatusCode::FORBIDDEN, "{exported}");
+        assert_eq!(secrets.body["code"], REALM_ADMIN_ONLY);
+        let by_realm_admin = harness.get(&document("?secrets=true"), &admin).await;
+        assert_eq!(by_realm_admin.status, StatusCode::OK, "{exported}");
+    }
 }
 
 #[tokio::test]
