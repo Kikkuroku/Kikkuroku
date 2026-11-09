@@ -1,25 +1,39 @@
 //! Request rates per tenant: the server's defaults, each tenant's own limits, and changes that
 //! every instance applies at once.
 
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::http::StatusCode;
-use axum::http::header::RETRY_AFTER;
+use axum::body::Body;
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, RETRY_AFTER};
+use axum::http::{Request, StatusCode};
 use chrono::Utc;
 use kc_cache::{CacheConfig, CachedStore, InvalidationBus, LocalBus};
-use kc_core::{default_keys, provision_tenant};
-use kc_model::{Limit, RealmId, RequestRate, Tenant, TenantId, TenantLimits};
+use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
+use kc_crypto::hash_secret;
+use kc_media::MediaType;
+use kc_model::vocabulary::{management, scope};
+use kc_model::{
+    Client, ClientAuthentication, ClientId, ClientSecret, GrantType, Limit, OidcSettings, RealmId,
+    RequestRate, ScopeBinding, StoredSecret, Tenant, TenantId, TenantLimits, User, UserId,
+    UserOrigin,
+};
 use kc_server::{AppState, ServerConfig, app};
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
+use serde_json::Value;
 
 use crate::pages::{get, send};
 
 const DISCOVERY: &str = "/t/acme/realms/main/.well-known/openid-configuration";
 const ADMIN_REALMS: &str = "/t/acme/admin/v1/realms";
+const ADMIN_REALM: &str = "/t/acme/admin/v1/realms/main";
 const OTHER_DISCOVERY: &str = "/t/globex/realms/main/.well-known/openid-configuration";
+const TOKEN: &str = "/t/acme/realms/main/protocol/openid-connect/token";
+const AUTOMATION: &str = "automation";
+const SECRET: &str = "automation-secret";
 
 fn rate(per_second: u32, burst: u32) -> Limit<RequestRate> {
     Limit::At(RequestRate {
@@ -174,4 +188,123 @@ async fn the_server_s_defaults_apply_unless_a_tenant_has_its_own() {
     )
     .await;
     assert_eq!(statuses(&router, DISCOVERY, 3).await, [StatusCode::OK; 3]);
+}
+
+/// An access token of `acme`'s client `automation`, whose service account is a realm admin.
+async fn admin_token(store: &dyn Store, router: &Router) -> String {
+    let sys = store.begin_system().await.unwrap();
+    let acme = sys
+        .tenants()
+        .get_by_name(&"acme".parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    sys.rollback().await.unwrap();
+    let tx = store.begin(acme.context()).await.unwrap();
+    let realm = tx
+        .realms()
+        .get_by_name(&"main".parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let ctx = realm.context();
+    let client = tx
+        .clients()
+        .create(
+            Client::new(ClientId::generate(), ctx, AUTOMATION.parse().unwrap())
+                .with_oidc(OidcSettings {
+                    grant_types: BTreeSet::from([GrantType::ClientCredentials]),
+                    ..OidcSettings::default()
+                })
+                .with_full_scope()
+                .with_scope(
+                    built_in_scope(realm.id, scope::ADMIN_API),
+                    ScopeBinding::Default,
+                )
+                .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
+                    StoredSecret {
+                        hash: hash_secret(SECRET),
+                        expires_at: None,
+                    },
+                ))),
+        )
+        .await
+        .unwrap();
+    let account = tx
+        .users()
+        .create(
+            User::new(
+                UserId::generate(),
+                ctx,
+                format!("service-account-{AUTOMATION}").parse().unwrap(),
+                Utc::now(),
+            )
+            .with_origin(UserOrigin::ServiceAccount(client.id)),
+        )
+        .await
+        .unwrap();
+    let realm_admin = built_in_client_role(
+        realm.id,
+        management::CLIENT_ID,
+        management::role::REALM_ADMIN,
+    );
+    tx.users()
+        .grant_role(ctx, account.id, realm_admin)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let form =
+        format!("grant_type=client_credentials&client_id={AUTOMATION}&client_secret={SECRET}");
+    let issued = send(
+        router,
+        Request::post(TOKEN)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
+            .body(Body::from(form))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.body);
+    let body: Value = serde_json::from_str(&issued.body).unwrap();
+    body["access_token"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn unauthenticated_requests_do_not_use_up_the_admins_rate() {
+    let cluster = Cluster::new(TenantLimits {
+        admin_requests: Some(rate(1, 1)),
+        ..TenantLimits::default()
+    })
+    .await;
+    let (store, router) = cluster.instance();
+    let token = admin_token(store.as_ref(), &router).await;
+    let anonymous = statuses(&router, ADMIN_REALM, 3).await;
+    assert_eq!(
+        anonymous,
+        [
+            StatusCode::UNAUTHORIZED,
+            StatusCode::TOO_MANY_REQUESTS,
+            StatusCode::TOO_MANY_REQUESTS
+        ]
+    );
+    let administered = || async {
+        send(
+            &router,
+            Request::get(ADMIN_REALM)
+                .header(AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .status
+    };
+    assert_eq!(
+        administered().await,
+        StatusCode::OK,
+        "the anonymous requests counted against their address"
+    );
+    assert_eq!(
+        administered().await,
+        StatusCode::TOO_MANY_REQUESTS,
+        "authenticated ones against the tenant"
+    );
 }

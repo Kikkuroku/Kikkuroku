@@ -305,6 +305,12 @@ others'.
 - **Refused requests** get `429 Too Many Requests` with `Retry-After` (whole seconds until the
   bucket admits one again) and `{"error": "temporarily_unavailable"}`; requests for unknown
   tenants pass on and are answered as such. `kc_requests_limited_total{class}` counts refusals.
+- **Admin requests count once answered,** so anonymous traffic cannot keep a tenant's admins
+  out: a request goes on while the tenant's `admin` bucket has room and is then taken from it,
+  unless it was not authenticated (`401`). Those are counted per client address at the same
+  rate instead, and beyond it their `401` becomes a `429`. An address never holds up an
+  authenticated request, since many clients may share one (a proxy not configured as trusted).
+  Requests answered at once may pass the rate by the few that run together.
 
 ## Quotas per tenant
 
