@@ -237,6 +237,11 @@ async fn browsers_sign_in_and_clients_exchange_the_code() {
     assert_eq!(page.status, StatusCode::OK);
     assert!(page.body.contains("Zaloguj się na swoje konto"));
     assert!(page.headers.contains_key("x-frame-options"));
+    assert_eq!(page.headers["referrer-policy"], "same-origin");
+    assert_eq!(
+        page.headers["strict-transport-security"],
+        "max-age=31536000; includeSubDomains"
+    );
     let jar = cookies(&page);
     assert!(jar.iter().any(|cookie| cookie.starts_with("KC_BINDING=")));
 
