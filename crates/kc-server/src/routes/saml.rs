@@ -9,7 +9,6 @@ use kc_authn::Message;
 use kc_login::{Login, Logout};
 use kc_media::MediaType;
 use kc_model::Alias;
-use kc_oidc::logout::LoggedOut;
 use kc_saml::vocabulary::parameter;
 use kc_saml::{IdentityProvider, Received, SamlMessage, SamlResult};
 use kc_xmlsec::{Limits, serialize};
@@ -118,7 +117,7 @@ async fn endpoint(
             finish(state, site, request, headers, logout).await
         }
         Some(SamlMessage::LogoutResponse) => {
-            let logout = Logout::ended_with(LoggedOut::default());
+            let logout = Logout::acknowledged();
             finish(state, site, request, headers, logout).await
         }
         Some(SamlMessage::Response) => {

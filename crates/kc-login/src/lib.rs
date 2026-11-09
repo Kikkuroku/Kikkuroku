@@ -22,7 +22,7 @@ pub mod vocabulary;
 pub use error::{LoginError, LoginErrorKind, LoginResult};
 pub use flows::LoginFlow;
 pub use identity::{SsoCookie, sso_session};
-pub use logout::{Logout, LogoutConfirmation, LogoutOutcome};
+pub use logout::{BrowserIdentity, Logout, LogoutConfirmation, LogoutOutcome};
 pub use mail::{Mail, MailKind};
 pub use restart::RestartToken;
 pub use service::{Browser, Cookies, Identity, Login, LoginService, Outcome};

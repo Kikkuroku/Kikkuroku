@@ -9,7 +9,7 @@ use axum::response::Response;
 use kc_authn::Message;
 use kc_core::Dispatch;
 use kc_login::vocabulary::field;
-use kc_login::{Logout, LogoutOutcome, saml};
+use kc_login::{BrowserIdentity, Logout, LogoutOutcome, saml};
 use kc_model::{Alias, Realm};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::logout::{BackchannelReport, LoggedOut, notify_backchannel};
@@ -205,7 +205,11 @@ fn render(state: &AppState, site: &Site, texts: &Texts, outcome: &LogoutOutcome)
                 },
             )
         }
-        LogoutOutcome::LoggedOut { logged_out, then } => {
+        LogoutOutcome::LoggedOut {
+            logged_out,
+            then,
+            identity,
+        } => {
             let issuer = site.issuer();
             let urls: Vec<Url> = logged_out
                 .frontchannel_urls(issuer.url)
@@ -229,10 +233,10 @@ fn render(state: &AppState, site: &Site, texts: &Texts, outcome: &LogoutOutcome)
                 }
                 (true, None) => page(StatusCode::OK, View::LoggedOut),
             };
-            with_headers(
-                response,
-                site.cleared_identity().map(|cookie| (SET_COOKIE, cookie)),
-            )
+            let cleared = site
+                .cleared_identity()
+                .filter(|_| *identity == BrowserIdentity::Cleared);
+            with_headers(response, cleared.map(|cookie| (SET_COOKIE, cookie)))
         }
         LogoutOutcome::Error(message) => {
             page(StatusCode::BAD_REQUEST, View::Error { message: *message })
