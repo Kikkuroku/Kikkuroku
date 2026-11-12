@@ -1,7 +1,7 @@
 use crate::common::{Fixture, configured, step, sub_flow};
 use kc_authn::vocabulary::note;
 use kc_authn::{AuthErrorKind, AuthResult, FlowResult, Page, Run};
-use kc_model::Requirement::{Conditional, Required};
+use kc_model::Requirement::{Alternative, Conditional, Required};
 use kc_model::vocabulary::authenticator::{self as auth, check_result, config};
 use kc_model::vocabulary::config_value::{FALSE, TRUE};
 use kc_model::vocabulary::{attribute, scope};
@@ -81,6 +81,60 @@ fn requesting(session: AuthenticationSession, scope: &str) -> AuthenticationSess
             ..oidc
         }),
         ..session
+    }
+}
+
+#[tokio::test]
+async fn user_configured_condition_needs_every_required_step_else_one_alternative() {
+    let (f, user) = setup().await;
+    let second_factor = |steps: Vec<FlowStep>| {
+        vec![
+            step(auth::COOKIE, Required),
+            sub_flow(
+                SECOND_FACTOR,
+                Conditional,
+                [step(auth::CONDITIONAL_USER_CONFIGURED, Required)]
+                    .into_iter()
+                    .chain(steps)
+                    .collect(),
+            ),
+        ]
+    };
+    for (steps, expected) in [
+        (
+            vec![
+                step(auth::OTP_FORM, Alternative),
+                step(auth::WEBAUTHN, Alternative),
+            ],
+            true,
+        ),
+        (
+            vec![
+                step(auth::WEBAUTHN, Alternative),
+                step(auth::RECOVERY_CODE_FORM, Alternative),
+            ],
+            false,
+        ),
+        (
+            vec![
+                step(auth::OTP_FORM, Required),
+                step(auth::WEBAUTHN, Required),
+            ],
+            false,
+        ),
+        (
+            vec![
+                step(auth::OTP_FORM, Required),
+                step(auth::WEBAUTHN, Alternative),
+            ],
+            true,
+        ),
+    ] {
+        let flow = second_factor(steps);
+        let asked = try_asks_for_otp(&f, &user, f.session(&[]), flow.clone())
+            .await
+            .unwrap();
+        assert_eq!(asked, expected, "{flow:?}");
     }
 }
 
