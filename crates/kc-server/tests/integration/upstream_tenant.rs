@@ -598,16 +598,16 @@ async fn first_broker_login(server: &Server, browser: &mut Browser) -> String {
     let hinted = browser
         .get(server, &authorization(server, &[(param::IDP_HINT, ALIAS)]))
         .await;
-    assert_eq!(hinted.status, StatusCode::FOUND, "{}", hinted.body);
+    assert_eq!(hinted.status, StatusCode::SEE_OTHER, "{}", hinted.body);
     let at_provider = hinted.location();
     assert_eq!(at_provider.path(), upstream_auth.path());
     let page = browser.get(server, &at_provider).await;
     let answered = browser.sign_in(server, UPSTREAM, &page, MAX).await;
-    assert_eq!(answered.status, StatusCode::FOUND, "{}", answered.body);
+    assert_eq!(answered.status, StatusCode::SEE_OTHER, "{}", answered.body);
     let back = answered.location();
     assert_eq!(back.path(), [DOWNSTREAM, BROKER_ENDPOINT].concat());
     let arrived = browser.get(server, &back).await;
-    assert_eq!(arrived.status, StatusCode::FOUND, "{}", arrived.body);
+    assert_eq!(arrived.status, StatusCode::SEE_OTHER, "{}", arrived.body);
     assert!(arrived.location().as_str().starts_with(REDIRECT_URI));
     let code = arrived.query(param::CODE).expect("a code for the client");
     assert_eq!(
@@ -625,7 +625,12 @@ async fn link_at_the_clients_request(server: &Server) {
     let mut browser = Browser::default();
     let login = browser.get(server, &authorization(server, &[])).await;
     let signed_in = browser.sign_in(server, DOWNSTREAM, &login, JANE).await;
-    assert_eq!(signed_in.status, StatusCode::FOUND, "{}", signed_in.body);
+    assert_eq!(
+        signed_in.status,
+        StatusCode::SEE_OTHER,
+        "{}",
+        signed_in.body
+    );
     let action = [
         required_action::IDP_LINK,
         &separator::ACTION_PARAMETER.to_string(),
@@ -635,11 +640,11 @@ async fn link_at_the_clients_request(server: &Server) {
     let linking = browser
         .get(server, &authorization(server, &[(param::ACTION, &action)]))
         .await;
-    assert_eq!(linking.status, StatusCode::FOUND, "{}", linking.body);
+    assert_eq!(linking.status, StatusCode::SEE_OTHER, "{}", linking.body);
     let page = browser.get(server, &linking.location()).await;
     let answered = browser.sign_in(server, UPSTREAM, &page, ANN).await;
     let linked = browser.get(server, &answered.location()).await;
-    assert_eq!(linked.status, StatusCode::FOUND, "{}", linked.body);
+    assert_eq!(linked.status, StatusCode::SEE_OTHER, "{}", linked.body);
     assert_eq!(
         linked.query(param::ACTION_STATUS).as_deref(),
         Some(action_status::SUCCESS)
@@ -662,7 +667,7 @@ async fn log_out_through_the_provider(server: &Server, browser: &mut Browser, id
         (param::POST_LOGOUT_REDIRECT_URI, LOGGED_OUT),
     ])));
     let leaving = browser.get(server, &logout).await;
-    assert_eq!(leaving.status, StatusCode::FOUND, "{}", leaving.body);
+    assert_eq!(leaving.status, StatusCode::SEE_OTHER, "{}", leaving.body);
     let at_provider = leaving.location();
     assert_eq!(at_provider.path(), [UPSTREAM, PROTOCOL, LOGOUT].concat());
     let asked = browser.get(server, &at_provider).await;
@@ -682,14 +687,14 @@ async fn log_out_through_the_provider(server: &Server, browser: &mut Browser, id
         .await;
     assert_eq!(
         left_provider.status,
-        StatusCode::FOUND,
+        StatusCode::SEE_OTHER,
         "{}",
         left_provider.body
     );
     let returned = left_provider.location();
     assert_eq!(returned.path(), [DOWNSTREAM, LOGOUT_RESPONSE].concat());
     let done = browser.get(server, &returned).await;
-    assert_eq!(done.status, StatusCode::FOUND, "{}", done.body);
+    assert_eq!(done.status, StatusCode::SEE_OTHER, "{}", done.body);
     assert!(done.location().as_str().starts_with(LOGGED_OUT));
 }
 
@@ -731,14 +736,14 @@ async fn an_organization_signs_its_users_in_through_its_own_provider() {
     let routed = browser
         .answer(&server, DOWNSTREAM, &asked, &[(USERNAME_FIELD, MAX_EMAIL)])
         .await;
-    assert_eq!(routed.status, StatusCode::FOUND, "{}", routed.body);
+    assert_eq!(routed.status, StatusCode::SEE_OTHER, "{}", routed.body);
     let at_provider = routed.location();
     assert_eq!(at_provider.path(), [UPSTREAM, PROTOCOL, AUTH].concat());
     let page = browser.get(&server, &at_provider).await;
     let answered = browser.sign_in(&server, UPSTREAM, &page, MAX).await;
-    assert_eq!(answered.status, StatusCode::FOUND, "{}", answered.body);
+    assert_eq!(answered.status, StatusCode::SEE_OTHER, "{}", answered.body);
     let arrived = browser.get(&server, &answered.location()).await;
-    assert_eq!(arrived.status, StatusCode::FOUND, "{}", arrived.body);
+    assert_eq!(arrived.status, StatusCode::SEE_OTHER, "{}", arrived.body);
     let code = arrived.query(param::CODE).expect("a code for the client");
 
     let tokens = tokens(&server, &code).await;

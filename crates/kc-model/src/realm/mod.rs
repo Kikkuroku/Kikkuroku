@@ -174,8 +174,8 @@ impl RealmScoped for Realm {
     }
 }
 
-/// Which requests the realm asks to use TLS, as Keycloak's `sslRequired`. Stored and exposed, not
-/// enforced: the server's public URL decides the scheme (`docs/security-checklist.md`).
+/// Which requests to the realm must arrive over TLS, as trusted proxies forward their scheme;
+/// the others are refused.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TlsRequirement {

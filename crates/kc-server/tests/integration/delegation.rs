@@ -327,7 +327,7 @@ async fn consent(app: &Router, page: &Response, jar: &[String]) -> Response {
 }
 
 fn location(response: &Response) -> Url {
-    assert_eq!(response.status, StatusCode::FOUND, "{}", response.body);
+    assert_eq!(response.status, StatusCode::SEE_OTHER, "{}", response.body);
     Url::parse(response.headers[LOCATION].to_str().unwrap()).unwrap()
 }
 

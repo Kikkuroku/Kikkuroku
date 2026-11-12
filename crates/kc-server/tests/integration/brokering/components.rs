@@ -75,7 +75,7 @@ async fn team_after_login(app: &Router, state: &AppState, idp: &FakeIdp) -> Opti
             .unwrap(),
     )
     .await;
-    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(status, StatusCode::SEE_OTHER);
     returned_from(
         app,
         idp,

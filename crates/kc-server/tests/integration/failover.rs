@@ -151,7 +151,7 @@ fn code_exchange(code: &str) -> Request<Body> {
 
 /// The authorization code a redirect to the client carries.
 fn code_of(redirect: &Page) -> String {
-    assert_eq!(redirect.status, StatusCode::FOUND, "{}", redirect.body);
+    assert_eq!(redirect.status, StatusCode::SEE_OTHER, "{}", redirect.body);
     let location = Url::parse(redirect.headers[LOCATION].to_str().unwrap()).unwrap();
     assert!(location.as_str().starts_with(REDIRECT_URI), "{location}");
     location

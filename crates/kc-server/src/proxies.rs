@@ -12,6 +12,7 @@ use kc_model::ClientAddress;
 
 use crate::config::{ForwardedHeader, ProxyConfig};
 use crate::state::AppState;
+use crate::transport::Transport;
 
 /// Names and separators of the forwarding headers.
 mod vocabulary {
@@ -135,21 +136,22 @@ fn is_port(text: &str) -> bool {
     text.parse::<u16>().is_ok()
 }
 
-/// Records where the request came from ([`ClientAddress`]) for the handlers.
+/// Records where the request came from ([`ClientAddress`]) and how it reached the server
+/// ([`Transport`], when the peer is known) for the handlers.
 pub(crate) async fn client_address(
     State(state): State<AppState>,
     peer: Result<ConnectInfo<SocketAddr>, ExtensionRejection>,
     mut request: Request,
     next: Next,
 ) -> Response {
-    let client = peer.ok().and_then(|ConnectInfo(peer)| {
-        state
-            .config()
-            .http
-            .proxies
-            .client(peer.ip(), request.headers())
-    });
+    let proxies = &state.config().http.proxies;
+    let peer = peer.ok().map(|ConnectInfo(peer)| peer.ip());
+    let client = peer.and_then(|peer| proxies.client(peer, request.headers()));
+    let transport = peer.map(|peer| Transport::of(proxies, peer, client, request.headers()));
     request.extensions_mut().insert(ClientAddress::new(client));
+    if let Some(transport) = transport {
+        request.extensions_mut().insert(transport);
+    }
     next.run(request).await
 }
 

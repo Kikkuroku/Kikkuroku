@@ -259,7 +259,7 @@ async fn browsers_sign_in_and_clients_exchange_the_code() {
             .unwrap(),
     )
     .await;
-    assert_eq!(answered.status, StatusCode::FOUND, "{}", answered.body);
+    assert_eq!(answered.status, StatusCode::SEE_OTHER, "{}", answered.body);
     let location = Url::parse(answered.headers[LOCATION].to_str().unwrap()).unwrap();
     assert!(location.as_str().starts_with(REDIRECT_URI));
     let code = location
@@ -375,7 +375,7 @@ async fn answers_need_the_realm_s_origin_and_the_page_s_token() {
     assert_eq!(tokenless.status, StatusCode::BAD_REQUEST);
 
     let accepted = send(&app, post(&[(SEC_FETCH_SITE, SAME_ORIGIN)], credentials)).await;
-    assert_eq!(accepted.status, StatusCode::FOUND, "{}", accepted.body);
+    assert_eq!(accepted.status, StatusCode::SEE_OTHER, "{}", accepted.body);
 }
 
 #[tokio::test]

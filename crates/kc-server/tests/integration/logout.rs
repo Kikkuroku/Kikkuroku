@@ -214,7 +214,7 @@ async fn sign_in(app: &Router) -> SignedIn {
             .unwrap(),
     )
     .await;
-    assert_eq!(answered.status, StatusCode::FOUND, "{}", answered.body);
+    assert_eq!(answered.status, StatusCode::SEE_OTHER, "{}", answered.body);
     let code = Url::parse(answered.headers[LOCATION].to_str().unwrap())
         .unwrap()
         .query_pairs()
@@ -314,7 +314,7 @@ async fn hinted_logout_redirects_with_state_and_clears_the_cookie() {
     )
     .await;
 
-    assert_eq!(response.status, StatusCode::FOUND, "{}", response.body);
+    assert_eq!(response.status, StatusCode::SEE_OTHER, "{}", response.body);
     assert_eq!(
         response.headers[LOCATION],
         format!("{LOGGED_OUT}?state={STATE}")
@@ -360,7 +360,12 @@ async fn logout_without_a_hint_asks_for_confirmation() {
     assert_eq!(refresh(&app, &browser).await, StatusCode::OK);
 
     let confirmed = send(&app, confirm(ORIGIN)).await;
-    assert_eq!(confirmed.status, StatusCode::FOUND, "{}", confirmed.body);
+    assert_eq!(
+        confirmed.status,
+        StatusCode::SEE_OTHER,
+        "{}",
+        confirmed.body
+    );
     assert_eq!(confirmed.headers[LOCATION], LOGGED_OUT);
     assert!(clears_identity(&confirmed));
     assert_eq!(refresh(&app, &browser).await, StatusCode::BAD_REQUEST);

@@ -34,6 +34,7 @@ pub mod telemetry;
 pub mod tenancy;
 pub mod theme;
 pub mod transfer;
+mod transport;
 mod user_mails;
 pub mod webhook;
 
@@ -171,6 +172,7 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
             state.clone(),
             routes::domains::canonical_host,
         ))
+        .route_layer(from_fn_with_state(state.clone(), transport::require_tls))
         .route_layer(from_fn_with_state(
             (state.clone(), RequestClass::Realm),
             limits::limit_requests,
@@ -329,18 +331,27 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
         )
         .merge(state.extensions().realm_routes())
         .merge(routes::component_routes())
+        .route_layer(from_fn_with_state(state.clone(), transport::require_tls))
         .route_layer(from_fn_with_state(
             (state.clone(), RequestClass::Realm),
             limits::limit_requests,
         ))
-        .merge(admin::routes(state).route_layer(from_fn_with_state(
-            (state.clone(), RequestClass::Admin),
-            limits::limit_requests,
-        )))
-        .merge(account::routes(state).route_layer(from_fn_with_state(
-            (state.clone(), RequestClass::Realm),
-            limits::limit_requests,
-        )))
+        .merge(
+            admin::routes(state)
+                .route_layer(from_fn_with_state(state.clone(), transport::require_tls))
+                .route_layer(from_fn_with_state(
+                    (state.clone(), RequestClass::Admin),
+                    limits::limit_requests,
+                )),
+        )
+        .merge(
+            account::routes(state)
+                .route_layer(from_fn_with_state(state.clone(), transport::require_tls))
+                .route_layer(from_fn_with_state(
+                    (state.clone(), RequestClass::Realm),
+                    limits::limit_requests,
+                )),
+        )
 }
 
 /// With the `keycloak-compat` feature, also Keycloak's admin REST API, answered through the

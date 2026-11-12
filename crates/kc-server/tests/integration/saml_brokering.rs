@@ -412,7 +412,7 @@ struct Answered {
 /// The client's login through the provider up to the provider's response.
 async fn answered(app: &Router) -> Answered {
     let started = authorized(app, &[(param::IDP_HINT, ALIAS)], &[]).await;
-    assert_eq!(started.status, StatusCode::FOUND, "{}", started.body);
+    assert_eq!(started.status, StatusCode::SEE_OTHER, "{}", started.body);
     let at_provider = started.location.unwrap();
     assert_eq!(at_provider.path(), [IDP, SAML].concat());
     assert!(
@@ -443,7 +443,7 @@ async fn browsers_sign_in_through_a_saml_provider() {
     let reposted = posted_to_endpoint(&crossed, &[SAML_RESPONSE, RELAY_STATE, REPOSTED]);
     assert_eq!(reposted[..2], response[..]);
     let done = post(&app, &endpoint(), &reposted, &jar).await;
-    assert_eq!(done.status, StatusCode::FOUND, "{}", done.body);
+    assert_eq!(done.status, StatusCode::SEE_OTHER, "{}", done.body);
     let back = done.location.unwrap();
     assert!(back.as_str().starts_with(REDIRECT_URI));
     assert!(back.query_pairs().any(|(name, _)| name == param::CODE));
@@ -454,7 +454,7 @@ async fn browsers_sign_in_through_a_saml_provider() {
     );
 
     let replayed = post(&app, &endpoint(), &reposted, &jar).await;
-    assert_eq!(replayed.status, StatusCode::FOUND, "{}", replayed.body);
+    assert_eq!(replayed.status, StatusCode::SEE_OTHER, "{}", replayed.body);
     assert_eq!(replayed.location.unwrap().path(), [IDP, SAML].concat());
 }
 
@@ -463,7 +463,7 @@ async fn responses_posted_with_the_cookies_are_taken_at_once() {
     let app = server().await;
     let answered = answered(&app).await;
     let done = post(&app, &endpoint(), &answered.response, &answered.main).await;
-    assert_eq!(done.status, StatusCode::FOUND, "{}", done.body);
+    assert_eq!(done.status, StatusCode::SEE_OTHER, "{}", done.body);
     assert!(done.location.unwrap().as_str().starts_with(REDIRECT_URI));
 }
 
@@ -479,7 +479,7 @@ async fn logouts_end_the_session_at_the_saml_provider() {
     let app = server().await;
     let answered = answered(&app).await;
     let done = post(&app, &endpoint(), &answered.response, &answered.main).await;
-    assert_eq!(done.status, StatusCode::FOUND, "{}", done.body);
+    assert_eq!(done.status, StatusCode::SEE_OTHER, "{}", done.body);
     let jar: Vec<String> = answered.main.into_iter().chain(done.cookies).collect();
 
     let asked = get(
@@ -503,7 +503,12 @@ async fn logouts_end_the_session_at_the_saml_provider() {
             .unwrap(),
     )
     .await;
-    assert_eq!(confirmed.status, StatusCode::FOUND, "{}", confirmed.body);
+    assert_eq!(
+        confirmed.status,
+        StatusCode::SEE_OTHER,
+        "{}",
+        confirmed.body
+    );
     assert!(cleared(&confirmed.cookies, "KC_IDENTITY"));
     let at_provider = confirmed.location.unwrap();
     assert_eq!(at_provider.path(), [IDP, SAML].concat());
@@ -515,7 +520,7 @@ async fn logouts_end_the_session_at_the_saml_provider() {
     let answered_logout = get(&app, &at_provider, &answered.idp).await;
     assert_eq!(
         answered_logout.status,
-        StatusCode::FOUND,
+        StatusCode::SEE_OTHER,
         "{}",
         answered_logout.body
     );
@@ -577,7 +582,7 @@ async fn authorized(app: &Router, extra: &[(&str, &str)], cookies: &[String]) ->
 async fn signed_in_through_provider(app: &Router) -> (Vec<String>, Vec<String>) {
     let answered = answered(app).await;
     let done = post(app, &endpoint(), &answered.response, &answered.main).await;
-    assert_eq!(done.status, StatusCode::FOUND, "{}", done.body);
+    assert_eq!(done.status, StatusCode::SEE_OTHER, "{}", done.body);
     (
         answered.main.into_iter().chain(done.cookies).collect(),
         answered.idp,
@@ -620,7 +625,7 @@ async fn providers_end_the_sessions_they_started() {
     assert_eq!(notice.path(), endpoint());
 
     let answer = get(&app, &notice, &[]).await;
-    assert_eq!(answer.status, StatusCode::FOUND, "{}", answer.body);
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
     let back = answer.location.unwrap();
     assert_eq!(back.path(), [IDP, SAML].concat());
     let response = Received::from_redirect(back.query().unwrap(), &Limits::default()).unwrap();
@@ -628,7 +633,7 @@ async fn providers_end_the_sessions_they_started() {
     assert!(response.is_signed());
 
     let again = authorized(&app, &[], &main).await;
-    assert_ne!(again.status, StatusCode::FOUND, "{:?}", again.location);
+    assert_ne!(again.status, StatusCode::SEE_OTHER, "{:?}", again.location);
     assert!(again.body.contains("form_token"), "{}", again.body);
 }
 
@@ -650,10 +655,15 @@ async fn unsigned_logout_requests_of_providers_are_refused() {
     )
     .unwrap();
     let refused = get(&app, &forged, &main).await;
-    assert_ne!(refused.status, StatusCode::FOUND, "{:?}", refused.location);
+    assert_ne!(
+        refused.status,
+        StatusCode::SEE_OTHER,
+        "{:?}",
+        refused.location
+    );
 
     let still = authorized(&app, &[], &main).await;
-    assert_eq!(still.status, StatusCode::FOUND, "{}", still.body);
+    assert_eq!(still.status, StatusCode::SEE_OTHER, "{}", still.body);
     assert!(still.location.unwrap().as_str().starts_with(REDIRECT_URI));
 }
 
@@ -699,7 +709,7 @@ async fn encrypted_assertions_sign_users_in() {
     assert!(xml.contains("EncryptedAssertion"), "{xml}");
     assert!(!xml.contains("<saml:Assertion"), "{xml}");
     let done = post(&app, &endpoint(), &answered.response, &answered.main).await;
-    assert_eq!(done.status, StatusCode::FOUND, "{}", done.body);
+    assert_eq!(done.status, StatusCode::SEE_OTHER, "{}", done.body);
     assert!(done.location.unwrap().as_str().starts_with(REDIRECT_URI));
 
     let described = get(

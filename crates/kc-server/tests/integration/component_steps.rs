@@ -230,7 +230,7 @@ async fn browsers_answer_the_page_of_an_operator_s_component_step() {
     );
 
     let right = send(&app, submit(&wrong, &[("answer", RIGHT)], &cookies)).await;
-    assert_eq!(right.status, StatusCode::FOUND, "{}", right.body);
+    assert_eq!(right.status, StatusCode::SEE_OTHER, "{}", right.body);
     let location = right.headers[LOCATION].to_str().unwrap();
     assert!(location.starts_with(REDIRECT_URI), "{location}");
     assert!(

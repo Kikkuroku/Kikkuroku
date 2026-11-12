@@ -109,7 +109,7 @@ async fn signed_in(app: &Router, idp: &FakeIdp, subject: &str) -> String {
             .unwrap(),
     )
     .await;
-    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(status, StatusCode::SEE_OTHER);
     let done = returned_from(
         app,
         idp,
