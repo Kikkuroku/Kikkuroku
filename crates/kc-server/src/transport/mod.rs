@@ -172,7 +172,7 @@ mod tests {
             "https".parse().unwrap(),
         )]);
         let proxy = "10.0.0.1".parse().unwrap();
-        let client: IpAddr = "203.0.113.7".parse().unwrap();
+        let client: IpAddr = "1.1.1.1".parse().unwrap();
         let through_proxy = Transport::of(&proxies, proxy, Some(client), &forwarded);
         assert_eq!(through_proxy.scheme, Scheme::Https);
         assert_eq!(through_proxy.origin, Origin::External);
