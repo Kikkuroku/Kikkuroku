@@ -18,7 +18,7 @@ use serde::Deserialize;
 use super::mappers::{self, KcProtocolMapper};
 use super::scope_mappings::{Holder, KcScopeMapping, Unmapped, applied, scope_mappings};
 use super::settings::{KcRealmSettings, Unsettled};
-use crate::clients::KcClient;
+use crate::clients::{KcClient, native_scope};
 use crate::error::CompatError;
 use crate::roles::KcRole;
 use crate::users::KcUser;
@@ -170,11 +170,13 @@ impl KcRealmImport {
 }
 
 impl KcClientScope {
-    /// Scopes of other protocols than OpenID Connect are left out.
-    pub(crate) fn is_openid_connect(&self) -> bool {
+    /// Scopes of other protocols than OpenID Connect are left out, and so are built-in scopes
+    /// the realm has under their native name.
+    pub(crate) fn is_imported(&self) -> bool {
         self.protocol
             .as_deref()
             .is_none_or(|protocol| protocol == client::OPENID_CONNECT)
+            && native_scope(&self.name) == self.name
     }
 
     pub(crate) fn to_native(&self) -> Result<ClientScopeRepresentation, CompatError> {
@@ -236,7 +238,7 @@ impl KcRealmImport {
         let client_scopes = self
             .client_scopes
             .iter()
-            .filter(|scope| scope.is_openid_connect())
+            .filter(|scope| scope.is_imported())
             .map(KcClientScope::to_document)
             .collect::<Result<_, _>>()?;
         let roles = documents(self.roles.realm)?;

@@ -1,4 +1,5 @@
 mod encryption;
+mod scope_names;
 mod settings;
 mod view;
 
@@ -15,6 +16,8 @@ use kc_admin_api::transfer::{ClientDocument, RoleDocument, RoleRefs};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+pub(crate) use self::scope_names::native_scope;
+use self::scope_names::keycloak_scope;
 use self::view::to_keycloak;
 use crate::context::Ctx;
 use crate::error::CompatError;
@@ -126,9 +129,14 @@ async fn scopes(native: &Native) -> Result<BTreeMap<String, String>, CompatError
         .await?;
     Ok(scopes
         .into_iter()
-        .filter_map(|scope| scope.id.map(|id| (id.to_string(), scope.name.to_string())))
+        .filter_map(|scope| {
+            scope
+                .id
+                .map(|id| (id.to_string(), keycloak_scope(scope.name.as_str()).to_owned()))
+        })
         .collect())
 }
+
 /// Native scope bindings of Keycloak's default and optional client scope names.
 fn scope_bindings(
     default: Option<Vec<String>>,
@@ -184,7 +192,7 @@ impl KcClient {
             .iter()
             .chain(&self.optional_client_scopes)
             .flatten()
-            .map(|name| (name.clone(), name.clone()))
+            .map(|name| (name.clone(), native_scope(name).to_owned()))
             .collect();
         let native = self
             .new_client()
