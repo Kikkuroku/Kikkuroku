@@ -1,4 +1,4 @@
-use crate::common::complete_profile;
+use crate::common::{complete_profile, otp, otp_code};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -23,7 +23,7 @@ use kc_model::vocabulary::flow;
 use kc_model::{
     AuthenticationFlow, Client, ClientId, Credential, CredentialData, CredentialId, FlowStep,
     GrantType, OidcSettings, Realm, RealmId, Requirement, StepAction, StringMap, SubFlow, Tenant,
-    TenantId, User, UserId,
+    TenantId, Timestamp, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{CacheConfig, StorageConfig};
@@ -41,6 +41,10 @@ const PASSWORD: &str = "correct horse battery staple";
 const NEW_PASSWORD: &str = "Brand-New-Secret-99";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const JANE: &str = "jane@example.com";
+const OTP_PAGE: &str = "autocomplete=\"one-time-code\"";
+const NEW_PASSWORD_PAGE: &str = "autocomplete=\"new-password\"";
+const INVALID_CODE: &str = "Invalid authenticator code.";
+const WRONG_CODE: &str = "000000";
 /// Rounds of waiting for e-mails sent in the background.
 struct Server {
     app: Router,
@@ -79,6 +83,25 @@ struct Setup {
     verified: bool,
     /// Registration and credential reset run the fake human check.
     checks_humans: bool,
+    credentials: Credentials,
+}
+
+/// What Jane signs in with.
+#[derive(Debug, Clone, Copy, Default)]
+enum Credentials {
+    #[default]
+    Password,
+    PasswordAndOtp,
+}
+
+impl Credentials {
+    fn data(self) -> Vec<CredentialData> {
+        let password = CredentialData::Password(PasswordHashing::default().hash(PASSWORD).unwrap());
+        match self {
+            Self::Password => vec![password],
+            Self::PasswordAndOtp => vec![password, otp()],
+        }
+    }
 }
 
 const HUMAN_CHECK: &str = "fake-check";
@@ -236,29 +259,7 @@ async fn server_with(setup: Setup) -> Server {
         |client, (id, binding)| client.with_scope(*id, *binding),
     );
     tx.clients().create(client).await.unwrap();
-    let user = tx
-        .users()
-        .create(complete_profile(
-            User::new(
-                UserId::generate(),
-                realm.context(),
-                "jane".parse().unwrap(),
-                now,
-            )
-            .with_email(kc_model::Email::parse(JANE).unwrap(), setup.verified),
-        ))
-        .await
-        .unwrap();
-    tx.credentials()
-        .create(Credential::new(
-            CredentialId::generate(),
-            realm.context(),
-            user.id,
-            CredentialData::Password(PasswordHashing::default().hash(PASSWORD).unwrap()),
-            now,
-        ))
-        .await
-        .unwrap();
+    create_jane(tx.as_ref(), &realm, setup, now).await;
     if setup.checks_humans {
         check_humans(
             tx.as_ref(),
@@ -282,6 +283,34 @@ async fn server_with(setup: Setup) -> Server {
         job: OutboxJob::for_state(&state),
         app: app(state),
         outbox,
+    }
+}
+
+async fn create_jane(tx: &dyn TenantTransaction, realm: &Realm, setup: Setup, now: Timestamp) {
+    let user = tx
+        .users()
+        .create(complete_profile(
+            User::new(
+                UserId::generate(),
+                realm.context(),
+                "jane".parse().unwrap(),
+                now,
+            )
+            .with_email(kc_model::Email::parse(JANE).unwrap(), setup.verified),
+        ))
+        .await
+        .unwrap();
+    for data in setup.credentials.data() {
+        tx.credentials()
+            .create(Credential::new(
+                CredentialId::generate(),
+                realm.context(),
+                user.id,
+                data,
+                now,
+            ))
+            .await
+            .unwrap();
     }
 }
 
@@ -516,6 +545,16 @@ fn mailed_link(email: &Email) -> String {
     path_of(link)
 }
 
+/// The key of the action link in an e-mail.
+fn link_key(email: &Email) -> String {
+    Url::parse(&format!("http://localhost{}", mailed_link(email)))
+        .unwrap()
+        .query_pairs()
+        .find(|(name, _)| name == "key")
+        .map(|(_, value)| value.into_owned())
+        .unwrap()
+}
+
 fn code_issued(response: &Response) -> bool {
     response.status == StatusCode::SEE_OTHER
         && response.location.as_deref().is_some_and(|location| {
@@ -597,13 +636,9 @@ async fn forgotten_passwords_are_reset_through_the_mailed_link() {
     let confirm = server.get(&phone, &mailed_link(email)).await;
     assert_eq!(confirm.status, StatusCode::OK);
     assert!(confirm.body.contains("Continue in this browser?"));
-    let key = Url::parse(&format!("http://localhost{}", mailed_link(email)))
-        .unwrap()
-        .query_pairs()
-        .find(|(name, _)| name == "key")
-        .map(|(_, value)| value.into_owned())
-        .unwrap();
-    let update = server.submit(&phone, &confirm.body, &[("key", &key)]).await;
+    let update = server
+        .submit(&phone, &confirm.body, &[("key", &link_key(email))])
+        .await;
     assert!(update.body.contains("Update password"), "{}", update.body);
     let phone = phone.absorb(&update);
     let done = server
@@ -627,6 +662,42 @@ async fn forgotten_passwords_are_reset_through_the_mailed_link() {
         )
         .await;
     assert!(code_issued(&signed_in), "{}", signed_in.body);
+}
+
+#[tokio::test]
+async fn resets_ask_for_the_second_factor_before_a_new_password() {
+    let server = server_with(Setup {
+        credentials: Credentials::PasswordAndOtp,
+        ..Setup::default()
+    })
+    .await;
+    let (jar, login) = server.authorize().await;
+    let choose = server
+        .get(&jar, &link_to(&login.body, "Forgot password?"))
+        .await;
+    server
+        .submit(&jar, &choose.body, &[("username", JANE)])
+        .await;
+    let emails = server.delivered().await;
+    assert_eq!(emails.len(), 1, "{emails:?}");
+    let email = emails.first().unwrap();
+
+    let phone = Jar::default();
+    let confirm = server.get(&phone, &mailed_link(email)).await;
+    let asked = server
+        .submit(&phone, &confirm.body, &[("key", &link_key(email))])
+        .await;
+    assert!(asked.body.contains(OTP_PAGE), "{}", asked.body);
+    assert!(!asked.body.contains(NEW_PASSWORD_PAGE));
+    let phone = phone.absorb(&asked);
+    let wrong = server
+        .submit(&phone, &asked.body, &[("otp", WRONG_CODE)])
+        .await;
+    assert!(wrong.body.contains(INVALID_CODE), "{}", wrong.body);
+    let update = server
+        .submit(&phone, &wrong.body, &[("otp", &otp_code())])
+        .await;
+    assert!(update.body.contains(NEW_PASSWORD_PAGE), "{}", update.body);
 }
 
 #[tokio::test]

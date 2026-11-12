@@ -158,7 +158,7 @@ Not applicable: 5.4.2.
 | 6.3.4 | Partly | Pathways are each documented, without one list. | |
 | 6.4.1 | Partly | Admin-set temporary passwords do not expire; admin-issued action links last 12 hours. | |
 | 6.4.2 | Met | No hints or secret questions. | |
-| 6.4.3, 6.4.4 | Not met | The default reset-credentials flow resets OTP after the e-mailed link alone (as Keycloak's does). | |
+| 6.4.3, 6.4.4 | Met | The default reset-credentials flow asks a user with a second factor for it (a code, a security key or a recovery code) after the e-mailed link and before the new password; it never removes the factor. Losing every factor needs an administrator. | `reset_credentials::users_with_a_second_factor_prove_it_before_choosing_a_password`; `mail_flows::resets_ask_for_the_second_factor_before_a_new_password` |
 | 6.5.1, 6.5.4 | Met | TOTP codes are single-use unless the realm allows reuse; recovery codes are single-use, 80 bits. | `otp::totp_codes_are_single_use_unless_reusable`; `recovery_codes::codes_are_shown_once_and_stored_after_confirmation` |
 | 6.5.2 | Partly | Recovery codes (80 bits) are stored as unsalted SHA-256 hashes. | `codes_are_grouped_unique_and_verify_loosely` |
 | 6.5.3 | Met | The operating system's random generator (aws-lc-rs). | |
@@ -310,9 +310,6 @@ Not applicable.
 
 What the checklist found and is not fixed yet, by weight:
 
-- **Password reset bypasses the second factor (6.4.3).** The default reset-credentials flow,
-  like Keycloak's, resets OTP after the e-mailed link, so whoever reads the user's mail signs
-  in without the second factor.
 - **Password policy (6.1.2, 6.2.4, 6.2.11, 6.2.12):** no common, breached or context-word
   lists.
 - **Account changes without a recent login (7.5):** the e-mail address and other sessions.
