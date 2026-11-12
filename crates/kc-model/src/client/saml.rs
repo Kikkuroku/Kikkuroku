@@ -12,6 +12,7 @@ use crate::vocabulary::saml;
 
 const ASSERTION_CONSUMERS_FIELD: &str = "assertion consumers";
 const AUTHENTICATION_FIELD: &str = "authentication";
+const LOGOUT_FIELD: &str = "logout";
 
 /// How the realm serves a SAML 2.0 service provider. The client's `client_id` is the
 /// provider's entity ID.
@@ -87,6 +88,8 @@ impl SamlSettings {
 
     /// A provider needs an assertion consumer and does not authenticate as a client.
     pub(crate) fn validate(&self, public_client: bool) -> Result<(), ValidationError> {
+        super::uris::navigable(ASSERTION_CONSUMERS_FIELD, self.assertion_consumers.urls())?;
+        super::uris::navigable(LOGOUT_FIELD, self.logout.urls())?;
         if self.assertion_consumers.is_empty() {
             Err(ValidationError::malformed(
                 ASSERTION_CONSUMERS_FIELD,
@@ -113,6 +116,10 @@ pub struct SamlEndpoints {
 impl SamlEndpoints {
     pub fn is_empty(&self) -> bool {
         self.post.is_none() && self.redirect.is_none()
+    }
+
+    pub fn urls(&self) -> impl Iterator<Item = &Url> {
+        self.post.iter().chain(&self.redirect)
     }
 
     /// The endpoint of `binding`.

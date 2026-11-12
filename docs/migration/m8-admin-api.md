@@ -583,7 +583,9 @@ configuration asks for them (`[admin]` in `KC_CONFIG`, or the environment):
 | `admin.swagger_ui = true` (`KC_ADMIN__SWAGGER_UI=true`) | also `GET /admin/v1/swagger-ui`: a static page loading `swagger-ui-dist` 5.17.14 from jsDelivr with subresource integrity, pointed at the document; the only HTML of the admin API, off by default and not needed for anything else |
 
 Both are outside every tenant and need no token; the operations themselves still need a bearer
-token (Swagger UI's "Authorize").
+token (Swagger UI's "Authorize"), which the page keeps only while it is open, never in the
+browser's storage. Every answer of the admin and account APIs carries `Cache-Control: no-store`
+unless it names its own caching.
 
 - The document is built from the same table as the router: every route is registered with its
   summary, query types, body type and responses, so routes and document cannot drift apart.

@@ -3,6 +3,7 @@ mod admin;
 mod authentication_channel;
 mod backchannel;
 pub mod bootstrap;
+mod caching;
 pub mod cli;
 pub mod client_certificates;
 pub mod components;
@@ -338,6 +339,7 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
         ))
         .merge(
             admin::routes(state)
+                .route_layer(caching::no_store())
                 .route_layer(from_fn_with_state(state.clone(), transport::require_tls))
                 .route_layer(from_fn_with_state(
                     (state.clone(), RequestClass::Admin),
@@ -346,6 +348,7 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
         )
         .merge(
             account::routes(state)
+                .route_layer(caching::no_store())
                 .route_layer(from_fn_with_state(state.clone(), transport::require_tls))
                 .route_layer(from_fn_with_state(
                     (state.clone(), RequestClass::Realm),
