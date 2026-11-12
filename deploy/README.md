@@ -110,6 +110,8 @@ unknown keys and wrong types.
      http:
        public_url: https://id.example.com
        proxies:
+         # Their X-Forwarded-For and X-Forwarded-Proto are believed: realms refuse plain HTTP
+         # from external clients, so the proxy must forward the scheme it was reached with.
          trusted: ["10.0.0.0/8"]
    ingress:
      enabled: true

@@ -40,9 +40,9 @@ Statuses: **Met**; **Met by configuration** (the setting and its default named);
 | Recommendation | Status | How | Shown by |
 |---|---|---|---|
 | Authorization server metadata (RFC 8414) | Met | OpenID Connect discovery per realm. | `oidc::discovery_describes_the_realm` |
-| TLS end to end | Partly | The server sits behind a TLS-terminating proxy; cookies are `Secure` (and `__Host-` or `__Secure-`) when the public URL is https, and HSTS is sent by default. The realm's `tls` setting is stored and exposed, but nothing enforces it: the public URL decides. | `cookies::tests::own_https_hosts_get_host_cookies_per_realm`; `browser::browsers_sign_in_and_clients_exchange_the_code` (HSTS) |
+| TLS end to end | Met | The server sits behind a TLS-terminating proxy, whose forwarded scheme (`X-Forwarded-Proto`, `Forwarded: proto`) it believes only from trusted proxies, and as https only when every value says so. A realm refuses plain HTTP from external clients (public addresses) by default (`tls: external`), and every plain request with `tls: all` (403 `HTTPS required`), on its protocol endpoints, login pages, admin and account APIs. Cookies are `Secure` (and `__Host-` or `__Secure-`) when the public URL is https; HSTS is sent by default. | `tls_requirement::plain_http_from_external_clients_is_refused`; `transport::tests::the_scheme_is_believed_from_trusted_proxies_only`; `forwarded::tests::only_schemes_every_proxy_forwarded_as_https_count`; `cookies::tests::own_https_hosts_get_host_cookies_per_realm`; `browser::browsers_sign_in_and_clients_exchange_the_code` (HSTS) |
 | `https` redirect URIs except loopback | Met by configuration | The `secure-client-uris` executor requires https for every URI of a client; no policy applies it by default. | `secure_client_uris_cover_every_uri_of_the_client` |
-| No 307 after a form post; 303 recommended (4.12) | Partly | No credential post is answered with 307 (only an alias domain's redirect to its canonical one is); the redirect back to the client after a login post is 302, not 303. | `browser::browsers_sign_in_and_clients_exchange_the_code` |
+| No 307 after a form post; 303 recommended (4.12) | Met | Login pages redirect with `303 See Other`, so a form post carrying credentials is never repeated; the only 307 sends an alias domain to its canonical one. | `browser::browsers_sign_in_and_clients_exchange_the_code` |
 | Clickjacking (4.16) | Met | `X-Frame-Options: SAMEORIGIN` and `frame-ancestors 'self'` by default, on pages and redirects. | `browser::browsers_sign_in_and_clients_exchange_the_code`; `csp` tests |
 | Credentials leaking through `Referer` (4.2) | Met | `Referrer-Policy: same-origin` by default; codes travel only in the redirect. | `browser::browsers_sign_in_and_clients_exchange_the_code` |
 | `Cache-Control: no-store` on token responses | Met | Token, introspection and similar answers carry `no-store` and `Pragma: no-cache`. | `client_credentials_tokens_can_be_introspected_and_revoked` |
@@ -54,9 +54,9 @@ Statuses: **Met**; **Met by configuration** (the setting and its default named);
 
 ### Open
 
-- **The realm's `tls` setting** is not enforced. Enforcing it needs the scheme of the original
-  request, which only trusted proxies can tell (`X-Forwarded-Proto`, `Forwarded: proto`).
-- **303 after a form post:** the redirect back to the client is 302.
+- **The realm's `tls` setting** is not checked on the Keycloak compatibility profile's routes
+  when their translated requests lose the transport, nor on routes without a realm (tenants,
+  the realm list).
 - **Audience:** tokens issued without `resource` may carry broad audiences.
 
 ## OWASP ASVS L2

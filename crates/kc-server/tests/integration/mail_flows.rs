@@ -517,7 +517,7 @@ fn mailed_link(email: &Email) -> String {
 }
 
 fn code_issued(response: &Response) -> bool {
-    response.status == StatusCode::FOUND
+    response.status == StatusCode::SEE_OTHER
         && response.location.as_deref().is_some_and(|location| {
             location.starts_with(REDIRECT_URI) && location.contains("code=")
         })

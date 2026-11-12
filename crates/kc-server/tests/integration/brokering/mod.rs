@@ -288,7 +288,7 @@ async fn returned_from(
             .unwrap(),
     )
     .await;
-    assert_eq!(status, StatusCode::FOUND, "{body}");
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
     let done = location(&headers);
     assert!(done.as_str().starts_with(REDIRECT_URI));
     assert!(done.query_pairs().any(|(name, _)| name == param::CODE));
@@ -325,7 +325,7 @@ async fn login_pages_offer_buttons_for_shown_providers() {
             .unwrap(),
     )
     .await;
-    assert_eq!(status, StatusCode::FOUND, "{body}");
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
     let at_provider = location(&headers);
     assert!(at_provider.as_str().starts_with(idp.issuer()));
     returned_from(&app, &idp, ("corp", "u-1"), &at_provider, jar).await;
@@ -406,7 +406,7 @@ async fn browsers_sign_in_through_an_upstream_provider() {
             .unwrap(),
     )
     .await;
-    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(status, StatusCode::SEE_OTHER);
     let at_provider = location(&headers);
     assert!(at_provider.as_str().starts_with(idp.issuer()));
     returned_from(&app, &idp, ("corp", "u-1"), &at_provider, cookies(&headers)).await;
@@ -438,7 +438,7 @@ async fn browsers_sign_in_through_an_oauth2_provider() {
             .unwrap(),
     )
     .await;
-    assert_eq!(status, StatusCode::FOUND, "{body}");
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
     let at_provider = location(&headers);
     assert!(at_provider.as_str().starts_with(idp.issuer()));
     assert!(
@@ -540,6 +540,6 @@ async fn answers_posted_by_the_browser_continue_as_queries() {
             .unwrap(),
     )
     .await;
-    assert_eq!(status, StatusCode::FOUND, "{body}");
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
     assert!(location(&headers).as_str().starts_with(REDIRECT_URI));
 }

@@ -194,7 +194,7 @@ async fn flows_name_a_realm_s_step_as_its_installation_takes_it() {
     let wrong = send(&admin.app, submit(&asked, &[("answer", "red")], &cookies)).await;
     assert!(wrong.body.contains("Wrong answer"), "{}", wrong.body);
     let right = send(&admin.app, submit(&wrong, &[("answer", RIGHT)], &cookies)).await;
-    assert_eq!(right.status, StatusCode::FOUND, "{}", right.body);
+    assert_eq!(right.status, StatusCode::SEE_OTHER, "{}", right.body);
     let location = right.headers[LOCATION].to_str().unwrap();
     assert!(
         location.starts_with(REDIRECT_URI) && location.contains("code="),

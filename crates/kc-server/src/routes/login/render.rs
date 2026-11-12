@@ -17,9 +17,11 @@ use super::flow_links::FlowLinks;
 use super::page::{Texts, html};
 use super::{Site, content};
 
+/// A `303 See Other` to `url`: the browser follows it with a `GET`, also after a form post
+/// carrying credentials (RFC 9700, 4.12).
 pub(in crate::routes) fn redirect(url: &Url) -> Response {
     match HeaderValue::from_str(url.as_str()) {
-        Ok(location) => (StatusCode::FOUND, [(LOCATION, location)]).into_response(),
+        Ok(location) => (StatusCode::SEE_OTHER, [(LOCATION, location)]).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }

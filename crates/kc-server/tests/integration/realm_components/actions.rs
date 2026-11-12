@@ -60,7 +60,7 @@ async fn realms_register_the_required_actions_of_their_installations() {
         asked.body
     );
     let done = send(&admin.app, submit(&asked, &[("answer", RIGHT)], &cookies)).await;
-    assert_eq!(done.status, StatusCode::FOUND, "{}", done.body);
+    assert_eq!(done.status, StatusCode::SEE_OTHER, "{}", done.body);
     let location = done.headers[LOCATION].to_str().unwrap();
     assert!(location.starts_with(REDIRECT_URI), "{location}");
 
@@ -81,5 +81,10 @@ async fn realms_register_the_required_actions_of_their_installations() {
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (signed_in, _) = past_the_password(&admin.app).await;
-    assert_eq!(signed_in.status, StatusCode::FOUND, "{}", signed_in.body);
+    assert_eq!(
+        signed_in.status,
+        StatusCode::SEE_OTHER,
+        "{}",
+        signed_in.body
+    );
 }

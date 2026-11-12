@@ -338,7 +338,7 @@ async fn sign_in_to(
 }
 
 fn location(response: &Response) -> Url {
-    assert_eq!(response.status, StatusCode::FOUND, "{}", response.body);
+    assert_eq!(response.status, StatusCode::SEE_OTHER, "{}", response.body);
     Url::parse(response.headers[LOCATION].to_str().unwrap()).unwrap()
 }
 

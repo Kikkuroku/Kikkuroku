@@ -52,6 +52,7 @@ mod saml;
 mod saml_brokering;
 mod saml_interop;
 mod storage;
+mod tls_requirement;
 mod transfer;
 mod upstream_tenant;
 mod user_mails;

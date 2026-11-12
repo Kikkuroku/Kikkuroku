@@ -356,7 +356,7 @@ impl Server {
                     .unwrap(),
             )
             .await;
-        assert_eq!(answered.status, StatusCode::FOUND, "{}", answered.body);
+        assert_eq!(answered.status, StatusCode::SEE_OTHER, "{}", answered.body);
         let code = Url::parse(answered.headers[LOCATION].to_str().unwrap())
             .unwrap()
             .query_pairs()

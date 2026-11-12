@@ -77,7 +77,7 @@ every entity stores `tenant_id` (realm-scoped ones also `realm_id`).
 | `internationalizationEnabled` + locales | `Option<Localization>` |
 | `smtpConfig` map | `Option<SmtpSettings>` (typed, password is a `Secret`) |
 | `browserSecurityHeaders` map | `SecurityHeaders` (`None` = header not sent) |
-| `sslRequired` | `TlsRequirement::{All, External}` |
+| `sslRequired` | `TlsRequirement::{All, External}`, enforced on the realm's routes: plain HTTP is refused (403) from external clients, or from all; the scheme is what trusted proxies forward (`X-Forwarded-Proto`, `Forwarded: proto`), plain HTTP otherwise. `none` is not ported |
 | `notBefore` | `TokenSettings::revoked_before` (also on clients and users) |
 | `defaultRole`, default groups, default client scopes | `RealmDefaults` |
 

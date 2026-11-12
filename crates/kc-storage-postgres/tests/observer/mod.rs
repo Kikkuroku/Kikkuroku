@@ -173,12 +173,21 @@ async fn storage_work_runs_in_spans_named_by_operation_and_entity() {
     // Tests on other threads may have registered the storage span's callsite before this
     // subscriber existed, leaving it cached as never enabled.
     tracing::callsite::rebuild_interest_cache();
-    let tx = store.begin(tenant.context()).await.unwrap();
-    tx.realms()
-        .get_by_name(&REALM.parse().unwrap())
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let work = || async {
+        let tx = store.begin(tenant.context()).await.unwrap();
+        tx.realms()
+            .get_by_name(&REALM.parse().unwrap())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    };
+    work().await;
+    if spans.opened().is_empty() {
+        // A thread that registered the callsite as this subscriber came in may have stored the
+        // interest it computed without it after the rebuild above; another rebuild settles it.
+        tracing::callsite::rebuild_interest_cache();
+        work().await;
+    }
 
     let opened = spans.opened();
     let names: Vec<&str> = opened
