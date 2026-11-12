@@ -257,8 +257,8 @@ The analysis behind this entry found and fixed the following.
   finishing it is signed in as that account.
 - **Timing.** Unknown users cost one Argon2 check with the default parameters; users whose
   hashes are imported or federated take different times. No test measures it.
-- **Clients' home links.** A client's `root_url` is not limited to `https`; the page's CSP
-  blocks `javascript:` links, and only realm administrators set it.
+- **Clients' home links.** A client's `root_url` is not limited to `https`, though script
+  schemes (`javascript:`, `data:`, `vbscript:`, `file:`) are refused in every URL of a client.
 
 ## Admin API
 
@@ -526,6 +526,6 @@ The analysis behind this entry found and fixed the following.
   in the URL.
 - **`RelayState`** has no length limit of its own, and unsolicited logins take the query's over
   the configured one.
-- **Clients' URLs:** assertion consumer and logout URLs are not limited to `http(s)`; only
-  realm administrators set them, and the page's CSP blocks `javascript:`.
+- **Clients' URLs:** assertion consumer and logout URLs are not limited to `http(s)`, though
+  script schemes are refused.
 - **Assertion lifetime** defaults to the access token lifespan; metadata is unsigned.

@@ -16,6 +16,7 @@ use crate::vocabulary::grant_type;
 
 const GRANT_TYPES_FIELD: &str = "grant types";
 const REDIRECT_URIS_FIELD: &str = "redirect uris";
+const POST_LOGOUT_REDIRECT_URIS_FIELD: &str = "post logout redirect uris";
 const NOTIFICATION_ENDPOINT_FIELD: &str = "ciba notification endpoint";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -149,6 +150,11 @@ impl OidcSettings {
     }
 
     pub(crate) fn validate(&self, public_client: bool) -> Result<(), ValidationError> {
+        super::uris::navigable(REDIRECT_URIS_FIELD, &self.redirect_uris)?;
+        super::uris::navigable(
+            POST_LOGOUT_REDIRECT_URIS_FIELD,
+            &self.post_logout_redirect_uris,
+        )?;
         let needs_redirect = self.grant_types.contains(&GrantType::AuthorizationCode);
         let confidential_only = [
             GrantType::ClientCredentials,

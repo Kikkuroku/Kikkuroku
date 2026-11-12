@@ -3,6 +3,7 @@ mod admin;
 mod authentication_channel;
 mod backchannel;
 pub mod bootstrap;
+mod caching;
 pub mod cli;
 pub mod client_certificates;
 pub mod components;
@@ -336,22 +337,20 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
             (state.clone(), RequestClass::Realm),
             limits::limit_requests,
         ))
-        .merge(
-            admin::routes(state)
-                .route_layer(from_fn_with_state(state.clone(), transport::require_tls))
-                .route_layer(from_fn_with_state(
-                    (state.clone(), RequestClass::Admin),
-                    limits::limit_requests,
-                )),
-        )
-        .merge(
-            account::routes(state)
-                .route_layer(from_fn_with_state(state.clone(), transport::require_tls))
-                .route_layer(from_fn_with_state(
-                    (state.clone(), RequestClass::Realm),
-                    limits::limit_requests,
-                )),
-        )
+        .merge(api(admin::routes(state), state, RequestClass::Admin))
+        .merge(api(account::routes(state), state, RequestClass::Realm))
+}
+
+/// The routes of the admin or account API: never cached, refused without the TLS their realm
+/// asks for, within the tenant's rate of `class`.
+fn api(routes: Router<AppState>, state: &AppState, class: RequestClass) -> Router<AppState> {
+    routes
+        .route_layer(caching::no_store())
+        .route_layer(from_fn_with_state(state.clone(), transport::require_tls))
+        .route_layer(from_fn_with_state(
+            (state.clone(), class),
+            limits::limit_requests,
+        ))
 }
 
 /// With the `keycloak-compat` feature, also Keycloak's admin REST API, answered through the

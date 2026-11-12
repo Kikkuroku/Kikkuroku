@@ -3,6 +3,7 @@ mod encryption;
 mod oidc;
 mod registration;
 mod saml;
+mod uris;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -36,6 +37,8 @@ use crate::names::{AcrValue, ClientIdentifier};
 use crate::protocol_mapper::{MapperContainer, ProtocolMappers, ScopeContainer};
 use crate::realm::Realm;
 use crate::resource_server::ResourceServer;
+
+const ROOT_URL_FIELD: &str = "root url";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Client {
@@ -213,6 +216,7 @@ impl Client {
     /// Checks invariants spanning several fields (e.g. public clients cannot use the client
     /// credentials grant).
     pub fn validate(&self) -> Result<(), ValidationError> {
+        uris::navigable(ROOT_URL_FIELD, &self.root_url)?;
         match &self.protocol {
             ClientProtocol::OpenIdConnect(oidc) => oidc.validate(self.is_public()),
             ClientProtocol::Saml(saml) => saml.validate(self.is_public()),

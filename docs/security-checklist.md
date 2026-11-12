@@ -1,7 +1,7 @@
 # Security checklist
 
-How Kikkuroku stands against the security best practices its authorization server follows
-(M22 in `ROADMAP.md`). Each recommendation has its status, how the server meets it, and the
+How Kikkuroku stands against the security best practices it follows: RFC 9700 and OWASP ASVS
+5.0 at levels 1 and 2 (M22 in `ROADMAP.md`). Each recommendation has its status, how the server meets it, and the
 tests that show it. The threats behind them, surface by surface, are in
 [threat-model.md](threat-model.md).
 
@@ -59,6 +59,265 @@ Statuses: **Met**; **Met by configuration** (the setting and its default named);
   the realm list).
 - **Audience:** tokens issued without `resource` may carry broad audiences.
 
-## OWASP ASVS L2
+## OWASP ASVS 5.0, levels 1 and 2
 
-To come.
+The requirements of ASVS 5.0.0 at levels 1 and 2; level 3 is left out. Requirements that do not
+apply to an identity provider are listed at the end of each chapter. Partly and Not met ones are
+explained under each chapter's open items.
+
+### V1 Encoding and Sanitization
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 1.1.1, 1.1.2 | Met | Input is decoded once by the extractors; templates escape HTML when they render. | `rendering::login_pages_are_localized_and_escaped` |
+| 1.2.1, 1.2.3 | Met | Every value in pages is escaped; header values refuse line breaks; page scripts are constants, WebAuthn options sit in an escaped attribute. | `rendering::form_post_responses_carry_escaped_fields`; `header_text_stays_on_one_line` |
+| 1.2.2 | Met | URLs of clients refuse script schemes (`javascript:`, `data:`, `vbscript:`, `file:`); pages' CSP blocks inline scripts besides. | `client_uris_refuse_script_schemes`; `csp::pages_allow_only_their_own_scripts_and_styles` |
+| 1.2.4 | Met | SQL is built with bound values (sea-query); searches use `strpos`, not `LIKE`. | `raw_sql_sees_only_the_bound_tenant` |
+| 1.2.6 | Met | LDAP filter values (RFC 4515) and names (RFC 4514) are escaped. | `filter::tests::values_cannot_change_the_filter`; `dn::tests::values_are_escaped_for_relative_names` |
+| 1.2.9 | Met | User input never becomes a regular expression; admins' patterns run on the linear `regex` crate. | |
+| 1.3.2, 1.3.7 | Met | No evaluation of input; templates are built in or the operator's; realms' components run sandboxed and are off by default. | `component_pages::component_pages_show_their_texts_escaped_with_typed_fields` |
+| 1.3.3, 1.3.11 | Met | E-mail headers stay on one line, addresses are parsed. | `header_text_stays_on_one_line` |
+| 1.3.4 | Partly | Uploaded SVG images are served with a sandboxing CSP and `nosniff`, in `<img>` only, but are not sanitized. | `login_pages_show_the_realm_s_logo_and_panel_picture_from_its_resources` |
+| 1.3.5 | Met | Realms style pages through typed settings only. | `theme::colours_are_a_hash_and_six_hex_digits_kept_lowercase` |
+| 1.3.6 | Met | Servers realms name are reached at allowed addresses only ([m4-server.md](migration/m4-server.md#outbound-destinations-m22)). | `addresses_outside_the_allowed_networks_are_unreachable`; `servers_outside_the_allowed_networks_are_not_connected_to` |
+| 1.3.10 | Met | Message formats are fixed; texts fill placeholders. | |
+| 1.4.1, 1.4.3 | Met | Safe Rust: `unsafe_code = "forbid"`. | |
+| 1.4.2 | Partly | Release builds do not check integer overflow; arithmetic on untrusted sizes uses saturating or checked operations where reviewed. | |
+| 1.5.1 | Met | XML refuses document types, entities beyond the predefined ones and processing instructions, within size and depth limits. | `parse::document_types_entities_and_instructions_are_forbidden`, `limits_bound_documents` |
+| 1.5.2 | Met | Typed deserialization refusing unknown members; YAML within a budget. | `realm::bodies_are_checked_strictly`; `format::tests::alias_bombs_are_refused_before_they_expand` |
+
+Not applicable: 1.2.5, 1.2.7, 1.2.8, 1.3.1, 1.3.8, 1.3.9.
+
+### V2 Validation and Business Logic
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 2.1.1–2.1.3 | Met | Field rules, cross-field rules and limits are documented per surface (m7-user-profile, m8-admin-api, m21-ha, m24). | |
+| 2.2.1–2.2.3 | Met | Every check is on the server: typed, strict bodies, field errors, cross-field checks. | `realm::bodies_are_checked_strictly`; `identity_providers::unknown_members_of_provider_configs_are_refused`; `email_settings::secrets_are_kept_only_for_the_same_destination` |
+| 2.3.1 | Met | Steps run in the flow's order; forms carry a token of the page shown. | `step::forms_of_earlier_pages_are_stale`; `another_way::only_listed_ways_can_be_chosen` |
+| 2.3.2 | Met | Quotas and request rates. | `quotas::creations_stop_at_the_tenant_s_quotas`; `limits::unauthenticated_requests_do_not_use_up_the_admins_rate` |
+| 2.3.3 | Partly | Changes commit in one transaction, but a full LDAP sync commits in batches. | `realm::changes_are_recorded_as_admin_events_when_the_realm_stores_them` |
+| 2.3.4 | Partly | Quotas and session limits are counted within the transaction: concurrent creations may pass them by the few that race. | |
+| 2.4.1 | Met by configuration | Request rates per tenant (`limits`, unlimited by default); brute-force protection per realm (off by default); the human check (off by default). | `limits::a_tenant_s_new_limits_apply_at_once_on_every_instance` |
+
+### V3 Web Frontend Security
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 3.2.1, 3.2.2 | Met | Component answers and realm images carry a sandboxing CSP and `nosniff`; the APIs need bearer tokens; the WebAuthn script reads data attributes. | `headers::tests::answers_set_no_header_acting_on_the_whole_origin` |
+| 3.3.1, 3.3.2, 3.3.4 | Met by configuration | Every cookie is `HttpOnly` and `SameSite=Lax`, `Secure` with a `__Host-` or `__Secure-` prefix when the public URL is https. | `cookies::tests::own_https_hosts_get_host_cookies_per_realm`, `shared_hosts_scope_cookies_to_the_realm_path` |
+| 3.3.3 | Partly | `__Host-` only when a tenant has its https host to itself; on a shared host (path tenancy) `__Secure-` cookies on the realm's path. | `cookies::tests::shared_hosts_scope_cookies_to_the_realm_path` |
+| 3.4.1, 3.4.4, 3.4.6 | Partly | HSTS, `nosniff` and framing headers come with login pages and their redirects; API answers carry no HSTS or framing headers, and realm admins may remove the pages' headers. | `browser::browsers_sign_in_and_clients_exchange_the_code` |
+| 3.4.2 | Met | CORS grants only the client's exact origins; the admin API grants none. | `browser::cors_is_granted_only_to_the_client_origins`; `admin::the_admin_api_grants_no_cross_origin_access` |
+| 3.4.3 | Partly | Pages allow only their own scripts (nonce, one hashed script); the optional Swagger UI (off by default) has no CSP, and keeps no token in the browser's storage. | `csp::pages_allow_only_their_own_scripts_and_styles` |
+| 3.4.5 | Met by configuration | `Referrer-Policy: same-origin` by default. | `browser::browsers_sign_in_and_clients_exchange_the_code` |
+| 3.5.1, 3.5.2 | Met | Forms carry an HMAC token and posts need the realm's origin; the APIs use bearer tokens only. | `browser::answers_need_the_realm_s_origin_and_the_page_s_token` |
+| 3.5.3 | Partly | Logouts by `GET`: OIDC with an `id_token_hint` and unsigned SAML logout requests end the browser's session without asking; `kc_action=idp-link` goes to the provider without asking. | `logout::hinted_logout_redirects_with_state_and_clears_the_cookie` |
+| 3.5.4 | Met by configuration | Host tenancy gives each tenant its own origin; path tenancy (the default) shares one. | |
+| 3.7.1 | Met | No plugins. | |
+| 3.7.2 | Partly | Unknown clients and unregistered URIs get a page; a registered client can use later error redirects as a redirector. | `request::tests::untrusted_clients_and_redirects_are_shown_not_redirected` |
+
+Not applicable: 3.5.5.
+
+### V4 API and Web Service
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 4.1.1 | Partly | Answers carry their media type; SAML metadata names no charset. | |
+| 4.1.2 | Met | No HTTP to HTTPS redirects; realms refuse plain HTTP instead. | `tls_requirement::plain_http_from_external_clients_is_refused` |
+| 4.1.3 | Met | Forwarded headers count from trusted proxies only; `X-Forwarded-Host` is not read. | `proxies::tests::untrusted_peers_are_the_client_whatever_they_forward` |
+| 4.2.1 | Met | Message framing by hyper. | |
+
+Not applicable: 4.3.1, 4.3.2, 4.4.1–4.4.4 (no GraphQL, no WebSocket).
+
+### V5 File Handling
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 5.1.1 | Met | Upload kinds and sizes are documented (m7-browser-login, m15-organizations, m24). | |
+| 5.2.1–5.2.3 | Met | Images 2 MiB, modules 8 MiB, documents 16 MiB; an image's type must match its first bytes; SAML messages inflate within a limit. | `images_must_be_what_their_content_type_says_and_small_enough`; `uploads_must_be_components_within_the_limit`; `extensions::transfer::documents_beyond_the_server_s_limit_are_refused`; `binding::malformed_redirect_queries_are_refused` |
+| 5.3.1, 5.3.2 | Met | Uploads live in the database and are served as data, by name from a map; no user file names. | |
+| 5.4.1 | Partly | Served files carry their media type but no `Content-Disposition`. | |
+| 5.4.3 | Not met | Uploaded images and modules are not scanned for malware. | |
+
+Not applicable: 5.4.2.
+
+### V6 Authentication
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 6.1.1, 6.1.3 | Partly | Brute-force protection and the authentication pathways are documented per milestone, not in one place. | |
+| 6.1.2, 6.2.4, 6.2.11, 6.2.12 | Not met | The password policy has no list of common or breached passwords and no context words beyond the username and e-mail. | |
+| 6.2.1, 6.2.5, 6.2.9, 6.2.10 | Met by configuration | `min_length`, character rules, `max_length` and expiry in the realm's password policy; none by default. | `password_policy::every_broken_rule_is_reported`; `expired_passwords_must_be_changed_after_the_login` |
+| 6.2.2 | Met | Users change their password through `UPDATE_PASSWORD`. | `update_password_enforces_confirmation_and_policy` |
+| 6.2.3 | Partly | A password change needs a recent login, not the current password. | `actions_need_a_recent_authentication` |
+| 6.2.6–6.2.8 | Met | Password fields, `autocomplete`, no paste blocking, passwords used as typed. | |
+| 6.3.1 | Met by configuration | Brute-force protection (off by default) with lockouts at every credential step. | `browser_flow::brute_force_locks_out_even_correct_passwords`; `lockouts::locked_out_users_are_refused_even_the_right_code` |
+| 6.3.2 | Met | No built-in accounts; the first administrator comes from configuration. | `http::bootstrap_gives_administrators_a_way_in` |
+| 6.3.3 | Met by configuration | Second factors through flows and required actions. | `otp_users_need_a_second_factor` |
+| 6.3.4 | Partly | Pathways are each documented, without one list. | |
+| 6.4.1 | Partly | Admin-set temporary passwords do not expire; admin-issued action links last 12 hours. | |
+| 6.4.2 | Met | No hints or secret questions. | |
+| 6.4.3, 6.4.4 | Not met | The default reset-credentials flow resets OTP after the e-mailed link alone (as Keycloak's does). | |
+| 6.5.1, 6.5.4 | Met | TOTP codes are single-use unless the realm allows reuse; recovery codes are single-use, 80 bits. | `otp::totp_codes_are_single_use_unless_reusable`; `recovery_codes::codes_are_shown_once_and_stored_after_confirmation` |
+| 6.5.2 | Partly | Recovery codes (80 bits) are stored as unsalted SHA-256 hashes. | `codes_are_grouped_unique_and_verify_loosely` |
+| 6.5.3 | Met | The operating system's random generator (aws-lc-rs). | |
+| 6.5.5 | Partly | TOTP accepts one step ahead by default (about 90 seconds). | |
+| 6.6.2 | Met | Backchannel decisions are bound to their request. | `backchannel_requests_poll_until_the_device_decides` |
+| 6.8.1–6.8.3 | Met | Links keyed by provider and subject; provider tokens and assertions verified, signed, bound to the login's request. | `first_login::accounts_linked_to_another_identity_of_the_provider_are_refused`; `signed::tests::symmetric_and_unsigned_tokens_are_refused`; `sign_on::assertions_naming_no_request_are_refused_whatever_wraps_them` |
+| 6.8.4 | Partly | The provider's `acr`, `amr` and `auth_time` are not carried; the flow's own level counts. | |
+
+Not applicable: 6.6.1, 6.6.3.
+
+### V7 Session Management
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 7.1.1–7.1.3 | Partly | Timeouts and limits are documented (m5-sessions-events, m21-ha) without a justification against a standard; concurrent sessions are unlimited by default. | `logins_beyond_the_realm_limit_are_denied` |
+| 7.2.1–7.2.3 | Met | Sessions are checked on the server; the single sign-on secret has 256 bits, stored hashed. | `browser_login::single_sign_on_cookies_open_only_the_session_holding_their_secret` |
+| 7.2.4 | Partly | Logging in again keeps the single sign-on session and its cookie. | |
+| 7.3.1, 7.3.2 | Met by configuration | Idle (30 minutes) and absolute (10 hours) session timeouts. | `online_sessions_stop_at_idle_or_max_lifespan`; `new_realm_has_secure_defaults` |
+| 7.4.1, 7.4.2 | Met | Logout deletes the session; tokens check their session and revoked ids; disabled users are refused. | `logging_out_a_session_ends_it_and_names_the_clients_to_tell`; `disabled_users::disabled_users_are_not_signed_in_whatever_the_flow` |
+| 7.4.3 | Partly | Changing a password or factor does not offer to end the other sessions; the account API ends them on request. | `sessions::users_end_one_session_or_every_other` |
+| 7.4.5 | Partly | Admins end sessions one by one; the realm's `revoked_before` refuses tokens but not single sign-on cookies. | `single_sessions_are_ended_by_id` |
+| 7.5.1, 7.5.2 | Partly | Removing credentials and deleting the account need a recent login; changing the e-mail or ending sessions in the account API does not. | `account_api::deletion::sensitive_operations_ask_for_a_step_up_the_session_lacks` |
+| 7.6.1 | Partly | `max_age` and `prompt=login`; client sessions end with the user's; not documented against federated sessions. | `max_age_and_prompt_login_authenticate_again` |
+| 7.6.2 | Met by configuration | Consent per client (`consent_required`, on for anonymously registered clients). | `clients_requiring_consent_ask_once` |
+
+Not applicable: 7.4.4.
+
+### V8 Authorization
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 8.1.1, 8.1.2 | Met | Every operation documents its roles (m8, OpenAPI `x-required-roles`); field rules in the user profile. | |
+| 8.2.1 | Met | | `authorization_matrix::every_operation_answers_by_the_roles_it_documents`; `account_api::access::every_operation_asks_for_a_token_and_one_of_its_roles` |
+| 8.2.2 | Met | Other tenants', realms' and users' objects are not found; escalation guards. | `authorization_matrix::ids_of_other_realms_and_tenants_are_not_found`; `escalation::admins_manage_no_users_holding_admin_roles_they_lack` |
+| 8.2.3 | Met | Attribute permissions, locked attributes, write-only secrets. | `mail_settings_are_stored_without_answering_secrets`; `takeovers::only_realm_admins_trust_providers_e_mails` |
+| 8.3.1 | Met | Roles are read from storage on every request. | `tokens_need_the_account_audience_and_a_role_allowing_the_operation` |
+| 8.4.1 | Met | Row-level security per tenant; data keys per tenant. | `raw_sql_sees_only_the_bound_tenant`; `tenants_cannot_open_each_others_secrets` |
+
+### V9 Self-contained Tokens
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 9.1.1–9.1.3 | Met | Signatures verified with the realm's or provider's keys by `kid`, each key with its own algorithm, no `none`; `jku`/`x5u` ignored. | `tampered_tokens_are_rejected`; `algorithm_confusion_is_rejected` |
+| 9.2.1 | Partly | Tokens' `exp` and `nbf` are checked; client assertions ignore `nbf` and have no bound on `exp`. | `id_token::tests::every_expectation_is_checked` |
+| 9.2.2, 9.2.3 | Met | `typ` per kind of token; the account and admin APIs check `aud`. | `hints_must_be_id_tokens_of_this_issuer`; `authorization::expired_misdirected_or_tampered_tokens_are_unauthenticated` |
+| 9.2.4 | Partly | Without `resource`, `aud` may be broad. | `token_requests_narrow_the_resources_of_codes_and_refresh_tokens` |
+
+### V10 OAuth and OIDC
+
+The RFC 9700 section above covers most of this chapter.
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 10.1.1, 10.4.1, 10.4.2, 10.4.4–10.4.6, 10.6.1 | Met | Code flow only, exact redirect URIs, single-use codes, rotated public refresh tokens, PKCE `S256`. | see RFC 9700 above |
+| 10.1.2, 10.2.1, 10.2.2 | Met | As a client of other providers: `state` bound to the browser, `nonce`, PKCE, `iss` checked. | `login::tests::the_state_names_the_session_and_is_given_up_once`; `first_login::answers_that_do_not_verify_are_rejected` |
+| 10.3.1–10.3.4 | Met | Resource servers (account, admin APIs) check audience, roles, the session's user, and recent logins for sensitive changes. | `removing_a_credential_needs_the_level_its_kind_is_checked_at` |
+| 10.4.3 | Met by configuration | Codes live 60 seconds by default; the realm may set more. | `new_realm_has_secure_defaults` |
+| 10.4.7 | Partly | Dynamically registered clients wait for an administrator, but the consent page does not warn about them. | `disabled_registrations_wait_for_an_administrator` |
+| 10.4.8 | Met by configuration | Offline sessions without an absolute lifetime unless set. | `offline_sessions_only_idle_out_without_max_lifespan` |
+| 10.4.9–10.4.11 | Met | Consents and sessions are revocable; every endpoint authenticates the client; full scope is off by default. | `revoking_consent_ends_the_offline_access_it_allowed`; `new_clients_are_locked_down` |
+| 10.5.1–10.5.4 | Met | `nonce`, `aud`, `azp`, `sub` of provider ID tokens. | `id_token::tests::every_expectation_is_checked`; `identity::tests::identities_need_a_subject` |
+| 10.5.5 | Partly | Logout tokens without `typ` are taken and are not single-use. | `logout_token::tests::foreign_old_or_nonced_tokens_are_refused` |
+| 10.6.2 | Met | A logout without a hint asks the signed-in browser. | `logout_without_a_hint_is_confirmed_by_the_signed_in_browser_only` |
+| 10.7.1 | Met by configuration | Consent per client. | `clients_requiring_consent_ask_once` |
+| 10.7.2, 10.7.3 | Partly | The consent page names the client and scopes only; consents can be revoked, not changed. | |
+
+### V11 Cryptography
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 11.1.1, 11.1.2 | Partly | Keys' lifecycle and use are documented ([m3-crypto.md](migration/m3-crypto.md)), without one inventory or cryptoperiods. | |
+| 11.2.1, 11.2.2 | Met | aws-lc-rs, RustCrypto `argon2`, rustls; key rings per algorithm, sealed values versioned, `kc-server rekey`, rehash on login. | `rotating_data_keys_seals_with_the_newest`; `rekeying_seals_secrets_stored_in_the_open`; `parameter_changes_require_rehash` |
+| 11.2.3, 11.3.2, 11.6.1 | Partly | RSA keys are 2048 bits by default, RS256 the default signing algorithm (OpenID Connect requires it), and JWE accepts AES-128 and CBC-HMAC; sealing uses AES-256-GCM-SIV. | |
+| 11.3.1, 11.3.3 | Met | No ECB, no RSA1_5; sealing is bound to tenant and version. | `sealed_values_open_with_their_key_and_data_only` |
+| 11.4.1 | Partly | SHA-1 remains where interoperability needs it: HMAC-SHA1 TOTP by default, JWE `RSA-OAEP`, XML Encryption OAEP. | |
+| 11.4.2 | Met | Argon2id (m=19456, t=2, p=1); imported PBKDF2 hashes are rehashed at the first login. | `hashes_verify_and_are_salted`; `pbkdf2_hashes_verify_and_reject_wrong_passwords` |
+| 11.4.3 | Met | SHA-256 or longer elsewhere; SAML refuses RSA-SHA1. | `signature::weak_or_unexpected_algorithms_and_transforms_are_refused` |
+| 11.5.1 | Partly | Secrets are 256 bits; recovery codes 80 bits. | |
+
+Not applicable: 11.4.4.
+
+### V12 Secure Communication
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 12.1.1, 12.1.2 | Met by configuration | Outbound TLS 1.2 and 1.3 with forward-secret AEAD suites (rustls); inbound TLS is the proxy's. | |
+| 12.1.3 | Met by configuration | Client certificates from trusted proxies, against `client_certificates.trust_anchors`. | `oidc::clients_authenticate_with_certificates_from_trusted_proxies` |
+| 12.2.1, 12.2.2 | Met | Realms refuse plain HTTP from external clients (or all); HSTS by default; TLS at the ingress. | `tls_requirement::plain_http_from_external_clients_is_refused` |
+| 12.3.1–12.3.4 | Partly | Outbound HTTP, SMTP and LDAP verify certificates when they use TLS, but some connections may go without it: LDAP and SMTP as realms configure them, PostgreSQL as its URL says (`sslmode`), OTLP export and the management listener in plain text. | `plain_http_is_refused_unless_allowed`; `starttls_servers_are_verified_against_the_trust_anchors`; `directory::tls_connections_trust_the_given_certificates` |
+
+### V13 Configuration
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 13.1.1 | Partly | Outbound destinations are documented per milestone; the chart's network policy covers ingress only. | |
+| 13.2.1, 13.2.2 | Partly | PostgreSQL by password in its URL; one role migrates and serves; `/metrics` is unauthenticated on the management port. | |
+| 13.2.3 | Met | No default credentials. | |
+| 13.2.4, 13.2.5 | Partly | Servers realms name are confined to public addresses and allowed networks; destinations the operator configures are not. | `addresses_outside_the_allowed_networks_are_unreachable` |
+| 13.3.1 | Partly | Secrets are sealed in PostgreSQL with key encryption keys (on in the chart; without one the binary warns and stores them in the open); extension settings are not sealed. | `secrets_are_sealed_in_every_row_and_open_again` |
+| 13.3.2 | Met | Key encryption keys used for wrapping only; key files checked. | `unusable_key_files_and_repeated_ids_are_refused` |
+| 13.4.1–13.4.3 | Met | Only the binary in the image; release builds; no directory listings. | |
+| 13.4.4 | Partly | Component routes take every method, `TRACE` included. | |
+| 13.4.5 | Met by configuration | Health and metrics on the management listener. | `management_listener_serves_health` |
+
+### V14 Data Protection
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 14.1.1, 14.1.2 | Not met | Secrets are classified (sealed, write-only); personal data has no documented protection level. | |
+| 14.2.1 | Partly | Codes and action tokens travel in URLs, single-use, as the protocols require; a SAML assertion may travel in a URL over HTTP-Redirect. | |
+| 14.2.2, 14.3.2 | Met | Token, user info and introspection answers, login pages and every admin and account API answer carry `Cache-Control: no-store`. | `client_credentials_tokens_can_be_introspected_and_revoked`; `api_answers_are_not_cached` |
+| 14.2.3 | Met | Pages load nothing from other origins. | `csp::pages_allow_only_their_own_scripts_and_styles` |
+| 14.2.4 | Partly | Follows 14.1. | |
+| 14.3.1 | Partly | Logout clears the cookies; no `Clear-Site-Data`. | `logout::hinted_logout_redirects_with_state_and_clears_the_cookie` |
+| 14.3.3 | Met | Only `HttpOnly` cookies; no browser storage. | |
+
+### V15 Secure Coding and Architecture
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 15.1.1, 15.2.1 | Not met | No dependency audit (`cargo audit`, `cargo deny`) or remediation timeframes yet. | |
+| 15.1.2 | Partly | An SBOM through `cargo auditable`; no CycloneDX SBOM per release. | |
+| 15.1.3 | Met | Resource-heavy work and its limits are documented (password hashing, components, rates, quotas). | |
+| 15.2.2 | Met by configuration | Built-in bounds always on (hash concurrency, body sizes, YAML budget, pool and statement timeouts); rates and quotas unlimited unless set. | `alias_bombs_are_refused_before_they_expand`; `unauthenticated_requests_do_not_use_up_the_admins_rate` |
+| 15.2.3 | Partly | The default storage is the in-memory development store; production is not refused it. | |
+| 15.3.1–15.3.5, 15.3.7 | Met | Write-only secrets, no redirects outbound, strict bodies, trusted proxies only, typed parsing, repeated parameters refused. | `rejections_and_redirects_are_final`; `repeated_parameters_are_rejected` |
+
+Not applicable: 15.3.6.
+
+### V16 Security Logging and Error Handling
+
+| Requirement | Status | How | Shown by |
+|---|---|---|---|
+| 16.1.1 | Partly | Log sinks are documented (m10-observability), not their retention or access. | |
+| 16.2.1 | Partly | Stored events carry address, session and method; the `log` listener's line does not. | |
+| 16.2.2–16.2.5 | Met | UTC timestamps, documented sinks, JSON format in the chart, redacted `Debug`. | `debug_output_is_redacted` |
+| 16.3.1 | Met by configuration | Login events stored per realm, or logged by the `log` listener (both off by default); metrics always. | |
+| 16.3.2, 16.3.3 | Partly | Admin API refusals, CSRF and rate refusals leave metrics, no events. | |
+| 16.3.4 | Met | Failures of storage, keys, providers and directories are logged. | |
+| 16.4.1 | Partly | The plain log format writes some values unescaped; JSON escapes them. | |
+| 16.4.2, 16.4.3 | Met by configuration | Logs go to the platform's collector and OTLP. | |
+| 16.5.1–16.5.3 | Met | Generic error answers, details in logs only; 503 with `Retry-After`; failed steps fail the login. | `storage_outages_ask_clients_to_come_back_later`; `provider_errors_show_a_page` |
+
+### V17 WebRTC
+
+Not applicable.
+
+### Open
+
+What the checklist found and is not fixed yet, by weight:
+
+- **Password reset bypasses the second factor (6.4.3).** The default reset-credentials flow,
+  like Keycloak's, resets OTP after the e-mailed link, so whoever reads the user's mail signs
+  in without the second factor.
+- **Password policy (6.1.2, 6.2.4, 6.2.11, 6.2.12):** no common, breached or context-word
+  lists.
+- **Account changes without a recent login (7.5):** the e-mail address and other sessions.
+- **Recovery codes (6.5.2)** hashed without salt.
+- **Headers on API answers (3.4):** HSTS and framing headers on pages only.
+- **Supply chain (15.1, 15.2):** no dependency audit yet.
+- **Personal data (14.1):** no classification.
+- **Security events (16.3):** refusals are counted, not recorded.

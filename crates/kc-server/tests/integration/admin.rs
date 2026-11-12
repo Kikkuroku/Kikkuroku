@@ -5,7 +5,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{
     ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_HEADERS, ACCESS_CONTROL_REQUEST_METHOD,
-    AUTHORIZATION, CONTENT_TYPE, HOST, ORIGIN,
+    AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, HOST, ORIGIN,
 };
 use axum::http::{Request, StatusCode};
 use chrono::Utc;
@@ -474,4 +474,29 @@ async fn the_admin_api_grants_no_cross_origin_access() {
             response.headers()
         );
     }
+}
+
+#[tokio::test]
+async fn api_answers_are_not_cached() {
+    let server = server(TenantResolution::Path).await;
+    server.operator_client().await;
+    let token = server
+        .token(
+            "/t/system/realms/master/protocol/openid-connect/token",
+            None,
+        )
+        .await;
+    let read = Request::get("/t/acme/admin/v1/realms/main")
+        .header(AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = server.app.clone().oneshot(read).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[CACHE_CONTROL], "no-store");
+    let refused = Request::get("/t/acme/admin/v1/realms/main")
+        .body(Body::empty())
+        .unwrap();
+    let response = server.app.clone().oneshot(refused).await.unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(response.headers()[CACHE_CONTROL], "no-store");
 }

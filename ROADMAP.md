@@ -910,12 +910,11 @@ Needs: M10; ideally M7–M13 in place.
 Goal: a security-reviewed, fuzzed and documented release with supported deployment artifacts.
 Needs: everything planned for 1.0.
 
-- [ ] Threat model per surface (login pages, token endpoint, admin API, brokering, SAML, LDAP);
+- [x] Threat model per surface (login pages, token endpoint, admin API, brokering, SAML, LDAP);
       checklist against OWASP ASVS L2 and RFC 9700 *(`docs/threat-model.md` has an entry for
       every surface: WebAssembly components, OAuth endpoints, login pages, admin API, LDAP,
-      brokering, SAML; servers realms name are reached at public addresses and the operator's
-      `outbound.allowed_networks` only; RFC 9700 in `docs/security-checklist.md`, the ASVS
-      checklist is still to do)*
+      brokering, SAML; `docs/security-checklist.md` stands against RFC 9700 and ASVS 5.0 levels
+      1 and 2, with what is not met yet under its open items)*
 - [ ] External security review and fixes
 - [x] Property tests (`proptest`) for validated names, claim paths, encodings, JOSE, OTP,
       request parameters, client credentials, claims, brute force and password policies
