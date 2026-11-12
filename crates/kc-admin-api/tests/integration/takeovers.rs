@@ -1,10 +1,12 @@
 //! What lesser admins could take over accounts with: credentials of clients whose service
 //! accounts outrank them, providers whose e-mails the realm trusts, that grant admin roles or
-//! that answer from elsewhere, exported secrets and the built-in clients admins sign in with.
+//! that answer from elsewhere, exported secrets, the built-in clients admins sign in with and
+//! the admin API scope.
 
 use crate::common::{Harness, admin_path, created_id};
 use axum::http::StatusCode;
 use kc_model::vocabulary::management::{self, role};
+use kc_model::vocabulary::scope;
 use serde_json::{Value, json};
 
 use crate::common::{REALM, TENANT};
@@ -242,4 +244,87 @@ async fn only_realm_admins_change_the_built_in_clients() {
     let refused = harness.put(&path, &manager, redirected).await;
     assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
     assert_eq!(refused.body["code"], REALM_ADMIN_ONLY);
+}
+
+/// The id of the realm's `admin-api` scope, by its name.
+async fn admin_api_scope(harness: &Harness, admin: &str) -> String {
+    let scopes = harness.get(&admin_path("/client-scopes"), admin).await;
+    scopes.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|scope| scope["name"] == scope::ADMIN_API)
+        .and_then(|scope| scope["id"].as_str())
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn only_realm_admins_let_clients_reach_the_admin_api() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let manager = harness.token(TENANT, REALM, &[role::MANAGE_CLIENTS]).await;
+    let admin_api = admin_api_scope(&harness, &admin).await;
+    let bound = json!({"clientId": "app", "clientScopes": {admin_api.clone(): "default"}});
+    let refused = harness.post(&admin_path("/clients"), &manager, bound).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    assert_eq!(refused.body["code"], REALM_ADMIN_ONLY);
+
+    let app = created_id(&harness, &manager, "/clients", json!({"clientId": "app"})).await;
+    let path = admin_path(&format!("/clients/{app}"));
+    let mut bound = harness.get(&path, &manager).await.body;
+    bound["clientScopes"][admin_api.as_str()] = json!("optional");
+    let refused = harness.put(&path, &manager, bound.clone()).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    assert_eq!(refused.body["code"], REALM_ADMIN_ONLY);
+    let granted = harness.put(&path, &admin, bound.clone()).await;
+    assert_eq!(granted.status, StatusCode::OK, "{}", granted.body);
+    let mut described = bound;
+    described["description"] = json!("bound by a realm admin");
+    let kept = harness.put(&path, &manager, described).await;
+    assert_eq!(kept.status, StatusCode::OK, "a binding kept is no new grant");
+}
+
+#[tokio::test]
+async fn only_realm_admins_change_the_admin_api_scope_and_hand_it_out() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let manager = harness
+        .token(TENANT, REALM, &[role::MANAGE_REALM, role::MANAGE_CLIENTS])
+        .await;
+    let admin_api = admin_api_scope(&harness, &admin).await;
+    let scope = admin_path(&format!("/client-scopes/{admin_api}"));
+    let admin_cli = harness
+        .get(&admin_path("/clients?clientId=admin-cli"), &admin)
+        .await;
+    let admin_cli = admin_cli.body["items"][0]["id"].as_str().unwrap().to_owned();
+    let audience = json!({"mapping": {"type": "custom_audience", "audience": "elsewhere"}});
+    let mut renamed = harness.get(&scope, &admin).await.body;
+    renamed["name"] = json!("not-admin-api");
+    for (path, body) in [
+        (scope.clone(), Some(renamed)),
+        (format!("{scope}/protocol-mappers/elsewhere"), Some(audience.clone())),
+        (
+            admin_path(&format!("/clients/{admin_cli}/protocol-mappers/elsewhere")),
+            Some(audience),
+        ),
+        (
+            admin_path("/settings/default-client-scopes"),
+            Some(json!({"clientScopes": {admin_api.clone(): "optional"}})),
+        ),
+        (
+            admin_path("/settings/client-registration"),
+            Some(json!({"anonymous": [], "authenticated": [
+                {"type": "allowed_scopes", "scopes": [scope::ADMIN_API], "realmDefaults": true},
+            ]})),
+        ),
+        (scope.clone(), None),
+    ] {
+        let refused = match body {
+            Some(body) => harness.put(&path, &manager, body).await,
+            None => harness.delete(&path, &manager).await,
+        };
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{path}: {}", refused.body);
+        assert_eq!(refused.body["code"], REALM_ADMIN_ONLY, "{path}");
+    }
 }

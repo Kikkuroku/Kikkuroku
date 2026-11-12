@@ -8,8 +8,9 @@ use kc_storage::{StorageResult, TenantTransaction};
 use serde::de::DeserializeOwned;
 
 use super::client_scopes::ScopePath;
-use super::clients::ClientPath;
+use super::clients::{ClientPath, is_built_in};
 use super::realm_route;
+use crate::admin_scope::admin_api_scope;
 use crate::error::AdminError;
 use crate::request::{
     AdminRequest, ManageClients, ManageRealm, Permission, ViewClients, ViewRealm,
@@ -38,6 +39,10 @@ pub(super) trait MapperOwner:
 
     fn id(&self) -> Self::Id;
 
+    /// Whether only realm admins change the owner: the built-in clients admins sign in with and
+    /// the admin API scope.
+    fn for_realm_admins(&self) -> bool;
+
     async fn load(
         tx: &dyn TenantTransaction,
         realm: RealmContext,
@@ -63,6 +68,10 @@ impl MapperOwner for Client {
 
     fn id(&self) -> ClientId {
         self.id
+    }
+
+    fn for_realm_admins(&self) -> bool {
+        is_built_in(self)
     }
 
     async fn load(
@@ -96,6 +105,10 @@ impl MapperOwner for ClientScope {
         self.id
     }
 
+    fn for_realm_admins(&self) -> bool {
+        self.id == admin_api_scope(self.realm_id)
+    }
+
     async fn load(
         tx: &dyn TenantTransaction,
         realm: RealmContext,
@@ -117,6 +130,19 @@ pub(super) async fn find<O: MapperOwner, P>(
     O::load(request.tx.as_ref(), request.context(), O::addressed(path))
         .await?
         .ok_or_else(AdminError::not_found)
+}
+
+/// The owner `path` names in the request's realm, which the request's actor changes: only realm
+/// admins change the owners [`MapperOwner::for_realm_admins`] names.
+pub(super) async fn find_changed<O: MapperOwner, P>(
+    request: &AdminRequest<P>,
+    path: O::Path,
+) -> Result<O, AdminError> {
+    let owner: O = find(request, path).await?;
+    if owner.for_realm_admins() {
+        request.only_realm_admins()?;
+    }
+    Ok(owner)
 }
 
 /// `/admin/v1/realms/{realm}/{owners}/{owner}` followed by `rest`.

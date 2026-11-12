@@ -2,7 +2,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use kc_model::AdminResource;
 
-use super::owners::{MapperOwner, find, owner_path, owner_route};
+use super::owners::{MapperOwner, find, find_changed, owner_path, owner_route};
 use super::roles::{RolePath, find_any as find_role};
 use crate::api::{Api, Doc, get, put};
 use crate::error::AdminError;
@@ -47,7 +47,7 @@ async fn add<O: MapperOwner>(
     Ids(path): Ids<O::Path>,
     Ids(role): Ids<RolePath>,
 ) -> Result<StatusCode, AdminError> {
-    let owner: O = find(&request, path).await?;
+    let owner: O = find_changed(&request, path).await?;
     let role = find_role(&request, role.role).await?;
     let stored = O::store(request.tx.as_ref(), owner.with_scope_mapping(role.id)).await?;
     let role = role.id.to_string();
@@ -64,7 +64,7 @@ async fn remove<O: MapperOwner>(
     Ids(path): Ids<O::Path>,
     Ids(role): Ids<RolePath>,
 ) -> Result<StatusCode, AdminError> {
-    let owner: O = find(&request, path).await?;
+    let owner: O = find_changed(&request, path).await?;
     if !owner.scope_mappings().contains(&role.role) {
         return Err(AdminError::not_found());
     }

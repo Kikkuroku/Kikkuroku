@@ -2,6 +2,7 @@
 //! token authentication against the issuing realm, pluggable authorization and admin events
 //! recorded in the mutating transaction.
 
+mod admin_scope;
 mod api;
 pub mod auth;
 pub mod components;
