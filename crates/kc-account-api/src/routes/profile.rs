@@ -15,7 +15,7 @@ use crate::error::AccountError;
 use crate::extract::Body;
 use crate::openapi::Api;
 use crate::representation::{AccountRepresentation, ProfileRepresentation};
-use crate::request::{AccountRequest, DeleteAccount, ManageAccount, ViewProfile};
+use crate::request::{AccountRequest, DeleteAccount, ManageProfile, ViewProfile};
 use crate::state::AccountState;
 use crate::vocabulary::{EVENT_DETAIL_LIST_SEPARATOR, event_detail, field, tag};
 
@@ -73,9 +73,9 @@ async fn read(
 
 /// Validated by the realm's user profile in the account context and by the domains of the
 /// organizations managing the user; usernames and e-mail addresses other users have are
-/// conflicts. A changed e-mail address is no longer verified.
+/// conflicts. A changed e-mail address needs a step-up and is no longer verified.
 async fn replace(
-    request: AccountRequest<ManageAccount>,
+    request: AccountRequest<ManageProfile>,
     State(state): State<AccountState>,
     Body(body): Body<ProfileRepresentation>,
 ) -> Result<Json<AccountRepresentation>, AccountError> {
@@ -92,6 +92,9 @@ async fn replace(
         )
         .await
         .map_err(|errors| AccountError::validation(refusals(errors)))?;
+    if update.user().email != request.user.email {
+        request.step_up()?;
+    }
     let outside = MemberDomains::of_member(request.tx.as_ref(), &request.realm, update.user())
         .await?
         .check(update.user());

@@ -180,7 +180,7 @@ Not applicable: 6.6.1, 6.6.3.
 | 7.4.1, 7.4.2 | Met | Logout deletes the session; tokens check their session and revoked ids; disabled users are refused. | `logging_out_a_session_ends_it_and_names_the_clients_to_tell`; `disabled_users::disabled_users_are_not_signed_in_whatever_the_flow` |
 | 7.4.3 | Partly | Changing a password or factor does not offer to end the other sessions; the account API ends them on request. | `sessions::users_end_one_session_or_every_other` |
 | 7.4.5 | Partly | Admins end sessions one by one; the realm's `revoked_before` refuses tokens but not single sign-on cookies. | `single_sessions_are_ended_by_id` |
-| 7.5.1, 7.5.2 | Partly | Removing credentials and deleting the account need a recent login; changing the e-mail or ending sessions in the account API does not. | `account_api::deletion::sensitive_operations_ask_for_a_step_up_the_session_lacks` |
+| 7.5.1, 7.5.2 | Met | Removing credentials, deleting the account, a new e-mail address and ending another session need a recent login (and the realm's level when set). | `account_api::deletion::sensitive_operations_ask_for_a_step_up_the_session_lacks`; `account_api::profile::new_e_mail_addresses_ask_for_a_step_up_the_session_lacks`; `account_api::sessions::ending_other_sessions_asks_for_a_step_up_the_session_lacks` |
 | 7.6.1 | Partly | `max_age` and `prompt=login`; client sessions end with the user's; not documented against federated sessions. | `max_age_and_prompt_login_authenticate_again` |
 | 7.6.2 | Met by configuration | Consent per client (`consent_required`, on for anonymously registered clients). | `clients_requiring_consent_ask_once` |
 
@@ -312,7 +312,6 @@ What the checklist found and is not fixed yet, by weight:
 
 - **Password policy (6.1.2, 6.2.4, 6.2.11, 6.2.12):** no common, breached or context-word
   lists.
-- **Account changes without a recent login (7.5):** the e-mail address and other sessions.
 - **Recovery codes (6.5.2)** hashed without salt.
 - **Headers on API answers (3.4):** HSTS and framing headers on pages only.
 - **Supply chain (15.1, 15.2):** no dependency audit yet.
