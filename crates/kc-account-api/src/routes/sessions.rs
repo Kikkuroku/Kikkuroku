@@ -16,7 +16,7 @@ use crate::error::AccountError;
 use crate::extract::Ids;
 use crate::openapi::Api;
 use crate::representation::SessionRepresentation;
-use crate::request::{AccountRequest, ManageAccount, ViewProfile};
+use crate::request::{AccountRequest, EndSessions, ViewProfile};
 use crate::state::AccountState;
 use crate::vocabulary::{path, tag};
 
@@ -85,24 +85,27 @@ async fn list(
     Ok(Json(ordered.into_values().collect()))
 }
 
-/// Ends the user's online sessions but the token's own.
+/// Ends the user's online sessions but the token's own, after a step-up when there are any.
 async fn end_others(
-    request: AccountRequest<ManageAccount>,
+    request: AccountRequest<EndSessions>,
     State(state): State<AccountState>,
 ) -> Result<StatusCode, AccountError> {
     let current = request.session().map(|session| session.id);
-    let others = online_sessions(&request)
+    let others: Vec<UserSessionId> = online_sessions(&request)
         .await?
         .into_iter()
         .map(|session| session.id)
         .filter(|id| Some(*id) != current)
         .collect();
+    if !others.is_empty() {
+        request.step_up()?;
+    }
     Box::pin(end_sessions(request, &state, others)).await
 }
 
-/// Ends one of the user's online sessions, the token's own too.
+/// Ends one of the user's online sessions: the token's own, or another after a step-up.
 async fn end(
-    request: AccountRequest<ManageAccount>,
+    request: AccountRequest<EndSessions>,
     State(state): State<AccountState>,
     Ids(path): Ids<SessionPath>,
 ) -> Result<StatusCode, AccountError> {
@@ -114,6 +117,9 @@ async fn end(
         .filter(|session| session.user_id == request.user.id)
         .filter(|session| session.kind == SessionKind::Online)
         .ok_or_else(AccountError::not_found)?;
+    if request.session().map(|own| own.id) != Some(session.id) {
+        request.step_up()?;
+    }
     Box::pin(end_sessions(request, &state, vec![session.id])).await
 }
 

@@ -112,6 +112,31 @@ async fn users_end_one_session_or_every_other() {
 }
 
 #[tokio::test]
+async fn ending_other_sessions_asks_for_a_step_up_the_session_lacks() {
+    let server = server().await;
+    server.require_gold().await;
+    let other = server.token(SPA).await;
+    let token = server.token(SPA).await;
+    let all = ids(&server.sessions(&token).await);
+    assert_eq!(all.len(), 2);
+
+    for path in [SESSIONS.to_owned(), session(&all[1])] {
+        let refused = server.call(Method::DELETE, &path, &token, None).await;
+        assert_eq!(
+            refused.status,
+            StatusCode::UNAUTHORIZED,
+            "{path}: {}",
+            refused.body
+        );
+    }
+    assert_eq!(server.sessions(&other).await.status, StatusCode::OK);
+    let own = server
+        .call(Method::DELETE, &session(&all[0]), &token, None)
+        .await;
+    assert_eq!(own.status, StatusCode::NO_CONTENT, "{}", own.body);
+}
+
+#[tokio::test]
 async fn sessions_of_other_users_are_not_found() {
     let server = server().await;
     let token = server.token(SPA).await;

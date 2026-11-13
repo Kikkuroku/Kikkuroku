@@ -175,8 +175,9 @@ pub(crate) mod encoding {
 
 /// Recovery codes.
 pub(crate) mod recovery {
-    /// 80 bits: 16 base32 characters.
-    pub(crate) const CODE_BYTES: usize = 10;
+    /// 136 bits: 28 base32 characters in seven groups. From 112 bits on a plain hash stores
+    /// them safely (OWASP ASVS 6.5.2), and unguessable values have at least 128 (11.5.1).
+    pub(crate) const CODE_BYTES: usize = 17;
     pub(crate) const GROUP_LEN: usize = 4;
     pub(crate) const GROUP_SEPARATOR: char = '-';
 }

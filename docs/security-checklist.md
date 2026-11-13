@@ -161,8 +161,8 @@ Not applicable: 5.4.2.
 | 6.4.1 | Partly | Admin-set temporary passwords do not expire; admin-issued action links last 12 hours. | |
 | 6.4.2 | Met | No hints or secret questions. | |
 | 6.4.3, 6.4.4 | Met | The default reset-credentials flow asks a user with a second factor for it (a code, a security key or a recovery code) after the e-mailed link and before the new password; it never removes the factor. Losing every factor needs an administrator. | `reset_credentials::users_with_a_second_factor_prove_it_before_choosing_a_password`; `mail_flows::resets_ask_for_the_second_factor_before_a_new_password` |
-| 6.5.1, 6.5.4 | Met | TOTP codes are single-use unless the realm allows reuse; recovery codes are single-use, 80 bits. | `otp::totp_codes_are_single_use_unless_reusable`; `recovery_codes::codes_are_shown_once_and_stored_after_confirmation` |
-| 6.5.2 | Partly | Recovery codes (80 bits) are stored as unsalted SHA-256 hashes. | `codes_are_grouped_unique_and_verify_loosely` |
+| 6.5.1, 6.5.4 | Met | TOTP codes are single-use unless the realm allows reuse; recovery codes are single-use, 136 bits. | `otp::totp_codes_are_single_use_unless_reusable`; `recovery_codes::codes_are_shown_once_and_stored_after_confirmation` |
+| 6.5.2 | Met | Recovery codes have 136 bits, so SHA-256 stores them; Argon2 for each of a user's codes would cost twelve password hashes per attempt. | `codes_are_grouped_unique_and_verify_loosely` |
 | 6.5.3 | Met | The operating system's random generator (aws-lc-rs). | |
 | 6.5.5 | Partly | TOTP accepts one step ahead by default (about 90 seconds). | |
 | 6.6.2 | Met | Backchannel decisions are bound to their request. | `backchannel_requests_poll_until_the_device_decides` |
@@ -182,7 +182,7 @@ Not applicable: 6.6.1, 6.6.3.
 | 7.4.1, 7.4.2 | Met | Logout deletes the session; tokens check their session and revoked ids; disabled users are refused. | `logging_out_a_session_ends_it_and_names_the_clients_to_tell`; `disabled_users::disabled_users_are_not_signed_in_whatever_the_flow` |
 | 7.4.3 | Partly | Changing a password or factor does not offer to end the other sessions; the account API ends them on request. | `sessions::users_end_one_session_or_every_other` |
 | 7.4.5 | Partly | Admins end sessions one by one; the realm's `revoked_before` refuses tokens but not single sign-on cookies. | `single_sessions_are_ended_by_id` |
-| 7.5.1, 7.5.2 | Partly | Removing credentials and deleting the account need a recent login; changing the e-mail or ending sessions in the account API does not. | `account_api::deletion::sensitive_operations_ask_for_a_step_up_the_session_lacks` |
+| 7.5.1, 7.5.2 | Met | Removing credentials, deleting the account, a new e-mail address and ending another session need a recent login (and the realm's level when set). | `account_api::deletion::sensitive_operations_ask_for_a_step_up_the_session_lacks`; `account_api::profile::new_e_mail_addresses_ask_for_a_step_up_the_session_lacks`; `account_api::sessions::ending_other_sessions_asks_for_a_step_up_the_session_lacks` |
 | 7.6.1 | Partly | `max_age` and `prompt=login`; client sessions end with the user's; not documented against federated sessions. | `max_age_and_prompt_login_authenticate_again` |
 | 7.6.2 | Met by configuration | Consent per client (`consent_required`, on for anonymously registered clients). | `clients_requiring_consent_ask_once` |
 
@@ -238,7 +238,7 @@ The RFC 9700 section above covers most of this chapter.
 | 11.4.1 | Partly | SHA-1 remains where interoperability needs it: HMAC-SHA1 TOTP by default, JWE `RSA-OAEP`, XML Encryption OAEP. | |
 | 11.4.2 | Met | Argon2id (m=19456, t=2, p=1); imported PBKDF2 hashes are rehashed at the first login. | `hashes_verify_and_are_salted`; `pbkdf2_hashes_verify_and_reject_wrong_passwords` |
 | 11.4.3 | Met | SHA-256 or longer elsewhere; SAML refuses RSA-SHA1. | `signature::weak_or_unexpected_algorithms_and_transforms_are_refused` |
-| 11.5.1 | Partly | Secrets are 256 bits; recovery codes 80 bits. | |
+| 11.5.1 | Met | Secrets are 256 bits; recovery codes 136 bits. | |
 
 Not applicable: 11.4.4.
 
@@ -313,8 +313,6 @@ Not applicable.
 What the checklist found and is not fixed yet, by weight:
 
 - **Breached passwords (6.2.12):** not checked.
-- **Account changes without a recent login (7.5):** the e-mail address and other sessions.
-- **Recovery codes (6.5.2)** hashed without salt.
 - **Headers on API answers (3.4):** HSTS and framing headers on pages only.
 - **Supply chain (15.1, 15.2):** no dependency audit yet.
 - **Personal data (14.1):** no classification.

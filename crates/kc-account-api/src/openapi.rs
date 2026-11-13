@@ -29,8 +29,12 @@ impl kc_openapi::Requirement for Requirement {
             .iter()
             .map(|role| Value::from(role.name()))
             .collect();
-        let step_up = (self.step_up == StepUp::Required)
-            .then(|| (openapi::STEP_UP.to_owned(), Value::Bool(true)));
+        let step_up = match self.step_up {
+            StepUp::Never => None,
+            StepUp::WhenSensitive => Some(Value::from(openapi::STEP_UP_WHEN_SENSITIVE)),
+            StepUp::Required => Some(Value::Bool(true)),
+        }
+        .map(|value| (openapi::STEP_UP.to_owned(), value));
         [(openapi::REQUIRED_ROLES.to_owned(), Value::Array(roles))]
             .into_iter()
             .chain(step_up)
