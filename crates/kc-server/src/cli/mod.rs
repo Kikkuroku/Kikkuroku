@@ -97,7 +97,12 @@ async fn run(
     extensions: &[Box<dyn Extension>],
 ) -> Result<(), BoxError> {
     let anchors = collector_anchors(&config.telemetry).await?;
-    let tracing = init_tracing(&config.log, &config.telemetry, anchors.as_deref(), writer)?;
+    let tracing = init_tracing(
+        &config.log,
+        &config.telemetry,
+        anchors.as_deref().map(str::as_bytes),
+        writer,
+    )?;
     if let Some(concurrency) = config.password_hashing.concurrency {
         kc_core::limit_password_work(concurrency);
     }
@@ -123,10 +128,10 @@ async fn run(
 }
 
 /// The PEM of `telemetry.otlp_trust_anchors`, refused unless it holds certificate authorities.
-async fn collector_anchors(telemetry: &TelemetryConfig) -> Result<Option<Vec<u8>>, BoxError> {
+async fn collector_anchors(telemetry: &TelemetryConfig) -> Result<Option<String>, BoxError> {
     match &telemetry.otlp_trust_anchors {
         Some(path) => {
-            let pem = tokio::fs::read(path).await?;
+            let pem = tokio::fs::read_to_string(path).await?;
             TrustAnchors::from_pem(&pem)?;
             Ok(Some(pem))
         }
