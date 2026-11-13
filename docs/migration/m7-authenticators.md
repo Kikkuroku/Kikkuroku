@@ -59,6 +59,7 @@ remember-me (HTTP layer).
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
+| `conditional-user-configured` | `UserConfigured`: the user is set up for every other required authenticator of the sub-flow, else, when none is required, for one of its alternatives; a sub-flow with neither matches. Conditions and sub-flows do not count, as in Keycloak |
 | `conditional-user-role` (`condUserRole`, `negate`) | `UserRole`: `role`, `negate`. `name` is a realm role; a name with dots is tried as `client.role` at each dot from the left, and the first existing client decides (as `KeycloakModelUtils.getRoleFromString`), else it is the realm role. The user's effective roles count: direct, through groups, composites and the realm's default role |
 | `conditional-user-attribute` (`attribute_name`, `attribute_expected_value`, `regex`, `not`, `include_group_attributes`) | `UserAttribute`: `attribute`, `expected_value`, `regex`, `negate`. `username`, `email`, `firstName` and `lastName` are read from the user's fields. With `regex` the whole value has to match; a pattern that does not compile is an invalid configuration |
 | — | `OrganizationAttribute` (`conditional-organization-attribute`): the same configuration on an organization's attributes. It looks at the organization the login is for (the one identity-first login found, else the one the request names), else at the user's organizations, and matches when one of them holds the value (with `negate`, when one does not). Only enabled organizations count; nothing matches while the realm has organizations off |

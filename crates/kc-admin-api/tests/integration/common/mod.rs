@@ -13,14 +13,16 @@ use chrono::{TimeDelta, Utc};
 use http_body_util::BodyExt;
 use kc_admin_api::transfer::DocumentFormat;
 use kc_admin_api::{AdminState, Tenancy, router};
-use kc_core::{RealmBlueprint, TenantProvisioning, create_realm, default_keys, provision};
+use kc_core::{
+    RealmBlueprint, TenantProvisioning, built_in_scope, create_realm, default_keys, provision,
+};
 use kc_crypto::{KeyRing, PasswordHashing, hash_secret};
-use kc_model::vocabulary::{audience, management};
+use kc_model::vocabulary::{audience, management, scope};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientIdentifier, ClientSecret, ClientSession,
-    DomainName, GrantType, OidcSettings, Realm, RealmId, RealmName, RoleContainer, SessionKind,
-    StoredSecret, Tenant, TenantAddress, TenantId, TenantName, User, UserId, UserOrigin,
-    UserSession, UserSessionId,
+    DomainName, GrantType, OidcSettings, Realm, RealmId, RealmName, RoleContainer, ScopeBinding,
+    SessionKind, StoredSecret, Tenant, TenantAddress, TenantId, TenantName, User, UserId,
+    UserOrigin, UserSession, UserSessionId,
 };
 use kc_oidc::{AccessToken, Claims, StoredKeys, sign};
 use kc_storage::{Page, Store};
@@ -79,6 +81,11 @@ impl Tenancy for TestTenancy {
     fn admin_realm(&self) -> &RealmName {
         &self.admin_realm
     }
+}
+
+/// The id of `realm`'s `admin-api` scope, which the clients of test tokens are bound to.
+pub fn admin_api(realm: &Realm) -> kc_model::ClientScopeId {
+    built_in_scope(realm.id, scope::ADMIN_API)
 }
 
 pub struct Harness {
@@ -244,6 +251,7 @@ impl Harness {
                     ..OidcSettings::default()
                 })
                 .with_full_scope()
+                .with_scope(admin_api(&realm), ScopeBinding::Default)
                 .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
                     StoredSecret {
                         hash: hash_secret("secret"),
@@ -317,6 +325,7 @@ impl Harness {
                     ctx,
                     format!("app-{}", ClientId::generate()).parse().unwrap(),
                 )
+                .with_scope(admin_api(&realm), ScopeBinding::Default)
             })
             .await
             .unwrap();

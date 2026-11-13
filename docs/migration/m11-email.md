@@ -140,9 +140,18 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
 | `reset-credentials-choose-user` (`ResetCredentialChooseUser`) | `ResetCredentialsChooseUser`: `Page::ResetCredentials`; unknown and disabled users go on as nobody (`Outcome::Identified { user: None }`) |
 | `reset-credential-email` (`ResetCredentialEmail`): sends, then `forkWithSuccessMessage` back to the login page | `ResetCredentialEmail`: shows `Page::EmailSent` to everybody and asks for the e-mail (`Outcome::Notify`) only for known users with an address, once per login; succeeds once the link was opened for the login (session note `link-user`) |
 | `reset-password` (`ResetPassword`): adds `UPDATE_PASSWORD` to the session | `ResetPassword`: `Outcome::Require(update-password)`; the password is set by the `update-password` required action |
-| `reset-otp` (`ResetOTP`, "remove one" / "remove all") | `ResetOtp`: removes all OTP credentials and requires `configure-totp`; "remove one" is not ported (the user cannot say which device was lost) |
+| `reset-otp` (`ResetOTP`, "remove one" / "remove all") | `ResetOtp`: removes all OTP credentials and requires `configure-totp`; "remove one" is not ported (the user cannot say which device was lost). Not in the blueprint |
+| Default flow: choose user, e-mail, reset password, then "Reset - Conditional OTP" (user configured, `reset-otp`) | choose user, e-mail, then the sub-flow `conditional 2fa` (user configured; `auth-otp-form`, `webauthn-authenticator` and `auth-recovery-authn-code-form` as alternatives), then reset password |
 
 - The reset flow ends like a login: required actions, consent, user session and code.
+- **A reset does not take the second factor away.** In Keycloak's default flow the e-mailed
+  link alone resets the password and removes the OTP generator, so whoever reads the user's mail
+  signs in without the second factor (OWASP ASVS 6.4.3). Here a user with a second factor proves
+  it after opening the link, with a code, a security key or a recovery code, before choosing a
+  new password; wrong codes count towards the lockout as at login. A user who lost every second
+  factor asks an administrator, who deletes the credential (`DELETE
+  /users/{id}/credentials/{credential}`) or sends `configure-totp` with the reset. Realms that
+  want Keycloak's behaviour put `reset-otp` back into their flow.
 - Responses for known and unknown users are identical. E-mails are queued in the outbox and
   sent by its job, so the response time does not depend on SMTP either. Known users cost one
   more user lookup (for the e-mail's locale), one HMAC and the queued row.

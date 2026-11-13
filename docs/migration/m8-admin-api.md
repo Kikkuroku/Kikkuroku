@@ -124,13 +124,29 @@ of the issuing realm's `realm-management` client. Keycloak reads them from the t
 `resource_access` claim; here revoking a role takes effect immediately and does not depend on
 the client's mappers.
 
-Tokens must be for the admin API: their `aud` must contain `admin-api`, or they are invalid
-(401). The built-in client scope `admin-api` adds that audience; it is no realm default, so
-applications never get it by default. `admin-cli` and the bootstrap admin client have it as a
-default scope, and automation clients get it when an administrator binds the scope to them.
-Keycloak's admin REST API takes any access token of the realm, so an application holding an
-administrator's token (a full-scope client the administrator signed in to) could call it; here
-it cannot unless it was given the scope.
+Tokens must be for the admin API, or they are invalid (401): their `aud` must contain
+`admin-api`, and their client must be bound to the issuing realm's built-in `admin-api` scope
+when the request comes (as a default scope, or as an optional one the token was issued for).
+The scope adds the audience; it is no realm default, so applications never get it by default.
+`admin-cli` and the bootstrap admin client have it as a default scope, and automation clients
+get it when a realm admin binds the scope to them. The binding is checked by the scope's id on
+every request, so unbinding the scope cuts off tokens already issued, and neither renaming the
+scope nor another scope or mapper adding the audience reaches the API.
+
+Only realm admins let clients reach the admin API, since every administrator who signs in to
+such a client hands it their admin roles: they bind the `admin-api` scope to a client (a binding
+kept by an update needs nobody), make it a realm default scope or allow it to dynamic
+registrations, change or delete the scope, and change the mappers and scope mappings of the
+scope and of the built-in clients (`admin-cli`, `realm-management`).
+
+Keycloak's admin REST API took any access token of the realm until 26.8.2, so an application
+holding an administrator's token (a full-scope client the administrator signed in to) could call
+it. 26.8.2 added the client scope `kc-admin-api`, whose mapper `oidc-admin-api-audience-mapper`
+adds the realm's admin API URL as audience; the API wants that audience and the scope in the
+token's `scope` (`--spi-admin--audience-check-enabled=false` turns it off). It checks the token,
+not the client's current binding, and lets `manage-clients` bind the scope. Here the audience is
+`admin-api` for every realm, since the issuer already names the realm, and the check cannot be
+turned off.
 
 ## Authorization
 

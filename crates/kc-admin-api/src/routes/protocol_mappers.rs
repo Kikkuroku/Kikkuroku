@@ -4,7 +4,7 @@ use kc_model::{AdminResource, CustomMapping, FieldPath, MapperName, Mapping, Map
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::owners::{MapperOwner, find, owner_path, owner_route};
+use super::owners::{MapperOwner, find, find_changed, owner_path, owner_route};
 use crate::api::{Api, Doc, get};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids};
@@ -112,7 +112,7 @@ async fn put<O: MapperOwner>(
     precondition: Precondition,
     Body(body): Body<ProtocolMapperRepresentation>,
 ) -> Result<(StatusCode, Versioned<ProtocolMapperRepresentation>), AdminError> {
-    let owner: O = find(&request, path).await?;
+    let owner: O = find_changed(&request, path).await?;
     match owner.protocol_mappers().get(&name) {
         Some(current) => precondition.check(&ProtocolMapperRepresentation::of(&name, current))?,
         None => precondition.check_absent()?,
@@ -157,7 +157,7 @@ async fn remove<O: MapperOwner>(
     Ids(path): Ids<O::Path>,
     Ids(MapperPath { mapper }): Ids<MapperPath>,
 ) -> Result<StatusCode, AdminError> {
-    let owner: O = find(&request, path).await?;
+    let owner: O = find_changed(&request, path).await?;
     if !owner.protocol_mappers().contains_key(&mapper) {
         return Err(AdminError::not_found());
     }

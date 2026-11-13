@@ -1,9 +1,8 @@
 //! Login journeys over HTTP, driven by a browser that keeps its cookies and follows the pages'
 //! forms as a user would.
 
-use crate::common::complete_profile;
+use crate::common::{complete_profile, otp, otp_code};
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
@@ -13,17 +12,16 @@ use axum::http::{HeaderMap, Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
-use kc_crypto::otp::{hotp, totp_step};
-use kc_crypto::{PasswordHashing, from_base32, from_base64url, s256_challenge};
+use kc_crypto::{PasswordHashing, from_base64url, s256_challenge};
 use kc_media::MediaType;
-use kc_model::realm::{FlowBindings, OtpAlgorithm, OtpDigits};
+use kc_model::realm::FlowBindings;
 use kc_model::vocabulary::authenticator::{self as auth, config};
 use kc_model::vocabulary::{attribute, required_action};
 use kc_model::{
     AcrLevels, Alias, AuthenticationFlow, AuthenticationFlowId, AuthenticationLevel, Client,
     ClientId, Credential, CredentialData, CredentialId, FlowKind, FlowStep, FlowStepId, GrantType,
-    OidcSettings, OtpCredential, OtpMode, ProviderId, Realm, RealmId, Requirement, Secret,
-    StepAction, StringMap, SubFlow, Tenant, TenantId, Timestamp, User, UserId,
+    OidcSettings, ProviderId, Realm, RealmId, Requirement, StepAction, StringMap, SubFlow, Tenant,
+    TenantId, Timestamp, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, prompt, response_type};
 use kc_server::config::{CacheConfig, StorageConfig};
@@ -54,8 +52,6 @@ const LAST_NAME: &str = "Doe";
 const LEVELS: &str = "levels";
 const SILVER: &str = "silver";
 const GOLD: &str = "gold";
-const OTP_SECRET: &str = "JBSWY3DPEHPK3PXP";
-const OTP_PERIOD: Duration = Duration::from_secs(30);
 const ID_TOKEN: &str = "id_token";
 const ACR: &str = "acr";
 const JWS_SEPARATOR: char = '.';
@@ -188,29 +184,11 @@ async fn with_step_up(tx: &dyn TenantTransaction, realm: &Realm, user: &User, no
             CredentialId::generate(),
             realm.context(),
             user.id,
-            CredentialData::Otp(OtpCredential {
-                secret: Secret::new(OTP_SECRET),
-                algorithm: OtpAlgorithm::Sha1,
-                digits: OtpDigits::Six,
-                mode: OtpMode::Totp {
-                    period: OTP_PERIOD,
-                    last_used_step: None,
-                },
-            }),
+            otp(),
             now,
         ))
         .await
         .unwrap();
-}
-
-fn otp_code() -> String {
-    hotp(
-        &from_base32(OTP_SECRET).unwrap(),
-        totp_step(Utc::now(), OTP_PERIOD),
-        OtpDigits::Six,
-        OtpAlgorithm::Sha1,
-    )
-    .unwrap()
 }
 
 async fn server(start: Start) -> Router {

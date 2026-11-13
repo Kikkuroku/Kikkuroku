@@ -195,16 +195,18 @@ fn reset_credentials() -> Vec<Step> {
         Authenticator(auth::HUMAN_CHECK, Disabled),
         Authenticator(auth::RESET_CREDENTIALS_CHOOSE_USER, Required),
         Authenticator(auth::RESET_CREDENTIAL_EMAIL, Required),
-        Authenticator(auth::RESET_PASSWORD, Required),
         Sub(
-            sub_flow::CONDITIONAL_OTP,
+            sub_flow::CONDITIONAL_SECOND_FACTOR,
             None,
             Conditional,
             vec![
                 Authenticator(auth::CONDITIONAL_USER_CONFIGURED, Required),
-                Authenticator(auth::RESET_OTP, Required),
+                Authenticator(auth::OTP_FORM, Alternative),
+                Authenticator(auth::WEBAUTHN, Alternative),
+                Authenticator(auth::RECOVERY_CODE_FORM, Alternative),
             ],
         ),
+        Authenticator(auth::RESET_PASSWORD, Required),
     ]
 }
 

@@ -115,6 +115,7 @@ async fn update(
     precondition: Precondition,
     Body(body): Body<ClientScopeRepresentation>,
 ) -> Result<Versioned<ClientScopeRepresentation>, AdminError> {
+    request.may_change_scope(path.scope)?;
     let existing = find(&request, path.scope).await?;
     precondition.check(&ClientScopeRepresentation::from(&existing))?;
     let scope = request
@@ -135,6 +136,7 @@ async fn remove(
     request: AdminRequest<ManageRealm>,
     Ids(path): Ids<ScopePath>,
 ) -> Result<StatusCode, AdminError> {
+    request.may_change_scope(path.scope)?;
     if !request
         .tx
         .client_scopes()

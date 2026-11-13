@@ -1,11 +1,16 @@
-use crate::common::Fixture;
+use crate::common::{Fixture, otp_code, step, sub_flow};
+use chrono::Utc;
 use kc_authn::vocabulary::{field, note};
-use kc_authn::{FlowResult, Form, Notification, Page, Run};
+use kc_authn::{FlowResult, Form, Message, Notification, Page, Run};
+use kc_model::Requirement::{Conditional, Required};
+use kc_model::vocabulary::authenticator as auth;
 use kc_model::vocabulary::required_action;
 use kc_model::{Alias, AuthenticationSession, CredentialData, Email, User};
 use kc_storage::Store;
 
 const ADDRESS: &str = "jane@example.com";
+const WRONG_CODE: &str = "000000";
+const RESET_OTP_FLOW: &str = "reset otp";
 
 /// The fixture running the realm's reset-credentials flow.
 async fn reset_flow() -> Fixture {
@@ -106,9 +111,76 @@ async fn unknown_names_and_users_without_an_address_see_the_same_page() {
     }
 }
 
+async fn otp_credentials(f: &Fixture, user: &User) -> usize {
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let otp = tx
+        .credentials()
+        .list_for_user(f.realm.context(), user.id)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|credential| matches!(credential.data, CredentialData::Otp(_)))
+        .count();
+    tx.rollback().await.unwrap();
+    otp
+}
+
 #[tokio::test]
-async fn users_with_otp_register_a_new_generator() {
+async fn users_with_a_second_factor_prove_it_before_choosing_a_password() {
     let f = reset_flow().await;
+    let user = with_address(&f, f.user(true).await).await;
+    let sent = choose(&f, "jane").await;
+    let opened = f.run(opened_by(sent.session, &user), None, None).await;
+    assert!(
+        matches!(
+            opened.result,
+            FlowResult::Challenge(Page::Otp { message: None, .. })
+        ),
+        "{:?}",
+        opened.result
+    );
+    let wrong = f
+        .run(
+            opened.session,
+            Some(Form::new([(field::OTP.to_owned(), WRONG_CODE.to_owned())])),
+            None,
+        )
+        .await;
+    assert!(
+        matches!(
+            wrong.result,
+            FlowResult::Challenge(Page::Otp {
+                message: Some(Message::InvalidOtp),
+                ..
+            })
+        ),
+        "{:?}",
+        wrong.result
+    );
+    let done = f.run(wrong.session, Some(otp_code(Utc::now())), None).await;
+    assert!(matches!(&done.result, FlowResult::Authenticated(done) if done.id == user.id));
+    assert_eq!(
+        done.session.required_actions,
+        [alias(required_action::UPDATE_PASSWORD)].into()
+    );
+    assert_eq!(otp_credentials(&f, &user).await, 1, "the generator stays");
+}
+
+#[tokio::test]
+async fn flows_that_reset_otp_make_users_register_a_new_generator() {
+    let f = reset_flow().await.with_flow(vec![
+        step(auth::RESET_CREDENTIALS_CHOOSE_USER, Required),
+        step(auth::RESET_CREDENTIAL_EMAIL, Required),
+        step(auth::RESET_PASSWORD, Required),
+        sub_flow(
+            RESET_OTP_FLOW,
+            Conditional,
+            vec![
+                step(auth::CONDITIONAL_USER_CONFIGURED, Required),
+                step(auth::RESET_OTP, Required),
+            ],
+        ),
+    ]);
     let user = with_address(&f, f.user(true).await).await;
     let sent = choose(&f, "jane").await;
     let opened = f.run(opened_by(sent.session, &user), None, None).await;
@@ -121,16 +193,7 @@ async fn users_with_otp_register_a_new_generator() {
         ]
         .into()
     );
-    let tx = f.store.begin(f.tenant.context()).await.unwrap();
-    let otp = tx
-        .credentials()
-        .list_for_user(f.realm.context(), user.id)
-        .await
-        .unwrap()
-        .into_iter()
-        .filter(|credential| matches!(credential.data, CredentialData::Otp(_)))
-        .count();
-    assert_eq!(otp, 0);
+    assert_eq!(otp_credentials(&f, &user).await, 0);
 }
 
 #[tokio::test]

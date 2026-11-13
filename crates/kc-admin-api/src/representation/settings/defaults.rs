@@ -9,9 +9,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
+use crate::admin_scope::admin_api_scope;
 use crate::auth::AdminActor;
 use crate::error::AdminError;
-use crate::escalation::may_hand_out_groups;
+use crate::escalation::{may_hand_out_groups, only_realm_admins};
 use crate::representation::ScopeBindingRepresentation;
 use crate::violation::Refusal;
 use crate::vocabulary::{field, settings};
@@ -52,12 +53,19 @@ impl SettingsGroup for DefaultClientScopesRepresentation {
         })
     }
 
+    /// Only realm admins give every new client the admin API scope.
     async fn verify(
         &self,
         tx: &dyn TenantTransaction,
         realm: RealmContext,
-        _: &AdminActor,
+        actor: &AdminActor,
     ) -> Result<(), AdminError> {
+        if self
+            .client_scopes
+            .contains_key(&admin_api_scope(realm.realm_id()))
+        {
+            only_realm_admins(actor, realm)?;
+        }
         let named = self
             .client_scopes
             .keys()
