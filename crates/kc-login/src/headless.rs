@@ -228,7 +228,7 @@ fn challenge(page: &Page) -> (Challenge, Option<Message>) {
             Challenge::ConfigureTotp {
                 secret: secret.expose().to_owned(),
                 provisioning_uri: provisioning_uri.clone(),
-                fields: vec![field::OTP],
+                fields: vec![field::OTP, field::LOGOUT_SESSIONS],
             },
             *message,
         ),

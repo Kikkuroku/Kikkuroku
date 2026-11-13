@@ -8,6 +8,7 @@
 <label for="authenticatorLabel">{{ msg.webauthnLabel }}</label>
 <input id="authenticatorLabel" name="authenticatorLabel" maxlength="64" autocomplete="off">
 {{ attestation_fields() }}
+<label><input type="checkbox" name="logout-sessions" value="on" checked> {{ msg.logoutOtherSessions }}</label>
 <button type="submit">{{ msg.webauthnDoRegister }}</button>
 </form>
 <noscript><p class="alert">{{ msg.webauthnNeedsScript }}</p></noscript>
