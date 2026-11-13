@@ -1,14 +1,14 @@
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, WWW_AUTHENTICATE};
 use axum::http::{Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_broker::testkit::{FakeClientCheck, FakeIdp};
-use kc_core::{default_keys, provision_tenant};
+use kc_core::{built_in_client_role, default_keys, provision_tenant};
 use kc_crypto::{DecryptionKey, EncryptedJwe, JwkSet, generate_key, hash_secret};
 use kc_media::MediaType;
-use kc_model::vocabulary::{claim, scope};
+use kc_model::vocabulary::{account, claim, scope};
 use kc_model::{
     AssertionGrantSettings, AssertionGrants, Client, ClientAuthentication, ClientEncryption,
     ClientId, ClientSecret, ContentEncryptionAlgorithm, EncryptionAlgorithm, FederatedIdentity,
@@ -22,6 +22,7 @@ use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use tower::ServiceExt;
+use uuid::Uuid;
 
 const TENANT: &str = "acme";
 const REALM_NAME: &str = "main";
@@ -111,7 +112,8 @@ async fn server(idp: &FakeIdp, encryption: ClientEncryption) -> (Router, UserId)
                 hash: hash_secret(CLIENT_SECRET),
                 expires_at: None,
             },
-        ))),
+        )))
+        .with_full_scope(),
         |client, (id, binding)| client.with_scope(*id, *binding),
     );
     let user = User::new(
@@ -124,6 +126,14 @@ async fn server(idp: &FakeIdp, encryption: ClientEncryption) -> (Router, UserId)
     let provider = tx.identity_providers().create(provider).await.unwrap();
     tx.clients().create(client).await.unwrap();
     let user = tx.users().create(user).await.unwrap();
+    tx.users()
+        .grant_role(
+            realm.context(),
+            user.id,
+            built_in_client_role(realm.id, account::CLIENT_ID, account::role::MANAGE_ACCOUNT),
+        )
+        .await
+        .unwrap();
     tx.federated_identities()
         .create(FederatedIdentity::new(
             realm.context(),
@@ -234,6 +244,35 @@ async fn assertions_of_a_trusted_provider_are_exchanged_for_tokens() {
     assert_eq!(
         replayed[param::ERROR_DESCRIPTION],
         grant_assertion::REPLAYED
+    );
+}
+
+#[tokio::test]
+async fn sessions_of_assertions_do_not_count_as_recent_logins() {
+    let idp = upstream().await;
+    let (app, _) = server(&idp, ClientEncryption::default()).await;
+    let (status, issued) = send(&app, exchange(&idp.assertion(SUBJECT, TOKEN_ENDPOINT))).await;
+    assert_eq!(status, StatusCode::OK, "{issued}");
+    let token = issued["access_token"].as_str().unwrap();
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::delete(format!("{REALM}/account/v1/credentials/{}", Uuid::new_v4()))
+                .header(
+                    AUTHORIZATION,
+                    format!("{}{}{token}", scheme::BEARER, separator::SCHEME),
+                )
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        response.headers()[WWW_AUTHENTICATE],
+        r#"Bearer error="insufficient_user_authentication", max_age="300""#
     );
 }
 
