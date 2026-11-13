@@ -49,7 +49,7 @@ pub use self::impersonation::ImpersonationConfig;
 pub use self::jobs::{JobsConfig, OutboxConfig};
 pub use self::listeners::{
     CertificateHeader, ClientCertificateConfig, ForwardedHeader, HttpConfig, ManagementConfig,
-    ProxyConfig, ShutdownConfig, TenancyConfig,
+    ProxyConfig, ShutdownConfig, StrictTransportConfig, TenancyConfig,
 };
 pub use self::outbound::{
     AuthenticationChannelConfig, BackchannelLogoutConfig, BrokeringConfig, ClientJwksConfig,

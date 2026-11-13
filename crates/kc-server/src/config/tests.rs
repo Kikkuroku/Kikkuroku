@@ -681,3 +681,34 @@ fn the_theme_directory_is_unset_until_configured() {
         Ok(())
     });
 }
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn hsts_is_on_until_turned_off_with_null() {
+    Jail::expect_with(|jail| {
+        assert_eq!(
+            ServerConfig::default().http.strict_transport_security,
+            Some(StrictTransportConfig::default())
+        );
+        jail.set_env("KC_HTTP__STRICT_TRANSPORT_SECURITY__MAX_AGE_SECS", "600");
+        let config: ServerConfig = ServerConfig::figment(None).extract()?;
+        assert_eq!(
+            config.http.strict_transport_security,
+            Some(StrictTransportConfig {
+                max_age_secs: 600,
+                include_subdomains: true,
+            })
+        );
+        jail.clear_env();
+        jail.create_file(
+            "kc.json",
+            r#"{"http": {"strict_transport_security": null}}"#,
+        )?;
+        let config: ServerConfig = ServerConfig::figment(Some(Path::new("kc.json"))).extract()?;
+        assert_eq!(config.http.strict_transport_security, None);
+        Ok(())
+    });
+}

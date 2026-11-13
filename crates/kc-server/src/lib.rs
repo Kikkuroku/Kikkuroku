@@ -1,5 +1,6 @@
 mod account;
 mod admin;
+mod answer_headers;
 mod authentication_channel;
 mod backchannel;
 pub mod bootstrap;
@@ -85,6 +86,9 @@ pub fn app(state: AppState) -> Router {
         tenant_routes
     };
     routes
+        .layer(answer_headers::not_framed())
+        .layer(answer_headers::nosniff())
+        .layer(answer_headers::strict_transport(&state.config().http))
         .layer(from_fn_with_state(state.clone(), proxies::client_address))
         .layer(from_fn(telemetry::http::track))
         .layer(
