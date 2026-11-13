@@ -175,7 +175,7 @@ Not applicable: 6.6.1, 6.6.3.
 
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
-| 7.1.1–7.1.3 | Partly | Timeouts and limits are documented (m5-sessions-events, m21-ha) without a justification against a standard; concurrent sessions are unlimited by default. | `logins_beyond_the_realm_limit_are_denied` |
+| 7.1.1–7.1.3 | Met | Timeouts per session and token, justified against NIST SP 800-63B-4 with their deviations; concurrent sessions unlimited by default, limited per realm or client with denial or the end of the oldest; the federated systems and how their sessions end together ([sessions.md](sessions.md)). | `online_sessions_stop_at_idle_or_max_lifespan`; `logins_beyond_the_realm_limit_are_denied` |
 | 7.2.1–7.2.3 | Met | Sessions are checked on the server; the single sign-on secret has 256 bits, stored hashed. | `browser_login::single_sign_on_cookies_open_only_the_session_holding_their_secret` |
 | 7.2.4 | Met | Authenticating again in a single sign-on session gives it a new secret and the browser a new cookie; the old cookie signs nobody in. | `journeys::authenticating_again_replaces_the_single_sign_on_cookie` |
 | 7.3.1, 7.3.2 | Met by configuration | Idle (30 minutes) and absolute (10 hours) session timeouts. | `online_sessions_stop_at_idle_or_max_lifespan`; `new_realm_has_secure_defaults` |
@@ -183,7 +183,7 @@ Not applicable: 6.6.1, 6.6.3.
 | 7.4.3 | Met | A new password, a new factor and a removed one offer to end the other sessions (checked by default); the account API ends them on request too. | `journeys::a_new_password_signs_the_user_out_of_other_browsers_when_asked`; `required_actions::a_new_otp_signs_the_user_out_elsewhere_when_asked`; `sessions::users_end_one_session_or_every_other` |
 | 7.4.5 | Met | Admins end a session, every session of a user, or, with the realm's `revokedBefore`, every session of the realm: tokens issued before are refused, and single sign-on cookies of sessions authenticated before sign nobody in. | `single_sessions_are_ended_by_id`; `journeys::a_revocation_ends_single_sign_on_until_the_user_signs_in_again` |
 | 7.5.1, 7.5.2 | Met | Removing credentials, deleting the account, a new e-mail address and ending another session need a recent login (and the realm's level when set). | `account_api::deletion::sensitive_operations_ask_for_a_step_up_the_session_lacks`; `account_api::profile::new_e_mail_addresses_ask_for_a_step_up_the_session_lacks`; `account_api::sessions::ending_other_sessions_asks_for_a_step_up_the_session_lacks` |
-| 7.6.1 | Partly | `max_age` and `prompt=login`; client sessions end with the user's; not documented against federated sessions. | `max_age_and_prompt_login_authenticate_again` |
+| 7.6.1 | Met | Client sessions live within the user session; clients force a login with `max_age` and `prompt=login`; logouts reach clients and upstream providers as documented ([sessions.md](sessions.md#federated-sessions)), the provider's own logouts end the sessions it signed in. | `max_age_and_prompt_login_authenticate_again`; `brokering::providers_log_users_out_over_the_back_channel` |
 | 7.6.2 | Met by configuration | Consent per client (`consent_required`, on for anonymously registered clients). | `clients_requiring_consent_ask_once` |
 
 Not applicable: 7.4.4.
