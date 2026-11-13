@@ -137,6 +137,10 @@ repository operation and commit to a `kc_storage::StorageObserver`; the server's
   session and token attributes are still missing here.
 - Logs keep going through the non-blocking writer (plain or JSON); a `DEBUG` event
   `request finished` carries the span fields.
+- No value starts a line of its own: JSON escapes control characters, and the plain format,
+  which writes messages and `%`-recorded values as they are, writes them as escapes (`\n`,
+  `\u{1b}`). Keycloak keeps line breaks out of its event listener's lines only (`sanitize`, on
+  by default); here every line of either format is kept to one.
 - With the `otel` feature and `telemetry.otlp_endpoint` set, a `tracing-opentelemetry` layer sends
   spans in batches over OTLP/gRPC (`tonic`, plain HTTP/2; TLS to the collector is not enabled).
   The span is named `{method} {route}` with kind `server` and status `error` on 5xx; status and
