@@ -141,7 +141,7 @@ mod tests {
         serde_json::from_value(claims).unwrap()
     }
 
-    fn checked(claims: LogoutTokenClaims) -> BrokerResult<BrokerMatch> {
+    fn checked(claims: LogoutTokenClaims) -> BrokerResult<VerifiedLogout> {
         check(
             claims,
             &Expected {
