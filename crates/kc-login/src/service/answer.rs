@@ -1,5 +1,6 @@
 use kc_authn::vocabulary::field;
 use kc_authn::{Form, Message};
+use kc_core::security_log;
 use kc_model::realm::RememberMe;
 use kc_model::{AuthenticationSession, AuthenticationSessionId, Client};
 
@@ -46,7 +47,10 @@ impl LoginService {
             Err(login) => return Ok(login),
         };
         match posted.freshness(&session) {
-            Freshness::Forged => Ok(Login::error(Message::InvalidRequest)),
+            Freshness::Forged => {
+                security_log::record(security_log::kind::FORGED_FORM);
+                Ok(Login::error(Message::InvalidRequest))
+            }
             Freshness::Stale => self.again(browser, &client, session).await,
             Freshness::Current if form.get(login_field::RESTART).is_some() => {
                 Box::pin(self.restart(browser, &client, session)).await

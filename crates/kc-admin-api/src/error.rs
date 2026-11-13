@@ -2,11 +2,12 @@ use std::borrow::Cow;
 use std::error::Error;
 use std::fmt;
 
-use axum::Json;
 use axum::http::header::{CONTENT_TYPE, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use kc_core::PasswordChangeError;
+use kc_core::security_log::Refusal;
 use kc_crypto::CryptoError;
 use kc_media::MediaType;
 use kc_model::{FieldPath, Invalid, Refusals, Refused, Violation};
@@ -320,6 +321,12 @@ impl From<Denied> for AdminError {
 impl IntoResponse for AdminError {
     fn into_response(self) -> Response {
         let status = self.0.kind.status();
+        let refusal = matches!(
+            self.0.kind,
+            AdminErrorKind::Unauthenticated | AdminErrorKind::Forbidden
+        )
+        .then(|| Refusal::new(self.0.code.as_deref().unwrap_or(self.0.kind.code())))
+        .map(Extension);
         let body = Json(Problem {
             type_uri: PROBLEM_TYPE,
             title: status.canonical_reason().unwrap_or_default(),
@@ -344,10 +351,14 @@ impl IntoResponse for AdminError {
             .challenge
             .and_then(|challenge| HeaderValue::from_str(challenge).ok())
         {
-            Some(challenge) => {
-                (status, [content_type, (WWW_AUTHENTICATE, challenge)], body).into_response()
-            }
-            None => (status, [content_type], body).into_response(),
+            Some(challenge) => (
+                status,
+                refusal,
+                [content_type, (WWW_AUTHENTICATE, challenge)],
+                body,
+            )
+                .into_response(),
+            None => (status, refusal, [content_type], body).into_response(),
         }
     }
 }

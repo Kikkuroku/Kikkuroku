@@ -10,7 +10,7 @@ use axum::http::header::{AUTHORIZATION, HOST};
 use axum::http::request::Parts;
 use chrono::{TimeDelta, Utc};
 use futures::{StreamExt, TryStreamExt, future, stream};
-use kc_core::{Dispatch, EventPublisher, effective_roles};
+use kc_core::{Dispatch, EventPublisher, effective_roles, security_log};
 use kc_crypto::KeyRing;
 use kc_model::vocabulary::account;
 use kc_model::{
@@ -170,6 +170,7 @@ impl<P: Permission> FromRequestParts<AccountState> for AccountRequest<P> {
             registry: state.mappers(),
         };
         let token = active_access_token(&ctx, token).await?;
+        security_log::record_actor(&token.user.id);
         if !token.claims.aud.contains(account::CLIENT_ID) || token.user.is_service_account() {
             return Err(AccountError::invalid_token());
         }
