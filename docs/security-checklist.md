@@ -274,7 +274,7 @@ Not applicable: 11.4.4.
 | 14.2.2, 14.3.2 | Met | Token, user info and introspection answers, login pages and every admin and account API answer carry `Cache-Control: no-store`. | `client_credentials_tokens_can_be_introspected_and_revoked`; `api_answers_are_not_cached` |
 | 14.2.3 | Met | Pages load nothing from other origins. | `csp::pages_allow_only_their_own_scripts_and_styles` |
 | 14.2.4 | Met by configuration | As documented (`docs/data-protection.md`); the purge job deletes expired invitations and lockout records that no longer count; events are kept for the realm's expiration, without one for good. | `login_failures` and `organization_invitations` storage contract tests |
-| 14.3.1 | Partly | Logout clears the cookies; no `Clear-Site-Data`. | `logout::hinted_logout_redirects_with_state_and_clears_the_cookie` |
+| 14.3.1 | Met | Nothing authenticated stays in the browser: logout clears the `HttpOnly` cookies, pages and API answers are `no-store`, and no page uses browser storage. `Clear-Site-Data` is not sent: its `cookies` type clears the whole registrable domain, other realms and applications on it included. | `logout::hinted_logout_redirects_with_state_and_clears_the_cookie`; `api_answers_are_not_cached` |
 | 14.3.3 | Met | Only `HttpOnly` cookies; no browser storage. | |
 
 ### V15 Secure Coding and Architecture
@@ -295,7 +295,7 @@ Not applicable: 15.3.6.
 
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
-| 16.1.1 | Partly | Log sinks are documented (m10-observability), not their retention or access. | |
+| 16.1.1 | Met | One inventory of logs, traces, metrics, stored events and event deliveries: what each records, its format, where it is stored, who reads it and for how long it is kept; the platform's retention and access are the operator's ([logging.md](logging.md)). | |
 | 16.2.1 | Met | Stored events and the `log` listener's lines carry the address, session and actor; security events their address and path, the span the route, tenant, realm and request id. | `tracing::request_spans_carry_their_context_and_refusals_reach_the_security_log` |
 | 16.2.2–16.2.5 | Met | UTC timestamps, documented sinks, JSON format in the chart, redacted `Debug`. | `debug_output_is_redacted` |
 | 16.3.1 | Met by configuration | Login events stored per realm, or logged by the `log` listener (both off by default); metrics always. | |
