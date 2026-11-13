@@ -61,7 +61,8 @@ pub struct Completed {
 }
 
 /// The user session the browser is signed in with after the login: the reused single sign-on
-/// session, refreshed, or a new one.
+/// session, refreshed, or a new one. A login that authenticated the user gives a reused session
+/// the new browser secret, so the cookie from before stops signing anyone in.
 pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserSession> {
     let Completion {
         tx,
@@ -83,6 +84,10 @@ pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserS
                     .cloned()
                     .or_else(|| sso.user_agent.clone()),
                 notes: merged(&sso.notes, completion.user_session_notes),
+                browser: match completion.sign_in {
+                    SignIn::SingleSignOn => sso.browser.clone(),
+                    SignIn::StepUp(_) | SignIn::Fresh(_) => Some(completion.browser.clone()),
+                },
                 ..sso
                     .clone()
                     .refreshed(now, expires_at)

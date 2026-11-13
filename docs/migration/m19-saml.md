@@ -272,7 +272,7 @@ realm's RSA-OAEP keys, see [M3](m3-crypto.md#realm-encryption-keys-m19).
 ### Identity provider metadata
 
 `GET /realms/{realm}/protocol/saml/descriptor` (`kc-saml`, `IdentityProvider::descriptor`)
-serves `application/samlmetadata+xml`: an `md:EntityDescriptor` with one
+serves `application/samlmetadata+xml; charset=utf-8`: an `md:EntityDescriptor` with one
 `md:IDPSSODescriptor`.
 
 | Keycloak (`SamlService.getDescriptor`, `IDPMetadataDescriptor`) | keycloak-rs |
