@@ -15,8 +15,8 @@ use kc_crypto::KeyRing;
 use kc_model::vocabulary::account;
 use kc_model::{
     AuthenticationLevel, Client, ClientAddress, ClientIdentifier, EventId, EventKind, LoginEvent,
-    Realm, RealmName, ResolvedTenant, RoleContainer, Tenant, TenantAddress, Timestamp, User,
-    UserSession, SessionOrigin,
+    Realm, RealmName, ResolvedTenant, RoleContainer, SessionOrigin, Tenant, TenantAddress,
+    Timestamp, User, UserSession,
 };
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use kc_oidc::vocabulary::{scheme, separator};

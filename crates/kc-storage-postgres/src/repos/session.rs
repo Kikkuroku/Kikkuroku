@@ -5,8 +5,7 @@ use async_trait::async_trait;
 use kc_model::{
     Alias, Assurance, BrokerSession, ClientId, ClientScopeId, ClientSession, EntityKind,
     Impersonation, RealmContext, RefreshTokenState, SecretHash, SessionKind, SessionOrigin,
-    StringMap, Timestamp,
-    UserAgent, UserId, UserSession, UserSessionId,
+    StringMap, Timestamp, UserAgent, UserId, UserSession, UserSessionId,
 };
 use kc_storage::{
     BrokerMatch, BrokerSessions, ClientSessionRepository, Page, SessionQuery, StorageError,
