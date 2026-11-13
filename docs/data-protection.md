@@ -57,8 +57,8 @@ startup.
 | Consents | `user_consents` | With the user or the client |
 | Links to identity providers: subject and username there; the upstream session | `federated_identities`, `user_sessions` | With the user or the link |
 | LDAP users | Imported as users with the entry's UUID; no DN, no password | When the entry or the provider goes |
-| Lockout records: counts, last failure and its address | `login_failures` | At the next successful login, by an admin, with the user |
-| Invitations: e-mail, names | `organization_invitations` | When accepted, revoked or replaced, with the organization |
+| Lockout records: counts, last failure and its address | `login_failures` | At the next successful login, by an admin, with the user, or by the purge job once they no longer count: the last failure older than the realm's `failure_reset` and no lock left (kept under a lockout that is permanent from the first lock) |
+| Invitations: e-mail, names | `organization_invitations` | When accepted, revoked or replaced, with the organization, or by the purge job once expired |
 | Mails being sent: recipient; subject and body sealed | `outgoing_emails` | When sent or given up |
 | Events being delivered | `outgoing_events` | When delivered or given up |
 
@@ -83,7 +83,5 @@ Logs and traces:
 
 ## Open
 
-- **Expired invitations:** never purged.
-- **Lockout records:** not purged while the user lives; they keep the last failure's address.
 - **Events:** kept without limit unless the realm sets an expiration. That is Keycloak's
   default too.

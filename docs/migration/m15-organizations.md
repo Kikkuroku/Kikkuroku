@@ -133,7 +133,9 @@ registered redirect URIs are trusted.
   instead). An expired invitation for the address is replaced.
 - Invitations last as long as action links an administrator sends
   (`tokens.actionTokens.adminIssuedSeconds`); resending renews pending and expired ones alike.
-  Revoking deletes the invitation, which makes its links useless.
+  Revoking deletes the invitation, which makes its links useless. The purge job deletes expired
+  invitations: an expired one is listed until the next run, and inviting the address again
+  after it makes a new invitation.
 - The admin API queues invitations through the `InvitationDelivery` port in the request's
   transaction and flushes it after the commit. The server renders them into the e-mail outbox
   (see [m11-email.md](m11-email.md)), sent through the realm's mail settings, in the invitee's language when they have an
