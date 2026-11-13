@@ -6,7 +6,7 @@ use crate::random::random_bytes;
 use crate::secret::{hash_secret, verify_secret};
 use crate::vocabulary::recovery::{CODE_BYTES, GROUP_LEN, GROUP_SEPARATOR};
 
-/// `count` new recovery codes: 80 random bits each, base32 in dash-separated groups of four.
+/// `count` new recovery codes: 136 random bits each, base32 in dash-separated groups of four.
 /// They are high-entropy secrets, so [`hash_recovery_code`] can store them unsalted.
 pub fn generate_recovery_codes(count: usize) -> CryptoResult<Vec<Secret>> {
     (0..count)
@@ -48,8 +48,8 @@ mod tests {
         let codes = generate_recovery_codes(12).unwrap();
         assert_eq!(codes.len(), 12);
         let first = codes[0].expose();
-        assert_eq!(first.len(), 19);
-        assert_eq!(first.matches(GROUP_SEPARATOR).count(), 3);
+        assert_eq!(first.len(), 34);
+        assert_eq!(first.matches(GROUP_SEPARATOR).count(), 6);
         assert!(codes[1..].iter().all(|code| code.expose() != first));
         let hash = hash_recovery_code(first);
         assert!(verify_recovery_code(&hash, &first.to_lowercase()));
