@@ -21,9 +21,8 @@ use kc_model::vocabulary::{audience, management, scope};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientIdentifier, ClientSecret, ClientSession,
     DomainName, GrantType, OidcSettings, Realm, RealmId, RealmName, RoleContainer, ScopeBinding,
-    SessionKind,
-    StoredSecret, Tenant, TenantAddress, TenantId, TenantName, User, UserId, UserOrigin,
-    UserSession, UserSessionId,
+    SessionKind, StoredSecret, Tenant, TenantAddress, TenantId, TenantName, User, UserId,
+    UserOrigin, UserSession, UserSessionId,
 };
 use kc_oidc::{AccessToken, Claims, StoredKeys, sign};
 use kc_storage::{Page, Store};

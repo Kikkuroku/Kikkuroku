@@ -265,12 +265,13 @@ async fn only_realm_admins_let_clients_reach_the_admin_api() {
     let admin = harness.admin().await;
     let manager = harness.token(TENANT, REALM, &[role::MANAGE_CLIENTS]).await;
     let admin_api = admin_api_scope(&harness, &admin).await;
-    let bound = json!({"clientId": "app", "clientScopes": {admin_api.clone(): "default"}});
+    let mut bound = confidential_client("app");
+    bound["clientScopes"] = json!({admin_api.clone(): "default"});
     let refused = harness.post(&admin_path("/clients"), &manager, bound).await;
     assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
     assert_eq!(refused.body["code"], REALM_ADMIN_ONLY);
 
-    let app = created_id(&harness, &manager, "/clients", json!({"clientId": "app"})).await;
+    let app = created_id(&harness, &manager, "/clients", confidential_client("app")).await;
     let path = admin_path(&format!("/clients/{app}"));
     let mut bound = harness.get(&path, &manager).await.body;
     bound["clientScopes"][admin_api.as_str()] = json!("optional");
@@ -282,7 +283,11 @@ async fn only_realm_admins_let_clients_reach_the_admin_api() {
     let mut described = bound;
     described["description"] = json!("bound by a realm admin");
     let kept = harness.put(&path, &manager, described).await;
-    assert_eq!(kept.status, StatusCode::OK, "a binding kept is no new grant");
+    assert_eq!(
+        kept.status,
+        StatusCode::OK,
+        "a binding kept is no new grant"
+    );
 }
 
 #[tokio::test]
@@ -297,13 +302,19 @@ async fn only_realm_admins_change_the_admin_api_scope_and_hand_it_out() {
     let admin_cli = harness
         .get(&admin_path("/clients?clientId=admin-cli"), &admin)
         .await;
-    let admin_cli = admin_cli.body["items"][0]["id"].as_str().unwrap().to_owned();
+    let admin_cli = admin_cli.body["items"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let audience = json!({"mapping": {"type": "custom_audience", "audience": "elsewhere"}});
     let mut renamed = harness.get(&scope, &admin).await.body;
     renamed["name"] = json!("not-admin-api");
     for (path, body) in [
         (scope.clone(), Some(renamed)),
-        (format!("{scope}/protocol-mappers/elsewhere"), Some(audience.clone())),
+        (
+            format!("{scope}/protocol-mappers/elsewhere"),
+            Some(audience.clone()),
+        ),
         (
             admin_path(&format!("/clients/{admin_cli}/protocol-mappers/elsewhere")),
             Some(audience),
@@ -324,7 +335,12 @@ async fn only_realm_admins_change_the_admin_api_scope_and_hand_it_out() {
             Some(body) => harness.put(&path, &manager, body).await,
             None => harness.delete(&path, &manager).await,
         };
-        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{path}: {}", refused.body);
+        assert_eq!(
+            refused.status,
+            StatusCode::FORBIDDEN,
+            "{path}: {}",
+            refused.body
+        );
         assert_eq!(refused.body["code"], REALM_ADMIN_ONLY, "{path}");
     }
 }
