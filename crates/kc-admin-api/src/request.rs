@@ -8,7 +8,7 @@ use axum::http::header::HOST;
 use axum::http::request::Parts;
 use chrono::Utc;
 use futures::{StreamExt, TryStreamExt, future, stream};
-use kc_core::{Dispatch, Reference, StoredFacts};
+use kc_core::{Dispatch, Reference, StoredFacts, security_log};
 use kc_model::validation::validated;
 use kc_model::{
     AdminEvent, AdminOperation, AdminResource, ClientAddress, EventId, EventKind, FieldPath,
@@ -375,6 +375,7 @@ async fn authorized<P: Permission, S: Scope>(
         realm: &issuing_realm,
     };
     let actor = authenticate(state, addressed, token, now, ip_address).await?;
+    security_log::record_actor(&actor.user_id);
     let tenant = tenant.ok_or_else(AdminError::not_found)?;
     let tx = state.store().begin(tenant.context()).await?;
     let scope = S::load(tx.as_ref(), &tenant, &params, state.tenancy()).await?;

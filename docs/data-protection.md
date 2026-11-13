@@ -20,7 +20,7 @@ keeps tenants apart, and deleting a tenant deletes its rows and its data keys.
 | **At rest** | Sealed with AES-256-GCM-SIV under a per-tenant data key that a key encryption key outside the database wraps, or hashed when only a check is needed | Plain columns; the database's volume encrypted by the platform. Mails waiting to be sent are sealed | Plain columns |
 | **In transit** | TLS, as the realm's `tls` setting requires; codes and tokens in URLs only where a protocol puts them there, used once | TLS | TLS |
 | **Access** | Write-only in every API; never answered | Admin roles (`view-users`, `view-events`, organization admins), the person through the account API, clients through the scopes and mappers the person consented to | Admin roles |
-| **Logs and traces** | Never; `Debug` output redacted | User ids, not addresses or profile fields (exceptions below) | Ids and names |
+| **Logs and traces** | Never; `Debug` output redacted | User ids, not profile fields; addresses only in security events (exceptions below) | Ids and names |
 | **Caches** | Realm keys and settings for 5 minutes, opened in memory; no credentials | Users for 30 seconds; no sessions | 5 minutes |
 | **Export** | Only with `secrets=true`, which only realm admins may use; realm keys, OTP seeds, passkeys and identity provider tokens never | Only with `users=true` | Always |
 | **Retention** | With their owner | Below | Until changed |
@@ -76,8 +76,12 @@ What leaves the server, to whom:
   person.
 
 Logs and traces:
-- **Request spans and metrics:** they carry the route's template, not its path, and no address
-  or user. Tenant and realm ids appear in metrics only when the operator turns that on.
+- **Request spans and metrics:** they carry the route's template, not its path. Tenant and realm
+  ids appear in metrics only when the operator turns that on. Spans of admin and account API
+  requests name the actor, a user id, and so do exported traces.
+- **Security events** (target `security`): refused requests with their path and the client's
+  address; forged and foreign login answers. They are what an investigation starts from, so
+  they keep the address; their retention is the log collector's.
 - **Exceptions:** the bootstrap admin's username at startup, and an LDAP username when its
   import fails.
 

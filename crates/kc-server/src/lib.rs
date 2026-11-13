@@ -89,6 +89,7 @@ pub fn app(state: AppState) -> Router {
         .layer(answer_headers::not_framed())
         .layer(answer_headers::nosniff())
         .layer(answer_headers::strict_transport(&state.config().http))
+        .layer(from_fn(telemetry::log_refusals))
         .layer(from_fn_with_state(state.clone(), proxies::client_address))
         .layer(from_fn(telemetry::http::track))
         .layer(

@@ -331,8 +331,9 @@ The analysis behind this entry found and fixed the following.
 - **Quotas under concurrency.** Creations racing in other transactions may pass a quota by the
   few that race.
 - **`If-Match` is optional.** A change without it applies to whatever version is current.
-- **Audit.** Reads, refusals, failures and exports (with secrets too) leave no admin event, nor
-  do federation syncs, removals and unlinks. An admin acting in an impersonation session is
+- **Audit.** Reads, failures and exports (with secrets too) leave no admin event, nor do
+  federation syncs, removals and unlinks. Refusals are security events in the log, not admin
+  events. An admin acting in an impersonation session is
   recorded as the impersonated user.
 - **Outbound requests** go direct, without a proxy; SMTP tries only the first allowed address of
   its server.

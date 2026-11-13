@@ -18,6 +18,7 @@ pub mod quotas;
 pub mod references;
 pub mod registration;
 pub mod roles;
+pub mod security_log;
 pub mod service_account;
 pub mod sessions;
 pub mod user_profile;

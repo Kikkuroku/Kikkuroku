@@ -1,6 +1,7 @@
 use axum::http::HeaderMap;
 use axum::http::header::ORIGIN;
 use chrono::Utc;
+use kc_core::security_log;
 use kc_crypto::x509::KeyPurpose;
 use kc_login::Browser;
 use kc_model::realm::ThemeSettings;
@@ -124,8 +125,17 @@ impl Site {
     /// The request comes from the realm's own pages, or says nothing about where it comes from
     /// (neither `Origin` nor fetch metadata, as from clients other than browsers). Without an
     /// `Origin`, or with an opaque one (sent when the referrer policy hides it), it counts only
-    /// when the browser's fetch metadata says the request is same-origin.
+    /// when the browser's fetch metadata says the request is same-origin. Other requests are
+    /// security events.
     pub(in crate::routes) fn same_origin(&self, headers: &HeaderMap) -> bool {
+        let same = self.posted_from_own_pages(headers);
+        if !same {
+            security_log::record(security_log::kind::FOREIGN_ORIGIN);
+        }
+        same
+    }
+
+    fn posted_from_own_pages(&self, headers: &HeaderMap) -> bool {
         let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
         let site = header(fetch_metadata::SITE);
         match header(ORIGIN.as_str()) {
