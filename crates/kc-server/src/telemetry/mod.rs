@@ -1,6 +1,8 @@
 //! Metrics, request tracing and the hooks handlers call to count domain events. Metric labels
 //! have bounded values: never tenant, realm, client or user identifiers.
 
+#[cfg(feature = "otel")]
+mod collector_tls;
 #[cfg(feature = "wasm")]
 mod components;
 mod events;

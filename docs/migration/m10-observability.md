@@ -142,7 +142,10 @@ repository operation and commit to a `kc_storage::StorageObserver`; the server's
   `\u{1b}`). Keycloak keeps line breaks out of its event listener's lines only (`sanitize`, on
   by default); here every line of either format is kept to one.
 - With the `otel` feature and `telemetry.otlp_endpoint` set, a `tracing-opentelemetry` layer sends
-  spans in batches over OTLP/gRPC (`tonic`, plain HTTP/2; TLS to the collector is not enabled).
+  spans in batches over OTLP/gRPC (`tonic`). An `https` endpoint is reached over TLS (rustls),
+  its certificate verified against the Mozilla root store and the certificate authorities of the
+  PEM file `telemetry.otlp_trust_anchors`, read at startup; a file without certificates stops
+  the start. An `http` endpoint gets plain HTTP/2, for collectors on the same host or network.
   The span is named `{method} {route}` with kind `server` and status `error` on 5xx; status and
   latency are recorded as signed integers because the exporter turns unsigned ones into strings.
   At shutdown the provider is flushed on a blocking thread. Without the feature a configured

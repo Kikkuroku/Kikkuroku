@@ -2690,12 +2690,14 @@ dependencies = [
  "proptest",
  "rcgen",
  "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "testcontainers-modules",
  "tokio",
  "tokio-stream",
  "tokio-util",
+ "tonic",
  "tower",
  "tower-http 0.7.1",
  "tracing",
@@ -5164,11 +5166,13 @@ dependencies = [
  "socket2",
  "sync_wrapper",
  "tokio",
+ "tokio-rustls",
  "tokio-stream",
  "tower",
  "tower-layer",
  "tower-service",
  "tracing",
+ "webpki-roots",
 ]
 
 [[package]]

@@ -87,10 +87,12 @@ pub(crate) fn record_realm(tenant: &TenantName, realm: &RealmName) {
 }
 
 /// Installs the global `tracing` subscriber: logs to `writer` and, with the `otel` feature and
-/// `telemetry.otlp_endpoint` set, spans to an OTLP collector. Runs inside the tokio runtime.
+/// `telemetry.otlp_endpoint` set, spans to an OTLP collector, trusting the certificate
+/// authorities of `anchors` (PEM) besides the Mozilla root store. Runs inside the tokio runtime.
 pub fn init_tracing(
     log: &LogConfig,
     telemetry: &TelemetryConfig,
+    anchors: Option<&[u8]>,
     writer: NonBlocking,
 ) -> Result<Tracing, TelemetryError> {
     let logs = tracing_subscriber::fmt::layer().with_writer(writer);
@@ -105,13 +107,13 @@ pub fn init_tracing(
     let provider = telemetry
         .otlp_endpoint
         .as_ref()
-        .map(|endpoint| otel::provider(endpoint, telemetry.sample_ratio.get()))
+        .map(|endpoint| otel::provider(endpoint, telemetry.sample_ratio.get(), anchors))
         .transpose()?;
     #[cfg(feature = "otel")]
     let subscriber = subscriber.with(provider.as_ref().map(otel::layer));
     subscriber.try_init().map_err(TelemetryError::subscriber)?;
     #[cfg(not(feature = "otel"))]
-    if telemetry.otlp_endpoint.is_some() {
+    if telemetry.otlp_endpoint.is_some() || anchors.is_some() {
         tracing::warn!("telemetry.otlp_endpoint ignored: built without the `otel` feature");
     }
     Ok(Tracing {

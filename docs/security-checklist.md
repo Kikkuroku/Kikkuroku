@@ -249,7 +249,7 @@ Not applicable: 11.4.4.
 | 12.1.1, 12.1.2 | Met by configuration | Outbound TLS 1.2 and 1.3 with forward-secret AEAD suites (rustls); inbound TLS is the proxy's. | |
 | 12.1.3 | Met by configuration | Client certificates from trusted proxies, against `client_certificates.trust_anchors`. | `oidc::clients_authenticate_with_certificates_from_trusted_proxies` |
 | 12.2.1, 12.2.2 | Met | Realms refuse plain HTTP from external clients (or all); HSTS by default; TLS at the ingress. | `tls_requirement::plain_http_from_external_clients_is_refused` |
-| 12.3.1–12.3.4 | Partly | Outbound HTTP, SMTP and LDAP verify certificates when they use TLS, but some connections may go without it: LDAP and SMTP as realms configure them, PostgreSQL as its URL says (`sslmode`), OTLP export and the management listener in plain text. | `plain_http_is_refused_unless_allowed`; `starttls_servers_are_verified_against_the_trust_anchors`; `directory::tls_connections_trust_the_given_certificates` |
+| 12.3.1–12.3.4 | Partly | Outbound HTTP, SMTP and LDAP verify certificates when they use TLS, but some connections may go without it: LDAP and SMTP as realms configure them, PostgreSQL as its URL says (`sslmode`), OTLP export to an `http` endpoint, and the management listener in plain text. | `plain_http_is_refused_unless_allowed`; `starttls_servers_are_verified_against_the_trust_anchors`; `directory::tls_connections_trust_the_given_certificates`; `collector_tls::tests::collectors_are_reached_over_tls_trusting_the_configured_authorities` |
 
 ### V13 Configuration
 

@@ -1,7 +1,7 @@
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use opentelemetry::propagation::{Extractor, Injector, TextMapPropagator as _};
 use opentelemetry::trace::{TraceContextExt as _, TraceId, TracerProvider as _};
-use opentelemetry_otlp::{SpanExporter, WithExportConfig};
+use opentelemetry_otlp::{SpanExporter, WithExportConfig, WithTonicConfig};
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::propagation::TraceContextPropagator;
 use opentelemetry_sdk::trace::{Sampler, SdkTracer, SdkTracerProvider};
@@ -12,7 +12,9 @@ use tracing_subscriber::registry::LookupSpan;
 use url::Url;
 
 use super::TelemetryError;
+use super::collector_tls::collector_tls;
 use super::trace::field;
+use crate::outbound::HTTPS;
 
 const SERVICE_NAME: &str = "keycloak-rs";
 const TRACER: &str = env!("CARGO_PKG_NAME");
@@ -21,13 +23,22 @@ const ERROR_STATUS: &str = "error";
 const NAME_SEPARATOR: &str = " ";
 
 /// Batches spans to the OTLP/gRPC collector at `endpoint`, sampling `ratio` of the traces no
-/// sampled caller started.
-pub(super) fn provider(endpoint: &Url, ratio: f64) -> Result<SdkTracerProvider, TelemetryError> {
+/// sampled caller started. An `https` collector is reached over TLS, trusting the Mozilla root
+/// store and the certificate authorities of `anchors`.
+pub(super) fn provider(
+    endpoint: &Url,
+    ratio: f64,
+    anchors: Option<&[u8]>,
+) -> Result<SdkTracerProvider, TelemetryError> {
     let exporter = SpanExporter::builder()
         .with_tonic()
-        .with_endpoint(endpoint.as_str())
-        .build()
-        .map_err(TelemetryError::exporter)?;
+        .with_endpoint(endpoint.as_str());
+    let exporter = if endpoint.scheme() == HTTPS {
+        exporter.with_tls_config(collector_tls(anchors))
+    } else {
+        exporter
+    };
+    let exporter = exporter.build().map_err(TelemetryError::exporter)?;
     Ok(SdkTracerProvider::builder()
         .with_batch_exporter(exporter)
         .with_sampler(Sampler::ParentBased(Box::new(Sampler::TraceIdRatioBased(
