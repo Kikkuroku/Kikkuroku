@@ -18,7 +18,6 @@ pub struct HttpConfig {
     pub proxies: ProxyConfig,
     /// `Strict-Transport-Security` on answers that set none, when `public_url` is https;
     /// `null` leaves it to the proxy in front.
-    #[serde(default = "default_strict_transport")]
     pub strict_transport_security: Option<StrictTransportConfig>,
 }
 
@@ -28,13 +27,9 @@ impl Default for HttpConfig {
             bind: SocketAddr::from((defaults::BIND_ADDRESS, defaults::PORT)),
             public_url: PublicUrl::localhost(defaults::PORT),
             proxies: ProxyConfig::default(),
-            strict_transport_security: default_strict_transport(),
+            strict_transport_security: Some(StrictTransportConfig::default()),
         }
     }
-}
-
-fn default_strict_transport() -> Option<StrictTransportConfig> {
-    Some(StrictTransportConfig::default())
 }
 
 /// What `Strict-Transport-Security` asks of browsers: to reach the host, and with
