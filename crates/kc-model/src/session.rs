@@ -44,6 +44,8 @@ pub struct UserSession {
     /// Hash of the secret in the browser's single sign-on cookie; without it no browser signs
     /// in with the session.
     pub browser: Option<SecretHash>,
+    /// Whether a login of this server authenticated the user in the session.
+    pub origin: SessionOrigin,
 }
 
 /// A browser's `User-Agent` header as sessions keep it: trimmed, at most
@@ -100,6 +102,7 @@ impl UserSession {
             impersonated_by: None,
             impersonating: None,
             browser: None,
+            origin: SessionOrigin::Grant,
         }
     }
 
@@ -159,11 +162,13 @@ impl UserSession {
             SignIn::StepUp(assurance) => Self {
                 authenticated_at: now,
                 assurance: self.assurance.merged(assurance),
+                origin: SessionOrigin::Login,
                 ..self
             },
             SignIn::Fresh(assurance) => Self {
                 authenticated_at: now,
                 assurance,
+                origin: SessionOrigin::Login,
                 ..self
             },
         }
@@ -185,6 +190,18 @@ pub enum SignIn {
     StepUp(Assurance),
     /// Authenticated afresh: only what this login proved counts.
     Fresh(Assurance),
+}
+
+/// How a session came to be: a login of this server authenticated the user in it, or a grant
+/// started it on someone else's word (an identity provider's assertion, an authentication
+/// channel, an administrator impersonating, an exchanged token). Sessions stored before this
+/// was recorded read as logins.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionOrigin {
+    #[default]
+    Login,
+    Grant,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -311,6 +328,26 @@ mod tests {
                 .count(),
             MAX_USER_AGENT_CHARS
         );
+    }
+
+    #[test]
+    fn sessions_count_as_logins_once_a_login_authenticated_the_user_in_them() {
+        let now = Utc::now();
+        let started = session(now);
+        assert_eq!(started.origin, SessionOrigin::Grant);
+        assert_eq!(
+            started.clone().signed_in(SignIn::SingleSignOn, now).origin,
+            SessionOrigin::Grant
+        );
+        for sign_in in [
+            SignIn::Fresh(Assurance::default()),
+            SignIn::StepUp(Assurance::default()),
+        ] {
+            assert_eq!(
+                started.clone().signed_in(sign_in, now).origin,
+                SessionOrigin::Login
+            );
+        }
     }
 
     #[test]

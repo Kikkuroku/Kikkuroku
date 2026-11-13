@@ -16,7 +16,7 @@ use kc_model::vocabulary::account;
 use kc_model::{
     AuthenticationLevel, Client, ClientAddress, ClientIdentifier, EventId, EventKind, LoginEvent,
     Realm, RealmName, ResolvedTenant, RoleContainer, Tenant, TenantAddress, Timestamp, User,
-    UserSession,
+    UserSession, SessionOrigin,
 };
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use kc_oidc::vocabulary::{scheme, separator};
@@ -304,12 +304,17 @@ impl<P> AccountRequest<P> {
     }
 }
 
-/// Fails unless the token's session authenticated the user recently enough and, when the
-/// realm asks for a level, reached it within that time.
+/// Fails unless a login of this server authenticated the user in the token's session recently
+/// enough and, when the realm asks for a level, reached it within that time. Sessions grants
+/// started (JWT bearer, CIBA, impersonation, token exchange) never count.
 fn stepped_up(realm: &Realm, token: &ActiveToken, now: Timestamp) -> Result<(), AccountError> {
     let settings = &realm.account;
     let max_age = settings.reauthentication;
-    let session = token.session.as_ref().map(|(session, _)| session);
+    let session = token
+        .session
+        .as_ref()
+        .map(|(session, _)| session)
+        .filter(|session| session.origin == SessionOrigin::Login);
     let recent = session.is_some_and(|session| {
         TimeDelta::from_std(max_age).is_ok_and(|max_age| now - session.authenticated_at <= max_age)
     });

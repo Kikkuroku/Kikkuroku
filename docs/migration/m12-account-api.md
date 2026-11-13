@@ -43,6 +43,10 @@ build their own pages on the API.
 
 - The check reads the session the token belongs to (`authenticated_at`, the levels reached),
   not claims in the token, so a token whose session stepped up later counts.
+- Only sessions a login of this server authenticated the user in count (`SessionOrigin::Login`).
+  Sessions that grants start never do: JWT bearer, CIBA, impersonation, token exchange. They
+  begin authenticated as far as their tokens go, but nobody proved anything to this server
+  there. Offline sessions keep the origin of the login they came from.
 - Some operations are sensitive for some requests only (`StepUp::WhenSensitive`): replacing the
   profile with a new e-mail address (which recovery and account linking rely on), and ending
   a session other than the token's own, one or every other (OWASP ASVS 7.5.1, 7.5.2).

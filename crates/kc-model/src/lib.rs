@@ -151,7 +151,7 @@ pub use secret::{
     SecretSealing, with_sealing,
 };
 pub use session::{
-    BrokerSession, ClientSession, Impersonation, MAX_USER_AGENT_CHARS, SessionKind, SignIn,
+    BrokerSession, ClientSession, Impersonation, MAX_USER_AGENT_CHARS, SessionKind, SessionOrigin, SignIn,
     UserAgent, UserSession,
 };
 pub use state::{LoginFailures, SingleUseEntry};
