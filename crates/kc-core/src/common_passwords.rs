@@ -1,5 +1,5 @@
 //! Passwords too common to accept: about 97 000 of the most used ones, lowercased and sorted
-//! (`data/common-passwords.txt`, from SecLists and Pwdb-Public under the MIT license).
+//! (`data/common-passwords.txt`, from `SecLists` and `Pwdb-Public` under the MIT license).
 
 use std::sync::LazyLock;
 

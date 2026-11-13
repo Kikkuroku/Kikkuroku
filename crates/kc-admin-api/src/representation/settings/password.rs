@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 
 use kc_model::realm::{CredentialPolicies, PasswordPolicy};
 use kc_model::validation::{Refused, Validated, validated};
-use kc_model::{FieldPath, Invalid, Range, Realm};
+use kc_model::{FieldPath, Invalid, Range, Realm, Rule};
 use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
