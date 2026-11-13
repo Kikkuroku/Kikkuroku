@@ -5,6 +5,7 @@ use kc_model::validation::OutOfRange;
 use kc_model::{Range, Rule, User};
 use regex::Regex;
 
+use crate::common_passwords::is_common;
 use crate::vocabulary::violation::{key, template};
 
 kc_model::violations! {
@@ -25,6 +26,8 @@ kc_model::violations! {
         Pattern = PATTERN,
         /// The password is the current one or one of the previous `history - 1`.
         Reused { history: u32 } = HISTORY,
+        Common = COMMON,
+        ContextWord = CONTEXT_WORD,
     }
 }
 
@@ -88,6 +91,12 @@ pub(crate) fn rule_violations(
         (policy.not_username && login.is_some_and(contains))
             .then_some(PolicyViolation::ContainsUsername),
         (policy.not_email && email.is_some_and(contains)).then_some(PolicyViolation::ContainsEmail),
+        (policy.not_common && is_common(password)).then_some(PolicyViolation::Common),
+        policy
+            .context_words
+            .iter()
+            .any(|word| contains(word))
+            .then_some(PolicyViolation::ContextWord),
         policy
             .pattern
             .as_deref()
@@ -169,6 +178,33 @@ mod tests {
     }
 
     #[test]
+    fn common_passwords_and_the_organization_s_words_are_refused_in_any_case() {
+        let policy = PasswordPolicy {
+            not_common: true,
+            context_words: ["Acme".to_owned(), "roadrunner".to_owned()].into(),
+            ..PasswordPolicy::default()
+        };
+        assert_eq!(
+            password_violations(&policy, "Password1", &jane()),
+            [PolicyViolation::Common]
+        );
+        assert_eq!(
+            password_violations(&policy, "acme-Pass9-x", &jane()),
+            [PolicyViolation::ContextWord]
+        );
+        assert_eq!(
+            password_violations(&policy, "Beep-ROADRUNNER-beep", &jane()),
+            [PolicyViolation::ContextWord]
+        );
+        assert_eq!(password_violations(&policy, "Str0ng-Pass9", &jane()), []);
+        assert_eq!(
+            password_violations(&PasswordPolicy::default(), "Password1", &jane()),
+            [],
+            "without the rules"
+        );
+    }
+
+    #[test]
     fn patterns_match_the_whole_password() {
         let policy = PasswordPolicy {
             pattern: Some("[a-z]+".to_owned()),
@@ -203,6 +239,8 @@ mod tests {
             PolicyViolation::ContainsUsername,
             PolicyViolation::ContainsEmail,
             PolicyViolation::Pattern,
+            PolicyViolation::Common,
+            PolicyViolation::ContextWord,
         ];
         let keys: std::collections::BTreeSet<String> = limited
             .iter()

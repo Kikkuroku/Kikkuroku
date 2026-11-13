@@ -72,6 +72,8 @@ every entity stores `tenant_id` (realm-scoped ones also `realm_id`).
 | `revokeRefreshToken` + `refreshTokenMaxReuse` | `RefreshTokenPolicy::{Reusable, Rotating { max_reuse }}` |
 | `bruteForceProtected`, `permanentLockout`, `maxTemporaryLockouts`, ... | `BruteForceProtection::Enabled(BruteForcePolicy { lockout: Lockout, backoff: Backoff, .. })` |
 | password policy string `length(8) and digits(1)` | typed `PasswordPolicy` |
+| `passwordBlacklist(file)`: a file of forbidden passwords the server operator provides, none by default | `not_common`: about 97 000 of the most common passwords (SecLists and Pwdb-Public, MIT, `kc-core/data`), compared whatever the case; on for new realms (OWASP ASVS 6.2.4) |
+| — | `context_words`: words of the organization (names, products, places; 3 to 64 characters, at most 500) no password may contain, whatever the case (ASVS 6.1.2, 6.2.11); `invalidPasswordContextWordMessage` |
 | OTP `type` + `period`/`initialCounter` | `OtpKind::{Totp { period, code_reusable }, Hotp { initial_counter }}` |
 | `eventsEnabled` + `eventsExpiration`, admin events flags | `Option<LoginEventStorage>`, `Option<AdminEventStorage>` |
 | `internationalizationEnabled` + locales | `Option<Localization>` |

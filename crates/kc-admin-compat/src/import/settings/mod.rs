@@ -197,7 +197,7 @@ mod tests {
     #[test]
     fn refused_settings_stop_the_import() {
         assert!(matches!(
-            document(json!({"passwordPolicy": "passwordBlacklist(top.txt)"})),
+            document(json!({"passwordPolicy": "passwordAge(30)"})),
             Err(Unsettled::Unsupported { .. })
         ));
         assert!(matches!(

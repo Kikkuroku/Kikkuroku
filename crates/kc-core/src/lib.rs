@@ -3,6 +3,7 @@ pub mod authorization;
 pub mod blueprint;
 pub mod brute_force;
 mod client_scopes;
+mod common_passwords;
 mod event_sink;
 pub mod events;
 pub mod holders;

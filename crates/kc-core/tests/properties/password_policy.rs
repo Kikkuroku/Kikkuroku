@@ -5,8 +5,8 @@ use chrono::DateTime;
 use kc_core::{PolicyViolation, password_violations};
 use kc_model::realm::PasswordPolicy;
 use kc_model::{RealmId, TenantContext, TenantId, User, UserId};
-use proptest::option;
 use proptest::prelude::*;
+use proptest::{collection, option};
 
 const PASSWORD: &str = "[a-zA-Z0-9!-/ ]{0,16}|jane[a-z]{0,3}|.{0,12}";
 
@@ -19,6 +19,7 @@ fn policy() -> impl Strategy<Value = PasswordPolicy> {
         (bound(), bound(), bound(), bound(), bound(), bound()),
         any::<bool>(),
         any::<bool>(),
+        (any::<bool>(), collection::btree_set("[a-z]{3,5}", 0..3)),
         option::of(prop_oneof![
             Just(".*".to_owned()),
             Just("[a-z]+".to_owned()),
@@ -26,7 +27,7 @@ fn policy() -> impl Strategy<Value = PasswordPolicy> {
             any::<String>(),
         ]),
     )
-        .prop_map(|(bounds, not_username, not_email, pattern)| {
+        .prop_map(|(bounds, not_username, not_email, (not_common, context_words), pattern)| {
             let (min_length, max_length, min_digits, min_lowercase, min_uppercase, min_special) =
                 bounds;
             PasswordPolicy {
@@ -38,6 +39,8 @@ fn policy() -> impl Strategy<Value = PasswordPolicy> {
                 min_special,
                 not_username,
                 not_email,
+                not_common,
+                context_words,
                 pattern,
                 ..PasswordPolicy::default()
             }
@@ -72,6 +75,12 @@ fn tightened(policy: &PasswordPolicy, extra: &PasswordPolicy) -> PasswordPolicy 
         min_special: policy.min_special.or(extra.min_special),
         not_username: policy.not_username || extra.not_username,
         not_email: policy.not_email || extra.not_email,
+        not_common: policy.not_common || extra.not_common,
+        context_words: policy
+            .context_words
+            .union(&extra.context_words)
+            .cloned()
+            .collect(),
         pattern: policy.pattern.clone().or_else(|| extra.pattern.clone()),
         ..policy.clone()
     }
@@ -103,6 +112,8 @@ proptest! {
                 PolicyViolation::Special { min } => prop_assert_eq!(Some(min), get(policy.min_special)),
                 PolicyViolation::ContainsUsername => prop_assert!(policy.not_username),
                 PolicyViolation::ContainsEmail => prop_assert!(policy.not_email),
+                PolicyViolation::Common => prop_assert!(policy.not_common),
+                PolicyViolation::ContextWord => prop_assert!(!policy.context_words.is_empty()),
                 PolicyViolation::Reused { .. } => prop_assert!(false, "checked by change_password only"),
                 PolicyViolation::Pattern => prop_assert!(policy.pattern.is_some()),
             }
@@ -144,8 +155,10 @@ proptest! {
             PolicyViolation::Special { .. } => 5,
             PolicyViolation::ContainsUsername => 6,
             PolicyViolation::ContainsEmail => 7,
-            PolicyViolation::Pattern => 8,
-            PolicyViolation::Reused { .. } => 9,
+            PolicyViolation::Common => 8,
+            PolicyViolation::ContextWord => 9,
+            PolicyViolation::Pattern => 10,
+            PolicyViolation::Reused { .. } => 11,
         };
         prop_assert!(reported.windows(2).all(|pair| rank(&pair[0]) < rank(&pair[1])));
     }

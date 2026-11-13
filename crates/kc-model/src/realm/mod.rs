@@ -200,7 +200,10 @@ pub struct CredentialPolicies {
 impl Default for CredentialPolicies {
     fn default() -> Self {
         Self {
-            password: PasswordPolicy::default(),
+            password: PasswordPolicy {
+                not_common: true,
+                ..PasswordPolicy::default()
+            },
             otp: OtpPolicy::default(),
             webauthn: WebAuthnPolicy::default(),
             passwordless: WebAuthnPolicy::passwordless(),
@@ -245,6 +248,7 @@ mod tests {
             Duration::from_secs(60)
         );
         assert_eq!(realm.brute_force, BruteForceProtection::Disabled);
+        assert!(realm.credentials.password.not_common);
         assert_eq!(
             realm.login.email,
             EmailUsage::Unique {

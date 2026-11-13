@@ -14,7 +14,8 @@ pub(crate) struct Policies {
 }
 
 /// Reads Keycloak's `passwordPolicy`, rules such as `length(12) and notUsername`. The native
-/// username and e-mail rules refuse passwords containing them, not only equal to them. Hashing
+/// username and e-mail rules refuse passwords containing them, not only equal to them; a
+/// blacklist, whose file is the Keycloak server's, becomes the list of common passwords. Hashing
 /// rules are the server's own and left out; rules without a counterpart are refused.
 pub(crate) fn policies(raw: &str) -> Result<Policies, Unsettled> {
     raw.split(policy::AND)
@@ -81,6 +82,10 @@ impl<'a> Rule<'a> {
             },
             policy::NOT_EMAIL => PasswordPolicyRepresentation {
                 not_email: true,
+                ..password
+            },
+            policy::PASSWORD_BLACKLIST => PasswordPolicyRepresentation {
+                not_common: true,
                 ..password
             },
             policy::REGEX_PATTERN => PasswordPolicyRepresentation {
@@ -152,7 +157,8 @@ mod tests {
         let read = policies(
             "length(12) and maxLength(100) and digits(2) and lowerCase and upperCase(1) and \
              specialChars(0) and notUsername and notEmail and passwordHistory(5) and \
-             forceExpiredPasswordChange(90) and regexPattern(^[a-z0-9]+$) and maxAuthAge(600)",
+             forceExpiredPasswordChange(90) and regexPattern(^[a-z0-9]+$) and maxAuthAge(600) and \
+             passwordBlacklist(list.txt)",
         )
         .unwrap();
         assert_eq!(
@@ -167,6 +173,8 @@ mod tests {
                     min_special: None,
                     not_username: true,
                     not_email: true,
+                    not_common: true,
+                    context_words: std::collections::BTreeSet::new(),
                     pattern: Some("^[a-z0-9]+$".to_owned()),
                     history: count(5),
                     expire_after_seconds: Some(90 * 86_400),
@@ -202,7 +210,6 @@ mod tests {
     #[test]
     fn rules_without_counterpart_and_bad_values_are_refused() {
         for (raw, refused) in [
-            ("passwordBlacklist(list.txt)", "passwordBlacklist"),
             ("passwordAge(30)", "passwordAge"),
             ("length(8) and anything", "anything"),
         ] {

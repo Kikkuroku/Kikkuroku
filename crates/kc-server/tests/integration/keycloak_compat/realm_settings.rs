@@ -220,9 +220,9 @@ async fn settings_without_counterpart_fail_the_import() {
     let server = Server::new().await;
     for (realm, changed, named) in [
         (
-            "denylisted",
-            json!({"passwordPolicy": "length(8) and passwordBlacklist(top.txt)"}),
-            "passwordBlacklist",
+            "aged",
+            json!({"passwordPolicy": "length(8) and passwordAge(30)"}),
+            "passwordAge",
         ),
         (
             "hashed",

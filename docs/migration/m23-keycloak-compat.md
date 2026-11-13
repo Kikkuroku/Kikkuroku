@@ -121,7 +121,8 @@ the native group refuses fails the import.
 | `passwordPolicy` rules `notUsername`, `notContainsUsername`, `notEmail` | `notUsername`, `notEmail`: the native rules refuse passwords *containing* the username or e-mail, stricter than Keycloak's `notUsername` and `notEmail` (equal to it) |
 | `passwordPolicy` rule `maxAuthAge` (seconds) | `account.reauthenticationSeconds` |
 | `passwordPolicy` rules `hashAlgorithm`, `hashIterations`, `recoveryCodesWarningThreshold` | left out: the server hashes with its own algorithm (Argon2id) |
-| `passwordPolicy` rules `passwordBlacklist`, `passwordAge` | refused: no counterpart |
+| `passwordPolicy` rule `passwordBlacklist` | `notCommon`: the server's list of common passwords stands for Keycloak's file, which an export does not carry |
+| `passwordPolicy` rule `passwordAge` | refused: no counterpart |
 | `eventsEnabled` with `eventsExpiration`, `adminEventsEnabled` with `adminEventsDetailsEnabled` and the attribute `adminEventsExpiration` (seconds, zero: kept forever) | `events.loginEvents`, `events.adminEvents` (`includeRepresentation`) |
 | `eventsListeners` | `events.listeners` by the same name; `jboss-logging`, Keycloak's default, is left out (the native `log` listener logs every event at `INFO`, where Keycloak logs successes at `DEBUG`); `enabledEventTypes` is not read: every event is stored |
 | `internationalizationEnabled`, `supportedLocales`, `defaultLocale` | `locales`; without internationalization `en` alone, as Keycloak's pages are then in English |
