@@ -149,6 +149,7 @@ cargo deny check           # advisories, licenses, sources: docs/supply-chain.md
 Property tests and fuzz targets: [docs/testing.md](docs/testing.md).
 Dependency checks and the SBOMs: [docs/supply-chain.md](docs/supply-chain.md).
 What the server keeps and how it is protected: [docs/data-protection.md](docs/data-protection.md).
+Keys, secrets and their cryptoperiods: [docs/cryptography.md](docs/cryptography.md).
 What stays the same between releases: [docs/stability.md](docs/stability.md).
 
 Ported from Keycloak, © Red Hat, Inc. and Keycloak contributors, Apache License 2.0.
