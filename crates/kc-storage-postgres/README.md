@@ -7,8 +7,27 @@ let store = PgStore::connect("postgres://kc_app:…@db/keycloak").await?;
 store.migrate().await?;
 ```
 
-Connect as a role that **owns the schema but is neither superuser nor `BYPASSRLS`** —
-otherwise row-level security silently does not apply.
+Connect as a role that is **neither superuser nor `BYPASSRLS`** — otherwise row-level security
+silently does not apply. The role either owns the schema and migrates it, or, for least
+privilege, only reads and writes rows while another role owns the schema and migrates it
+(`PgStore::migrate`, `kc-server migrate`). The owner's default privileges give the server's role
+its rights on every table the migrations create:
+
+```sql
+-- as a superuser
+CREATE ROLE kc_migrator LOGIN PASSWORD '…';
+CREATE ROLE kc_server LOGIN PASSWORD '…';
+CREATE DATABASE keycloak OWNER kc_migrator;
+-- in keycloak, as kc_migrator, before the first migration
+ALTER DEFAULT PRIVILEGES GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO kc_server;
+ALTER DEFAULT PRIVILEGES GRANT USAGE, SELECT ON SEQUENCES TO kc_server;
+```
+
+A schema migrated before the split grants the same on what exists (`GRANT … ON ALL TABLES IN
+SCHEMA public`, `… ON ALL SEQUENCES IN SCHEMA public`), its owner becoming the migrating role.
+PostgreSQL 15 and later grant other roles no `CREATE` on `public`, so the server's role changes
+no schema; the server then only verifies it (`verify_schema`). `tests/roles` and the
+`least_privilege` run of the storage contract hold the store to that.
 
 ## SQL
 
@@ -17,7 +36,7 @@ table, generic helpers in `src/sql.rs`) and run through `sea-query-sqlx`; every 
 parameter. Hand-written SQL exists only in `migrations/` and in `BEGIN ISOLATION LEVEL
 REPEATABLE READ` (`src/vocabulary.rs`), since `sea-query` has no transaction statements and
 `sqlx` takes the opening statement as text. The test setup (`tests/support`) creates the
-`kc_app` role and the per-test database with raw DDL for the same reason.
+roles, the per-test databases and the default privileges with raw DDL for the same reason.
 
 ## Schema
 

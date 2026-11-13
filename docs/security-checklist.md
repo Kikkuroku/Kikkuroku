@@ -256,7 +256,8 @@ Not applicable: 11.4.4.
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
 | 13.1.1 | Partly | Outbound destinations are documented per milestone; the chart's network policy covers ingress only. | |
-| 13.2.1, 13.2.2 | Partly | PostgreSQL by password in its URL; one role migrates and serves; `/metrics` is unauthenticated on the management port. | |
+| 13.2.1 | Partly | PostgreSQL authenticates by password unless the URL names a client certificate (`sslcert`, `sslkey`, read at every new connection; not covered by tests); health and `/metrics` on the management port are unauthenticated, for the platform's network to restrict. | |
+| 13.2.2 | Met by configuration | The server's role can be one that only reads and writes rows while another owns and migrates the schema (chart: `migrations.databaseUrlKey`); the storage contract holds under it. | `least_privilege` run of the storage contract; `roles::the_server_role_verifies_the_schema_and_cannot_change_it` |
 | 13.2.3 | Met | No default credentials. | |
 | 13.2.4, 13.2.5 | Partly | Servers realms name are confined to public addresses and allowed networks; destinations the operator configures are not. | `addresses_outside_the_allowed_networks_are_unreachable` |
 | 13.3.1 | Partly | Secrets are sealed in PostgreSQL with key encryption keys (on in the chart; without one the binary warns and stores them in the open); extension settings are not sealed. | `secrets_are_sealed_in_every_row_and_open_again` |
@@ -274,7 +275,7 @@ Not applicable: 11.4.4.
 | 14.2.2, 14.3.2 | Met | Token, user info and introspection answers, login pages and every admin and account API answer carry `Cache-Control: no-store`. | `client_credentials_tokens_can_be_introspected_and_revoked`; `api_answers_are_not_cached` |
 | 14.2.3 | Met | Pages load nothing from other origins. | `csp::pages_allow_only_their_own_scripts_and_styles` |
 | 14.2.4 | Met by configuration | As documented (`docs/data-protection.md`); the purge job deletes expired invitations and lockout records that no longer count; events are kept for the realm's expiration, without one for good. | `login_failures` and `organization_invitations` storage contract tests |
-| 14.3.1 | Partly | Logout clears the cookies; no `Clear-Site-Data`. | `logout::hinted_logout_redirects_with_state_and_clears_the_cookie` |
+| 14.3.1 | Met | Nothing authenticated stays in the browser: logout clears the `HttpOnly` cookies, pages and API answers are `no-store`, and no page uses browser storage. `Clear-Site-Data` is not sent: its `cookies` type clears the whole registrable domain, other realms and applications on it included. | `logout::hinted_logout_redirects_with_state_and_clears_the_cookie`; `api_answers_are_not_cached` |
 | 14.3.3 | Met | Only `HttpOnly` cookies; no browser storage. | |
 
 ### V15 Secure Coding and Architecture
@@ -286,7 +287,7 @@ Not applicable: 11.4.4.
 | 15.2.1 | Partly | `cargo deny check` refuses vulnerable, unsound, unmaintained and yanked crates before every merge; no scheduled check between changes until CI. | `cargo deny check advisories` |
 | 15.1.3 | Met | Resource-heavy work and its limits are documented (password hashing, components, rates, quotas). | |
 | 15.2.2 | Met by configuration | Built-in bounds always on (hash concurrency, body sizes, YAML budget, pool and statement timeouts); rates and quotas unlimited unless set. | `alias_bombs_are_refused_before_they_expand`; `unauthenticated_requests_do_not_use_up_the_admins_rate` |
-| 15.2.3 | Partly | The default storage is the in-memory development store; production is not refused it, but warned at startup. | |
+| 15.2.3 | Met | The in-memory development storage is a feature (`memory`) that images leave out: they start only with PostgreSQL configured. No test code, examples or development endpoints are in the binary. | `cargo tree -p kc-server -e normal --no-default-features --features "postgres wasm" -i kc-storage-memory` finds nothing |
 | 15.3.1–15.3.5, 15.3.7 | Met | Write-only secrets, no redirects outbound, strict bodies, trusted proxies only, typed parsing, repeated parameters refused. | `rejections_and_redirects_are_final`; `repeated_parameters_are_rejected` |
 
 Not applicable: 15.3.6.
@@ -295,7 +296,7 @@ Not applicable: 15.3.6.
 
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
-| 16.1.1 | Partly | Log sinks are documented (m10-observability), not their retention or access. | |
+| 16.1.1 | Met | One inventory of logs, traces, metrics, stored events and event deliveries: what each records, its format, where it is stored, who reads it and for how long it is kept; the platform's retention and access are the operator's ([logging.md](logging.md)). | |
 | 16.2.1 | Met | Stored events and the `log` listener's lines carry the address, session and actor; security events their address and path, the span the route, tenant, realm and request id. | `tracing::request_spans_carry_their_context_and_refusals_reach_the_security_log` |
 | 16.2.2–16.2.5 | Met | UTC timestamps, documented sinks, JSON format in the chart, redacted `Debug`. | `debug_output_is_redacted` |
 | 16.3.1 | Met by configuration | Login events stored per realm, or logged by the `log` listener (both off by default); metrics always. | |
