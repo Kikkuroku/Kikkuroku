@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use axum::extract::{MatchedPath, Request};
 use axum::response::Response;
+use kc_core::security_log;
 use kc_model::{RealmName, TenantName};
 use tracing::Span;
 use tracing::field::Empty;
@@ -50,6 +51,7 @@ pub(crate) fn request_span(request: &Request) -> Span {
         { field::LATENCY_MS } = Empty,
         { field::TENANT } = Empty,
         { field::REALM } = Empty,
+        { security_log::ACTOR } = Empty,
         { field::REQUEST_ID } = request.extensions().get::<RequestId>().map(RequestId::as_str),
         { field::TRACE_ID } = Empty,
         { field::OTEL_NAME } = Empty,

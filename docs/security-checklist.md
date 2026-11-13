@@ -299,7 +299,7 @@ Not applicable: 15.3.6.
 | 16.2.1 | Met | Stored events and the `log` listener's lines carry the address, session and actor; security events their address and path, the span the route, tenant, realm and request id. | `tracing::request_spans_carry_their_context_and_refusals_reach_the_security_log` |
 | 16.2.2–16.2.5 | Met | UTC timestamps, documented sinks, JSON format in the chart, redacted `Debug`. | `debug_output_is_redacted` |
 | 16.3.1 | Met by configuration | Login events stored per realm, or logged by the `log` listener (both off by default); metrics always. | |
-| 16.3.2, 16.3.3 | Partly | Admin API refusals, CSRF and rate refusals leave metrics, no events. | |
+| 16.3.2, 16.3.3 | Met | Every 401, 403 and 429 answer is a security event in the log (target `security`), with path, client address and reason; the span names the actor. Login answers from other origins, forged form tokens and sessions continued by other browsers are logged too (m10). | `tracing::request_spans_carry_their_context_and_refusals_reach_the_security_log` |
 | 16.3.4 | Met | Failures of storage, keys, providers and directories are logged. | |
 | 16.4.1 | Partly | The plain log format writes some values unescaped; JSON escapes them. | |
 | 16.4.2, 16.4.3 | Met by configuration | Logs go to the platform's collector and OTLP. | |
@@ -314,4 +314,3 @@ Not applicable.
 What the checklist found and is not fixed yet, by weight:
 
 - **Supply chain (15.2.1):** advisories are checked at every change, not on a schedule.
-- **Security events (16.3):** refusals are counted, not recorded.

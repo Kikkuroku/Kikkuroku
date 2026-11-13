@@ -1,5 +1,5 @@
 use kc_authn::Message;
-use kc_core::Dispatch;
+use kc_core::{Dispatch, security_log};
 use kc_model::{
     AuthenticationSession, AuthenticationSessionId, Client, ClientIdentifier, EventKind,
 };
@@ -89,6 +89,7 @@ impl LoginService {
             };
         };
         if !browser.owns(&session) {
+            security_log::record(security_log::kind::FOREIGN_BROWSER);
             return expired();
         }
         match browser
