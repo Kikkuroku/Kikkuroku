@@ -17,7 +17,6 @@ use kc_oidc::client_auth::JwksResolver;
 use kc_oidc::grant::ProviderKeys;
 use kc_oidc::vocabulary::{grant_assertion, param, pkce, response_mode, response_type};
 use kc_oidc::{Issuer, OAuthError, OAuthResult, Reason};
-use kc_storage::BrokerMatch;
 use url::Url;
 
 use self::endpoints::{Discovered, Endpoints};
@@ -25,7 +24,7 @@ use self::id_token::Expected;
 use super::token::{self, CodeExchange, RealmClient, TokenEndpoint};
 use super::{
     IdentityProviderConnector, LoginCallback, LoginStart, LogoutNotice, LogoutStart, TokenRefresh,
-    prompt, refusal,
+    VerifiedLogout, prompt, refusal,
 };
 use crate::error::{BrokerError, BrokerResult};
 use crate::http::HttpClient;
@@ -245,7 +244,7 @@ impl IdentityProviderConnector for OidcConnector {
         }))
     }
 
-    async fn logged_out(&self, notice: &LogoutNotice<'_>) -> BrokerResult<BrokerMatch> {
+    async fn logged_out(&self, notice: &LogoutNotice<'_>) -> BrokerResult<VerifiedLogout> {
         let config = config(notice.provider)?;
         let endpoints = self
             .discovered

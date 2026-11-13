@@ -221,6 +221,12 @@ impl fmt::Display for Reason {
             }
             Self::AssertionAudienceMismatch => f.write_str("client assertion audience mismatch"),
             Self::AssertionExpired => f.write_str("client assertion expired"),
+            Self::AssertionNotYetValid => f.write_str("client assertion not yet valid"),
+            Self::AssertionIssuedInFuture => f.write_str("client assertion issued in the future"),
+            Self::AssertionTooOld => f.write_str("client assertion issued too long ago"),
+            Self::AssertionLivesTooLong => {
+                f.write_str("client assertion without iat expires too late")
+            }
             Self::AssertionReplayed => f.write_str("client assertion replayed"),
             Self::RemoteKeysUnsupported => f.write_str("remote JWK Sets are not supported"),
             Self::RemoteKeysUnavailable => f.write_str("the client's JWK Set is unavailable"),

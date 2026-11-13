@@ -8,7 +8,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{Request, StatusCode};
+use axum::http::{Method, Request, StatusCode};
 use axum::routing::post;
 use chrono::Utc;
 use http_body_util::BodyExt;
@@ -214,6 +214,20 @@ async fn the_operator_s_component_answers_below_its_name_in_every_realm() {
     let body = response.into_body().collect().await.unwrap().to_bytes();
     let answer: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(answer["prefix"], "acme-");
+
+    for method in [Method::TRACE, Method::CONNECT] {
+        let refused = Request::builder()
+            .method(method.clone())
+            .uri(format!("/t/{TENANT}/realms/{REALM}/ext/{COMPONENT}/hello"))
+            .body(Body::empty())
+            .unwrap();
+        let response = app.clone().oneshot(refused).await.unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::METHOD_NOT_ALLOWED,
+            "{method}"
+        );
+    }
 }
 
 #[tokio::test]

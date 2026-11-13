@@ -498,9 +498,12 @@ async fn providers_log_users_out_over_the_back_channel() {
         backchannel_logout(&app, NOT_A_TOKEN).await,
         StatusCode::BAD_REQUEST
     );
+    let token = idp.logout_token("u-1", true);
+    assert_eq!(backchannel_logout(&app, &token).await, StatusCode::OK);
     assert_eq!(
-        backchannel_logout(&app, &idp.logout_token("u-1", true)).await,
-        StatusCode::OK
+        backchannel_logout(&app, &token).await,
+        StatusCode::BAD_REQUEST,
+        "a logout token is taken once"
     );
 }
 

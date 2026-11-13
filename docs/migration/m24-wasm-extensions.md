@@ -513,7 +513,8 @@ it unset, uploads are refused.
   storage failure while resolving is retried. Its outbound requests never reach private
   networks, whatever `components.private_networks` says.
 - **Routes:** a component exporting `route` (world `route-component`, `log` and `http`
-  imported) answers every method at `…/realms/{realm}/ext/{name}` and below: the operator's
+  imported) answers every method but `TRACE` and `CONNECT` (405) at
+  `…/realms/{realm}/ext/{name}` and below: the operator's
   component of that name in every realm, else the realm's enabled installation; anything else
   is `404`. Static routes of compiled-in extensions under `/ext/` go first: their first segment
   must be fixed (a parameter there could not be told from a component's name, and the server
