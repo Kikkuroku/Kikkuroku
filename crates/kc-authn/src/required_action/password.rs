@@ -13,6 +13,7 @@ use kc_storage::TenantTransaction;
 
 use kc_model::{CredentialKind, EventKind};
 
+use super::elsewhere::signed_out_elsewhere;
 use super::{ActionContext, ActionEvent, ActionOutcome, CredentialAction, RequiredActionProvider};
 use crate::error::{AuthError, AuthResult};
 use crate::form::Form;
@@ -130,7 +131,7 @@ impl RequiredActionProvider for UpdatePassword {
             }
         };
         if handling == PasswordHandling::Provider {
-            return provider_password(ctx, password).await;
+            return provider_password(ctx, form, password).await;
         }
         let change = PasswordChange {
             policy: &ctx.flow.realm.credentials.password,
@@ -140,7 +141,7 @@ impl RequiredActionProvider for UpdatePassword {
             now: ctx.flow.request.now,
         };
         match change_password(ctx.flow.tx, ctx.user, password, change).await {
-            Ok(Ok(())) => Ok(updated()),
+            Ok(Ok(())) => signed_out_elsewhere(ctx, form, updated()).await,
             Ok(Err(violations)) => Ok(page(Some(Message::PasswordPolicy), violations)),
             Err(PasswordChangeError::Storage(err)) => Err(err.into()),
             Err(PasswordChangeError::Hashing(err)) => Err(err.into()),
@@ -148,16 +149,20 @@ impl RequiredActionProvider for UpdatePassword {
     }
 }
 
-fn updated() -> ActionOutcome {
-    ActionOutcome::CompletedWith(ActionEvent::new(EventKind::UpdatePassword).with_detail(
+fn updated() -> ActionEvent {
+    ActionEvent::new(EventKind::UpdatePassword).with_detail(
         event_detail::CREDENTIAL_TYPE,
         CredentialKind::Password.as_str(),
-    ))
+    )
 }
 
 /// Writes `password` to the user's writable provider once the realm's policy accepts it; a
 /// password the directory refuses, e.g. by its own policy, is shown as against the policy.
-async fn provider_password(ctx: &ActionContext<'_>, password: &str) -> AuthResult<ActionOutcome> {
+async fn provider_password(
+    ctx: &ActionContext<'_>,
+    form: &Form,
+    password: &str,
+) -> AuthResult<ActionOutcome> {
     let violations = password_violations(&ctx.flow.realm.credentials.password, password, ctx.user);
     if !violations.is_empty() {
         return Ok(page(Some(Message::PasswordPolicy), violations));
@@ -168,7 +173,7 @@ async fn provider_password(ctx: &ActionContext<'_>, password: &str) -> AuthResul
         .write_password(ctx.flow.tx, ctx.flow.realm, &changed(ctx.user), password)
         .await
     {
-        Ok(()) => Ok(updated()),
+        Ok(()) => signed_out_elsewhere(ctx, form, updated()).await,
         Err(err) if err.kind() == FederationErrorKind::Refused => {
             Ok(page(Some(Message::PasswordPolicy), Vec::new()))
         }
