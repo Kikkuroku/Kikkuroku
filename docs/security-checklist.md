@@ -281,8 +281,9 @@ Not applicable: 11.4.4.
 
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
-| 15.1.1, 15.2.1 | Not met | No dependency audit (`cargo audit`, `cargo deny`) or remediation timeframes yet. | |
-| 15.1.2 | Partly | An SBOM through `cargo auditable`; no CycloneDX SBOM per release. | |
+| 15.1.1 | Met | Remediation timeframes by severity and routine updates of crates, toolchain and base images (`docs/supply-chain.md`). | |
+| 15.1.2 | Met | Crates from crates.io only, checked by `cargo deny`; the crate list in the binary (`cargo auditable`), an SPDX SBOM per image, a CycloneDX SBOM per release. | `cargo deny check sources` |
+| 15.2.1 | Partly | `cargo deny check` refuses vulnerable, unsound, unmaintained and yanked crates before every merge; no scheduled check between changes until CI. | `cargo deny check advisories` |
 | 15.1.3 | Met | Resource-heavy work and its limits are documented (password hashing, components, rates, quotas). | |
 | 15.2.2 | Met by configuration | Built-in bounds always on (hash concurrency, body sizes, YAML budget, pool and statement timeouts); rates and quotas unlimited unless set. | `alias_bombs_are_refused_before_they_expand`; `unauthenticated_requests_do_not_use_up_the_admins_rate` |
 | 15.2.3 | Partly | The default storage is the in-memory development store; production is not refused it. | |
@@ -313,6 +314,6 @@ Not applicable.
 What the checklist found and is not fixed yet, by weight:
 
 - **Headers on API answers (3.4):** HSTS and framing headers on pages only.
-- **Supply chain (15.1, 15.2):** no dependency audit yet.
+- **Supply chain (15.2.1):** advisories are checked at every change, not on a schedule.
 - **Personal data (14.1):** no classification.
 - **Security events (16.3):** refusals are counted, not recorded.

@@ -421,7 +421,7 @@ operator's guide.
   job — 9 connections per pod with the chart's defaults; `config.storage.pool.max_connections`
   overrides it. `LISTEN` and the session settings need session pooling: behind
   PgBouncer, use session mode or connect directly.
-- Signed images and a CycloneDX SBOM per release are M22.
+- Dependency checks, remediation timeframes and the CycloneDX SBOM per release: `docs/supply-chain.md`. Signed images come with release automation.
 
 ## Load tests
 

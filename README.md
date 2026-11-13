@@ -143,9 +143,11 @@ jco (`sdk/js`); writing them: `docs/extensions.md`.
 ```sh
 cargo test --workspace     # PostgreSQL tests start a container (Docker required)
 cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo deny check           # advisories, licenses, sources: docs/supply-chain.md
 ```
 
 Property tests and fuzz targets: [docs/testing.md](docs/testing.md).
+Dependency checks and the SBOMs: [docs/supply-chain.md](docs/supply-chain.md).
 What stays the same between releases: [docs/stability.md](docs/stability.md).
 
 Ported from Keycloak, © Red Hat, Inc. and Keycloak contributors, Apache License 2.0.
