@@ -75,6 +75,16 @@
     from the realm's origin. An opaque `Origin` (`null`), or none with fetch metadata, counts
     only with `Sec-Fetch-Site: same-origin`; requests with neither header (clients other than
     browsers) are not refused for it, as the token and the binding still apply.
+- Answers other than pages carry headers of the server's instead (OWASP ASVS 3.4), wherever
+  their route sets none:
+  - `X-Content-Type-Options: nosniff`;
+  - `Content-Security-Policy: frame-ancestors 'none'`;
+  - `Strict-Transport-Security` from `http.strict_transport_security` when `http.public_url` is
+    https. The default is a year, subdomains included; `null` leaves it to the proxy in front.
+
+  That covers the APIs, the protocol endpoints, theme files and unknown paths. In Keycloak,
+  only pages carry the realm's headers. A realm that drops `nosniff` or HSTS from its pages
+  gets the server's there too, since both act on the whole host.
 - Every page is `Cache-Control: no-store` and carries the realm's security headers
   (`SecurityHeaders`: Content Security Policy with `frame-ancestors`, HSTS, `X-Frame-Options`,
   `Referrer-Policy`, …), as do the redirects. Pages also get a second policy of their own:

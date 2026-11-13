@@ -34,6 +34,14 @@
                 "trusted": { "type": "array", "items": { "type": "string" } },
                 "header": { "enum": ["x_forwarded_for", "forwarded"] }
               }
+            },
+            "strict_transport_security": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "max_age_secs": { "type": "integer", "minimum": 0 },
+                "include_subdomains": { "type": "boolean" }
+              }
             }
           }
         },

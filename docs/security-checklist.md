@@ -107,7 +107,7 @@ Not applicable: 1.2.5, 1.2.7, 1.2.8, 1.3.1, 1.3.8, 1.3.9.
 | 3.2.1, 3.2.2 | Met | Component answers and realm images carry a sandboxing CSP and `nosniff`; the APIs need bearer tokens; the WebAuthn script reads data attributes. | `headers::tests::answers_set_no_header_acting_on_the_whole_origin` |
 | 3.3.1, 3.3.2, 3.3.4 | Met by configuration | Every cookie is `HttpOnly` and `SameSite=Lax`, `Secure` with a `__Host-` or `__Secure-` prefix when the public URL is https. | `cookies::tests::own_https_hosts_get_host_cookies_per_realm`, `shared_hosts_scope_cookies_to_the_realm_path` |
 | 3.3.3 | Partly | `__Host-` only when a tenant has its https host to itself; on a shared host (path tenancy) `__Secure-` cookies on the realm's path. | `cookies::tests::shared_hosts_scope_cookies_to_the_realm_path` |
-| 3.4.1, 3.4.4, 3.4.6 | Partly | HSTS, `nosniff` and framing headers come with login pages and their redirects; API answers carry no HSTS or framing headers, and realm admins may remove the pages' headers. | `browser::browsers_sign_in_and_clients_exchange_the_code` |
+| 3.4.1, 3.4.4, 3.4.6 | Met by configuration | Every answer of the public listener carries `nosniff`, and HSTS when the public URL is https (`http.strict_transport_security`). Answers without a policy of their own get `frame-ancestors 'none'`. Pages carry their realm's policy, `frame-ancestors 'self'` by default, which realm admins may change. | `admin::answers_are_not_sniffed_framed_or_fetched_over_http_again`; `browser::browsers_sign_in_and_clients_exchange_the_code` |
 | 3.4.2 | Met | CORS grants only the client's exact origins; the admin API grants none. | `browser::cors_is_granted_only_to_the_client_origins`; `admin::the_admin_api_grants_no_cross_origin_access` |
 | 3.4.3 | Partly | Pages allow only their own scripts (nonce, one hashed script); the optional Swagger UI (off by default) has no CSP, and keeps no token in the browser's storage. | `csp::pages_allow_only_their_own_scripts_and_styles` |
 | 3.4.5 | Met by configuration | `Referrer-Policy: same-origin` by default. | `browser::browsers_sign_in_and_clients_exchange_the_code` |
@@ -313,7 +313,6 @@ Not applicable.
 
 What the checklist found and is not fixed yet, by weight:
 
-- **Headers on API answers (3.4):** HSTS and framing headers on pages only.
 - **Supply chain (15.2.1):** advisories are checked at every change, not on a schedule.
 - **Personal data (14.1):** no classification.
 - **Security events (16.3):** refusals are counted, not recorded.

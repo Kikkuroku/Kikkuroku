@@ -2,7 +2,9 @@
 //! their realm's.
 
 use axum::http::HeaderValue;
-use axum::http::header::{CONTENT_SECURITY_POLICY, STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS};
+use axum::http::header::{
+    CONTENT_SECURITY_POLICY, STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS,
+};
 use tower_http::set_header::SetResponseHeaderLayer;
 
 use crate::config::{HttpConfig, StrictTransportConfig};

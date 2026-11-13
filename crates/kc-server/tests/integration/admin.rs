@@ -6,7 +6,8 @@ use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::header::{
     ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_HEADERS, ACCESS_CONTROL_REQUEST_METHOD,
-    AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, HOST, ORIGIN,
+    AUTHORIZATION, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HOST, ORIGIN,
+    STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
@@ -22,7 +23,8 @@ use kc_model::{
 };
 use kc_server::bootstrap::{MASTER_REALM, bootstrap};
 use kc_server::config::{
-    AdminConfig, BootstrapConfig, BreachedPasswordsConfig, StorageConfig, TenancyConfig,
+    AdminConfig, BootstrapConfig, BreachedPasswordsConfig, HttpConfig, PublicUrl, StorageConfig,
+    TenancyConfig,
 };
 use kc_server::tenancy::TenantResolution;
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
@@ -506,6 +508,37 @@ async fn api_answers_are_not_cached() {
     let response = server.app.clone().oneshot(refused).await.unwrap();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(response.headers()[CACHE_CONTROL], "no-store");
+}
+
+#[tokio::test]
+async fn answers_are_not_sniffed_framed_or_fetched_over_http_again() {
+    let server = configured(TenantResolution::Path, |config| ServerConfig {
+        http: HttpConfig {
+            public_url: PublicUrl::parse("https://auth.example").unwrap(),
+            ..HttpConfig::default()
+        },
+        ..config
+    })
+    .await;
+    for path in [
+        "/t/acme/realms/main/protocol/openid-connect/certs",
+        "/t/acme/realms/main/.well-known/openid-configuration",
+        "/t/acme/admin/v1/realms/main",
+        "/t/acme/nowhere",
+    ] {
+        let request = Request::get(path).body(Body::empty()).unwrap();
+        let response = server.app.clone().oneshot(request).await.unwrap();
+        let headers = response.headers();
+        assert_eq!(headers[X_CONTENT_TYPE_OPTIONS], "nosniff", "{path}");
+        assert_eq!(
+            headers[CONTENT_SECURITY_POLICY], "frame-ancestors 'none'",
+            "{path}"
+        );
+        assert_eq!(
+            headers[STRICT_TRANSPORT_SECURITY], "max-age=31536000; includeSubDomains",
+            "{path}"
+        );
+    }
 }
 
 const LEAKED: &str = "Leaked-but-long-enough-1";
