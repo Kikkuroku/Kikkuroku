@@ -62,6 +62,7 @@ pub(crate) enum PageModel<'a> {
     Consent {
         client: &'a str,
         scopes: &'a [String],
+        message: Option<&'static str>,
     },
     /// The credential to delete, as the user named it or by its kind.
     DeleteCredential {

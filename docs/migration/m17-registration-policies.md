@@ -89,6 +89,11 @@
   - anonymous: trusted hosts with no hosts (so nothing anonymous gets in), consent required,
     full scope disabled, at most 200 clients, realm default scopes;
   - authenticated: realm default scopes.
+- **Consent to self-registered clients:** the consent page of a client registered without a
+  token warns that no administrator reviewed it (`consentUnreviewedClient`; headless clients get
+  the key as the challenge's `message`). Clients registered with an initial access token, and
+  those administrators create, come without it. Keycloak's consent screen does not tell them
+  apart (OWASP ASVS 10.4.7).
 - **Not ported:**
   - `allowed-protocol-mappers`: registration metadata creates no protocol mappers;
   - `registration-web-origins`: the registration endpoint answers no CORS requests;

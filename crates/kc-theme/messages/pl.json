@@ -62,6 +62,7 @@
   "invalidPasswordRegexPatternMessage": "Hasło nie pasuje do wymaganego wzorca.",
   "consentTitle": "Udziel dostępu",
   "consentIntro": "{0} prosi o dostęp do:",
+  "consentUnreviewedClient": "Żaden administrator nie sprawdził tej aplikacji: zarejestrowała się sama. Zezwól jej na dostęp tylko wtedy, gdy jej ufasz.",
   "doAccept": "Zezwól",
   "doDeny": "Odmów",
   "access-denied": "Odmowa dostępu.",

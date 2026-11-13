@@ -38,7 +38,15 @@ impl<'a> PageModel<'a> {
                 qr_code: qr_svg(provisioning_uri),
                 message: key(*message),
             },
-            Page::Consent { client, scopes } => Self::Consent { client, scopes },
+            Page::Consent {
+                client,
+                scopes,
+                message,
+            } => Self::Consent {
+                client,
+                scopes,
+                message: key(*message),
+            },
             Page::JoinOrganization { organization } => Self::JoinOrganization { organization },
             Page::SelectOrganization { organizations } => Self::SelectOrganization {
                 organizations: organizations.iter().map(OrganizationModel::of).collect(),

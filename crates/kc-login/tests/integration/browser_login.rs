@@ -294,7 +294,12 @@ async fn clients_requiring_consent_ask_once() {
     let jar = Jar::default().absorb(&started);
     let asked = f.answer(&jar, &started, PASSWORD).await;
     let Outcome::Page {
-        page: Page::Consent { client, scopes },
+        page:
+            Page::Consent {
+                client,
+                scopes,
+                message: None,
+            },
         ..
     } = &asked.outcome
     else {

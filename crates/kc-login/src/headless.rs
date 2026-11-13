@@ -232,13 +232,17 @@ fn challenge(page: &Page) -> (Challenge, Option<Message>) {
             },
             *message,
         ),
-        Page::Consent { client, scopes } => (
+        Page::Consent {
+            client,
+            scopes,
+            message,
+        } => (
             Challenge::Consent {
                 client: client.clone(),
                 scopes: scopes.clone(),
                 fields: vec![field::CONSENT],
             },
-            None,
+            *message,
         ),
         Page::Terms => (
             Challenge::Terms {

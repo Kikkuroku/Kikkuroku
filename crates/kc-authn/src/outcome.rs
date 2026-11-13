@@ -207,10 +207,12 @@ pub enum Page {
         codes: Vec<Secret>,
         message: Option<Message>,
     },
-    /// Asks the user to let `client` access `scopes` (their consent texts).
+    /// Asks the user to let `client` access `scopes` (their consent texts); `message` warns
+    /// about a client no administrator reviewed.
     Consent {
         client: String,
         scopes: Vec<String>,
+        message: Option<Message>,
     },
     /// Asks the user to accept the realm's terms and conditions.
     Terms,
@@ -454,6 +456,8 @@ pub enum Message {
     RegistrationNotAllowed,
     /// The answer to a human check was missing or did not come from a person.
     HumanCheckFailed,
+    /// The client asking for consent registered itself, without a token.
+    UnreviewedClient,
 }
 
 impl Message {
@@ -492,6 +496,7 @@ impl Message {
             Self::RecoveryCodesNotSaved => message::RECOVERY_CODES_NOT_SAVED,
             Self::InvitationForAnotherAddress => message::INVITATION_FOR_ANOTHER_ADDRESS,
             Self::AccountDeleted => message::ACCOUNT_DELETED,
+            Self::UnreviewedClient => message::UNREVIEWED_CLIENT,
         }
     }
 }
