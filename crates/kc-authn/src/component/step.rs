@@ -83,12 +83,13 @@ impl Authenticator for ComponentAuthenticator {
     }
 
     /// A locked-out user's answers do not reach the component: without a page of its own to
-    /// show again, the step ends the login.
+    /// show again, the step ends the login, as a failed authentication that does not tell the
+    /// lockout.
     async fn action(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Outcome> {
         if let Some(user) = ctx.user {
             let failures = ctx.tx.login_failures().get(ctx.realm.context(), user.id);
             if locked(failures.await?.as_ref(), ctx.request.now) {
-                return Ok(Outcome::Failure(Failure::UserLocked));
+                return Ok(Outcome::Failure(Failure::NotAuthenticated));
             }
         }
         let (settings, locales, kept) = inputs(ctx);

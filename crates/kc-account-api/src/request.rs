@@ -83,6 +83,15 @@ impl Permission for EndSessions {
     const STEP_UP: StepUp = StepUp::WhenSensitive;
 }
 
+/// Unlinking an identity provider, a way to sign in.
+#[derive(Debug)]
+pub(crate) struct UnlinkAccount;
+
+impl Permission for UnlinkAccount {
+    const ROLES: &'static [AccountRole] = &[AccountRole::ManageAccount];
+    const STEP_UP: StepUp = StepUp::Required;
+}
+
 /// Removing a credential.
 #[derive(Debug)]
 pub(crate) struct RemoveCredential;

@@ -1,5 +1,6 @@
 //! Listing and unlinking the identity providers an account is linked to.
 
+use axum::http::header::WWW_AUTHENTICATE;
 use axum::http::{Method, StatusCode};
 use kc_model::vocabulary::required_action;
 use kc_model::{
@@ -236,6 +237,29 @@ async fn users_unlink_unless_it_leaves_them_without_a_way_to_sign_in() {
             .await,
         1
     );
+}
+
+#[tokio::test]
+async fn unlinking_asks_for_a_step_up_the_session_lacks() {
+    let server = server().await;
+    server.require_gold().await;
+    let token = server.token(SPA).await;
+    server.provider(CORP, LoginVisibility::Shown, true).await;
+    server.link(CORP, Some(CORP_USERNAME)).await;
+
+    let refused = server
+        .call(Method::DELETE, &linked_account(CORP), &token, None)
+        .await;
+
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{}", refused.body);
+    assert_eq!(
+        refused.headers[WWW_AUTHENTICATE],
+        r#"Bearer error="insufficient_user_authentication", max_age="300", acr_values="gold""#
+    );
+    let accounts = server
+        .call(Method::GET, LINKED_ACCOUNTS, &token, None)
+        .await;
+    assert_eq!(listed(&accounts, CORP)["linked"], true);
 }
 
 #[tokio::test]
