@@ -20,6 +20,8 @@ pub(crate) mod kind {
     pub(crate) const ADDRESS: &str = "oidc-address-mapper";
     pub(crate) const ACR: &str = "oidc-acr-mapper";
     pub(crate) const AMR: &str = "oidc-amr-mapper";
+    /// The admin API's audience (Keycloak 26.8.2), in the scope `kc-admin-api`.
+    pub(crate) const ADMIN_API_AUDIENCE: &str = "oidc-admin-api-audience-mapper";
     /// `sid`, which tokens of a session always carry here.
     pub(crate) const SESSION_STATE: &str = "oidc-session-state-mapper";
     /// `nonce` in access tokens, for old adapters; not ported.

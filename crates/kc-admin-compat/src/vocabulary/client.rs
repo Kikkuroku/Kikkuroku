@@ -1,5 +1,7 @@
 //! Members of native clients.
 
+use kc_model::vocabulary::scope;
+
 pub(crate) const ID: &str = "id";
 pub(crate) const NAME: &str = "name";
 pub(crate) const DESCRIPTION: &str = "description";
@@ -16,6 +18,8 @@ pub(crate) const HOME_URL: &str = "homeUrl";
 pub(crate) const CLIENT_SCOPES: &str = "clientScopes";
 pub(crate) const DEFAULT: &str = "default";
 pub(crate) const OPTIONAL: &str = "optional";
+/// Built-in client scopes Keycloak names otherwise: (Keycloak's name, the native one).
+pub(crate) const RENAMED_SCOPES: [(&str, &str); 1] = [("kc-admin-api", scope::ADMIN_API)];
 pub(crate) const OIDC: &str = "oidc";
 pub(crate) const GRANT_TYPES: &str = "grantTypes";
 pub(crate) const REDIRECT_URIS: &str = "redirectUris";

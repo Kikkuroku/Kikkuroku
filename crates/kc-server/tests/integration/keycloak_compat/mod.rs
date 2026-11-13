@@ -1,5 +1,6 @@
 #![cfg(feature = "keycloak-compat")]
 
+mod admin_api_scope;
 mod client_attributes;
 mod impersonation;
 mod password_policy;

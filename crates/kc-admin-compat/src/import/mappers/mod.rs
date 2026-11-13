@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use axum::http::StatusCode;
 use kc_admin_api::representation::MappingRepresentation;
 use kc_admin_api::transfer::{MapperDocument, RoleRef};
+use kc_model::vocabulary::audience;
 use kc_model::{ClientIdentifier, MapperName};
 use serde::Deserialize;
 
@@ -30,7 +31,7 @@ trait KcMapperType: Sync {
 }
 
 /// Every kind of Keycloak mapper there is a native one for.
-const KINDS: [&dyn KcMapperType; 18] = [
+const KINDS: [&dyn KcMapperType; 19] = [
     &UserAttribute,
     &UserProperty,
     &SessionNote,
@@ -49,6 +50,9 @@ const KINDS: [&dyn KcMapperType; 18] = [
     &Fixed(kind::ALLOWED_ORIGINS, || Mapping::AllowedWebOrigins),
     &Fixed(kind::ACR, || Mapping::Acr),
     &Fixed(kind::AMR, || Mapping::Amr),
+    &Fixed(kind::ADMIN_API_AUDIENCE, || Mapping::CustomAudience {
+        audience: audience::ADMIN_API.to_owned(),
+    }),
 ];
 
 /// Kinds left out: tokens carry `sid` anyway, and the legacy `nonce` in access tokens is not
@@ -165,6 +169,21 @@ mod tests {
         assert_eq!(
             sub.targets.as_ref().map(std::collections::BTreeSet::len),
             Some(2)
+        );
+    }
+
+    #[test]
+    fn the_admin_api_audience_is_the_native_one() {
+        let documents = documents_of(&[mapper(
+            "admin-api-audience",
+            kind::ADMIN_API_AUDIENCE,
+            &[("access.token.claim", "true")],
+        )]);
+        assert_eq!(
+            documents[&MapperName::parse("admin-api-audience").unwrap()].mapping,
+            Mapping::CustomAudience {
+                audience: audience::ADMIN_API.to_owned()
+            }
         );
     }
 
