@@ -57,6 +57,7 @@ impl MediaType {
             Self::Css => "text/css; charset=utf-8",
             Self::JavaScript => "text/javascript; charset=utf-8",
             Self::PrometheusText => "text/plain; version=0.0.4; charset=utf-8",
+            Self::SamlMetadata => "application/samlmetadata+xml; charset=utf-8",
             other => other.essence(),
         }
     }
