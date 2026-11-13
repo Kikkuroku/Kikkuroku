@@ -20,6 +20,7 @@
   "loginOtpOneTime": "Kod jednorazowy",
   "updatePasswordTitle": "Zmień hasło",
   "passwordNew": "Nowe hasło",
+  "logoutOtherSessions": "Wyloguj z innych urządzeń",
   "passwordConfirm": "Powtórz hasło",
   "loginTotpTitle": "Skonfiguruj aplikację uwierzytelniającą",
   "loginTotpStep1": "Zainstaluj aplikację uwierzytelniającą na telefonie.",

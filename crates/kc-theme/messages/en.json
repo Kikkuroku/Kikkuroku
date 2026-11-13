@@ -20,6 +20,7 @@
   "loginOtpOneTime": "One-time code",
   "updatePasswordTitle": "Update password",
   "passwordNew": "New password",
+  "logoutOtherSessions": "Sign out from other devices",
   "passwordConfirm": "Confirm password",
   "loginTotpTitle": "Set up an authenticator app",
   "loginTotpStep1": "Install an authenticator app on your phone.",

@@ -68,6 +68,8 @@ mod page {
     pub(super) const PASSWORD: &str = "password";
     pub(super) const PASSWORD_NEW: &str = "password-new";
     pub(super) const PASSWORD_CONFIRM: &str = "password-confirm";
+    pub(super) const LOGOUT_SESSIONS: &str = "logout-sessions";
+    pub(super) const CHECKED: &str = "on";
     pub(super) const CONSENT: &str = "consent";
     pub(super) const RESTART: &str = "restart";
     pub(super) const OTP: &str = "otp";
@@ -520,6 +522,50 @@ async fn authenticating_again_replaces_the_single_sign_on_cookie() {
         old.code().is_none(),
         "the cookie from before the authentication signs nobody in"
     );
+}
+
+#[tokio::test]
+async fn a_new_password_signs_the_user_out_of_other_browsers_when_asked() {
+    let app = server(Start::default()).await;
+    let mut elsewhere = Browser::default();
+    let login = elsewhere.authorize(&app, SPA, &[]).await;
+    assert!(elsewhere.sign_in(&app, &login).await.code().is_some());
+
+    let mut browser = Browser::default();
+    let login = browser
+        .authorize(
+            &app,
+            SPA,
+            &[(param::ACTION, required_action::UPDATE_PASSWORD)],
+        )
+        .await;
+    let asked = browser.sign_in(&app, &login).await;
+    assert!(asked.shows(page::UPDATE_PASSWORD), "{}", asked.body);
+    assert!(asked.body.contains(page::LOGOUT_SESSIONS), "offered");
+    let updated = browser
+        .submit(
+            &app,
+            &asked,
+            &[
+                (page::PASSWORD_NEW, NEW_PASSWORD),
+                (page::PASSWORD_CONFIRM, NEW_PASSWORD),
+                (page::LOGOUT_SESSIONS, page::CHECKED),
+            ],
+        )
+        .await;
+    assert!(updated.code().is_some(), "{}", updated.body);
+
+    let signed_out = elsewhere
+        .authorize(&app, SHOP, &[(param::PROMPT, prompt::NONE)])
+        .await;
+    assert!(
+        signed_out.code().is_none(),
+        "the other browser is signed out"
+    );
+    let kept = browser
+        .authorize(&app, SHOP, &[(param::PROMPT, prompt::NONE)])
+        .await;
+    assert!(kept.code().is_some(), "this browser stays signed in");
 }
 
 #[tokio::test]

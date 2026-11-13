@@ -1,6 +1,9 @@
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
 use crate::common::{Fixture, PASSWORD};
+use chrono::Utc;
+use kc_authn::level::Standing;
 use kc_authn::vocabulary::field;
 use kc_authn::{ActionsResult, CredentialAction, Form, Message, Page, RequiredActions};
 use kc_core::PolicyViolation;
@@ -262,4 +265,54 @@ async fn clients_are_told_the_enabled_actions_that_change_credentials() {
         Some(required_action::DELETE_CREDENTIAL)
     );
     assert_eq!(offered(&disabled, CredentialAction::Removes), None);
+}
+
+#[tokio::test]
+async fn a_new_password_signs_the_user_out_elsewhere_when_asked() {
+    let f = Fixture::new(|realm| realm).await;
+    let user = f.user(false).await;
+    let user = stored_user(
+        &f,
+        User {
+            required_actions: [alias(required_action::UPDATE_PASSWORD)].into(),
+            ..user
+        },
+    )
+    .await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let mut elsewhere = Vec::new();
+    for _ in 0..2 {
+        elsewhere.push(tx.user_sessions().create(f.sso(&user)).await.unwrap().id);
+    }
+    tx.commit().await.unwrap();
+    let answer = |logout: bool| {
+        Form::new(
+            [
+                (field::PASSWORD_NEW, NEW_PASSWORD),
+                (field::PASSWORD_CONFIRM, NEW_PASSWORD),
+            ]
+            .into_iter()
+            .chain(logout.then_some((field::LOGOUT_SESSIONS, field::CHECKED)))
+            .map(|(name, value)| (name.to_owned(), value.to_owned())),
+        )
+    };
+
+    for (logout, ended) in [(false, Vec::new()), (true, elsewhere.clone())] {
+        let (session, _) = challenge(f.actions(f.session(&[]), user.clone(), None).await);
+        let run = f
+            .actions_run(
+                session,
+                user.clone(),
+                Some(answer(logout)),
+                Utc::now(),
+                &Standing::default(),
+            )
+            .await;
+        assert!(matches!(run.result, ActionsResult::Done { .. }));
+        assert_eq!(
+            run.ending.into_iter().collect::<BTreeSet<_>>(),
+            ended.iter().copied().collect::<BTreeSet<_>>(),
+            "logout-sessions {logout}"
+        );
+    }
 }

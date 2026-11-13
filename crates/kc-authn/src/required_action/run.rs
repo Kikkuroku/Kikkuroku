@@ -6,6 +6,7 @@ use std::sync::Arc;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::{
     ActionStatus, Alias, AuthenticationSession, RequiredAction, SecretMap, StringMap, User,
+    UserSessionId,
 };
 
 use super::registry::RequiredActions;
@@ -51,11 +52,13 @@ pub enum ActionsResult {
     },
 }
 
-/// How running the required actions ended, with the events the actions recorded.
+/// How running the required actions ended, with the events the actions recorded and the user
+/// sessions they end.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionsRun {
     pub result: ActionsResult,
     pub events: Vec<ActionEvent>,
+    pub ending: Vec<UserSessionId>,
 }
 
 /// What a run of the required actions works with.
@@ -72,6 +75,7 @@ struct Progress {
     /// triggered once completed is not asked again in the same run.
     settled: BTreeSet<Alias>,
     events: Vec<ActionEvent>,
+    ending: Vec<UserSessionId>,
 }
 
 impl Progress {
@@ -89,10 +93,18 @@ impl Progress {
         }
     }
 
+    fn ending(self, sessions: Vec<UserSessionId>) -> Self {
+        Self {
+            ending: self.ending.into_iter().chain(sessions).collect(),
+            ..self
+        }
+    }
+
     fn ended(self, result: ActionsResult) -> ActionsRun {
         ActionsRun {
             result,
             events: self.events,
+            ending: self.ending,
         }
     }
 }
@@ -266,6 +278,15 @@ impl RequiredActions {
                     let (session, user) = completed(ctx, session, user, &action.alias).await?;
                     let session = ended(session, ActionStatus::Success);
                     let progress = progress.settling(action.alias.clone()).recording(event);
+                    self.next(run, session, user, None, progress).await
+                }
+                ActionOutcome::CompletedEnding { event, sessions } => {
+                    let (session, user) = completed(ctx, session, user, &action.alias).await?;
+                    let session = ended(session, ActionStatus::Success);
+                    let progress = progress
+                        .settling(action.alias.clone())
+                        .recording(event)
+                        .ending(sessions);
                     self.next(run, session, user, None, progress).await
                 }
                 ActionOutcome::Skipped => {

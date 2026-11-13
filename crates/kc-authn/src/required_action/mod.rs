@@ -1,5 +1,6 @@
 mod delete_account;
 mod delete_credential;
+mod elsewhere;
 mod locale;
 mod password;
 mod profile;
@@ -20,7 +21,7 @@ use async_trait::async_trait;
 use kc_federation::Locked;
 use kc_model::{
     AuthenticationSession, Credential, CredentialKind, EventKind, RequestedAction, RequiredAction,
-    SecretMap, StringMap, User, UserId,
+    SecretMap, StringMap, User, UserId, UserSessionId,
 };
 
 pub use self::delete_account::DeleteAccount;
@@ -138,6 +139,12 @@ pub enum ActionOutcome {
     Completed,
     /// Completed; `event` records what changed.
     CompletedWith(ActionEvent),
+    /// Completed; `event` records what changed, and the user's `sessions` end, e.g. their
+    /// other sessions once their password changed.
+    CompletedEnding {
+        event: ActionEvent,
+        sessions: Vec<UserSessionId>,
+    },
     /// Does not apply to this login; stays pending for later ones.
     Skipped,
     /// Show the page; `notes` and `secret_notes` are kept on the authentication session until

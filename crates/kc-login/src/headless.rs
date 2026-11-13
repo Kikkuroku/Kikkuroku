@@ -212,7 +212,11 @@ fn challenge(page: &Page) -> (Challenge, Option<Message>) {
         ),
         Page::UpdatePassword { message, .. } => (
             Challenge::UpdatePassword {
-                fields: vec![field::PASSWORD_NEW, field::PASSWORD_CONFIRM],
+                fields: vec![
+                    field::PASSWORD_NEW,
+                    field::PASSWORD_CONFIRM,
+                    field::LOGOUT_SESSIONS,
+                ],
             },
             *message,
         ),

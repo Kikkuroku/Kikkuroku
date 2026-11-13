@@ -20,6 +20,8 @@ pub mod field {
     pub const AUTHENTICATOR: &str = "authenticator";
     /// Checked ([`CHECKED`]) when the user wants a long-lived single sign-on session.
     pub const REMEMBER_ME: &str = "rememberMe";
+    /// Checked ([`CHECKED`]) when a new password should sign the user out everywhere else.
+    pub const LOGOUT_SESSIONS: &str = "logout-sessions";
     pub const CHECKED: &str = "on";
     /// [`CONSENT_ACCEPT`] grants consent; anything else denies it.
     pub const CONSENT: &str = "consent";
