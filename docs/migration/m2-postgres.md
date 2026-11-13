@@ -16,7 +16,15 @@ Replaces Keycloak's JPA/Hibernate storage and Liquibase changelogs. Schema and i
 Operational notes:
 
 - PostgreSQL 15+ (`ON DELETE SET NULL (column)`, `NULLS NOT DISTINCT`).
-- The application role must own the schema and must not be superuser or `BYPASSRLS`.
+- The application role must not be superuser or `BYPASSRLS`. It owns the schema, or, for least
+  privilege, only reads and writes rows while another role owns and migrates the schema; the
+  Helm chart's migrate job then connects as that role (`migrations.databaseUrlKey`). Grants:
+  [`crates/kc-storage-postgres/README.md`](../../crates/kc-storage-postgres/README.md).
+  Keycloak migrates at startup as the user it serves with, unless its migration strategy is
+  `manual`.
+- Client certificates in place of a password: `sslmode=verify-full`, `sslrootcert`, `sslcert`
+  and `sslkey` in the URL (PostgreSQL's `cert` authentication). The files are read at every new
+  connection, so renewed certificates take effect without a restart.
 - RLS protects against application bugs; it is not a boundary against arbitrary SQL from the
   application role.
 - Job leases live in `job_leases` (`0028`), seen by system transactions only: one

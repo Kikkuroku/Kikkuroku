@@ -1,7 +1,8 @@
 //! A fresh database per test, on the PostgreSQL server the test process shares, or on the server
 //! given by `KC_TEST_DATABASE_URL` (a superuser URL); tests that stop or pause their server get
 //! one of their own. The store connects as `kc_app`, a non-superuser schema owner, so row-level
-//! security is in force. Every container the tests start is labelled `kikkuroku.tests`.
+//! security is in force; a served store as `kc_server`, which only reads and writes the rows of
+//! a schema `kc_migrator` owns. Every container the tests start is labelled `kikkuroku.tests`.
 
 use std::fmt;
 use std::sync::Arc;
@@ -37,6 +38,12 @@ pub(crate) const LABEL_VALUE: &str = "kc-storage-postgres";
 const SHARED_LIFETIME_SECS: u32 = 1_200;
 /// Connections the shared server takes: the pools of every test running at once.
 const SHARED_CONNECTIONS: u32 = 500;
+/// The schema's owner in the usual setup: it migrates and serves.
+const APP_ROLE: &str = "kc_app";
+/// The schema's owner when another role serves: it only migrates.
+const MIGRATOR_ROLE: &str = "kc_migrator";
+/// The role a served store connects as: it reads and writes rows, nothing more.
+const SERVER_ROLE: &str = "kc_server";
 
 pub(crate) struct TestStore {
     store: PgStore,
@@ -206,28 +213,44 @@ pub(crate) async fn fresh_database() -> String {
 
 /// A fresh database owned by `kc_app` on the server `admin_url` leads to, as a superuser: the
 /// URL `kc_app` connects with.
+pub(crate) async fn database_on(admin_url: &Url) -> String {
+    let database = database_owned_by(admin_url, APP_ROLE).await;
+    role_url(admin_url, APP_ROLE, &database)
+}
+
+/// A fresh database on the server `admin_url` leads to, as a superuser, owned by `owner`: its
+/// name. Roles are created as needed, their passwords their names.
 #[expect(
     clippy::disallowed_methods,
     reason = "role and database setup is DDL that sea-query cannot build"
 )]
-pub(crate) async fn database_on(admin_url: &Url) -> String {
+async fn database_owned_by(admin_url: &Url, owner: &str) -> String {
     let admin = PgPool::connect(admin_url.as_str())
         .await
         .expect("connect as admin");
-    sqlx::query("DO $$ BEGIN CREATE ROLE kc_app LOGIN PASSWORD 'kc_app'; EXCEPTION WHEN duplicate_object THEN NULL; END $$")
+    for role in [owner, SERVER_ROLE] {
+        sqlx::query(AssertSqlSafe(format!(
+            "DO $$ BEGIN CREATE ROLE {role} LOGIN PASSWORD '{role}'; \
+             EXCEPTION WHEN duplicate_object THEN NULL; END $$"
+        )))
         .execute(&admin)
         .await
         .ok();
+    }
     let database = format!("kc_test_{}", Uuid::now_v7().simple());
     sqlx::query(AssertSqlSafe(format!(
-        "CREATE DATABASE {database} OWNER kc_app"
+        "CREATE DATABASE {database} OWNER {owner}"
     )))
     .execute(&admin)
     .await
     .expect("create database");
     admin.close().await;
+    database
+}
+
+fn role_url(admin_url: &Url, role: &str, database: &str) -> String {
     format!(
-        "postgres://kc_app:kc_app@{}:{}/{database}",
+        "postgres://{role}:{role}@{}:{}/{database}",
         admin_url.host_str().expect("server host"),
         admin_url.port().unwrap_or(5432)
     )
@@ -235,6 +258,43 @@ pub(crate) async fn database_on(admin_url: &Url) -> String {
 
 pub(crate) async fn fresh_store() -> TestStore {
     store_at(&fresh_database().await, None).await
+}
+
+/// A fresh store in least privilege: `kc_migrator` owns the schema and migrated it, and the
+/// store connects as `kc_server`, which the owner's default privileges let read and write the
+/// rows of every table, and nothing else.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "default privileges are DDL that sea-query cannot build"
+)]
+pub(crate) async fn served_store() -> TestStore {
+    let admin_url = shared_server().await;
+    let database = database_owned_by(&admin_url, MIGRATOR_ROLE).await;
+    let owner = PgPool::connect(&role_url(&admin_url, MIGRATOR_ROLE, &database))
+        .await
+        .expect("connect as the owner");
+    for grant in [
+        format!(
+            "ALTER DEFAULT PRIVILEGES GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {SERVER_ROLE}"
+        ),
+        format!("ALTER DEFAULT PRIVILEGES GRANT USAGE, SELECT ON SEQUENCES TO {SERVER_ROLE}"),
+    ] {
+        sqlx::query(AssertSqlSafe(grant))
+            .execute(&owner)
+            .await
+            .expect("default privileges");
+    }
+    PgStore::new(owner.clone()).migrate().await.unwrap();
+    owner.close().await;
+    let pool = PgPoolOptions::new()
+        .max_connections(MAX_CONNECTIONS)
+        .connect(&role_url(&admin_url, SERVER_ROLE, &database))
+        .await
+        .unwrap();
+    TestStore {
+        store: PgStore::new(pool),
+        container: None,
+    }
 }
 
 /// A fresh store on a server of its own, for tests that stop or pause it.

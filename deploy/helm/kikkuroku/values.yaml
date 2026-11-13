@@ -58,6 +58,9 @@ secret:
   existingSecret: ""
   # Otherwise the chart creates one from these; it is kept when the release is uninstalled.
   databaseUrl: ""
+  # The URL of the role owning the schema, stored as `migration-database-url`, when the role of
+  # `databaseUrl` only reads and writes rows (`migrations.databaseUrlKey`).
+  migrationDatabaseUrl: ""
   # `openssl rand -base64 32`; without it the stored secrets cannot be read.
   keyEncryptionKey: ""
   adminPassword: ""
@@ -129,6 +132,11 @@ migrations:
   # A job of each release applies them while the new pods wait for it (`storage.migrations =
   # "verify"`); disabled, every pod applies them at startup.
   job: true
+  # The secret's key holding the URL the job migrates with: a role owning the schema, while the
+  # pods connect as a role that only reads and writes rows (docs/migration/m2-postgres.md).
+  # Empty: `migration-database-url` when `secret.migrationDatabaseUrl` is set, else the job
+  # migrates as the pods connect (`database-url`).
+  databaseUrlKey: ""
   backoffLimit: 4
   activeDeadlineSeconds: 3600
   resources:

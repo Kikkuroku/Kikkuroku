@@ -1,6 +1,9 @@
 {{- $shutdown := default dict .Values.config.shutdown }}
 {{- $pool := default dict (default dict .Values.config.storage).pool }}
 {{- $startupTimeout := int (default 300 $pool.startup_timeout_secs) }}
+{{- if and (include "kikkuroku.migrationUrlKey" .) (not .Values.migrations.job) }}
+{{- fail "a role of its own for migrations needs migrations.job: pods connecting as a role that only reads and writes rows cannot migrate" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

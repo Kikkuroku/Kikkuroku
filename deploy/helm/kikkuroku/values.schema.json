@@ -73,6 +73,7 @@
       "properties": {
         "existingSecret": { "type": "string" },
         "databaseUrl": { "type": "string" },
+        "migrationDatabaseUrl": { "type": "string" },
         "keyEncryptionKey": { "type": "string" },
         "adminPassword": { "type": "string" }
       }
@@ -142,6 +143,7 @@
       "additionalProperties": false,
       "properties": {
         "job": { "type": "boolean" },
+        "databaseUrlKey": { "type": "string" },
         "backoffLimit": { "type": "integer", "minimum": 0 },
         "activeDeadlineSeconds": { "type": "integer", "minimum": 1 },
         "resources": { "type": "object" }
