@@ -8,6 +8,7 @@
     reason = "tests fail by panicking"
 )]
 
+mod certificates;
 mod concurrency;
 mod invalidation;
 mod migrations;
