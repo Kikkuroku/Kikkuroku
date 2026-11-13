@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
@@ -16,6 +17,13 @@ pub struct PasswordPolicy {
     pub min_special: Option<NonZeroU32>,
     pub not_username: bool,
     pub not_email: bool,
+    /// Not one of the most common passwords, whatever the case.
+    #[serde(default)]
+    pub not_common: bool,
+    /// Words of the organization (its names, products, places) no password may contain,
+    /// whatever the case.
+    #[serde(default)]
+    pub context_words: BTreeSet<String>,
     /// Regular expression the password must match.
     pub pattern: Option<String>,
     /// Number of previous passwords that may not be reused.

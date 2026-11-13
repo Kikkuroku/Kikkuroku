@@ -1,8 +1,9 @@
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
 use kc_model::realm::{CredentialPolicies, PasswordPolicy};
 use kc_model::validation::{Refused, Validated, validated};
-use kc_model::{Invalid, Realm};
+use kc_model::{FieldPath, Invalid, Range, Realm};
 use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -11,6 +12,10 @@ use super::SettingsGroup;
 use crate::representation::{from_seconds, positive, seconds};
 use crate::violation::Refusal;
 use crate::vocabulary::{field, settings};
+
+const CONTEXT_WORD_MIN: usize = 3;
+const CONTEXT_WORD_MAX: usize = 64;
+const CONTEXT_WORDS_MAX: usize = 500;
 
 /// `None`: no such rule.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -24,6 +29,11 @@ pub struct PasswordPolicyRepresentation {
     pub min_special: Option<NonZeroU32>,
     pub not_username: bool,
     pub not_email: bool,
+    /// Not one of about 97 000 of the most common passwords, whatever the case.
+    pub not_common: bool,
+    /// Words of the organization (its names, products, places) no password may contain,
+    /// whatever the case: 3 to 64 characters each, at most 500.
+    pub context_words: BTreeSet<String>,
     /// A regular expression the whole password must match.
     pub pattern: Option<String>,
     /// Previous passwords that may not be reused.
@@ -43,6 +53,8 @@ impl From<&PasswordPolicy> for PasswordPolicyRepresentation {
             min_special: policy.min_special,
             not_username: policy.not_username,
             not_email: policy.not_email,
+            not_common: policy.not_common,
+            context_words: policy.context_words.clone(),
             pattern: policy.pattern.clone(),
             history: policy.history,
             expire_after_seconds: policy.expire_after.map(seconds),
@@ -78,6 +90,7 @@ impl SettingsGroup for PasswordPolicyRepresentation {
         let expiry = self
             .expire_after_seconds
             .and_then(|expiry| positive(field::EXPIRE_AFTER, expiry));
+        let words = context_words(&self.context_words);
         let password = PasswordPolicy {
             min_length: self.min_length,
             max_length: self.max_length,
@@ -87,6 +100,8 @@ impl SettingsGroup for PasswordPolicyRepresentation {
             min_special: self.min_special,
             not_username: self.not_username,
             not_email: self.not_email,
+            not_common: self.not_common,
+            context_words: self.context_words,
             pattern: self.pattern,
             history: self.history,
             expire_after: self.expire_after_seconds.map(from_seconds),
@@ -99,7 +114,36 @@ impl SettingsGroup for PasswordPolicyRepresentation {
                 },
                 ..realm
             },
-            [lengths, pattern, expiry].into_iter().flatten(),
+            [lengths, pattern, expiry]
+                .into_iter()
+                .flatten()
+                .chain(words),
         )
     }
+}
+
+/// Refusals of context words that are too short, too long or too many: a short word would
+/// refuse most passwords.
+fn context_words(words: &BTreeSet<String>) -> Vec<Refused> {
+    let length = Range::between(CONTEXT_WORD_MIN, CONTEXT_WORD_MAX);
+    let lengths = words.iter().filter_map(|word| {
+        length
+            .check(&word.trim().chars().count())
+            .err()
+            .map(|broken| {
+                Refused::new(
+                    FieldPath::member(field::CONTEXT_WORDS).at(word.as_str()),
+                    Invalid::length(broken),
+                )
+            })
+    });
+    let count = (words.len() > CONTEXT_WORDS_MAX).then(|| {
+        Refused::new(
+            field::CONTEXT_WORDS,
+            Invalid::TooMany {
+                max: CONTEXT_WORDS_MAX,
+            },
+        )
+    });
+    lengths.chain(count).collect()
 }

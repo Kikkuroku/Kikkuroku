@@ -23,6 +23,8 @@ pub(crate) mod policy {
     pub(crate) const NOT_USERNAME: &str = "notUsername";
     pub(crate) const NOT_CONTAINS_USERNAME: &str = "notContainsUsername";
     pub(crate) const NOT_EMAIL: &str = "notEmail";
+    /// A file of forbidden passwords on the Keycloak server.
+    pub(crate) const PASSWORD_BLACKLIST: &str = "passwordBlacklist";
     pub(crate) const REGEX_PATTERN: &str = "regexPattern";
     pub(crate) const PASSWORD_HISTORY: &str = "passwordHistory";
     /// Days.

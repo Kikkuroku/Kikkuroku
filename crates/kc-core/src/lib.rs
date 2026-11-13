@@ -2,6 +2,7 @@ mod admin_grants;
 pub mod authorization;
 pub mod blueprint;
 pub mod brute_force;
+mod common_passwords;
 mod client_scopes;
 mod event_sink;
 pub mod events;
