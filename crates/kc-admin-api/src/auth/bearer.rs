@@ -18,6 +18,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::{AdminActor, AdminRole, Reach};
+use crate::admin_scope::admin_api_scope;
 use crate::error::AdminError;
 use crate::state::{AdminState, Tenancy};
 
@@ -42,8 +43,9 @@ pub(crate) fn bearer_token(headers: &HeaderMap) -> Result<&str, AdminError> {
 
 /// Verifies `token` with the keys of the realm that issued it and loads the caller's admin
 /// roles. Accepted issuers are the addressed realm, its tenant's admin realm and the system
-/// tenant's admin realm, and the token must be for the admin API (its `aud`); anything else is
-/// an invalid token.
+/// tenant's admin realm, and the token must be for the admin API: its `aud`, and its client
+/// bound to the issuing realm's `admin-api` scope now (by id, whatever the scope's name);
+/// anything else is an invalid token.
 pub(crate) async fn authenticate(
     state: &AdminState,
     addressed: Addressed<'_>,
@@ -144,10 +146,18 @@ async fn verify(
         registry: &registry,
     };
     let active = active_access_token(&ctx, token).await?;
-    if !active.claims.aud.contains(audience::ADMIN_API) {
+    let scopes = GrantedScopes::grant(
+        &active.client,
+        tx.client_scopes().list(realm.context()).await?,
+        &ScopeRequest::parse(Some(&active.claims.scope)),
+    )?;
+    let admin_api = admin_api_scope(realm.id);
+    let for_admin_api = active.claims.aud.contains(audience::ADMIN_API)
+        && scopes.scopes().iter().any(|scope| scope.id == admin_api);
+    if !for_admin_api {
         return Err(AdminError::invalid_token());
     }
-    let roles = admin_roles(tx, &realm, &active).await?;
+    let roles = admin_roles(tx, &realm, &active, &scopes).await?;
     let organizations = match candidate.reach {
         Reach::Realm if active.client.full_scope_allowed => {
             administered(tx, realm.context(), active.user.id).await?
@@ -187,6 +197,7 @@ async fn admin_roles(
     tx: &dyn TenantTransaction,
     realm: &Realm,
     token: &ActiveToken,
+    scopes: &GrantedScopes,
 ) -> Result<BTreeSet<AdminRole>, AdminError> {
     let ctx = realm.context();
     let Some(management) = tx
@@ -200,12 +211,7 @@ async fn admin_roles(
     let granted = if token.client.full_scope_allowed {
         effective
     } else {
-        let scopes = GrantedScopes::grant(
-            &token.client,
-            tx.client_scopes().list(ctx).await?,
-            &ScopeRequest::parse(Some(&token.claims.scope)),
-        )?;
-        granted_roles(tx, ctx, &token.client, &scopes, effective).await?
+        granted_roles(tx, ctx, &token.client, scopes, effective).await?
     };
     Ok(tx
         .roles()

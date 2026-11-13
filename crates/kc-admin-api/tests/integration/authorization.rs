@@ -73,6 +73,42 @@ async fn expired_misdirected_or_tampered_tokens_are_unauthenticated() {
     }
 }
 
+/// The ids of the realm's clients.
+async fn client_ids(harness: &Harness, admin: &str) -> BTreeSet<String> {
+    harness.get(&admin_path("/clients"), admin).await.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|client| client["id"].as_str().map(str::to_owned))
+        .collect()
+}
+
+#[tokio::test]
+async fn tokens_reach_the_admin_api_only_while_their_client_has_its_scope() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let before = client_ids(&harness, &admin).await;
+    let robot = harness.token(TENANT, REALM, &[role::VIEW_REALM]).await;
+    let after = client_ids(&harness, &admin).await;
+    let client = after.difference(&before).next().unwrap();
+    assert_eq!(
+        harness.get(&admin_path(""), &robot).await.status,
+        StatusCode::OK
+    );
+
+    let path = admin_path(&format!("/clients/{client}"));
+    let mut unbound = harness.get(&path, &admin).await.body;
+    unbound["clientScopes"] = json!({});
+    let updated = harness.put(&path, &admin, unbound).await;
+    assert_eq!(updated.status, StatusCode::OK, "{}", updated.body);
+    let refused = harness.get(&admin_path(""), &robot).await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNAUTHORIZED,
+        "the audience alone does not reach the admin API"
+    );
+}
+
 #[tokio::test]
 async fn unknown_tenants_and_realms_are_not_revealed_to_unauthenticated_callers() {
     let harness = Harness::new().await;

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use axum::Json;
 use axum::http::StatusCode;
 use chrono::TimeDelta;
@@ -167,6 +169,7 @@ async fn create(
     );
     let applied = body.apply(base, Some(&hash))?;
     let configured = by_policies(&request, applied, &hash).await?;
+    request.may_bind(&BTreeMap::new(), &configured.client_scopes)?;
     unique_idp_initiated(&request, &configured).await?;
     let quotas = request.state.quotas(&request.tenant);
     admit(request.tx.as_ref(), quotas, Quota::Clients, 1).await?;
@@ -270,8 +273,10 @@ async fn update(
         request.only_realm_admins()?;
     }
     let (secret, hash) = generate_secret()?;
+    let bound = existing.client_scopes.clone();
     let applied = body.apply(existing, Some(&hash))?;
     let configured = by_policies(&request, applied, &hash).await?;
+    request.may_bind(&bound, &configured.client_scopes)?;
     unique_idp_initiated(&request, &configured).await?;
     let client = request.tx.clients().update(configured).await?;
     ensure_service_account(&request, &client).await?;
@@ -374,7 +379,7 @@ async fn rotate_secret(
 }
 
 /// `realm-management` holds the admin roles and `admin-cli` lets administrators sign in.
-fn is_built_in(client: &Client) -> bool {
+pub(super) fn is_built_in(client: &Client) -> bool {
     client.client_id == management_client_id() || client.client_id.as_str() == admin_cli::CLIENT_ID
 }
 

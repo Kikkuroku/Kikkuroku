@@ -11,8 +11,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
+use crate::admin_scope::admin_api_scope;
 use crate::auth::AdminActor;
 use crate::error::AdminError;
+use crate::escalation::only_realm_admins;
 use crate::vocabulary::{field, settings};
 
 /// What dynamic client registration (RFC 7591, RFC 7592) allows: the policies of requests
@@ -197,29 +199,33 @@ impl SettingsGroup for ClientRegistrationRepresentation {
         )
     }
 
-    /// Allowed client scopes must be client scopes of the realm.
+    /// Allowed client scopes must be client scopes of the realm; only realm admins allow the
+    /// admin API scope.
     async fn verify(
         &self,
         tx: &dyn TenantTransaction,
         realm: RealmContext,
-        _: &AdminActor,
+        actor: &AdminActor,
     ) -> Result<(), AdminError> {
-        let held: BTreeSet<ScopeName> = tx
-            .client_scopes()
-            .list(realm)
-            .await?
-            .into_iter()
-            .map(|scope| scope.name)
-            .collect();
-        let refused: Vec<Refused> = self
-            .sets()
-            .into_iter()
-            .flat_map(|(auth, set)| {
+        let scopes = tx.client_scopes().list(realm).await?;
+        let admin_api = admin_api_scope(realm.realm_id());
+        let allowed = || {
+            self.sets().into_iter().flat_map(|(auth, set)| {
                 set.iter().enumerate().flat_map(move |(index, policy)| {
                     policy.scopes().map(move |scope| (auth, index, scope))
                 })
             })
-            .filter(|(_, _, scope)| !held.contains(*scope))
+        };
+        if scopes
+            .iter()
+            .filter(|scope| scope.id == admin_api)
+            .any(|scope| allowed().any(|(_, _, name)| *name == scope.name))
+        {
+            only_realm_admins(actor, realm)?;
+        }
+        let held: BTreeSet<&ScopeName> = scopes.iter().map(|scope| &scope.name).collect();
+        let refused: Vec<Refused> = allowed()
+            .filter(|(_, _, scope)| !held.contains(scope))
             .map(|(auth, index, scope)| {
                 Refused::new(
                     FieldPath::member(set_field(auth))
