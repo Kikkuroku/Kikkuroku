@@ -11,6 +11,7 @@
 <form method="post" action="{{ action }}">{{ form_token() }}
 <label for="otp">{{ msg.loginOtpOneTime }}</label>
 <input id="otp" name="otp" inputmode="numeric" autocomplete="one-time-code" autofocus required>
+<label><input type="checkbox" name="logout-sessions" value="on" checked> {{ msg.logoutOtherSessions }}</label>
 <button type="submit">{{ msg.doSubmit }}</button>
 </form>
 {{ cancel_action(links, action) }}

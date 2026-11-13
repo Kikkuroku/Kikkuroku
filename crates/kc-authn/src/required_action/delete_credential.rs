@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use kc_model::{Credential, CredentialId, EventKind};
 
+use super::elsewhere::signed_out_elsewhere;
 use super::{ActionContext, ActionEvent, ActionOutcome, CredentialAction, RequiredActionProvider};
 use crate::error::AuthResult;
 use crate::form::Form;
@@ -41,7 +42,7 @@ impl RequiredActionProvider for DeleteCredential {
             .credentials()
             .delete(ctx.flow.realm.context(), credential.id)
             .await?;
-        Ok(ActionOutcome::CompletedWith(removed(&credential)))
+        signed_out_elsewhere(ctx, form, removed(&credential)).await
     }
 }
 
