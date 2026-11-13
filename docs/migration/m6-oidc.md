@@ -102,6 +102,16 @@ Using more than one method is `invalid_request`. Remote JWK Sets go through the
 refetches for unknown key ids at most once per `min_refresh_interval_secs`. Setting
 `client_jwks` to `None` accepts inline JWK Sets only.
 
+A client assertion's times are checked as Keycloak checks them, with its defaults:
+- it needs `exp`, and `exp` and `nbf` count with 15 seconds of clock skew;
+- with `iat`, it is usable for a minute after `iat`, and an `iat` in the future is refused;
+- without `iat`, its `exp` may lie at most a minute ahead.
+
+Its `jti` is kept until then, so the entries the replay check stores are short-lived.
+
+Keycloak lets each client widen the minute (`token.endpoint.auth.signing.max.exp`); here it
+is fixed. Before this, assertions had no upper bound on `exp` and `nbf` was not read.
+
 ## Endpoints (`kc-server`)
 
 `/.well-known/openid-configuration`, `/protocol/openid-connect/{certs,token,token/introspect,

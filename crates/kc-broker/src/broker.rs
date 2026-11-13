@@ -4,10 +4,12 @@ use std::sync::Arc;
 use kc_crypto::{random_token, s256_challenge};
 use kc_model::{
     AdminRoleMapping, Alias, AuthenticationSession, IdentityProvider, IdentityProviderMapper,
-    Realm, StringMap, SyncMode, User, UserSession,
+    Realm, SingleUseEntry, StringMap, SyncMode, User, UserSession,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::client_auth::NoRemoteJwks;
+use kc_oidc::single_use;
+use kc_oidc::vocabulary::single_use::LOGOUT_TOKEN;
 use kc_oidc::{Issuer, Params};
 use kc_storage::BrokerSessions;
 use kc_storage::TenantTransaction;
@@ -306,24 +308,36 @@ impl Broker {
             .await
     }
 
-    /// The sessions the back-channel logout request `token` of `provider` ends.
+    /// The sessions the back-channel logout request `token` of `provider` ends. Each token is
+    /// taken once.
     pub async fn logged_out(
         &self,
         ctx: BrokerContext<'_>,
         provider: &IdentityProvider,
         token: &str,
     ) -> BrokerResult<BrokerSessions> {
-        let of = self
+        let now = ctx.issuer.now;
+        let logout = self
             .connector(provider)?
             .logged_out(&LogoutNotice {
                 provider,
                 token,
-                now: ctx.issuer.now,
+                now,
             })
             .await?;
+        let once = SingleUseEntry::new(
+            ctx.realm.context(),
+            single_use::key(LOGOUT_TOKEN, &[&provider.id.to_string(), &logout.token_id]),
+            logout.usable_until,
+        );
+        if !ctx.tx.single_use().put_if_absent(once, now).await? {
+            return Err(BrokerError::invalid_request(
+                "the logout token was used before".to_owned(),
+            ));
+        }
         Ok(BrokerSessions {
             provider: provider.alias.clone(),
-            of,
+            of: logout.of,
         })
     }
 

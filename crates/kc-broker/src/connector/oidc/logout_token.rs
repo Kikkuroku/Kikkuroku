@@ -13,6 +13,7 @@ use serde_json::Value;
 use url::Url;
 
 use super::signed;
+use crate::connector::VerifiedLogout;
 use crate::error::{BrokerError, BrokerResult};
 use crate::vocabulary::LOGOUT_TOKEN_MAX_AGE_SECS;
 
@@ -46,13 +47,13 @@ struct LogoutTokenClaims {
 
 /// The sessions `token` ends once it verifies with one of the provider's keys and says what
 /// `expected` says (OpenID Connect Back-Channel Logout 1.0 section 2.6): its `sid` when it
-/// names one, else every session of its `sub`.
+/// names one, else every session of its `sub`. It is accepted until it is too old or expired.
 pub(super) async fn verify(
     keys: &dyn JwksResolver,
     jwks_url: &Url,
     token: &str,
     expected: Expected<'_>,
-) -> BrokerResult<BrokerMatch> {
+) -> BrokerResult<VerifiedLogout> {
     if signed::token_type(token).is_some_and(|typ| typ != token_type::LOGOUT) {
         return Err(BrokerError::invalid_response(
             "the logout token has another type",
@@ -67,7 +68,7 @@ pub(super) async fn verify(
 /// What error messages call the token.
 const LOGOUT_TOKEN: &str = "logout token";
 
-fn check(claims: LogoutTokenClaims, expected: &Expected<'_>) -> BrokerResult<BrokerMatch> {
+fn check(claims: LogoutTokenClaims, expected: &Expected<'_>) -> BrokerResult<VerifiedLogout> {
     let invalid = |reason: &str| Err(BrokerError::invalid_response(reason.to_owned()));
     let skew = TimeDelta::from_std(expected.clock_skew).unwrap_or_default();
     let max_age = TimeDelta::seconds(LOGOUT_TOKEN_MAX_AGE_SECS);
@@ -78,18 +79,20 @@ fn check(claims: LogoutTokenClaims, expected: &Expected<'_>) -> BrokerResult<Bro
     if !claims.aud.contains(expected.client_id) {
         return invalid("the logout token is not for this client");
     }
-    if at(claims.iat).is_none_or(|iat| {
-        iat.saturating_sub(skew) > expected.now
-            || iat.saturating_add(max_age).saturating_add(skew) < expected.now
-    }) {
+    let Some(recent_until) = at(claims.iat)
+        .filter(|iat| iat.saturating_sub(skew) <= expected.now)
+        .map(|iat| iat.saturating_add(max_age).saturating_add(skew))
+        .filter(|until| *until >= expected.now)
+    else {
         return invalid("the logout token was not issued recently");
-    }
-    if claims
-        .exp
-        .is_some_and(|exp| at(exp).is_none_or(|exp| exp.saturating_add(skew) <= expected.now))
-    {
-        return invalid("the logout token expired");
-    }
+    };
+    let expires = match claims.exp {
+        None => None,
+        Some(exp) => match at(exp).map(|exp| exp.saturating_add(skew)) {
+            Some(expires) if expires > expected.now => Some(expires),
+            Some(_) | None => return invalid("the logout token expired"),
+        },
+    };
     if claims.jti.trim().is_empty() {
         return invalid("the logout token has no id");
     }
@@ -97,11 +100,16 @@ fn check(claims: LogoutTokenClaims, expected: &Expected<'_>) -> BrokerResult<Bro
         return invalid("logout tokens carry no nonce");
     }
     let present = |value: Option<String>| value.filter(|value| !value.trim().is_empty());
-    match (present(claims.sid), present(claims.sub)) {
-        (Some(sid), _) => Ok(BrokerMatch::Session(sid)),
-        (None, Some(sub)) => Ok(BrokerMatch::Subject(sub)),
-        (None, None) => invalid("the logout token names neither a session nor a subject"),
-    }
+    let of = match (present(claims.sid), present(claims.sub)) {
+        (Some(sid), _) => BrokerMatch::Session(sid),
+        (None, Some(sub)) => BrokerMatch::Subject(sub),
+        (None, None) => return invalid("the logout token names neither a session nor a subject"),
+    };
+    Ok(VerifiedLogout {
+        of,
+        token_id: claims.jti,
+        usable_until: expires.map_or(recent_until, |expires| expires.min(recent_until)),
+    })
 }
 
 #[cfg(test)]
@@ -133,7 +141,7 @@ mod tests {
         serde_json::from_value(claims).unwrap()
     }
 
-    fn checked(claims: LogoutTokenClaims) -> BrokerResult<BrokerMatch> {
+    fn checked(claims: LogoutTokenClaims) -> BrokerResult<VerifiedLogout> {
         check(
             claims,
             &Expected {
@@ -148,16 +156,32 @@ mod tests {
     #[test]
     fn sessions_win_over_subjects() {
         assert_eq!(
-            checked(claims(|_| {})).unwrap(),
+            checked(claims(|_| {})).unwrap().of,
             BrokerMatch::Session(SID.to_owned())
         );
         let without_sid = claims(|claims| {
             claims.as_object_mut().unwrap().remove(claim::SESSION_ID);
         });
         assert_eq!(
-            checked(without_sid).unwrap(),
+            checked(without_sid).unwrap().of,
             BrokerMatch::Subject(SUBJECT.to_owned())
         );
+    }
+
+    #[test]
+    fn tokens_are_single_use_until_they_are_too_old_or_expire() {
+        let now = Utc::now().timestamp();
+        let until = |change: fn(&mut Value)| checked(claims(change)).unwrap();
+        let recent = until(|_| {});
+        assert_eq!(recent.token_id, JTI);
+        assert_eq!(
+            recent.usable_until.timestamp(),
+            now + LOGOUT_TOKEN_MAX_AGE_SECS
+        );
+        let expiring = until(|claims| {
+            claims[claim::EXPIRES_AT] = json!(Utc::now().timestamp() + 10);
+        });
+        assert_eq!(expiring.usable_until.timestamp(), now + 10);
     }
 
     #[test]

@@ -4,7 +4,7 @@ use axum::Router;
 use axum::extract::{FromRequestParts, Path, Request, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::any;
+use axum::routing::{MethodFilter, on};
 use kc_model::{ClientIdentifier, ProviderId, UserId, UserSessionId, Username};
 use kc_oidc::endpoint::ActiveToken;
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,14 @@ use self::headers::{passed, served};
 const EXTENSION: &str = "/{extension}";
 const REST: &str = "/{*rest}";
 const ROOT: &str = "/";
+/// The methods components answer; `TRACE` and `CONNECT` are refused (405).
+const ANSWERED: MethodFilter = MethodFilter::GET
+    .or(MethodFilter::HEAD)
+    .or(MethodFilter::POST)
+    .or(MethodFilter::PUT)
+    .or(MethodFilter::PATCH)
+    .or(MethodFilter::DELETE)
+    .or(MethodFilter::OPTIONS);
 #[derive(Debug, Deserialize)]
 struct Target {
     extension: String,
@@ -40,9 +48,15 @@ struct Subject<'a> {
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
-        .route(&realm_route(&[EXTENSIONS, EXTENSION]), any(answer))
-        .route(&realm_route(&[EXTENSIONS, EXTENSION, ROOT]), any(answer))
-        .route(&realm_route(&[EXTENSIONS, EXTENSION, REST]), any(answer))
+        .route(&realm_route(&[EXTENSIONS, EXTENSION]), on(ANSWERED, answer))
+        .route(
+            &realm_route(&[EXTENSIONS, EXTENSION, ROOT]),
+            on(ANSWERED, answer),
+        )
+        .route(
+            &realm_route(&[EXTENSIONS, EXTENSION, REST]),
+            on(ANSWERED, answer),
+        )
 }
 
 async fn answer(State(state): State<AppState>, request: Request) -> Response {

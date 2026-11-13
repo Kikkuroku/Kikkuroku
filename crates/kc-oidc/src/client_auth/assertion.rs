@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;
-use chrono::DateTime;
 use kc_crypto::{Jwk, JwkSet, UnverifiedJws};
 use kc_model::{Client, JwksSource, SingleUseEntry};
 use serde::Deserialize;
 
+use super::lifetime::Stated;
 use super::{AuthContext, ClientCredentials, CredentialCheck, JwksResolver};
 use crate::error::{OAuthResult, Reason};
 use crate::single_use;
@@ -18,6 +18,10 @@ struct AssertionClaims {
     #[serde(deserialize_with = "audiences")]
     aud: BTreeSet<String>,
     exp: i64,
+    #[serde(default)]
+    iat: Option<i64>,
+    #[serde(default)]
+    nbf: Option<i64>,
     jti: String,
 }
 
@@ -91,8 +95,8 @@ pub(crate) async fn picked_client_key(
     .ok_or_else(|| Reason::NoMatchingClientKey.into())
 }
 
-/// `private_key_jwt`: an assertion signed with one of the client's keys, for this server, not
-/// expired and never seen before.
+/// `private_key_jwt`: an assertion signed with one of the client's keys, for this server,
+/// within its lifetime and never seen before.
 #[async_trait]
 impl CredentialCheck for JwksSource {
     async fn check(
@@ -122,13 +126,16 @@ impl CredentialCheck for JwksSource {
         {
             return Err(Reason::AssertionAudienceMismatch.into());
         }
-        let expires_at = DateTime::from_timestamp(claims.exp, 0)
-            .filter(|expires_at| *expires_at > ctx.now)
-            .ok_or(Reason::AssertionExpired)?;
+        let usable_until = Stated {
+            exp: claims.exp,
+            iat: claims.iat,
+            nbf: claims.nbf,
+        }
+        .usable_until(ctx.now)?;
         let entry = SingleUseEntry::new(
             ctx.realm,
             single_use::key(CLIENT_ASSERTION, &[&client.id.to_string(), &claims.jti]),
-            expires_at,
+            usable_until,
         );
         if ctx.tx.single_use().put_if_absent(entry, ctx.now).await? {
             Ok(())
