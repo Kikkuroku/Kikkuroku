@@ -153,6 +153,7 @@ Keys, secrets and their cryptoperiods: [docs/cryptography.md](docs/cryptography.
 Every way to authenticate and what protects it: [docs/authentication.md](docs/authentication.md).
 How long sessions last, how many a user holds and how they end together: [docs/sessions.md](docs/sessions.md).
 What is logged and recorded, where, for whom and for how long: [docs/logging.md](docs/logging.md).
+Every connection in and out, and who decides where it goes: [docs/connections.md](docs/connections.md).
 What stays the same between releases: [docs/stability.md](docs/stability.md).
 
 Ported from Keycloak, © Red Hat, Inc. and Keycloak contributors, Apache License 2.0.

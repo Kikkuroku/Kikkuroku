@@ -61,7 +61,7 @@ minijinja = { version = "3.0", features = ["serde"] }
 miniz_oxide = "0.8"
 moka = { version = "0.12", features = ["future", "sync"] }
 opentelemetry = { version = "0.33", default-features = false, features = ["trace"] }
-opentelemetry-otlp = { version = "0.33", default-features = false, features = ["grpc-tonic", "trace"] }
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["grpc-tonic", "tls-aws-lc", "trace"] }
 opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace"] }
 percent-encoding = "2.3"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
@@ -86,6 +86,7 @@ time = { version = "0.3", default-features = false }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = "0.1"
 tokio-util = "0.7"
+tonic = { version = "0.14", default-features = false }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["set-header", "trace"] }
 tracing = "0.1"
