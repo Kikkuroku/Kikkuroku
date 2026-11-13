@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use kc_storage_postgres::PgStore;
 use sea_query::{Alias, ColumnDef, PostgresQueryBuilder, Table};
 use sqlx::AssertSqlSafe;
+use sqlx::error::DatabaseError;
 use sqlx::postgres::PgArguments;
 
 use crate::support::{TestStore, served_store};
@@ -24,7 +25,7 @@ async fn refused(store: &TestStore, statement: String) -> Option<String> {
         .and_then(|error| {
             error
                 .as_database_error()
-                .and_then(|database| database.code())
+                .and_then(DatabaseError::code)
                 .map(Cow::into_owned)
         })
 }
