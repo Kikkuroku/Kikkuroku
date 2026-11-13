@@ -34,8 +34,8 @@ impl Server {
         tx.commit().await.unwrap();
     }
 
-    /// Makes deletion need the level `gold`, which a password login does not reach.
-    async fn require_gold(&self) {
+    /// Makes sensitive operations need the level `gold`, which a password login does not reach.
+    pub(super) async fn require_gold(&self) {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let realm = tx
             .realms()

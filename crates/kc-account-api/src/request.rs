@@ -36,6 +36,8 @@ use crate::vocabulary::param;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StepUp {
     Never,
+    /// For the requests the operation finds sensitive ([`AccountRequest::step_up`]).
+    WhenSensitive,
     Required,
 }
 
@@ -61,6 +63,24 @@ pub(crate) struct ManageAccount;
 impl Permission for ManageAccount {
     const ROLES: &'static [AccountRole] = &[AccountRole::ManageAccount];
     const STEP_UP: StepUp = StepUp::Never;
+}
+
+/// Changing the profile; a new e-mail address needs a step-up.
+#[derive(Debug)]
+pub(crate) struct ManageProfile;
+
+impl Permission for ManageProfile {
+    const ROLES: &'static [AccountRole] = &[AccountRole::ManageAccount];
+    const STEP_UP: StepUp = StepUp::WhenSensitive;
+}
+
+/// Ending sessions; ending another than the token's own needs a step-up.
+#[derive(Debug)]
+pub(crate) struct EndSessions;
+
+impl Permission for EndSessions {
+    const ROLES: &'static [AccountRole] = &[AccountRole::ManageAccount];
+    const STEP_UP: StepUp = StepUp::WhenSensitive;
 }
 
 /// Removing a credential.
@@ -229,6 +249,12 @@ impl<P> AccountRequest<P> {
     /// The session the token belongs to.
     pub(crate) fn session(&self) -> Option<&UserSession> {
         self.token.session.as_ref().map(|(session, _)| session)
+    }
+
+    /// Fails unless the token's session authenticated the user recently and strongly enough,
+    /// for a sensitive request of an operation that needs a step-up only for those.
+    pub(crate) fn step_up(&self) -> Result<(), AccountError> {
+        stepped_up(&self.realm, &self.token, self.now)
     }
 
     /// An event of `kind` for the request's user, client, session and address.

@@ -43,8 +43,10 @@ pub mod openapi {
     /// The `account` roles any one of which allows an operation.
     pub const REQUIRED_ROLES: &str = "x-required-roles";
     /// Present on sensitive operations: they answer `insufficient_user_authentication` unless
-    /// the user authenticated recently and strongly enough (RFC 9470).
+    /// the user authenticated recently and strongly enough (RFC 9470). `true` for every request,
+    /// [`STEP_UP_WHEN_SENSITIVE`] for some (a new e-mail address, another session).
     pub const STEP_UP: &str = "x-step-up";
+    pub const STEP_UP_WHEN_SENSITIVE: &str = "when-sensitive";
 }
 
 /// CORS (Fetch standard): browsers call the API from the origins of the token's client.

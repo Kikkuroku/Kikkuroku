@@ -19,6 +19,8 @@ use super::{
     Network, OTHER_ORIGIN, SPA, VIEWER, server, server_built,
 };
 
+const MOVED_EMAIL: &str = "jane@elsewhere.example";
+
 #[tokio::test]
 async fn users_read_and_replace_their_profile() {
     let server = server().await;
@@ -55,6 +57,43 @@ async fn users_read_and_replace_their_profile() {
         json!(["Smith"])
     );
     assert_eq!(server.login_events(EventKind::UpdateProfile).await, 1);
+}
+
+#[tokio::test]
+async fn new_e_mail_addresses_ask_for_a_step_up_the_session_lacks() {
+    let server = server().await;
+    server.require_gold().await;
+    let token = server.token(SPA).await;
+    let account = server.account(Method::GET, &token, None).await.json();
+    let mut renamed = account["attributes"].clone();
+    renamed["firstName"] = json!(["Janet"]);
+    let replaced = server
+        .account(Method::PUT, &token, Some(json!({ "attributes": renamed })))
+        .await;
+    assert_eq!(replaced.status, StatusCode::OK, "{}", replaced.body);
+
+    let mut moved = renamed;
+    moved["email"] = json!([MOVED_EMAIL]);
+    let refused = server
+        .account(Method::PUT, &token, Some(json!({ "attributes": moved })))
+        .await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{}", refused.body);
+    assert_eq!(
+        refused.headers[WWW_AUTHENTICATE],
+        r#"Bearer error="insufficient_user_authentication", max_age="300", acr_values="gold""#
+    );
+    assert_eq!(
+        server.account(Method::GET, &token, None).await.json()["attributes"]["email"],
+        json!([JANE_EMAIL])
+    );
+    let document = server
+        .send(Request::get(DOCUMENT).body(Body::empty()).unwrap())
+        .await
+        .json();
+    assert_eq!(
+        document["paths"][DOCUMENTED_PATH]["put"]["x-step-up"],
+        "when-sensitive"
+    );
 }
 
 #[tokio::test]

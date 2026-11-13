@@ -43,7 +43,14 @@ build their own pages on the API.
 
 - The check reads the session the token belongs to (`authenticated_at`, the levels reached),
   not claims in the token, so a token whose session stepped up later counts.
-- The OpenAPI document marks sensitive operations with `x-step-up: true`.
+- Some operations are sensitive for some requests only (`StepUp::WhenSensitive`): replacing the
+  profile with a new e-mail address (which recovery and account linking rely on), and ending
+  a session other than the token's own, one or every other (OWASP ASVS 7.5.1, 7.5.2).
+  Keycloak's account API needs no recent login for either, so whoever holds a stolen token
+  could move the address elsewhere or log the user out of their other devices. Other profile
+  changes and logging out the token's own session need no step-up.
+- The OpenAPI document marks sensitive operations with `x-step-up: true`, and those sensitive
+  for some requests with `x-step-up: "when-sensitive"`.
 
 ## Credentials
 
@@ -69,8 +76,8 @@ build their own pages on the API.
 | `GET /sessions` (`view-profile` or `manage-account`): `SessionRepresentation` with `ipAddress`, `started`, `lastAccess`, `expires`, `browser`, `current` and `clients` (`clientId`, `clientName`, `userConsentRequired`, `inUse`, `offlineAccess`) | `GET /realms/{realm}/account/v1/sessions`: the user's online sessions, the current one first, then the most recently used: `{"id", "ipAddress"?, "startedAt", "lastAccess", "expiresAt", "current", "device"?, "clients": [{"clientId", "name"?, "startedAt", "lastAccess"}]}`. Consent and offline access belong to the applications. Offline sessions are not listed |
 | `GET /sessions/devices`: sessions grouped by a device id that a cookie keeps (`DeviceActivityManager`), the device as `os`, `osVersion`, `browser` (`Chrome/120.0`), `device`, `mobile` | no grouping and no device cookie: each session carries `device: {"browser"?: {"name", "version"?}, "os"?: {"name", "version"?}, "formFactor": "desktop"\|"mobile"\|"tablet"\|"unknown"}`, detected from the `User-Agent` the browser sent when the user last signed in with the session. Sessions not started in a browser have no device |
 | `ua-parser` with the uap-core regular expressions | the `DeviceDetector` port; the built-in `ProductTokens` knows Edge, Opera, Samsung Internet, Firefox, Chrome, Chromium and Safari, and Windows, iOS, iPadOS, Android, macOS, ChromeOS and Linux. Windows 11 reports itself as 10, and iPads asking for desktop pages as macOS. Deployments plug a fuller detector in through `AccountState::with_devices` |
-| `DELETE /sessions?current=false` (`manage-account`): every session but the current one, `current=true` all of them | `DELETE /sessions`: every online session but the token's own |
-| `DELETE /sessions/{id}` (`manage-account`) | the same, for one of the user's online sessions (the token's own too); offline sessions and other users' sessions are 404 |
+| `DELETE /sessions?current=false` (`manage-account`): every session but the current one, `current=true` all of them | `DELETE /sessions`: every online session but the token's own, after a step-up when there are any |
+| `DELETE /sessions/{id}` (`manage-account`) | the same, for one of the user's online sessions (the token's own too, without a step-up); offline sessions and other users' sessions are 404 |
 | `AuthenticationManager.backchannelLogout` per session | `kc_oidc::logout::log_out_session` per session, as the admin API: the sessions and their client sessions end, and clients using back-channel logout get logout tokens after the commit. Each ended session records `logout` with the client and address of the request |
 
 - User sessions keep the `User-Agent` of the browser login that started or last reused them
