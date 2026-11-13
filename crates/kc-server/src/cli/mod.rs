@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
 use kc_admin_api::transfer::document_schema;
+use kc_crypto::x509::TrustAnchors;
 use serde::Serialize;
 use tokio::io::AsyncWriteExt;
 use tracing_appender::non_blocking::NonBlocking;
@@ -25,6 +26,7 @@ use self::serve::serve;
 use self::theme::{ThemeArgs, theme};
 use self::transfer::{ExportArgs, ImportArgs, export, import};
 use crate::components::{ComponentCalls, DefaultShares};
+use crate::config::TelemetryConfig;
 use crate::extension::{self, Extension, Extensions};
 use crate::telemetry::init_tracing;
 use crate::{ServerConfig, components};
@@ -94,7 +96,8 @@ async fn run(
     command: Command,
     extensions: &[Box<dyn Extension>],
 ) -> Result<(), BoxError> {
-    let tracing = init_tracing(&config.log, &config.telemetry, writer)?;
+    let anchors = collector_anchors(&config.telemetry).await?;
+    let tracing = init_tracing(&config.log, &config.telemetry, anchors.as_deref(), writer)?;
     if let Some(concurrency) = config.password_hashing.concurrency {
         kc_core::limit_password_work(concurrency);
     }
@@ -117,6 +120,18 @@ async fn run(
     };
     tracing.shutdown().await?;
     done
+}
+
+/// The PEM of `telemetry.otlp_trust_anchors`, refused unless it holds certificate authorities.
+async fn collector_anchors(telemetry: &TelemetryConfig) -> Result<Option<Vec<u8>>, BoxError> {
+    match &telemetry.otlp_trust_anchors {
+        Some(path) => {
+            let pem = tokio::fs::read(path).await?;
+            TrustAnchors::from_pem(&pem)?;
+            Ok(Some(pem))
+        }
+        None => Ok(None),
+    }
 }
 
 async fn run_command(

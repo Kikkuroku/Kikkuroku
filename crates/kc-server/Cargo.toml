@@ -52,6 +52,8 @@ serde_json.workspace = true
 tokio = { workspace = true, features = ["fs", "io-std", "io-util"] }
 tokio-stream = { workspace = true, features = ["fs"] }
 tokio-util.workspace = true
+# The Mozilla root store for the OTLP exporter's TLS.
+tonic = { workspace = true, optional = true, features = ["tls-webpki-roots"] }
 tower-http.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
@@ -73,6 +75,7 @@ otel = [
     "dep:opentelemetry",
     "dep:opentelemetry-otlp",
     "dep:opentelemetry_sdk",
+    "dep:tonic",
     "dep:tracing-opentelemetry",
 ]
 
@@ -86,6 +89,7 @@ http-body-util.workspace = true
 kc-email = { workspace = true, features = ["testkit"] }
 kc-openapi = { workspace = true, features = ["testkit"] }
 proptest.workspace = true
+rustls.workspace = true
 testcontainers-modules = { workspace = true, features = ["ring"] }
 tokio = { workspace = true, features = ["test-util"] }
 tower.workspace = true

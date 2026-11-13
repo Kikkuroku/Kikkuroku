@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -30,8 +32,12 @@ pub enum LogFormat {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TelemetryConfig {
-    /// OTLP/gRPC collector receiving spans; requires the `otel` feature.
+    /// OTLP/gRPC collector receiving spans; requires the `otel` feature. An `https` endpoint is
+    /// reached over TLS.
     pub otlp_endpoint: Option<Url>,
+    /// A PEM file of certificate authorities an `https` collector is verified against besides
+    /// the Mozilla root store, read at startup.
+    pub otlp_trust_anchors: Option<PathBuf>,
     /// The share of traces kept that no sampled caller started; a caller's decision is kept.
     pub sample_ratio: SampleRatio,
     /// Label event counters with the tenant and realm id.
@@ -42,6 +48,7 @@ impl Default for TelemetryConfig {
     fn default() -> Self {
         Self {
             otlp_endpoint: None,
+            otlp_trust_anchors: None,
             sample_ratio: SampleRatio::ALL,
             realm_labels: false,
         }
