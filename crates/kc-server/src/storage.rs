@@ -12,9 +12,11 @@ use kc_storage_memory::MemoryStore;
 #[cfg(feature = "postgres")]
 use kc_storage_postgres::{PgInvalidationBus, PgStore, SchemaMismatch};
 
+#[cfg(any(feature = "memory", feature = "postgres"))]
+use crate::config::CacheInvalidation;
 #[cfg(feature = "postgres")]
 use crate::config::Migrations;
-use crate::config::{CacheConfig, CacheInvalidation, PoolConfig, StorageConfig};
+use crate::config::{CacheConfig, PoolConfig, StorageConfig};
 use crate::jobs::FollowsInvalidations;
 #[cfg(feature = "postgres")]
 use crate::key_encryption;
@@ -50,6 +52,13 @@ impl fmt::Debug for Storage {
 }
 
 /// The configured storage backend, migrated and wrapped in the cache when enabled.
+#[cfg_attr(
+    not(any(feature = "memory", feature = "postgres")),
+    expect(
+        unused_variables,
+        reason = "a build without a storage backend opens none"
+    )
+)]
 pub async fn open_storage(
     storage: &StorageConfig,
     cache: Option<CacheConfig>,
@@ -253,6 +262,10 @@ pub async fn open_store(
 }
 
 /// `store` behind the cache when enabled, publishing on `bus` when other instances follow.
+#[cfg_attr(
+    not(any(feature = "memory", feature = "postgres")),
+    expect(dead_code, reason = "a build without a storage backend opens none")
+)]
 fn cached<S: Store>(
     store: S,
     cache: Option<CacheConfig>,
