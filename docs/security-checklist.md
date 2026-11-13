@@ -269,11 +269,11 @@ Not applicable: 11.4.4.
 
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
-| 14.1.1, 14.1.2 | Not met | Secrets are classified (sealed, write-only); personal data has no documented protection level. | |
+| 14.1.1, 14.1.2 | Met | Secret, personal, internal and public data, their inventory and what protects each level: at rest, in transit, access, logs, caches, export, retention (`docs/data-protection.md`). | |
 | 14.2.1 | Partly | Codes and action tokens travel in URLs, single-use, as the protocols require; a SAML assertion may travel in a URL over HTTP-Redirect. | |
 | 14.2.2, 14.3.2 | Met | Token, user info and introspection answers, login pages and every admin and account API answer carry `Cache-Control: no-store`. | `client_credentials_tokens_can_be_introspected_and_revoked`; `api_answers_are_not_cached` |
 | 14.2.3 | Met | Pages load nothing from other origins. | `csp::pages_allow_only_their_own_scripts_and_styles` |
-| 14.2.4 | Partly | Follows 14.1. | |
+| 14.2.4 | Partly | As documented, except retention: expired invitations and lockout records are not purged, and events without an expiration are kept. | |
 | 14.3.1 | Partly | Logout clears the cookies; no `Clear-Site-Data`. | `logout::hinted_logout_redirects_with_state_and_clears_the_cookie` |
 | 14.3.3 | Met | Only `HttpOnly` cookies; no browser storage. | |
 
@@ -314,5 +314,5 @@ Not applicable.
 What the checklist found and is not fixed yet, by weight:
 
 - **Supply chain (15.2.1):** advisories are checked at every change, not on a schedule.
-- **Personal data (14.1):** no classification.
+- **Retention (14.2.4):** expired invitations and lockout records are not purged.
 - **Security events (16.3):** refusals are counted, not recorded.
