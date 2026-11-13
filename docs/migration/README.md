@@ -1,6 +1,6 @@
 # Migration notes
 
-How keycloak-rs relates to Keycloak (reference: `26.8.1`, commit `24ed1dad`), stage by stage.
+How keycloak-rs relates to Keycloak (reference: `26.8.2`, commit `e514445f`), stage by stage.
 Code stays free of these explanations; this is where they live.
 
 | Stage | Document |

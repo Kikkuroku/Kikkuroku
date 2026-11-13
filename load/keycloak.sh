@@ -14,7 +14,7 @@ reports=${1:?usage: keycloak.sh <report-directory> [goose options]}
 shift
 root=$(cd "$(dirname "$0")/.." && pwd)
 load=$root/load/target/release
-image=${KC_LOAD_KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.8.1}
+image=${KC_LOAD_KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.8.2}
 container=${KC_LOAD_KEYCLOAK_CONTAINER:-kc-load-keycloak}
 port=${KC_LOAD_PORT:-18180}
 management=${KC_LOAD_MANAGEMENT_PORT:-19180}
