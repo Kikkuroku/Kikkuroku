@@ -501,7 +501,8 @@ second with either tenant mix. kc-server now spends more CPU per request than th
 
 ### Against Keycloak
 
-`load/keycloak.sh` runs the same scenarios against Keycloak 26.8.1 in a container: one realm per
+`load/keycloak.sh` runs the same scenarios against Keycloak (26.8.2 by default; the numbers below
+were measured with 26.8.1) in a container: one realm per
 tenant with the same clients, service accounts and users, imported with `--import-realm`, on the
 same PostgreSQL and host, after a 60-second warm-up of the JIT. Keycloak signs users in through
 its login form (the page, the credentials, the redirect with the code), keycloak-rs through the

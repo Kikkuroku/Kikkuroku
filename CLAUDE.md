@@ -43,8 +43,8 @@ to Keycloak per stage: `docs/migration/` (update it with every stage).
 
 ## Porting
 
-Reference: Keycloak `26.8.1`. Clone outside the crates (git-ignored):
-`git clone --depth 1 --branch 26.8.1 https://github.com/keycloak/keycloak.git .reference/keycloak`
+Reference: Keycloak `26.8.2`. Clone outside the crates (git-ignored):
+`git clone --depth 1 --branch 26.8.2 https://github.com/keycloak/keycloak.git .reference/keycloak`
 Models: `server-spi/.../models/`, JPA: `model/jpa/.../entities/`, defaults: `RealmManager`,
 `DefaultAuthenticationFlows`, `DefaultRequiredActions`, `OIDCLoginProtocolFactory`.
 

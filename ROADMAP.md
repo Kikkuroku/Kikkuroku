@@ -3,7 +3,7 @@
 A rewrite of [Keycloak](https://github.com/keycloak/keycloak) in Rust on `tokio`, multi-tenant
 from day one: a *tenant* sits above realms and every entity carries a `tenant_id`. We keep
 Keycloak's concepts and behaviour, not its formats or legacy features. Reference version:
-Keycloak `26.8.1`. Stage-by-stage differences: [`docs/migration`](docs/migration/README.md).
+Keycloak `26.8.2`. Stage-by-stage differences: [`docs/migration`](docs/migration/README.md).
 
 No GUI for now (no admin or account console). Browser login flows will get minimal
 server-rendered pages in M7.

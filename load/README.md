@@ -44,7 +44,7 @@ KC_LOAD_TENANTS=40 KC_LOAD_USERS=25 \
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `KC_LOAD_SERVER` | `kikkuroku` | the server `kc-load-seed` and `kc-load` work with: `kikkuroku` or `keycloak` |
-| `KC_LOAD_KEYCLOAK_IMAGE` | `quay.io/keycloak/keycloak:26.8.1` | the Keycloak image |
+| `KC_LOAD_KEYCLOAK_IMAGE` | `quay.io/keycloak/keycloak:26.8.2` | the Keycloak image |
 | `KC_LOAD_KEYCLOAK_CONTAINER` | `kc-load-keycloak` | the container's name |
 | `KC_LOAD_KEYCLOAK_DB`, `_USER`, `_PASSWORD` | — | Keycloak's database (JDBC URL) |
 | `KC_LOAD_PORT`, `KC_LOAD_MANAGEMENT_PORT` | 18180, 19180 | ports Keycloak binds on 127.0.0.1 |
