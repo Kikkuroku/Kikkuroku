@@ -177,7 +177,7 @@ Not applicable: 6.6.1, 6.6.3.
 |---|---|---|---|
 | 7.1.1–7.1.3 | Partly | Timeouts and limits are documented (m5-sessions-events, m21-ha) without a justification against a standard; concurrent sessions are unlimited by default. | `logins_beyond_the_realm_limit_are_denied` |
 | 7.2.1–7.2.3 | Met | Sessions are checked on the server; the single sign-on secret has 256 bits, stored hashed. | `browser_login::single_sign_on_cookies_open_only_the_session_holding_their_secret` |
-| 7.2.4 | Partly | Logging in again keeps the single sign-on session and its cookie. | |
+| 7.2.4 | Met | Authenticating again in a single sign-on session gives it a new secret and the browser a new cookie; the old cookie signs nobody in. | `journeys::authenticating_again_replaces_the_single_sign_on_cookie` |
 | 7.3.1, 7.3.2 | Met by configuration | Idle (30 minutes) and absolute (10 hours) session timeouts. | `online_sessions_stop_at_idle_or_max_lifespan`; `new_realm_has_secure_defaults` |
 | 7.4.1, 7.4.2 | Met | Logout deletes the session; tokens check their session and revoked ids; disabled users are refused. | `logging_out_a_session_ends_it_and_names_the_clients_to_tell`; `disabled_users::disabled_users_are_not_signed_in_whatever_the_flow` |
 | 7.4.3 | Partly | Changing a password or factor does not offer to end the other sessions; the account API ends them on request. | `sessions::users_end_one_session_or_every_other` |

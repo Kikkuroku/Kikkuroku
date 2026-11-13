@@ -66,7 +66,10 @@
   tenant's realms keep theirs apart; on a host shared by tenants they live on the realm's path,
   with the `__Secure-` prefix over HTTPS. Keycloak scopes its cookies to the realm path without
   prefixes. The identity cookie of a remembered session (remember me) lasts as long as the
-  session; otherwise it ends with the browser session.
+  session; otherwise it ends with the browser session. A login that authenticates the user
+  again in the session (`prompt=login`, `max_age`, a step-up) gives it a new secret and the
+  browser a new identity cookie; the cookie from before signs nobody in (OWASP ASVS 7.2.4).
+  Keycloak keeps the session's cookie.
 - CSRF, in layers:
   - cookies are `SameSite=Lax`;
   - answers are accepted only from the browser whose binding secret the session stores;
