@@ -496,6 +496,33 @@ async fn a_revocation_ends_single_sign_on_until_the_user_signs_in_again() {
 }
 
 #[tokio::test]
+async fn authenticating_again_replaces_the_single_sign_on_cookie() {
+    let app = server(Start::default()).await;
+    let mut browser = Browser::default();
+    let login = browser.authorize(&app, SPA, &[]).await;
+    assert!(browser.sign_in(&app, &login).await.code().is_some());
+    let mut copied = Browser {
+        cookies: browser.cookies.clone(),
+    };
+
+    let prompted = browser
+        .authorize(&app, SHOP, &[(param::PROMPT, prompt::LOGIN)])
+        .await;
+    assert!(browser.sign_in(&app, &prompted).await.code().is_some());
+    let silent = browser
+        .authorize(&app, SHOP, &[(param::PROMPT, prompt::NONE)])
+        .await;
+    assert!(silent.code().is_some(), "the new cookie signs in");
+    let old = copied
+        .authorize(&app, SHOP, &[(param::PROMPT, prompt::NONE)])
+        .await;
+    assert!(
+        old.code().is_none(),
+        "the cookie from before the authentication signs nobody in"
+    );
+}
+
+#[tokio::test]
 async fn consent_is_asked_once_and_remembered() {
     let app = server(Start {
         consent: true,

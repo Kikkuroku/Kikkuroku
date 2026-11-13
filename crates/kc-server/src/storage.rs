@@ -60,7 +60,13 @@ pub async fn open_storage(
             Some(CacheInvalidation::Postgres) => {
                 Err(StorageError::backend(InvalidationNeedsPostgres))
             }
-            Some(CacheInvalidation::Local) | None => Ok(cached(MemoryStore::new(), cache, None)),
+            Some(CacheInvalidation::Local) | None => {
+                tracing::warn!(
+                    "storage is in memory: everything is lost when the process stops, and \
+                     instances share nothing; it is meant for development"
+                );
+                Ok(cached(MemoryStore::new(), cache, None))
+            }
         },
         #[cfg(feature = "postgres")]
         StorageConfig::Postgres {
