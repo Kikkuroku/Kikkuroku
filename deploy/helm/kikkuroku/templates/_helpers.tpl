@@ -176,6 +176,15 @@ app.kubernetes.io/component: server
     defaultMode: 0440
 {{- end }}
 
+{{/* The secret's key holding the URL the migrate job connects with, when it is not the pods' own. */}}
+{{- define "kikkuroku.migrationUrlKey" -}}
+{{- if .Values.migrations.databaseUrlKey }}
+{{- .Values.migrations.databaseUrlKey }}
+{{- else if and .Values.secret.migrationDatabaseUrl (not .Values.secret.existingSecret) }}
+{{- "migration-database-url" }}
+{{- end }}
+{{- end }}
+
 {{/* The migrate job's pod template; the job's name carries its hash, a job's template being immutable. */}}
 {{- define "kikkuroku.migrateTemplate" -}}
 metadata:
@@ -210,6 +219,10 @@ spec:
       env:
         - name: KC_CONFIG
           value: {{ include "kikkuroku.configPath" . }}/kikkuroku.json
+        {{- with include "kikkuroku.migrationUrlKey" . }}
+        - name: KC_STORAGE__URL
+          value: file:{{ include "kikkuroku.secretsPath" $ }}/{{ . }}
+        {{- end }}
       resources:
         {{- toYaml .Values.migrations.resources | nindent 8 }}
       securityContext:
