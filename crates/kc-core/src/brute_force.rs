@@ -1,8 +1,8 @@
 use std::net::IpAddr;
 
 use chrono::TimeDelta;
-use kc_model::realm::{Backoff, BruteForcePolicy, Lockout};
-use kc_model::{LoginFailures, Timestamp};
+use kc_model::realm::{Backoff, BruteForcePolicy, BruteForceProtection, Lockout};
+use kc_model::{LoginFailures, SaturatingTime, Timestamp};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -133,6 +133,21 @@ pub fn after_success(previous: &LoginFailures, factor: Factor) -> Option<LoginFa
         second_factor_failures: kept,
         ..*previous
     })
+}
+
+/// Failures recorded before this no longer count at `now`: none do without protection, all do
+/// under a lockout that is permanent from the first lock (`None`), and otherwise those within
+/// the policy's `failure_reset`.
+pub fn counted_since(protection: &BruteForceProtection, now: Timestamp) -> Option<Timestamp> {
+    match protection {
+        BruteForceProtection::Disabled => Some(now),
+        BruteForceProtection::Enabled(policy) => match policy.lockout {
+            Lockout::Permanent => None,
+            Lockout::Temporary | Lockout::PermanentAfter(_) => {
+                Some(now.saturating_sub(to_delta(policy.failure_reset)))
+            }
+        },
+    }
 }
 
 fn to_delta(duration: std::time::Duration) -> TimeDelta {
@@ -299,6 +314,28 @@ mod tests {
                 Factor::First
             ),
             None
+        );
+    }
+
+    #[test]
+    fn failures_count_within_the_reset_time_and_forever_under_permanent_lockout() {
+        let enabled = |lockout| BruteForceProtection::Enabled(policy(lockout));
+        let now = t(13 * 60 * 60);
+        assert_eq!(
+            counted_since(&enabled(Lockout::Temporary), now),
+            Some(t(60 * 60))
+        );
+        assert_eq!(
+            counted_since(
+                &enabled(Lockout::PermanentAfter(NonZeroU32::new(2).unwrap())),
+                now
+            ),
+            Some(t(60 * 60))
+        );
+        assert_eq!(counted_since(&enabled(Lockout::Permanent), now), None);
+        assert_eq!(
+            counted_since(&BruteForceProtection::Disabled, now),
+            Some(now)
         );
     }
 }

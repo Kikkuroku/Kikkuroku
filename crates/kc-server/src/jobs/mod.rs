@@ -7,6 +7,7 @@ use chrono::{TimeDelta, Utc};
 use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt, TryStreamExt, stream};
 use kc_cache::{CachedStore, Coherence};
+use kc_core::counted_since;
 use kc_model::{InstanceId, JobName, Realm, SaturatingTime, Tenant, Timestamp};
 use kc_storage::{Page, StorageResult, Store, TenantTransaction};
 use tokio::task::JoinHandle;
@@ -204,19 +205,39 @@ async fn purge_tenant(store: &dyn Store, tenant: &Tenant) -> StorageResult<u64> 
         + tx.client_initial_access().purge(now).await?
         + tx.user_sessions().purge(now).await?
         + tx.single_use().purge(now).await?
-        + tx.authentication_sessions().purge(now).await?;
+        + tx.authentication_sessions().purge(now).await?
+        + tx.organization_invitations().purge(now).await?;
     let realms = tx.realms().list().await?;
     let scoped = tx.as_ref();
-    let events = stream::iter(realms)
-        .then(|realm| async move { purge_events(scoped, &realm, now).await })
+    let of_realms = stream::iter(realms)
+        .then(|realm| async move { purge_realm(scoped, &realm, now).await })
         .try_fold(0, |total, removed| async move { Ok(total + removed) })
         .await?;
     tx.commit().await?;
-    let removed = expired + events;
+    let removed = expired + of_realms;
     if removed > 0 {
         tracing::debug!(tenant = %tenant.name, removed, "purged expired entries");
     }
     Ok(removed)
+}
+
+/// Removes the realm's events older than its retention, and the lockout records its brute-force
+/// protection no longer counts.
+async fn purge_realm(
+    tx: &dyn TenantTransaction,
+    realm: &Realm,
+    now: Timestamp,
+) -> StorageResult<u64> {
+    let events = purge_events(tx, realm, now).await?;
+    let failures = match counted_since(&realm.brute_force, now) {
+        Some(before) => {
+            tx.login_failures()
+                .purge(realm.context(), before, now)
+                .await?
+        }
+        None => 0,
+    };
+    Ok(events + failures)
 }
 
 /// Removes events older than the realm's retention.

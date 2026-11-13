@@ -40,7 +40,7 @@ and every instance starts every job:
 | Job | Instances that run it | How |
 |-----|----------------------|-----|
 | Bootstrap and startup import | one at a time, once per start | the `startup` lease, held while the work runs (below) |
-| Purge of expired sessions, codes, revocations, initial access tokens, old events | one at a time | a job lease (below) |
+| Purge of expired sessions, codes, revocations, initial access tokens, invitations, old events and lockout records | one at a time | a job lease (below) |
 | E-mail and event outboxes | all | each instance claims a batch of entries before delivering them; concurrent instances take different batches (below), so an entry goes out once |
 | User federation syncs | one per provider and period | a single-use entry per provider and mode that lives for the period |
 | Cache invalidations, metric upkeep | each its own | local work |

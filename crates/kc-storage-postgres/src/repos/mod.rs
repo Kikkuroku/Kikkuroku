@@ -17,6 +17,7 @@ mod invitation;
 mod job;
 mod key;
 mod localization;
+mod login_failure;
 mod organization;
 mod outbox;
 mod realm;

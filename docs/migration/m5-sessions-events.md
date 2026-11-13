@@ -46,6 +46,12 @@ emitting `UserDisabledBy*Lockout`) is the caller's job; `after_success` gives wh
 login leaves of the record (see m7-browser-login.md). Counters and waits saturate: a policy
 with absurdly long waits locks until the latest representable instant instead of failing.
 
+The purge job deletes records that no longer count (`counted_since`): their last failure is
+older than `failure_reset` and they lock nobody. With protection off, every record goes once
+its lock is over. Under a lockout that is permanent from the first lock, records are kept,
+since their failures never reset. Keycloak keeps a user's failures until a successful login
+or an admin clears them, so the address of the last failure stays with the user.
+
 ## Events
 
 - `EventPublisher::record_login` / `record_admin` store the event in the caller's transaction

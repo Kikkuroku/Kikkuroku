@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use kc_model::{
     Email, EntityKind, InvitationTarget, OrganizationId, OrganizationInvitation,
-    OrganizationInvitationId, RealmContext,
+    OrganizationInvitationId, RealmContext, Timestamp,
 };
 use kc_storage::{OrganizationInvitationRepository, Page, StorageError, StorageResult};
 use sea_query::{Condition, Expr, ExprTrait, Order, SelectStatement};
@@ -12,7 +12,8 @@ use crate::error::OpResult;
 use crate::rows::{ensure, id, parsed, url, uuid, value};
 use crate::schema::OrganizationInvitations as Table;
 use crate::sql::{
-    Fields, Paged, Run, by_id, byte_order, col, insert, matching, scope_fields, select, update,
+    Fields, Paged, Run, by_id, byte_order, col, delete, insert, matching, scope_fields, select,
+    tenant_wide, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 use crate::vocabulary::message;
@@ -177,5 +178,17 @@ impl OrganizationInvitationRepository for PgTenantTransaction {
         let scope = self.scope(realm, KIND)?;
         self.delete_rows::<Table>(KIND, by_id::<Table>(scope, uuid(id)))
             .await
+    }
+
+    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
+        self.remove(KIND, async |conn| {
+            Ok(delete::<Table>(
+                tenant_wide::<Table>(self.tenant_uuid()).add(col(Table::ExpiresAt).lte(now)),
+            )
+            .run(conn)
+            .await?
+            .rows_affected())
+        })
+        .await
     }
 }

@@ -56,6 +56,12 @@ pub(crate) mod depth {
     pub(crate) const STEP: i32 = 1;
 }
 
+/// Members of the login failures' state JSON.
+pub(crate) mod failure_state {
+    pub(crate) const LAST_FAILURE: &str = "last_failure";
+    pub(crate) const LOCKED_UNTIL: &str = "locked_until";
+}
+
 /// Members of the clients' settings JSON.
 pub(crate) mod client_settings {
     pub(crate) const PROTOCOL: &str = "protocol";

@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use kc_model::{
     Email, OrganizationId, OrganizationInvitation, OrganizationInvitationId, RealmContext,
+    Timestamp,
 };
 
 use crate::error::StorageResult;
@@ -41,4 +42,7 @@ pub trait OrganizationInvitationRepository: Send + Sync {
         realm: RealmContext,
         id: OrganizationInvitationId,
     ) -> StorageResult<bool>;
+    /// Deletes the invitations of every realm of the tenant that expired at `now`; returns how
+    /// many.
+    async fn purge(&self, now: Timestamp) -> StorageResult<u64>;
 }

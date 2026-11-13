@@ -1,12 +1,14 @@
 use async_trait::async_trait;
 use kc_model::{
     Email, EntityKind, OrganizationId, OrganizationInvitation, OrganizationInvitationId,
-    RealmContext, RealmId,
+    RealmContext, RealmId, Timestamp,
 };
 use kc_storage::vocabulary::field;
 use kc_storage::{OrganizationInvitationRepository, Page, StorageError, StorageResult};
 
-use crate::state::{TenantState, ensure, existing, in_realm, inserted, require, sorted_by};
+use crate::state::{
+    TenantState, count, ensure, existing, in_realm, inserted, keep, require, sorted_by,
+};
 use crate::transaction::MemoryTenantTransaction;
 
 impl TenantState {
@@ -82,6 +84,24 @@ impl TenantState {
             ..self.clone()
         })
     }
+
+    fn purged_invitations(&self, now: Timestamp) -> (Option<Self>, u64) {
+        let live = keep(&self.organization_invitations, |_, invitation| {
+            now < invitation.expires_at
+        });
+        let purged = count(
+            self.organization_invitations
+                .keys()
+                .filter(|id| !live.contains_key(*id)),
+        );
+        (
+            (purged > 0).then(|| Self {
+                organization_invitations: live,
+                ..self.clone()
+            }),
+            purged,
+        )
+    }
 }
 
 #[async_trait]
@@ -154,5 +174,9 @@ impl OrganizationInvitationRepository for MemoryTenantTransaction {
     ) -> StorageResult<bool> {
         let realm = self.scope(realm)?;
         self.remove(|state| state.without_invitation(realm, id))
+    }
+
+    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
+        self.apply(|state| Ok(state.purged_invitations(now)))
     }
 }
