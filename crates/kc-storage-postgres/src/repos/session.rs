@@ -4,8 +4,8 @@ use std::net::IpAddr;
 use async_trait::async_trait;
 use kc_model::{
     Alias, Assurance, BrokerSession, ClientId, ClientScopeId, ClientSession, EntityKind,
-    Impersonation, RealmContext, RefreshTokenState, SecretHash, SessionKind, StringMap, Timestamp,
-    UserAgent, UserId, UserSession, UserSessionId,
+    Impersonation, RealmContext, RefreshTokenState, SecretHash, SessionKind, SessionOrigin,
+    StringMap, Timestamp, UserAgent, UserId, UserSession, UserSessionId,
 };
 use kc_storage::{
     BrokerMatch, BrokerSessions, ClientSessionRepository, Page, SessionQuery, StorageError,
@@ -69,6 +69,8 @@ struct UserSessionState {
     impersonating: Option<UserSessionId>,
     #[serde(default)]
     browser: Option<SecretHash>,
+    #[serde(default)]
+    origin: SessionOrigin,
 }
 
 impl From<&UserSession> for UserSessionState {
@@ -83,6 +85,7 @@ impl From<&UserSession> for UserSessionState {
             impersonated_by: session.impersonated_by,
             impersonating: session.impersonating,
             browser: session.browser.clone(),
+            origin: session.origin,
         }
     }
 }
@@ -129,6 +132,7 @@ fn user_session(row: &PgRow) -> OpResult<UserSession> {
         impersonated_by: state.impersonated_by,
         impersonating: state.impersonating,
         browser: state.browser,
+        origin: state.origin,
     })
 }
 

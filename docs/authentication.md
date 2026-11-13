@@ -81,7 +81,7 @@ Not implemented, so not a way in:
   - People get them through `admin-cli` with the device grant, so the admin realm's browser flow and brute-force settings apply.
   - Automation uses client credentials.
 - **Account API:** bearer tokens with the `account` audience, of users, not service accounts ([m12](migration/m12-account-api.md)).
-  - Sensitive operations need a recent authentication, and the realm's level when one is set: removing credentials, unlinking identity providers, deleting the account, a new e-mail address, ending other sessions.
+  - Sensitive operations need a recent authentication, and the realm's level when one is set: removing credentials, unlinking identity providers, deleting the account, a new e-mail address, ending other sessions. Only a login of this server counts: sessions of JWT bearer, CIBA, impersonation and token exchange never pass.
 - **Bootstrap:** `KC_BOOTSTRAP__ADMIN_USERNAME`/`PASSWORD` create a realm admin of the system tenant's `master` realm. The bootstrap admin client needs a secret of at least 32 characters.
 - **Tenant administrators:** they are created with the tenant. Their password is checked against the realm's policy and is temporary by default.
 - **`kc-server` commands** (`import`, `export`, `migrate`, `rekey`, …): they act with the operator's configuration and credentials to storage, not through the server.
@@ -90,7 +90,6 @@ Not implemented, so not a way in:
 ## Open
 
 - **Device user codes:** 8 letters from 20, about 35 bits. Wrong codes are limited only by the tenant's request rate, not counted.
-- **Assurance of grant sessions:** sessions of JWT bearer, CIBA and impersonation count as authenticated when they start. A token of theirs carrying the `account` audience would pass the account API's recency check.
 - **Locked users elsewhere:** a temporarily locked user still signs in with a single sign-on session made before, through an identity provider, an X.509 certificate, CIBA or JWT bearer.
 - **Client authentication** has no failure counter; only the request rate limits guessing, which secrets of 256 bits make pointless.
 - **Admin operations** ask for no level or recent login of their own.

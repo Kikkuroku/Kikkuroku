@@ -50,6 +50,7 @@ pub(super) async fn offline_session(
             .create(UserSession {
                 authenticated_at: online.authenticated_at,
                 assurance: online.assurance.clone(),
+                origin: online.origin,
                 ip_address: online.ip_address,
                 user_agent: online.user_agent.clone(),
                 broker: online.broker.clone(),
