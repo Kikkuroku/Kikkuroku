@@ -20,9 +20,9 @@ pub(crate) const DOCUMENTS: kc_openapi::Media =
 
 /// SAML metadata comes as such or as generic XML.
 pub(crate) const SAML_METADATA: kc_openapi::Media = kc_openapi::Media(&[
-    MediaType::SamlMetadata.as_str(),
-    MediaType::Xml.as_str(),
-    MediaType::TextXml.as_str(),
+    MediaType::SamlMetadata.essence(),
+    MediaType::Xml.essence(),
+    MediaType::TextXml.essence(),
 ]);
 
 /// WebAssembly components come as their binary modules.

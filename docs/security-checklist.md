@@ -123,7 +123,7 @@ Not applicable: 3.5.5.
 
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
-| 4.1.1 | Partly | Answers carry their media type; SAML metadata names no charset. | |
+| 4.1.1 | Met | Answers carry their media type; text and XML ones (pages, styles, scripts, metrics, SAML metadata) name `charset=utf-8`. | `http::saml_metadata_describes_the_realm_as_identity_provider` |
 | 4.1.2 | Met | No HTTP to HTTPS redirects; realms refuse plain HTTP instead. | `tls_requirement::plain_http_from_external_clients_is_refused` |
 | 4.1.3 | Met | Forwarded headers count from trusted proxies only; `X-Forwarded-Host` is not read. | `proxies::tests::untrusted_peers_are_the_client_whatever_they_forward` |
 | 4.2.1 | Met | Message framing by hyper. | |
@@ -286,7 +286,7 @@ Not applicable: 11.4.4.
 | 15.2.1 | Partly | `cargo deny check` refuses vulnerable, unsound, unmaintained and yanked crates before every merge; no scheduled check between changes until CI. | `cargo deny check advisories` |
 | 15.1.3 | Met | Resource-heavy work and its limits are documented (password hashing, components, rates, quotas). | |
 | 15.2.2 | Met by configuration | Built-in bounds always on (hash concurrency, body sizes, YAML budget, pool and statement timeouts); rates and quotas unlimited unless set. | `alias_bombs_are_refused_before_they_expand`; `unauthenticated_requests_do_not_use_up_the_admins_rate` |
-| 15.2.3 | Partly | The default storage is the in-memory development store; production is not refused it. | |
+| 15.2.3 | Partly | The default storage is the in-memory development store; production is not refused it, but warned at startup. | |
 | 15.3.1–15.3.5, 15.3.7 | Met | Write-only secrets, no redirects outbound, strict bodies, trusted proxies only, typed parsing, repeated parameters refused. | `rejections_and_redirects_are_final`; `repeated_parameters_are_rejected` |
 
 Not applicable: 15.3.6.
