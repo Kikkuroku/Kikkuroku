@@ -80,10 +80,7 @@ pub async fn sso_session(
 }
 
 /// Whether an authentication at `authenticated_at` came at or after every one of `revocations`.
-fn authenticated_since(
-    authenticated_at: Timestamp,
-    revocations: [Option<Timestamp>; 2],
-) -> bool {
+fn authenticated_since(authenticated_at: Timestamp, revocations: [Option<Timestamp>; 2]) -> bool {
     revocations
         .into_iter()
         .flatten()
