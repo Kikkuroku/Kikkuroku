@@ -295,7 +295,7 @@ Not applicable: 15.3.6.
 
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
-| 16.1.1 | Partly | Log sinks are documented (m10-observability), not their retention or access. | |
+| 16.1.1 | Met | One inventory of logs, traces, metrics, stored events and event deliveries: what each records, its format, where it is stored, who reads it and for how long it is kept; the platform's retention and access are the operator's ([logging.md](logging.md)). | |
 | 16.2.1 | Met | Stored events and the `log` listener's lines carry the address, session and actor; security events their address and path, the span the route, tenant, realm and request id. | `tracing::request_spans_carry_their_context_and_refusals_reach_the_security_log` |
 | 16.2.2–16.2.5 | Met | UTC timestamps, documented sinks, JSON format in the chart, redacted `Debug`. | `debug_output_is_redacted` |
 | 16.3.1 | Met by configuration | Login events stored per realm, or logged by the `log` listener (both off by default); metrics always. | |
