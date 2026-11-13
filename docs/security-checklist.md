@@ -286,7 +286,7 @@ Not applicable: 11.4.4.
 | 15.2.1 | Partly | `cargo deny check` refuses vulnerable, unsound, unmaintained and yanked crates before every merge; no scheduled check between changes until CI. | `cargo deny check advisories` |
 | 15.1.3 | Met | Resource-heavy work and its limits are documented (password hashing, components, rates, quotas). | |
 | 15.2.2 | Met by configuration | Built-in bounds always on (hash concurrency, body sizes, YAML budget, pool and statement timeouts); rates and quotas unlimited unless set. | `alias_bombs_are_refused_before_they_expand`; `unauthenticated_requests_do_not_use_up_the_admins_rate` |
-| 15.2.3 | Partly | The default storage is the in-memory development store; production is not refused it, but warned at startup. | |
+| 15.2.3 | Met | The in-memory development storage is a feature (`memory`) that images leave out: they start only with PostgreSQL configured. No test code, examples or development endpoints are in the binary. | `cargo tree -p kc-server -e normal --no-default-features --features "postgres wasm" -i kc-storage-memory` finds nothing |
 | 15.3.1–15.3.5, 15.3.7 | Met | Write-only secrets, no redirects outbound, strict bodies, trusted proxies only, typed parsing, repeated parameters refused. | `rejections_and_redirects_are_final`; `repeated_parameters_are_rejected` |
 
 Not applicable: 15.3.6.

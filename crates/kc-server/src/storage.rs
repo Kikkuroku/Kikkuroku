@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use kc_cache::{CachedStore, InvalidationBus};
 use kc_storage::{Rekeying, StorageError, StorageResult, Store};
+#[cfg(feature = "memory")]
 use kc_storage_memory::MemoryStore;
 #[cfg(feature = "postgres")]
 use kc_storage_postgres::{PgInvalidationBus, PgStore, SchemaMismatch};
@@ -56,6 +57,7 @@ pub async fn open_storage(
     let invalidation =
         cache.map(|cache| cache.invalidation.unwrap_or_else(|| storage.invalidation()));
     match storage {
+        #[cfg(feature = "memory")]
         StorageConfig::Memory => match invalidation {
             Some(CacheInvalidation::Postgres) => {
                 Err(StorageError::backend(InvalidationNeedsPostgres))
@@ -68,6 +70,8 @@ pub async fn open_storage(
                 Ok(cached(MemoryStore::new(), cache, None))
             }
         },
+        #[cfg(not(feature = "memory"))]
+        StorageConfig::Memory => Err(StorageError::backend(MemoryDisabled)),
         #[cfg(feature = "postgres")]
         StorageConfig::Postgres {
             url,
@@ -194,16 +198,34 @@ mod startup {
 }
 
 /// `cache.invalidation = "postgres"` without the postgres storage.
+#[cfg(feature = "memory")]
 #[derive(Debug)]
 struct InvalidationNeedsPostgres;
 
+#[cfg(feature = "memory")]
 impl fmt::Display for InvalidationNeedsPostgres {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("cache invalidation over PostgreSQL needs the postgres storage")
     }
 }
 
+#[cfg(feature = "memory")]
 impl std::error::Error for InvalidationNeedsPostgres {}
+
+/// The server was built without the `memory` feature, as images are.
+#[cfg(not(feature = "memory"))]
+#[derive(Debug)]
+struct MemoryDisabled;
+
+#[cfg(not(feature = "memory"))]
+impl fmt::Display for MemoryDisabled {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("this build has no in-memory storage: configure storage.kind = \"postgres\"")
+    }
+}
+
+#[cfg(not(feature = "memory"))]
+impl std::error::Error for MemoryDisabled {}
 
 /// The server was built without the `postgres` feature.
 #[cfg(not(feature = "postgres"))]

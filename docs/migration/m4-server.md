@@ -44,6 +44,9 @@ deciding whether other hosts are served; here every tenant chooses, and since a 
 exactly one issuer, tokens work at every host of the tenant. TLS certificates and DNS for the
 domains are the operator's, outside the server.
 - Storage: `storage.kind = "memory" | "postgres"`; the cache (`[cache]`) wraps either.
+  The in-memory storage is the default for development, behind the `memory` feature (on by
+  default). Images are built without it, so they start only with PostgreSQL configured
+  (OWASP ASVS 15.2.3).
   With the PostgreSQL storage the caches of several instances stay in step through
   `LISTEN/NOTIFY` unless `cache.invalidation = "local"` says otherwise
   ([m2-cache.md](m2-cache.md#several-instances), [m21-ha.md](m21-ha.md)). `[storage.encryption]` names the key
