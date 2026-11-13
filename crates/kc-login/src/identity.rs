@@ -44,7 +44,9 @@ impl SsoCookie {
     }
 }
 
-/// The live session and enabled user the cookie opens; `None` for anything else.
+/// The live session and enabled user the cookie opens; `None` for anything else, also when the
+/// user last authenticated in the session before the realm or the user revoked what was issued
+/// so far.
 pub async fn sso_session(
     tx: &dyn TenantTransaction,
     realm: &Realm,
@@ -68,7 +70,21 @@ pub async fn sso_session(
         .get(context, session.user_id)
         .await?
         .filter(|user| user.enabled)
+        .filter(|user| {
+            authenticated_since(
+                session.authenticated_at,
+                [realm.tokens.revoked_before, user.revoked_before],
+            )
+        })
         .map(|user| (session, user)))
+}
+
+/// Whether an authentication at `authenticated_at` came at or after every one of `revocations`.
+fn authenticated_since(authenticated_at: Timestamp, revocations: [Option<Timestamp>; 2]) -> bool {
+    revocations
+        .into_iter()
+        .flatten()
+        .all(|revoked_before| authenticated_at >= revoked_before)
 }
 
 /// A new single sign-on secret and its hash, for the user session a login may start.
@@ -98,5 +114,22 @@ impl SsoSecret {
         .into_iter()
         .flatten()
         .find(|cookie| cookie.opens(session))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{TimeDelta, Utc};
+
+    use super::*;
+
+    #[test]
+    fn sessions_authenticated_before_a_revocation_sign_nobody_in() {
+        let now = Utc::now();
+        let earlier = now - TimeDelta::minutes(1);
+        assert!(authenticated_since(now, [None, None]));
+        assert!(authenticated_since(now, [Some(now), Some(earlier)]));
+        assert!(!authenticated_since(earlier, [Some(now), None]));
+        assert!(!authenticated_since(earlier, [None, Some(now)]));
     }
 }

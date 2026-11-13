@@ -3,6 +3,7 @@
 
 use crate::common::{complete_profile, otp, otp_code};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
@@ -14,7 +15,7 @@ use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, from_base64url, s256_challenge};
 use kc_media::MediaType;
-use kc_model::realm::FlowBindings;
+use kc_model::realm::{FlowBindings, TokenSettings};
 use kc_model::vocabulary::authenticator::{self as auth, config};
 use kc_model::vocabulary::{attribute, required_action};
 use kc_model::{
@@ -26,7 +27,7 @@ use kc_model::{
 use kc_oidc::vocabulary::{param, pkce, prompt, response_type};
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
-use kc_storage::TenantTransaction;
+use kc_storage::{Store, TenantTransaction};
 use serde_json::Value;
 use tower::ServiceExt;
 use url::Url;
@@ -192,6 +193,11 @@ async fn with_step_up(tx: &dyn TenantTransaction, realm: &Realm, user: &User, no
 }
 
 async fn server(start: Start) -> Router {
+    served(start).await.0
+}
+
+/// The server, its store and the realm `main`.
+async fn served(start: Start) -> (Router, Arc<dyn Store>, Realm) {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -257,7 +263,11 @@ async fn server(start: Start) -> Router {
         with_step_up(tx.as_ref(), &realm, &user, now).await;
     }
     tx.commit().await.unwrap();
-    app(AppState::new(store, ServerConfig::default()))
+    (
+        app(AppState::new(store.clone(), ServerConfig::default())),
+        store,
+        realm,
+    )
 }
 
 struct Response {
@@ -450,6 +460,39 @@ async fn single_sign_on_spans_clients_until_a_prompt_or_max_age_asks_again() {
         elsewhere.code().is_none(),
         "another browser is not signed in"
     );
+}
+
+#[tokio::test]
+async fn a_revocation_ends_single_sign_on_until_the_user_signs_in_again() {
+    let (app, store, realm) = served(Start::default()).await;
+    let mut browser = Browser::default();
+    let login = browser.authorize(&app, SPA, &[]).await;
+    assert!(browser.sign_in(&app, &login).await.code().is_some());
+
+    let tx = store.begin(realm.context().tenant()).await.unwrap();
+    let current = tx.realms().get_by_name(&realm.name).await.unwrap().unwrap();
+    tx.realms()
+        .update(Realm {
+            tokens: TokenSettings {
+                revoked_before: Some(Utc::now()),
+                ..current.tokens.clone()
+            },
+            ..current
+        })
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let silent = browser
+        .authorize(&app, SHOP, &[(param::PROMPT, prompt::NONE)])
+        .await;
+    assert!(
+        silent.code().is_none(),
+        "single sign-on ends with the revocation"
+    );
+    let again = browser.authorize(&app, SHOP, &[]).await;
+    assert!(again.shows(page::LOGIN), "{}", again.body);
+    assert!(browser.sign_in(&app, &again).await.code().is_some());
 }
 
 #[tokio::test]
