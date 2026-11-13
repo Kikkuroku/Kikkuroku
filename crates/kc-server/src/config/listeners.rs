@@ -16,6 +16,10 @@ pub struct HttpConfig {
     pub public_url: PublicUrl,
     #[serde(default)]
     pub proxies: ProxyConfig,
+    /// `Strict-Transport-Security` on answers that set none, when `public_url` is https;
+    /// `null` leaves it to the proxy in front.
+    #[serde(default = "default_strict_transport")]
+    pub strict_transport_security: Option<StrictTransportConfig>,
 }
 
 impl Default for HttpConfig {
@@ -24,6 +28,29 @@ impl Default for HttpConfig {
             bind: SocketAddr::from((defaults::BIND_ADDRESS, defaults::PORT)),
             public_url: PublicUrl::localhost(defaults::PORT),
             proxies: ProxyConfig::default(),
+            strict_transport_security: default_strict_transport(),
+        }
+    }
+}
+
+fn default_strict_transport() -> Option<StrictTransportConfig> {
+    Some(StrictTransportConfig::default())
+}
+
+/// What `Strict-Transport-Security` asks of browsers: to reach the host, and with
+/// `include_subdomains` its subdomains, over https only for `max_age_secs`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StrictTransportConfig {
+    pub max_age_secs: u64,
+    pub include_subdomains: bool,
+}
+
+impl Default for StrictTransportConfig {
+    fn default() -> Self {
+        Self {
+            max_age_secs: defaults::STRICT_TRANSPORT_MAX_AGE_SECS,
+            include_subdomains: true,
         }
     }
 }

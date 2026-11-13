@@ -76,6 +76,10 @@ impl PublicUrl {
         }
     }
 
+    pub fn is_https(&self) -> bool {
+        self.secure
+    }
+
     /// The host as `url` writes it: IDNA-encoded, IPv6 addresses in brackets.
     pub fn host(&self) -> &str {
         &self.host
