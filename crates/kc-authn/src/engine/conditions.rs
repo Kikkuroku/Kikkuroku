@@ -75,6 +75,7 @@ impl FlowEngine {
             validators: ctx.outer.validators,
             federation: ctx.outer.federation,
             verifiers: ctx.outer.verifiers,
+            breaches: ctx.outer.breaches,
             quotas: ctx.outer.quotas,
             flow: ctx.flow,
             session: &state.session,

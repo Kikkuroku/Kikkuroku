@@ -9,22 +9,35 @@ use kc_model::{
 };
 use kc_storage::{StorageError, TenantTransaction};
 
+use crate::breached_passwords::{BreachedPasswords, breach_violation};
 use crate::password_policy::{PolicyViolation, password_violations};
 use crate::password_work::password_work;
 
 /// How a new password is checked and hashed.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct PasswordChange<'a> {
     pub policy: &'a PasswordPolicy,
     pub hashing: PasswordHashing,
     /// What the current and previous hashes are checked with.
     pub verifiers: &'a HashVerifiers,
+    /// Whom breached passwords are asked of, when the policy refuses them.
+    pub breaches: &'a dyn BreachedPasswords,
     pub now: Timestamp,
 }
 
+impl fmt::Debug for PasswordChange<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PasswordChange")
+            .field("policy", self.policy)
+            .field("hashing", &self.hashing)
+            .field("now", &self.now)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Makes `password` the password of `user` when the realm's policy accepts it, including its
-/// history: the new password may not be the current one or one of the previous
-/// `history - 1`. The password credential's `created_at` becomes `now`, which is what
+/// history (the new password may not be the current one or one of the previous `history - 1`)
+/// and, when it asks, breaches. The password credential's `created_at` becomes `now`, which is what
 /// `expire_after` counts from, and the replaced hash joins the history. Argon2 runs on the
 /// blocking thread pool.
 ///
@@ -52,6 +65,9 @@ pub async fn change_password(
         return Ok(Err(vec![PolicyViolation::Reused {
             history: limit.get(),
         }]));
+    }
+    if let Some(breached) = breach_violation(change.policy, change.breaches, password).await {
+        return Ok(Err(vec![breached]));
     }
     let hash = hash_password(change.hashing, password.to_owned()).await?;
     stored

@@ -81,6 +81,7 @@ pub(crate) mod violation {
         /// Keycloak's key for its password blacklist.
         pub(crate) const COMMON: &str = "invalidPasswordBlacklistedMessage";
         pub(crate) const CONTEXT_WORD: &str = "invalidPasswordContextWordMessage";
+        pub(crate) const BREACHED: &str = "invalidPasswordBreachedMessage";
     }
 
     /// English messages; `{0}` is the rule's limit.
@@ -97,6 +98,7 @@ pub(crate) mod violation {
         pub(crate) const HISTORY: &str = "must not be one of the last {0} passwords";
         pub(crate) const COMMON: &str = "is too common";
         pub(crate) const CONTEXT_WORD: &str = "must not contain the organization's words";
+        pub(crate) const BREACHED: &str = "appeared in a data breach";
     }
 }
 
@@ -105,4 +107,5 @@ pub(crate) mod password_rule {
     pub(crate) const NOT_USERNAME: &str = "notUsername";
     pub(crate) const NOT_EMAIL: &str = "notEmail";
     pub(crate) const HISTORY: &str = "passwordHistory";
+    pub(crate) const NOT_BREACHED: &str = "notBreached";
 }

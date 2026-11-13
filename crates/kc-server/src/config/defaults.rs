@@ -73,6 +73,9 @@ pub(super) const WEBHOOK_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(5);
 pub(super) const SMTP_TOKENS_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(10);
 pub(super) const SMTP_TOKENS_MAX_BYTES: usize = 64 * 1024;
 pub(super) const SMTP_TOKENS_CACHE_ENTRIES: u64 = 10_000;
+pub(super) const BREACHED_PASSWORDS_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(3);
+/// A padded range answer lists 800 to 1000 suffixes of 40 bytes or so.
+pub(super) const BREACHED_PASSWORDS_MAX_BYTES: usize = 256 * 1024;
 pub(super) const BROKERING_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(10);
 pub(super) const BROKERING_MAX_BYTES: usize = 256 * 1024;
 pub(super) const AUTHENTICATION_CHANNEL_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(5);

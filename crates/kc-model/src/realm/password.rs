@@ -8,6 +8,10 @@ use crate::serde_util;
 
 /// `None`: no rule.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each switch is a rule of its own, turned on or off independently"
+)]
 pub struct PasswordPolicy {
     pub min_length: Option<NonZeroU32>,
     pub max_length: Option<NonZeroU32>,
@@ -24,6 +28,9 @@ pub struct PasswordPolicy {
     /// whatever the case.
     #[serde(default)]
     pub context_words: BTreeSet<String>,
+    /// Not a password that appeared in known breaches, as the server's source tells.
+    #[serde(default)]
+    pub not_breached: bool,
     /// Regular expression the password must match.
     pub pattern: Option<String>,
     /// Number of previous passwords that may not be reused.

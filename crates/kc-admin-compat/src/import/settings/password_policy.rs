@@ -175,6 +175,7 @@ mod tests {
                     not_email: true,
                     not_common: true,
                     context_words: std::collections::BTreeSet::new(),
+                    not_breached: false,
                     pattern: Some("^[a-z0-9]+$".to_owned()),
                     history: count(5),
                     expire_after_seconds: Some(90 * 86_400),

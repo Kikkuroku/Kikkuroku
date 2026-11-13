@@ -132,6 +132,7 @@ async fn set_password(
         policy: &request.realm.credentials.password,
         hashing: request.state.hashing(),
         verifiers: request.state.verifiers(),
+        breaches: request.state.breaches(),
         now: request.now,
     };
     change_password(request.tx.as_ref(), &user, password, change)

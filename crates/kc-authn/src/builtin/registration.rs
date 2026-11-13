@@ -3,7 +3,7 @@ use futures::{TryStreamExt, stream};
 use kc_core::user_profile::NewUser;
 use kc_core::{
     AttributeChanges, FieldError, ProfileContext, ProfileTarget, ProfileUpdate, UserProfile,
-    password_violations, within_quota,
+    breach_violation, password_violations, within_quota,
 };
 use kc_federation::PasswordHandling;
 use kc_model::vocabulary::{attribute, authenticator};
@@ -179,15 +179,21 @@ impl FormAction for RegistrationPassword {
             Some(_) => None,
             None => registered(ctx, form).await.ok(),
         };
+        let password = form.raw(field::PASSWORD).unwrap_or_default();
+        let policy = &ctx.realm.credentials.password;
+        let profile_valid = registered.is_some();
         let problem = confirmed.or_else(|| {
-            let password = form.raw(field::PASSWORD).unwrap_or_default();
             registered
-                .map(|update| {
-                    password_violations(&ctx.realm.credentials.password, password, update.user())
-                })
+                .map(|update| password_violations(policy, password, update.user()))
                 .filter(|violations| !violations.is_empty())
                 .map(PasswordProblem::Policy)
         });
+        let problem = match problem {
+            None if profile_valid => breach_violation(policy, ctx.breaches, password)
+                .await
+                .map(|breached| PasswordProblem::Policy(vec![breached])),
+            problem => problem,
+        };
         Ok(match problem {
             None => Vec::new(),
             Some(PasswordProblem::Missing) => vec![FormError::Field {

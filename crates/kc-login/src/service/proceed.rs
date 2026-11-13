@@ -39,6 +39,7 @@ impl LoginService {
             validators: &self.validators,
             federation: &self.federations,
             verifiers: &self.verifiers,
+            breaches: self.breaches.get(),
             quotas: browser.quotas,
         };
         let Identified {

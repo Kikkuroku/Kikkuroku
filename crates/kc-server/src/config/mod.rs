@@ -55,7 +55,7 @@ pub use self::outbound::{
     AuthenticationChannelConfig, BackchannelLogoutConfig, BrokeringConfig, ClientJwksConfig,
     SmtpTokensConfig,
 };
-pub use self::passwords::PasswordHashingConfig;
+pub use self::passwords::{BreachedPasswordsConfig, PasswordHashingConfig};
 pub use self::public_url::PublicUrl;
 #[cfg(feature = "wasm")]
 pub(crate) use self::reference::resolve as resolve_reference;
@@ -127,6 +127,9 @@ pub struct ServerConfig {
     pub impersonation: ImpersonationConfig,
     pub theme: ThemeConfig,
     pub password_hashing: PasswordHashingConfig,
+    /// Where realms refusing breached passwords ask about them; `None` lets such passwords
+    /// through unchecked.
+    pub breached_passwords: Option<BreachedPasswordsConfig>,
     /// What every tenant may use unless its own limits, set through the admin API and applied
     /// at once on every instance, say otherwise; unset limits are unlimited.
     pub limits: TenantLimits,
@@ -216,6 +219,7 @@ impl Default for ServerConfig {
             impersonation: ImpersonationConfig::default(),
             theme: ThemeConfig::default(),
             password_hashing: PasswordHashingConfig::default(),
+            breached_passwords: Some(BreachedPasswordsConfig::default()),
             limits: TenantLimits::default(),
             import: ImportConfig::default(),
             components: ComponentsConfig::default(),

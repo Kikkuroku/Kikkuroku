@@ -1,5 +1,5 @@
 use futures::{TryStreamExt, stream};
-use kc_core::{PasswordChange, change_password};
+use kc_core::{NoBreachSource, PasswordChange, change_password};
 use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::validation::Refused;
 use kc_model::{OrganizationMember, Realm, RealmContext, Timestamp};
@@ -51,6 +51,7 @@ impl Step {
                     policy: &target.realm.credentials.password,
                     hashing: target.hashing,
                     verifiers: target.verifiers,
+                    breaches: &NoBreachSource,
                     now: target.now,
                 };
                 change_password(tx, &user, password.expose(), change)

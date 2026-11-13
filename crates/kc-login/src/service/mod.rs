@@ -21,8 +21,8 @@ use std::sync::Arc;
 use kc_authn::component::{RealmActions, RealmSteps};
 use kc_authn::{FlowEngine, RequiredActions};
 use kc_broker::{Broker, RealmIdpMappers};
-use kc_core::EventPublisher;
 use kc_core::user_profile::ValidatorRegistry;
+use kc_core::{BreachSource, EventPublisher};
 use kc_crypto::HashVerifiers;
 use kc_federation::Federations;
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
@@ -48,6 +48,7 @@ pub struct LoginService {
     validators: ValidatorRegistry,
     federations: Federations,
     verifiers: HashVerifiers,
+    breaches: BreachSource,
     client_keys: ClientKeys,
 }
 
@@ -89,6 +90,7 @@ impl LoginService {
             validators: ValidatorRegistry::new(),
             federations: Federations::default(),
             verifiers: HashVerifiers::built_in(),
+            breaches: BreachSource::default(),
             client_keys: ClientKeys::default(),
         }
     }
@@ -174,6 +176,17 @@ impl LoginService {
     /// What stored passwords are checked with.
     pub fn password_verifiers(&self) -> &HashVerifiers {
         &self.verifiers
+    }
+
+    /// Whom new passwords' breaches are asked of.
+    pub fn breached_passwords(&self) -> &BreachSource {
+        &self.breaches
+    }
+
+    /// Asks `breaches` whether new passwords appeared in breaches, for realms that refuse them.
+    #[must_use]
+    pub fn with_breached_passwords(self, breaches: BreachSource) -> Self {
+        Self { breaches, ..self }
     }
 
     #[must_use]

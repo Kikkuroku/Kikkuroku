@@ -149,7 +149,7 @@ Not applicable: 5.4.2.
 | 6.1.1, 6.1.3 | Partly | Brute-force protection and the authentication pathways are documented per milestone, not in one place. | |
 | 6.2.4 | Met | New realms refuse about 97 000 of the most common passwords (47 000 of 8 characters or more), whatever the case (`notCommon`). | `password_policy::tests::common_passwords_and_the_organization_s_words_are_refused_in_any_case`; `common_passwords::tests::the_list_is_sorted_lowercase_and_finds_common_passwords_in_any_case` |
 | 6.1.2, 6.2.11 | Met by configuration | The realm's `contextWords` document the organization's words, and passwords containing one are refused. | `password_policy::tests::common_passwords_and_the_organization_s_words_are_refused_in_any_case` |
-| 6.2.12 | Not met | Passwords are not checked against breached ones. | |
+| 6.2.12 | Met by configuration | `notBreached` asks a Pwned Passwords range API (k-anonymity) when a password is set; off by default, and a source that does not answer lets the password through. | `breached_passwords::tests::breached_passwords_are_refused_where_the_policy_asks_and_a_source_tells`; `password_change::breached_passwords_are_refused_where_the_policy_asks`; `admin::realms_refusing_breached_passwords_ask_the_range_api_by_prefix_only` |
 | 6.2.1, 6.2.5, 6.2.9, 6.2.10 | Met by configuration | `min_length`, character rules, `max_length` and expiry in the realm's password policy; none by default. | `password_policy::every_broken_rule_is_reported`; `expired_passwords_must_be_changed_after_the_login` |
 | 6.2.2 | Met | Users change their password through `UPDATE_PASSWORD`. | `update_password_enforces_confirmation_and_policy` |
 | 6.2.3 | Partly | A password change needs a recent login, not the current password. | `actions_need_a_recent_authentication` |
@@ -312,7 +312,6 @@ Not applicable.
 
 What the checklist found and is not fixed yet, by weight:
 
-- **Breached passwords (6.2.12):** not checked.
 - **Headers on API answers (3.4):** HSTS and framing headers on pages only.
 - **Supply chain (15.1, 15.2):** no dependency audit yet.
 - **Personal data (14.1):** no classification.

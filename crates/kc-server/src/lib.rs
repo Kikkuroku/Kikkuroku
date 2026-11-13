@@ -27,6 +27,7 @@ mod outbound;
 mod paths;
 mod provider_http;
 mod proxies;
+mod pwned_passwords;
 mod routes;
 mod smtp_tokens;
 mod state;

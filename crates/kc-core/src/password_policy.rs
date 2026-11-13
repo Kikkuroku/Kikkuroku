@@ -28,6 +28,8 @@ kc_model::violations! {
         Reused { history: u32 } = HISTORY,
         Common = COMMON,
         ContextWord = CONTEXT_WORD,
+        /// The password appeared in a breach; only setting it checks this.
+        Breached = BREACHED,
     }
 }
 
@@ -241,6 +243,7 @@ mod tests {
             PolicyViolation::Pattern,
             PolicyViolation::Common,
             PolicyViolation::ContextWord,
+            PolicyViolation::Breached,
         ];
         let keys: std::collections::BTreeSet<String> = limited
             .iter()
