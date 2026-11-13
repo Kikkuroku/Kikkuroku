@@ -830,9 +830,18 @@ fn plain_passwords_follow_the_realm_policy_and_are_hashed_later() {
     .unwrap_err();
     assert_eq!(
         fields(&weak),
-        ["users[0].password.value", "users[0].password.value"]
+        [
+            "users[0].password.value",
+            "users[0].password.value",
+            "users[0].password.value"
+        ]
     );
     assert_eq!(weak[0].key(), "invalidPasswordMinLengthMessage");
+    assert_eq!(
+        weak[2].key(),
+        "invalidPasswordBlacklistedMessage",
+        "new realms refuse common passwords"
+    );
 
     let plan = planned(
         &json!({"users": [{"username": "jane", "password": {"value": "correct horse battery"}}]}),
