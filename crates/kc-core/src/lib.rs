@@ -30,7 +30,7 @@ pub use blueprint::{
     built_in_scope, first_broker_login_flow,
 };
 pub use breached_passwords::{BreachSource, BreachedPasswords, NoBreachSource, breach_violation};
-pub use brute_force::{Factor, Verdict, after_success, record_failure};
+pub use brute_force::{Factor, Verdict, after_success, counted_since, record_failure};
 pub use client_scopes::requested_scopes;
 pub use event_sink::{EventSink, RealmSinks, SinkError, SinkErrorKind};
 pub use events::{Dispatch, EventListener, EventPublisher, LoggingListener};

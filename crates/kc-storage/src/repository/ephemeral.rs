@@ -33,4 +33,12 @@ pub trait LoginFailureRepository: Send + Sync {
     async fn delete(&self, realm: RealmContext, user: UserId) -> StorageResult<bool>;
     /// Deletes the failures of every user of the realm; returns how many records there were.
     async fn delete_all(&self, realm: RealmContext) -> StorageResult<u64>;
+    /// Deletes the realm's records whose last failure came before `failed_before` and that lock
+    /// nobody at `now`; returns how many. Records without a failure are kept.
+    async fn purge(
+        &self,
+        realm: RealmContext,
+        failed_before: Timestamp,
+        now: Timestamp,
+    ) -> StorageResult<u64>;
 }

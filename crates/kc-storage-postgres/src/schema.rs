@@ -294,6 +294,7 @@ pub(crate) enum System {
 pub(crate) enum Cast {
     Tid,
     Text,
+    Timestamptz,
 }
 
 /// Names of computed columns and common table expressions.

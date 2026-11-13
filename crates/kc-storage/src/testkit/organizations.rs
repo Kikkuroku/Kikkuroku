@@ -347,4 +347,35 @@ pub async fn organization_invitations(store: &dyn Store) {
     );
     assert!(invitations.delete(f.realm, bob_at_globex.id).await.unwrap());
     assert!(!invitations.delete(f.realm, bob_at_globex.id).await.unwrap());
+
+    let expiring = invitations
+        .create(invite(globex.id, "erin@example.com"))
+        .await
+        .unwrap();
+    let lasting = invitations
+        .create(invite(globex.id, "frank@example.com").renewed(at(), at() + Duration::days(2)))
+        .await
+        .unwrap();
+    assert_eq!(
+        invitations.purge(at() + Duration::hours(11)).await.unwrap(),
+        0
+    );
+    assert_eq!(
+        invitations.purge(at() + Duration::hours(12)).await.unwrap(),
+        1
+    );
+    assert!(
+        invitations
+            .get(f.realm, expiring.id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        invitations
+            .get(f.realm, lasting.id)
+            .await
+            .unwrap()
+            .is_some()
+    );
 }

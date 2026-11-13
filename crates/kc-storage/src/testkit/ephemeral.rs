@@ -153,4 +153,53 @@ pub async fn login_failures(store: &dyn Store) {
     assert_eq!(failures.delete_all(f.realm).await.unwrap(), 0);
     assert!(failures.get(f.realm, bob.id).await.unwrap().is_none());
     assert!(failures.get(other, dave.id).await.unwrap().is_some());
+
+    let now = at() + Duration::hours(1);
+    let failed = |realm, user: &User, last_failure, locked_until| LoginFailures {
+        failures: 1,
+        last_failure,
+        last_ip: Some(IpAddr::V4(Ipv4Addr::LOCALHOST)),
+        locked_until,
+        ..LoginFailures::none(realm, user.id)
+    };
+    let user = |name| tx.users().create(f.user(name));
+    let (erin, frank, grace, heidi, ivan) = (
+        user("erin").await.unwrap(),
+        user("frank").await.unwrap(),
+        user("grace").await.unwrap(),
+        user("heidi").await.unwrap(),
+        user("ivan").await.unwrap(),
+    );
+    for record in [
+        failed(f.realm, &erin, Some(at()), None),
+        failed(f.realm, &frank, Some(at()), Some(now + Duration::hours(1))),
+        failed(f.realm, &grace, Some(at() + Duration::minutes(30)), None),
+        failed(f.realm, &heidi, None, None),
+        failed(f.realm, &ivan, Some(at()), Some(now)),
+        failed(other, &dave, Some(at()), None),
+    ] {
+        failures.put(record).await.unwrap();
+    }
+    assert_eq!(
+        failures
+            .purge(f.realm, at() + Duration::minutes(10), now)
+            .await
+            .unwrap(),
+        2,
+        "the old failures of erin, and of ivan, whose lock ends now"
+    );
+    for (realm, user, kept) in [
+        (f.realm, erin.id, false),
+        (f.realm, ivan.id, false),
+        (f.realm, frank.id, true),
+        (f.realm, grace.id, true),
+        (f.realm, heidi.id, true),
+        (other, dave.id, true),
+    ] {
+        assert_eq!(
+            failures.get(realm, user).await.unwrap().is_some(),
+            kept,
+            "{user}"
+        );
+    }
 }
