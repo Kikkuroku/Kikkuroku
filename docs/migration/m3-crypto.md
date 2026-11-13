@@ -26,7 +26,8 @@ Decisions:
 
 Encryption keys arrived with M19. Key material and the other secrets are sealed at rest since
 M22, with key encryption keys in files or in the Transit engine of OpenBao or Vault; see below.
-X.509 certificates arrived with M17 and realm key certificates with M19, see below.
+X.509 certificates arrived with M17 and realm key certificates with M19, see below. Every key
+and secret with its cryptoperiod: [cryptography.md](../cryptography.md).
 
 ## Realm key certificates (M19)
 

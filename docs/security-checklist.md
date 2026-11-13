@@ -231,7 +231,7 @@ The RFC 9700 section above covers most of this chapter.
 
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
-| 11.1.1, 11.1.2 | Partly | Keys' lifecycle and use are documented ([m3-crypto.md](migration/m3-crypto.md)), without one inventory or cryptoperiods. | |
+| 11.1.1, 11.1.2 | Met | One inventory of keys and secrets with algorithms, sizes, uses, cryptoperiods and rotation ([cryptography.md](cryptography.md)); lifecycle details in [m3-crypto.md](migration/m3-crypto.md). Rotation is the operator's, not scheduled. | |
 | 11.2.1, 11.2.2 | Met | aws-lc-rs, RustCrypto `argon2`, rustls; key rings per algorithm, sealed values versioned, `kc-server rekey`, rehash on login. | `rotating_data_keys_seals_with_the_newest`; `rekeying_seals_secrets_stored_in_the_open`; `parameter_changes_require_rehash` |
 | 11.2.3, 11.3.2, 11.6.1 | Partly | RSA keys are 2048 bits by default, RS256 the default signing algorithm (OpenID Connect requires it), and JWE accepts AES-128 and CBC-HMAC; sealing uses AES-256-GCM-SIV. | |
 | 11.3.1, 11.3.3 | Met | No ECB, no RSA1_5; sealing is bound to tenant and version. | `sealed_values_open_with_their_key_and_data_only` |
