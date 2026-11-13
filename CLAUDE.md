@@ -53,5 +53,6 @@ Models: `server-spi/.../models/`, JPA: `model/jpa/.../entities/`, defaults: `Rea
 ```sh
 cargo test --workspace            # Postgres tests need Docker (testcontainers)
 cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo deny check                  # advisories, licenses, sources: docs/supply-chain.md
 cargo fmt --all
 ```

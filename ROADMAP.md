@@ -921,7 +921,10 @@ Needs: everything planned for 1.0.
 - [ ] Continuous fuzzing of all parsers in CI (ClusterFuzzLite) with maintained corpora
       *(`fuzz/` crate with JWS, form, claim path and token targets and seeds;
       `docs/testing.md`)*
-- [ ] Supply chain: `cargo deny`, `cargo audit`, signed images, CycloneDX SBOM
+- [ ] Supply chain: `cargo deny`, `cargo audit`, signed images, CycloneDX SBOM *(`deny.toml`
+      checked before every merge: RustSec advisories, licenses, bans and sources; remediation
+      timeframes and the SBOMs in `docs/supply-chain.md`; signed images and a scheduled check
+      wait for CI)*
 - [x] Key and secret encryption at rest (closes part of the M3 open item): envelope encryption
       behind a `KeyEncryptionKey` port (file, cloud KMS); also SMTP, LDAP and IdP secrets
       *(PostgreSQL seals every `Secret` with per-tenant AES-256-GCM-SIV data keys wrapped by key
