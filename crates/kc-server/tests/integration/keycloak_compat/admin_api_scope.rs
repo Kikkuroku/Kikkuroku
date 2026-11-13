@@ -50,7 +50,11 @@ async fn the_admin_api_scope_of_keycloak_is_the_native_one() {
         .await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
 
-    let native_scopes = get(&server, &format!("/t/system/admin/v1/realms/{REALM}/client-scopes")).await;
+    let native_scopes = get(
+        &server,
+        &format!("/t/system/admin/v1/realms/{REALM}/client-scopes"),
+    )
+    .await;
     let names: Vec<&str> = native_scopes["items"]
         .as_array()
         .unwrap()
@@ -58,9 +62,16 @@ async fn the_admin_api_scope_of_keycloak_is_the_native_one() {
         .map(|scope| scope["name"].as_str().unwrap())
         .collect();
     assert!(names.contains(&"admin-api"), "{names:?}");
-    assert!(!names.contains(&KEYCLOAK_NAME), "no second scope: {names:?}");
+    assert!(
+        !names.contains(&KEYCLOAK_NAME),
+        "no second scope: {names:?}"
+    );
 
-    let clients = get(&server, &format!("{REALMS}/{REALM}/clients?clientId=backend")).await;
+    let clients = get(
+        &server,
+        &format!("{REALMS}/{REALM}/clients?clientId=backend"),
+    )
+    .await;
     let backend = &clients[0];
     assert_eq!(
         backend["defaultClientScopes"]
@@ -74,7 +85,10 @@ async fn the_admin_api_scope_of_keycloak_is_the_native_one() {
     );
 
     let web = get(&server, &format!("{REALMS}/{REALM}/clients?clientId=web")).await;
-    let web_path = format!("{REALMS}/{REALM}/clients/{}", web[0]["id"].as_str().unwrap());
+    let web_path = format!(
+        "{REALMS}/{REALM}/clients/{}",
+        web[0]["id"].as_str().unwrap()
+    );
     let bound = server
         .call(
             Method::PUT,
