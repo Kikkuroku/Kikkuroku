@@ -301,7 +301,7 @@ Not applicable: 15.3.6.
 | 16.3.1 | Met by configuration | Login events stored per realm, or logged by the `log` listener (both off by default); metrics always. | |
 | 16.3.2, 16.3.3 | Met | Every 401, 403 and 429 answer is a security event in the log (target `security`), with path, client address and reason; the span names the actor. Login answers from other origins, forged form tokens and sessions continued by other browsers are logged too (m10). | `tracing::request_spans_carry_their_context_and_refusals_reach_the_security_log` |
 | 16.3.4 | Met | Failures of storage, keys, providers and directories are logged. | |
-| 16.4.1 | Partly | The plain log format writes some values unescaped; JSON escapes them. | |
+| 16.4.1 | Met | Both log formats escape control characters in messages and values: JSON by its encoding, the plain format as `\n`-style escapes, so no value starts a line of its own. | `plain::tests::values_and_messages_stay_on_their_line` |
 | 16.4.2, 16.4.3 | Met by configuration | Logs go to the platform's collector and OTLP. | |
 | 16.5.1–16.5.3 | Met | Generic error answers, details in logs only; 503 with `Retry-After`; failed steps fail the login. | `storage_outages_ask_clients_to_come_back_later`; `provider_errors_show_a_page` |
 

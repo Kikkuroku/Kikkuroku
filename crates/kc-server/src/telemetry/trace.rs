@@ -15,6 +15,7 @@ use super::TelemetryError;
 use super::names::value;
 #[cfg(feature = "otel")]
 use super::otel;
+use super::plain::EscapedFields;
 use super::request_id::RequestId;
 use crate::config::{LogConfig, LogFormat, TelemetryConfig};
 
@@ -94,7 +95,7 @@ pub fn init_tracing(
 ) -> Result<Tracing, TelemetryError> {
     let logs = tracing_subscriber::fmt::layer().with_writer(writer);
     let logs = match log.format {
-        LogFormat::Plain => logs.boxed(),
+        LogFormat::Plain => logs.fmt_fields(EscapedFields::default()).boxed(),
         LogFormat::Json => logs.json().boxed(),
     };
     let subscriber = tracing_subscriber::registry()

@@ -9,6 +9,7 @@ mod names;
 #[cfg(feature = "otel")]
 pub(crate) mod otel;
 pub(crate) mod passwords;
+mod plain;
 mod prometheus;
 mod refusals;
 pub(crate) mod request_id;
