@@ -64,13 +64,11 @@ pub async fn breach_violation(
     if !policy.not_breached {
         return None;
     }
-    match source.breached(password).await {
-        Some(breached) => breached.then_some(PolicyViolation::Breached),
-        None => {
-            tracing::warn!("no source told whether a new password was breached; it is accepted");
-            None
-        }
-    }
+    let Some(breached) = source.breached(password).await else {
+        tracing::warn!("no source told whether a new password was breached; it is accepted");
+        return None;
+    };
+    breached.then_some(PolicyViolation::Breached)
 }
 
 #[cfg(test)]

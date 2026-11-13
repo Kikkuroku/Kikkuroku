@@ -23,14 +23,14 @@ const NOT_BREACHED: &str = "0";
 
 /// Asks a range API over HTTPS, without following redirects, within a time and size limit.
 #[derive(Debug, Clone)]
-pub struct PwnedPasswords {
+pub(crate) struct PwnedPasswords {
     http: reqwest::Client,
     range_url: String,
     max_bytes: usize,
 }
 
 impl PwnedPasswords {
-    pub fn new(config: &BreachedPasswordsConfig) -> reqwest::Result<Self> {
+    pub(crate) fn new(config: &BreachedPasswordsConfig) -> reqwest::Result<Self> {
         Ok(Self {
             http: outbound::client(Duration::from_secs(config.timeout_secs.get()))?,
             range_url: config
@@ -54,7 +54,9 @@ impl PwnedPasswords {
             tracing::warn!(%status, "the breached password source refused");
             return None;
         }
-        let body = outbound::limited_body(response, self.max_bytes).await.ok()?;
+        let body = outbound::limited_body(response, self.max_bytes)
+            .await
+            .ok()?;
         String::from_utf8(body).ok()
     }
 }

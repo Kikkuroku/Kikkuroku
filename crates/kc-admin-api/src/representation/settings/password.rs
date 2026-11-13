@@ -20,6 +20,10 @@ const CONTEXT_WORDS_MAX: usize = 500;
 /// `None`: no such rule.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each switch is a rule of its own, turned on or off independently"
+)]
 pub struct PasswordPolicyRepresentation {
     pub min_length: Option<NonZeroU32>,
     pub max_length: Option<NonZeroU32>,

@@ -1,8 +1,8 @@
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use chrono::{TimeDelta, TimeZone, Utc};
 use async_trait::async_trait;
+use chrono::{TimeDelta, TimeZone, Utc};
 use kc_core::{
     BreachedPasswords, NoBreachSource, PasswordChange, PolicyViolation, change_password,
     default_keys, password_expired, provision_tenant,
@@ -78,17 +78,23 @@ async fn breached_passwords_are_refused_where_the_policy_asks() {
             .unwrap(),
         Err(vec![PolicyViolation::Breached])
     );
-    assert!(
+    assert_eq!(
         tx.credentials()
             .list_for_user(realm.context(), user.id)
             .await
-            .unwrap()
-            .is_empty()
+            .unwrap(),
+        [],
+        "nothing is stored"
     );
     assert_eq!(
-        change_password(tx.as_ref(), &user, LEAKED, change(&PasswordPolicy::default()))
-            .await
-            .unwrap(),
+        change_password(
+            tx.as_ref(),
+            &user,
+            LEAKED,
+            change(&PasswordPolicy::default())
+        )
+        .await
+        .unwrap(),
         Ok(()),
         "only where the policy asks"
     );

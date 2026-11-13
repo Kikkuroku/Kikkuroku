@@ -3,16 +3,16 @@ use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::body::Body;
+use axum::extract::{Path, State};
 use axum::http::header::{
     ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_HEADERS, ACCESS_CONTROL_REQUEST_METHOD,
     AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, HOST, ORIGIN,
 };
 use axum::http::{Request, StatusCode};
+use axum::routing::get;
 use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
-use axum::extract::{Path, State};
-use axum::routing::get;
 use kc_crypto::{UnverifiedJws, hash_secret, sha1_hex_upper};
 use kc_media::MediaType;
 use kc_model::vocabulary::{account, admin_cli, management, scope};
@@ -25,7 +25,7 @@ use kc_server::config::{
     AdminConfig, BootstrapConfig, BreachedPasswordsConfig, StorageConfig, TenancyConfig,
 };
 use kc_server::tenancy::TenantResolution;
-use kc_server::{AppState, ServerConfig, app, open_store};
+use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
 use kc_storage::Store;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -84,8 +84,9 @@ async fn configured(
     )
     .await
     .unwrap();
+    let oidc = OidcServices::for_config(&config).unwrap();
     Server {
-        app: app(AppState::new(store.clone(), config)),
+        app: app(AppState::new(store.clone(), config).with_oidc(oidc)),
         store,
         master,
     }
@@ -523,7 +524,10 @@ async fn range_api() -> (Url, Asked) {
     let (leaked_prefix, leaked_suffix) = (leaked_prefix.to_owned(), leaked_suffix.to_owned());
     let answer = move |State(asked): State<Asked>, Path(prefix): Path<String>| {
         let breached = (prefix == leaked_prefix).then(|| format!("{leaked_suffix}:42\r\n"));
-        asked.lock().unwrap().push([RANGE, prefix.as_str()].concat());
+        asked
+            .lock()
+            .unwrap()
+            .push([RANGE, prefix.as_str()].concat());
         async move { breached.unwrap_or_default() }
     };
     let router = axum::Router::new()
@@ -563,7 +567,11 @@ async fn realms_refusing_breached_passwords_ask_the_range_api_by_prefix_only() {
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, created) = server
-        .admin_post(&format!("{realm}/users"), &token, &json!({"username": "jane"}))
+        .admin_post(
+            &format!("{realm}/users"),
+            &token,
+            &json!({"username": "jane"}),
+        )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let password = format!("{realm}/users/{}/password", created["id"].as_str().unwrap());
@@ -572,9 +580,16 @@ async fn realms_refusing_breached_passwords_ask_the_range_api_by_prefix_only() {
         .admin_put(&password, &token, &json!({"password": LEAKED}))
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
-    assert_eq!(refused["errors"][0]["code"], "invalidPasswordBreachedMessage");
+    assert_eq!(
+        refused["errors"][0]["code"],
+        "invalidPasswordBreachedMessage"
+    );
     let (status, body) = server
-        .admin_put(&password, &token, &json!({"password": "Never-seen-anywhere-7"}))
+        .admin_put(
+            &password,
+            &token,
+            &json!({"password": "Never-seen-anywhere-7"}),
+        )
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     let asked = asked.lock().unwrap().clone();
