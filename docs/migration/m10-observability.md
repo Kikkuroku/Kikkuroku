@@ -237,5 +237,23 @@ adapt.
 | no request id | `X-Request-Id`: taken from the request when it is printable ASCII without spaces and at most 128 characters, else a new UUIDv7; sent back on every answer of the public listener |
 | secrets masked case by case | `Debug` of types holding secrets prints `***`: `Secret`, `SecretHash` (its algorithm only), OAuth request parameters (`Params`: only non-secret parameters such as `client_id`, `scope`, `redirect_uri` show their values), login forms (`Form`: field names only), signed tokens and token responses, the device authorization's codes, the identity cookie and imported Keycloak password hashes. Each has a test |
 
+### Security events
+
+Keycloak logs failed logins as events, and nothing for refused admin requests or forged forms.
+Here, security events go to the log under the target `security` (OWASP ASVS 16.3), at `info`.
+Operators can route them apart by that target, and a filter such as `warn,security=info` keeps
+them while it quiets the rest. The `kind` field names the event:
+
+| `kind` | When | Fields besides the span's |
+|---|---|---|
+| `refused` | any answer of the public listener with 401, 403 or 429: tokens missing or refused, roles lacking, the realm's TLS requirement, rate limits | `status`, `path` (no query), `client` (the resolved address), `reason` (the admin API's problem code, e.g. `forbidden` or `error-realm-admin-only`) |
+| `foreign_origin` | a login page answer, logout or action link confirmation posted from another origin | — |
+| `forged_form` | a login page answer whose form token its session did not issue | — |
+| `foreign_browser` | a login session continued by a browser it is not bound to | — |
+
+The request span adds the method, route, request id, tenant and realm. Once the admin or account
+API authenticated the request, it also adds `actor`, the user's id (a service account's for
+client credentials). The span carries it into exported traces too.
+
 Kafka comes as the example component `kafka_events`, which produces through the Kafka REST API
 (m24-wasm-extensions.md, "Kafka"), instead of a producer in the server.
