@@ -316,3 +316,44 @@ async fn a_new_password_signs_the_user_out_elsewhere_when_asked() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_new_otp_signs_the_user_out_elsewhere_when_asked() {
+    let f = Fixture::new(|realm| realm).await;
+    let user = f.user(false).await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let elsewhere = tx.user_sessions().create(f.sso(&user)).await.unwrap().id;
+    tx.commit().await.unwrap();
+    let session = AuthenticationSession {
+        required_actions: [alias(required_action::CONFIGURE_TOTP)].into(),
+        ..f.session(&[])
+    };
+    let (session, page) = challenge(f.actions(session, user.clone(), None).await);
+    let Page::ConfigureTotp { secret, .. } = page else {
+        panic!("TOTP setup expected")
+    };
+    let code = hotp(
+        &from_base32(secret.expose()).unwrap(),
+        totp_step(Utc::now(), std::time::Duration::from_secs(30)),
+        OtpDigits::Six,
+        OtpAlgorithm::Sha1,
+    )
+    .unwrap();
+    let answer = Form::new([
+        (field::OTP.to_owned(), code),
+        (field::LOGOUT_SESSIONS.to_owned(), field::CHECKED.to_owned()),
+    ]);
+
+    let run = f
+        .actions_run(
+            session,
+            user,
+            Some(answer),
+            Utc::now(),
+            &Standing::default(),
+        )
+        .await;
+
+    assert!(matches!(run.result, ActionsResult::Done { .. }));
+    assert_eq!(run.ending, [elsewhere]);
+}

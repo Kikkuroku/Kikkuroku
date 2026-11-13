@@ -182,12 +182,14 @@
   other sites either way.
 - CORS on token, userinfo and revocation is granted only to the client's web origins, never
   with wildcards.
-- The `update-password` page offers "Sign out from other devices" (`logout-sessions`, checked by
-  default), as Keycloak's does. Checked, the new password ends the user's other online
-  sessions, with logout tokens to their clients; the browser's own session and offline
-  sessions stay. The action answers `ActionOutcome::CompletedEnding`, and the login ends the
-  sessions in its transaction (OWASP ASVS 7.4.3). Headless clients see `logout-sessions` among
-  the page's fields.
+- The pages that change a way to sign in offer "Sign out from other devices"
+  (`logout-sessions`, checked by default): a new password, OTP, security key or passkey,
+  recovery codes, and removing a credential. Keycloak offers it for passwords and OTP. Checked,
+  the change ends the user's other online sessions, with logout tokens to their clients; the
+  browser's own session and offline sessions stay. The actions answer
+  `ActionOutcome::CompletedEnding`, and the login ends the sessions in its transaction (OWASP
+  ASVS 7.4.3). Headless clients see `logout-sessions` among the fields of the password and OTP
+  pages.
 - Login events (`Login`, failed logins with typed error codes) are stored with the request's
   transaction and sent to listeners after commit. So are `update_password` (a new password,
   `credential_type`), `update_credential` (OTP, security key, passkey or recovery codes, with

@@ -9,6 +9,7 @@ use kc_model::{
     WebAuthnCredential,
 };
 
+use super::elsewhere::signed_out_elsewhere;
 use super::{ActionContext, ActionEvent, ActionOutcome, CredentialAction, RequiredActionProvider};
 use crate::error::AuthResult;
 use crate::form::Form;
@@ -162,10 +163,12 @@ impl RequiredActionProvider for RegisterWebAuthn {
             None => stored,
         };
         let stored = flow.tx.credentials().create(stored).await?;
-        Ok(ActionOutcome::CompletedWith(ActionEvent::about_credential(
-            EventKind::UpdateCredential,
-            &stored,
-        )))
+        signed_out_elsewhere(
+            ctx,
+            form,
+            ActionEvent::about_credential(EventKind::UpdateCredential, &stored),
+        )
+        .await
     }
 }
 

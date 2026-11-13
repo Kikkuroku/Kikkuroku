@@ -7,6 +7,7 @@
 <ol class="codes">{% for code in page.codes %}<li><code>{{ code }}</code></li>{% endfor %}</ol>
 <form method="post" action="{{ action }}">{{ form_token() }}
 <label><input type="checkbox" name="recoveryCodesSaved" value="on" required> {{ msg.recoveryCodesConfirmation }}</label>
+<label><input type="checkbox" name="logout-sessions" value="on" checked> {{ msg.logoutOtherSessions }}</label>
 <button type="submit">{{ msg.recoveryCodesDoComplete }}</button>
 </form>
 {{ cancel_action(links, action) }}
