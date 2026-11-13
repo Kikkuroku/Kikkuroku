@@ -44,6 +44,8 @@ impl EventListener for LoggingListener {
             realm = %event.realm_id,
             user = ?event.user_id,
             client = ?event.client_id,
+            session = ?event.session_id,
+            address = ?event.ip_address,
             error = ?event.error,
             "login event"
         );
@@ -55,6 +57,9 @@ impl EventListener for LoggingListener {
             resource = ?event.resource,
             path = %event.resource_path,
             realm = %event.realm_id,
+            actor = ?event.actor.user_id,
+            actor_client = ?event.actor.client_id,
+            address = ?event.actor.ip_address,
             error = ?event.error,
             "admin event"
         );

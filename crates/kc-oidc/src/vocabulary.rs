@@ -334,6 +334,8 @@ pub mod single_use {
     pub const CLIENT_ASSERTION: &str = "client-assertion";
     /// Assertions of identity providers exchanged with the JWT bearer grant.
     pub const GRANT_ASSERTION: &str = "grant-assertion";
+    /// Back-channel logout tokens of identity providers.
+    pub const LOGOUT_TOKEN: &str = "logout-token";
     pub const DPOP_PROOF: &str = "dpop";
     /// The value key that holds an entry's serialized record.
     pub const RECORD: &str = "record";

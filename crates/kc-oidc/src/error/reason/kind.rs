@@ -97,6 +97,10 @@ impl Reason {
             | Self::AssertionSubjectMismatch
             | Self::AssertionAudienceMismatch
             | Self::AssertionExpired
+            | Self::AssertionNotYetValid
+            | Self::AssertionIssuedInFuture
+            | Self::AssertionTooOld
+            | Self::AssertionLivesTooLong
             | Self::AssertionReplayed
             | Self::RemoteKeysUnsupported
             | Self::RemoteKeysUnavailable

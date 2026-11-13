@@ -1,6 +1,7 @@
 mod assertion;
 mod certificate;
 mod credentials;
+mod lifetime;
 
 use std::fmt;
 

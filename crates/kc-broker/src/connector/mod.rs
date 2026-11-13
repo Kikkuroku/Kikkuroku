@@ -115,6 +115,16 @@ pub struct LogoutNotice<'a> {
     pub now: Timestamp,
 }
 
+/// What a verified logout token ends, and what makes it single-use.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedLogout {
+    pub of: BrokerMatch,
+    /// The token's `jti`.
+    pub token_id: String,
+    /// The last moment the token is accepted.
+    pub usable_until: Timestamp,
+}
+
 /// What refreshing a user's tokens at a provider needs.
 #[derive(Debug, Clone, Copy)]
 pub struct TokenRefresh<'a> {
@@ -152,7 +162,7 @@ pub trait IdentityProviderConnector: Send + Sync {
 
     /// The provider sessions a back-channel logout request ends; providers that log users out
     /// that way only.
-    async fn logged_out(&self, notice: &LogoutNotice<'_>) -> BrokerResult<BrokerMatch> {
+    async fn logged_out(&self, notice: &LogoutNotice<'_>) -> BrokerResult<VerifiedLogout> {
         Err(BrokerError::invalid_request(format!(
             "{} sends no back-channel logouts",
             notice.provider.alias

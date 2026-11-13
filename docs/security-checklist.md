@@ -204,7 +204,7 @@ Not applicable: 7.4.4.
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
 | 9.1.1–9.1.3 | Met | Signatures verified with the realm's or provider's keys by `kid`, each key with its own algorithm, no `none`; `jku`/`x5u` ignored. | `tampered_tokens_are_rejected`; `algorithm_confusion_is_rejected` |
-| 9.2.1 | Partly | Tokens' `exp` and `nbf` are checked; client assertions ignore `nbf` and have no bound on `exp`. | `id_token::tests::every_expectation_is_checked` |
+| 9.2.1 | Met | Tokens' `exp` and `nbf` are checked. Client assertions need `exp`, honour `nbf`, and are usable a minute after `iat` (or, without one, must expire within a minute), with 15 seconds of skew. | `id_token::tests::every_expectation_is_checked`; `lifetime::tests::assertions_are_usable_for_a_minute_after_they_were_issued` |
 | 9.2.2, 9.2.3 | Met | `typ` per kind of token; the account and admin APIs check `aud`. | `hints_must_be_id_tokens_of_this_issuer`; `authorization::expired_misdirected_or_tampered_tokens_are_unauthenticated` |
 | 9.2.4 | Partly | Without `resource`, `aud` may be broad. | `token_requests_narrow_the_resources_of_codes_and_refresh_tokens` |
 
@@ -222,7 +222,7 @@ The RFC 9700 section above covers most of this chapter.
 | 10.4.8 | Met by configuration | Offline sessions without an absolute lifetime unless set. | `offline_sessions_only_idle_out_without_max_lifespan` |
 | 10.4.9–10.4.11 | Met | Consents and sessions are revocable; every endpoint authenticates the client; full scope is off by default. | `revoking_consent_ends_the_offline_access_it_allowed`; `new_clients_are_locked_down` |
 | 10.5.1–10.5.4 | Met | `nonce`, `aud`, `azp`, `sub` of provider ID tokens. | `id_token::tests::every_expectation_is_checked`; `identity::tests::identities_need_a_subject` |
-| 10.5.5 | Partly | Logout tokens without `typ` are taken and are not single-use. | `logout_token::tests::foreign_old_or_nonced_tokens_are_refused` |
+| 10.5.5 | Partly | Logout tokens are taken once; tokens without `typ` are taken too, since providers often send none. | `logout_token::tests::foreign_old_or_nonced_tokens_are_refused`; `brokering::providers_log_users_out_over_the_back_channel` |
 | 10.6.2 | Met | A logout without a hint asks the signed-in browser. | `logout_without_a_hint_is_confirmed_by_the_signed_in_browser_only` |
 | 10.7.1 | Met by configuration | Consent per client. | `clients_requiring_consent_ask_once` |
 | 10.7.2, 10.7.3 | Partly | The consent page names the client and scopes only; consents can be revoked, not changed. | |
@@ -262,7 +262,7 @@ Not applicable: 11.4.4.
 | 13.3.1 | Partly | Secrets are sealed in PostgreSQL with key encryption keys (on in the chart; without one the binary warns and stores them in the open); extension settings are not sealed. | `secrets_are_sealed_in_every_row_and_open_again` |
 | 13.3.2 | Met | Key encryption keys used for wrapping only; key files checked. | `unusable_key_files_and_repeated_ids_are_refused` |
 | 13.4.1–13.4.3 | Met | Only the binary in the image; release builds; no directory listings. | |
-| 13.4.4 | Partly | Component routes take every method, `TRACE` included. | |
+| 13.4.4 | Met | `TRACE` and `CONNECT` are refused (405) on component routes; other routes answer their own methods only. | `components::the_operator_s_component_answers_below_its_name_in_every_realm` |
 | 13.4.5 | Met by configuration | Health and metrics on the management listener. | `management_listener_serves_health` |
 
 ### V14 Data Protection
@@ -296,7 +296,7 @@ Not applicable: 15.3.6.
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
 | 16.1.1 | Partly | Log sinks are documented (m10-observability), not their retention or access. | |
-| 16.2.1 | Partly | Stored events carry address, session and method; the `log` listener's line does not. | |
+| 16.2.1 | Met | Stored events and the `log` listener's lines carry the address, session and actor; security events their address and path, the span the route, tenant, realm and request id. | `tracing::request_spans_carry_their_context_and_refusals_reach_the_security_log` |
 | 16.2.2–16.2.5 | Met | UTC timestamps, documented sinks, JSON format in the chart, redacted `Debug`. | `debug_output_is_redacted` |
 | 16.3.1 | Met by configuration | Login events stored per realm, or logged by the `log` listener (both off by default); metrics always. | |
 | 16.3.2, 16.3.3 | Met | Every 401, 403 and 429 answer is a security event in the log (target `security`), with path, client address and reason; the span names the actor. Login answers from other origins, forged form tokens and sessions continued by other browsers are logged too (m10). | `tracing::request_spans_carry_their_context_and_refusals_reach_the_security_log` |
