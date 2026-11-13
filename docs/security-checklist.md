@@ -255,7 +255,7 @@ Not applicable: 11.4.4.
 
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
-| 13.1.1 | Partly | Outbound destinations are documented per milestone; the chart's network policy covers ingress only. | |
+| 13.1.1 | Met | One list of every inbound and outbound connection, who sets each address (operator, realm administrator, registered client), how each is protected, and which are confined to public addresses ([connections.md](connections.md)). | `addresses_outside_the_allowed_networks_are_unreachable` |
 | 13.2.1 | Partly | PostgreSQL authenticates by password unless the URL names a client certificate (`sslcert`, `sslkey`, read at every new connection; not covered by tests); health and `/metrics` on the management port are unauthenticated, for the platform's network to restrict. | |
 | 13.2.2 | Met by configuration | The server's role can be one that only reads and writes rows while another owns and migrates the schema (chart: `migrations.databaseUrlKey`); the storage contract holds under it. | `least_privilege` run of the storage contract; `roles::the_server_role_verifies_the_schema_and_cannot_change_it` |
 | 13.2.3 | Met | No default credentials. | |
