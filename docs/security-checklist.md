@@ -146,7 +146,7 @@ Not applicable: 5.4.2.
 
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
-| 6.1.1, 6.1.3 | Partly | Brute-force protection and the authentication pathways are documented per milestone, not in one place. | |
+| 6.1.1, 6.1.3 | Met | Every pathway with its controls and strength, brute-force protection and how lockouts are kept from telling or denying more than they must, in one place ([authentication.md](authentication.md)). | `component_steps::locked_out_users_answers_do_not_reach_the_component`; `account_api::linked_accounts::unlinking_asks_for_a_step_up_the_session_lacks` |
 | 6.2.4 | Met | New realms refuse about 97 000 of the most common passwords (47 000 of 8 characters or more), whatever the case (`notCommon`). | `password_policy::tests::common_passwords_and_the_organization_s_words_are_refused_in_any_case`; `common_passwords::tests::the_list_is_sorted_lowercase_and_finds_common_passwords_in_any_case` |
 | 6.1.2, 6.2.11 | Met by configuration | The realm's `contextWords` document the organization's words, and passwords containing one are refused. | `password_policy::tests::common_passwords_and_the_organization_s_words_are_refused_in_any_case` |
 | 6.2.12 | Met by configuration | `notBreached` asks a Pwned Passwords range API (k-anonymity) when a password is set; off by default, and a source that does not answer lets the password through. | `breached_passwords::tests::breached_passwords_are_refused_where_the_policy_asks_and_a_source_tells`; `password_change::breached_passwords_are_refused_where_the_policy_asks`; `admin::realms_refusing_breached_passwords_ask_the_range_api_by_prefix_only` |
@@ -157,7 +157,7 @@ Not applicable: 5.4.2.
 | 6.3.1 | Met by configuration | Brute-force protection (off by default) with lockouts at every credential step. | `browser_flow::brute_force_locks_out_even_correct_passwords`; `lockouts::locked_out_users_are_refused_even_the_right_code` |
 | 6.3.2 | Met | No built-in accounts; the first administrator comes from configuration. | `http::bootstrap_gives_administrators_a_way_in` |
 | 6.3.3 | Met by configuration | Second factors through flows and required actions. | `otp_users_need_a_second_factor` |
-| 6.3.4 | Partly | Pathways are each documented, without one list. | |
+| 6.3.4 | Met | One list of pathways ([authentication.md](authentication.md)); what is not implemented is named, and the gaps between pathways are its open items. | |
 | 6.4.1 | Partly | Admin-set temporary passwords do not expire; admin-issued action links last 12 hours. | |
 | 6.4.2 | Met | No hints or secret questions. | |
 | 6.4.3, 6.4.4 | Met | The default reset-credentials flow asks a user with a second factor for it (a code, a security key or a recovery code) after the e-mailed link and before the new password; it never removes the factor. Losing every factor needs an administrator. | `reset_credentials::users_with_a_second_factor_prove_it_before_choosing_a_password`; `mail_flows::resets_ask_for_the_second_factor_before_a_new_password` |

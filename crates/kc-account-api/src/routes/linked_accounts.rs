@@ -19,7 +19,7 @@ use crate::error::AccountError;
 use crate::extract::Ids;
 use crate::openapi::Api;
 use crate::representation::LinkedAccountRepresentation;
-use crate::request::{AccountRequest, ManageAccount, ViewProfile};
+use crate::request::{AccountRequest, UnlinkAccount, ViewProfile};
 use crate::state::AccountState;
 use crate::violation::Refusal;
 use crate::vocabulary::{event_detail, path, tag};
@@ -109,7 +109,7 @@ async fn list(
 
 /// Refused for the user's organization's provider and for the user's last way to sign in.
 async fn unlink(
-    request: AccountRequest<ManageAccount>,
+    request: AccountRequest<UnlinkAccount>,
     Ids(path): Ids<ProviderPath>,
 ) -> Result<StatusCode, AccountError> {
     let ctx = request.realm.context();

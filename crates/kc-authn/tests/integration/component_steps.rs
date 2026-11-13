@@ -243,5 +243,9 @@ async fn locked_out_users_answers_do_not_reach_the_component() {
     let once = f.run(first.session, Some(answer(WRONG)), None).await;
     let twice = f.run(once.session, Some(answer(WRONG)), None).await;
     let right = f.run(twice.session, Some(answer(RIGHT)), None).await;
-    assert_eq!(right.result, FlowResult::Failed(Failure::UserLocked));
+    assert_eq!(
+        right.result,
+        FlowResult::Failed(Failure::NotAuthenticated),
+        "a failure that does not tell the lockout"
+    );
 }
