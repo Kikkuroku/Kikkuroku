@@ -282,6 +282,7 @@ impl Fixture {
             validators: &self.validators,
             federation: &self.federations,
             verifiers: &self.verifiers,
+            breaches: &kc_core::NoBreachSource,
             quotas: self.quotas,
         };
         let run = self.engine.run(ctx, &self.flow, session, answer).await?;
@@ -378,6 +379,7 @@ impl Fixture {
             validators: &self.validators,
             federation: &self.federations,
             verifiers: &self.verifiers,
+            breaches: &kc_core::NoBreachSource,
             quotas: self.quotas,
         };
         let result = self

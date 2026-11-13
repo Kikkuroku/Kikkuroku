@@ -289,6 +289,7 @@ impl Fixture {
             validators: &self.validators,
             federation: &self.federations,
             verifiers: &HashVerifiers::built_in(),
+            breaches: &kc_core::NoBreachSource,
             quotas: self.quotas,
         };
         let flow = first_broker_login_flow(self.realm.context());

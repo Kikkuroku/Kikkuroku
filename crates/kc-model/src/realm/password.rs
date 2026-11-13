@@ -24,6 +24,9 @@ pub struct PasswordPolicy {
     /// whatever the case.
     #[serde(default)]
     pub context_words: BTreeSet<String>,
+    /// Not a password that appeared in known breaches, as the server's source tells.
+    #[serde(default)]
+    pub not_breached: bool,
     /// Regular expression the password must match.
     pub pattern: Option<String>,
     /// Number of previous passwords that may not be reused.

@@ -39,7 +39,7 @@ impl PasswordPolicyCheck {
 pub struct PasswordVerdict {
     pub violations: Vec<FieldErrorRepresentation>,
     /// Rules of the policy the check could not decide: about a login or an e-mail address it
-    /// does not have, and the history, which only setting the password checks.
+    /// does not have, and the history and breaches, which only setting the password checks.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unchecked: Vec<UncheckedRuleRepresentation>,
 }
@@ -53,6 +53,8 @@ pub enum UncheckedRuleRepresentation {
     NotEmail,
     #[serde(rename = "passwordHistory")]
     History,
+    #[serde(rename = "notBreached")]
+    NotBreached,
 }
 
 impl From<UncheckedRule> for UncheckedRuleRepresentation {
@@ -61,6 +63,7 @@ impl From<UncheckedRule> for UncheckedRuleRepresentation {
             UncheckedRule::NotUsername => Self::NotUsername,
             UncheckedRule::NotEmail => Self::NotEmail,
             UncheckedRule::History => Self::History,
+            UncheckedRule::NotBreached => Self::NotBreached,
         }
     }
 }
@@ -77,6 +80,7 @@ mod tests {
             UncheckedRule::NotUsername,
             UncheckedRule::NotEmail,
             UncheckedRule::History,
+            UncheckedRule::NotBreached,
         ] {
             assert_eq!(
                 serde_json::to_value(UncheckedRuleRepresentation::from(rule)).unwrap(),

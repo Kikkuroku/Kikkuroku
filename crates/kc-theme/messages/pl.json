@@ -57,6 +57,7 @@
   "invalidPasswordNotEmailMessage": "Hasło nie może zawierać adresu e-mail.",
   "invalidPasswordBlacklistedMessage": "To hasło jest zbyt popularne.",
   "invalidPasswordContextWordMessage": "Hasło nie może zawierać słów organizacji.",
+  "invalidPasswordBreachedMessage": "To hasło wyciekło w jednym z naruszeń danych. Wybierz inne.",
   "invalidPasswordRegexPatternMessage": "Hasło nie pasuje do wymaganego wzorca.",
   "consentTitle": "Udziel dostępu",
   "consentIntro": "{0} prosi o dostęp do:",

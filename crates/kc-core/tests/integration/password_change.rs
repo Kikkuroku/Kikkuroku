@@ -2,9 +2,10 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 
 use chrono::{TimeDelta, TimeZone, Utc};
+use async_trait::async_trait;
 use kc_core::{
-    PasswordChange, PolicyViolation, change_password, default_keys, password_expired,
-    provision_tenant,
+    BreachedPasswords, NoBreachSource, PasswordChange, PolicyViolation, change_password,
+    default_keys, password_expired, provision_tenant,
 };
 use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::realm::PasswordPolicy;
@@ -23,6 +24,74 @@ fn at(day: u32) -> Timestamp {
     Utc.with_ymd_and_hms(2026, 1, day, 0, 0, 0)
         .single()
         .expect("valid timestamp")
+}
+
+const LEAKED: &str = "leaked-password-1";
+
+/// A source that knows one breached password.
+struct Leaks;
+
+#[async_trait]
+impl BreachedPasswords for Leaks {
+    async fn breached(&self, password: &str) -> Option<bool> {
+        Some(password == LEAKED)
+    }
+}
+
+#[tokio::test]
+async fn breached_passwords_are_refused_where_the_policy_asks() {
+    let store = MemoryStore::new();
+    let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), at(1));
+    let realm_id = RealmId::generate();
+    let keys = default_keys(tenant.context().realm(realm_id), at(1))
+        .await
+        .unwrap();
+    let (tenant, realm) = provision_tenant(&store, tenant, realm_id, "main".parse().unwrap(), keys)
+        .await
+        .unwrap();
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let user = tx
+        .users()
+        .create(User::new(
+            UserId::generate(),
+            realm.context(),
+            "jane".parse().unwrap(),
+            at(1),
+        ))
+        .await
+        .unwrap();
+    let verifiers = HashVerifiers::built_in();
+    let refusing = PasswordPolicy {
+        not_breached: true,
+        ..PasswordPolicy::default()
+    };
+    let change = |policy| PasswordChange {
+        policy,
+        hashing: CHEAP,
+        verifiers: &verifiers,
+        breaches: &Leaks,
+        now: at(1),
+    };
+    assert_eq!(
+        change_password(tx.as_ref(), &user, LEAKED, change(&refusing))
+            .await
+            .unwrap(),
+        Err(vec![PolicyViolation::Breached])
+    );
+    assert!(
+        tx.credentials()
+            .list_for_user(realm.context(), user.id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        change_password(tx.as_ref(), &user, LEAKED, change(&PasswordPolicy::default()))
+            .await
+            .unwrap(),
+        Ok(()),
+        "only where the policy asks"
+    );
 }
 
 #[tokio::test]
@@ -57,6 +126,7 @@ async fn passwords_are_remembered_for_the_policy_history() {
         policy: &policy,
         hashing: CHEAP,
         verifiers: &verifiers,
+        breaches: &NoBreachSource,
         now: at(day),
     };
     for (day, password) in [(1, "first-1"), (2, "second-2"), (3, "third-3")] {

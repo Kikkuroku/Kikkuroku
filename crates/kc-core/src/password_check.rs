@@ -29,6 +29,8 @@ pub enum UncheckedRule {
     /// Not a recent password: hashing the candidate against the stored ones would tell whether it
     /// is one of them, so only setting the password checks this.
     History,
+    /// Not breached: only setting the password asks the source.
+    NotBreached,
 }
 
 impl UncheckedRule {
@@ -38,6 +40,7 @@ impl UncheckedRule {
             Self::NotUsername => password_rule::NOT_USERNAME,
             Self::NotEmail => password_rule::NOT_EMAIL,
             Self::History => password_rule::HISTORY,
+            Self::NotBreached => password_rule::NOT_BREACHED,
         }
     }
 }
@@ -68,6 +71,7 @@ pub fn check_password(
         (policy.not_username && login.is_none()).then_some(UncheckedRule::NotUsername),
         (policy.not_email && email.is_none()).then_some(UncheckedRule::NotEmail),
         policy.history.map(|_| UncheckedRule::History),
+        policy.not_breached.then_some(UncheckedRule::NotBreached),
     ];
     PasswordVerdict {
         violations: rule_violations(policy, password, login, email),

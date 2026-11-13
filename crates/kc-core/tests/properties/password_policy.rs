@@ -114,7 +114,9 @@ proptest! {
                 PolicyViolation::ContainsEmail => prop_assert!(policy.not_email),
                 PolicyViolation::Common => prop_assert!(policy.not_common),
                 PolicyViolation::ContextWord => prop_assert!(!policy.context_words.is_empty()),
-                PolicyViolation::Reused { .. } => prop_assert!(false, "checked by change_password only"),
+                PolicyViolation::Reused { .. } | PolicyViolation::Breached => {
+                    prop_assert!(false, "checked by change_password only");
+                }
                 PolicyViolation::Pattern => prop_assert!(policy.pattern.is_some()),
             }
         }
@@ -159,6 +161,7 @@ proptest! {
             PolicyViolation::ContextWord => 9,
             PolicyViolation::Pattern => 10,
             PolicyViolation::Reused { .. } => 11,
+            PolicyViolation::Breached => 12,
         };
         prop_assert!(reported.windows(2).all(|pair| rank(&pair[0]) < rank(&pair[1])));
     }

@@ -57,6 +57,7 @@
   "invalidPasswordNotEmailMessage": "The password must not contain the email.",
   "invalidPasswordBlacklistedMessage": "The password is too common.",
   "invalidPasswordContextWordMessage": "The password must not contain the organization's words.",
+  "invalidPasswordBreachedMessage": "The password appeared in a data breach. Choose another one.",
   "invalidPasswordRegexPatternMessage": "The password does not match the required pattern.",
   "consentTitle": "Grant access",
   "consentIntro": "{0} wants to access:",

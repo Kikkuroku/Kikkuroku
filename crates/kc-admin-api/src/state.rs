@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use kc_authn::{Registry, RequiredActions, builtin};
 use kc_broker::Presets;
-use kc_core::{Administration, EventPublisher};
+use kc_core::{Administration, BreachSource, BreachedPasswords, EventPublisher};
 use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::{DomainName, Quotas, RealmName, Tenant, TenantAddress, TenantLimits, TenantName};
 use kc_oidc::KeySource;
@@ -63,6 +63,7 @@ pub struct AdminState {
     events: EventPublisher,
     hashing: PasswordHashing,
     verifiers: HashVerifiers,
+    breaches: BreachSource,
     backchannel: Arc<dyn BackchannelNotifier>,
     authenticators: Arc<Registry>,
     required_actions: Arc<RequiredActions>,
@@ -89,6 +90,7 @@ impl AdminState {
             events: EventPublisher::default(),
             hashing: PasswordHashing::default(),
             verifiers: HashVerifiers::built_in(),
+            breaches: BreachSource::default(),
             backchannel: Arc::new(NoBackchannel),
             authenticators: Arc::new(builtin::built_in()),
             required_actions: Arc::new(RequiredActions::built_in()),
@@ -282,6 +284,17 @@ impl AdminState {
 
     pub(crate) fn verifiers(&self) -> &HashVerifiers {
         &self.verifiers
+    }
+
+    /// Asks `breaches` whether passwords administrators set appeared in breaches, for realms
+    /// that refuse them.
+    #[must_use]
+    pub fn with_breached_passwords(self, breaches: BreachSource) -> Self {
+        Self { breaches, ..self }
+    }
+
+    pub(crate) fn breaches(&self) -> &dyn BreachedPasswords {
+        self.breaches.get()
     }
 
     pub(crate) fn authenticators(&self) -> &Registry {

@@ -1,5 +1,5 @@
-use aws_lc_rs::digest::{SHA256, SHA384, SHA512, digest};
-use data_encoding::HEXLOWER;
+use aws_lc_rs::digest::{SHA1_FOR_LEGACY_USE_ONLY, SHA256, SHA384, SHA512, digest};
+use data_encoding::{HEXLOWER, HEXUPPER};
 use kc_model::KeyAlgorithm;
 
 use crate::encoding::base64url;
@@ -51,6 +51,12 @@ pub fn sha256_hex(content: &[u8]) -> String {
     HEXLOWER.encode(digest(&SHA256, content).as_ref())
 }
 
+/// The SHA-1 of `content` in uppercase hexadecimal, as Pwned Passwords range queries name
+/// passwords; for nothing that needs a collision-resistant hash.
+pub fn sha1_hex_upper(content: &[u8]) -> String {
+    HEXUPPER.encode(digest(&SHA1_FOR_LEGACY_USE_ONLY, content).as_ref())
+}
+
 /// The PKCE `S256` challenge of `verifier` (RFC 7636 section 4.2).
 pub fn s256_challenge(verifier: &str) -> String {
     base64url(digest(&SHA256, verifier.as_bytes()).as_ref())
@@ -79,6 +85,14 @@ mod tests {
                 "jHkWEdUXMU1BwAsC4vtUsZwnNvTIxEl0z9K3vx5KF0Y"
             ),
             "77QmUPtjPfzWtF2AnpK9RQ"
+        );
+    }
+
+    #[test]
+    fn matches_the_pwned_passwords_example() {
+        assert_eq!(
+            sha1_hex_upper(b"P@ssw0rd"),
+            "21BD12DC183F740EE76F27B78EB39C8AD972A757"
         );
     }
 

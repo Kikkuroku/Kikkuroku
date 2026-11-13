@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::body::Body;
@@ -11,7 +11,9 @@ use axum::http::{Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
-use kc_crypto::{UnverifiedJws, hash_secret};
+use axum::extract::{Path, State};
+use axum::routing::get;
+use kc_crypto::{UnverifiedJws, hash_secret, sha1_hex_upper};
 use kc_media::MediaType;
 use kc_model::vocabulary::{account, admin_cli, management, scope};
 use kc_model::{
@@ -19,12 +21,16 @@ use kc_model::{
     ScopeBinding, Secret, StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
 };
 use kc_server::bootstrap::{MASTER_REALM, bootstrap};
-use kc_server::config::{AdminConfig, BootstrapConfig, StorageConfig, TenancyConfig};
+use kc_server::config::{
+    AdminConfig, BootstrapConfig, BreachedPasswordsConfig, StorageConfig, TenancyConfig,
+};
 use kc_server::tenancy::TenantResolution;
 use kc_server::{AppState, ServerConfig, app, open_store};
 use kc_storage::Store;
-use serde_json::Value;
+use serde_json::{Value, json};
+use tokio::net::TcpListener;
 use tower::ServiceExt;
+use url::Url;
 
 const SECRET: &str = "operator-secret";
 const OPERATOR: &str = "operator";
@@ -499,4 +505,84 @@ async fn api_answers_are_not_cached() {
     let response = server.app.clone().oneshot(refused).await.unwrap();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(response.headers()[CACHE_CONTROL], "no-store");
+}
+
+const LEAKED: &str = "Leaked-but-long-enough-1";
+const RANGE: &str = "/range/";
+const PREFIX_LEN: usize = 5;
+
+/// The paths a fake range API was asked for.
+type Asked = Arc<Mutex<Vec<String>>>;
+
+/// A Pwned Passwords range API on the loopback interface that knows [`LEAKED`] as breached;
+/// its range URL and what it was asked for.
+async fn range_api() -> (Url, Asked) {
+    let asked = Asked::default();
+    let hash = sha1_hex_upper(LEAKED.as_bytes());
+    let (leaked_prefix, leaked_suffix) = hash.split_at_checked(PREFIX_LEN).unwrap();
+    let (leaked_prefix, leaked_suffix) = (leaked_prefix.to_owned(), leaked_suffix.to_owned());
+    let answer = move |State(asked): State<Asked>, Path(prefix): Path<String>| {
+        let breached = (prefix == leaked_prefix).then(|| format!("{leaked_suffix}:42\r\n"));
+        asked.lock().unwrap().push([RANGE, prefix.as_str()].concat());
+        async move { breached.unwrap_or_default() }
+    };
+    let router = axum::Router::new()
+        .route("/range/{prefix}", get(answer))
+        .with_state(asked.clone());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = Url::parse(&format!("http://{}{RANGE}", listener.local_addr().unwrap())).unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    (url, asked)
+}
+
+#[tokio::test]
+async fn realms_refusing_breached_passwords_ask_the_range_api_by_prefix_only() {
+    let (range_url, asked) = range_api().await;
+    let server = configured(TenantResolution::Path, |config| ServerConfig {
+        breached_passwords: Some(BreachedPasswordsConfig {
+            range_url: Some(range_url),
+            ..BreachedPasswordsConfig::default()
+        }),
+        ..config
+    })
+    .await;
+    server.operator_client().await;
+    let token = server
+        .token(
+            "/t/system/realms/master/protocol/openid-connect/token",
+            None,
+        )
+        .await;
+    let realm = "/t/acme/admin/v1/realms/main";
+    let (status, body) = server
+        .admin_put(
+            &format!("{realm}/settings/password-policy"),
+            &token,
+            &json!({"notBreached": true}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, created) = server
+        .admin_post(&format!("{realm}/users"), &token, &json!({"username": "jane"}))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let password = format!("{realm}/users/{}/password", created["id"].as_str().unwrap());
+
+    let (status, refused) = server
+        .admin_put(&password, &token, &json!({"password": LEAKED}))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    assert_eq!(refused["errors"][0]["code"], "invalidPasswordBreachedMessage");
+    let (status, body) = server
+        .admin_put(&password, &token, &json!({"password": "Never-seen-anywhere-7"}))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let asked = asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(
+        asked
+            .iter()
+            .all(|path| path.len() == RANGE.len() + PREFIX_LEN),
+        "only five digits of the hash leave the server: {asked:?}"
+    );
 }

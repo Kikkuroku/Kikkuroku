@@ -4,6 +4,7 @@ use std::net::IpAddr;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use kc_core::BreachedPasswords;
 use kc_core::user_profile::ValidatorRegistry;
 use kc_crypto::HashVerifiers;
 use kc_crypto::x509::Certificate;
@@ -51,6 +52,8 @@ pub struct StepContext<'a> {
     pub federation: &'a Federations,
     /// What stored passwords are checked with.
     pub verifiers: &'a HashVerifiers,
+    /// Whom breached passwords are asked of, when the realm's policy refuses them.
+    pub breaches: &'a dyn BreachedPasswords,
     /// How many users the tenant may hold, among others.
     pub quotas: Quotas,
     /// The top-level flow being run.

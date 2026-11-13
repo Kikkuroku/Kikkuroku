@@ -7,7 +7,7 @@ use kc_admin_api::representation::{ExtensionPoint, ProviderCatalog};
 use kc_authn::FlowEngine;
 use kc_broker::{Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, SamlConnector};
 use kc_core::user_profile::ValidatorRegistry;
-use kc_core::{EventListener, EventPublisher, EventSink, LoggingListener};
+use kc_core::{BreachSource, EventListener, EventPublisher, EventSink, LoggingListener};
 use kc_email::{
     EmailRenderer, EmailTemplates, SenderSource, SmtpSenders, TrustAnchors, UnavailableTemplates,
 };
@@ -40,6 +40,7 @@ use crate::keys::CachedKeys;
 use crate::limits::RequestLimiter;
 use crate::paths::{OIDC, oidc};
 use crate::provider_http::ProviderHttp;
+use crate::pwned_passwords::PwnedPasswords;
 use crate::smtp_tokens::HttpSmtpTokens;
 use crate::telemetry::EventCounter;
 use crate::theme::ThemeCell;
@@ -187,6 +188,14 @@ impl OidcServices {
             .clone()
             .map(WebhookSink::new)
             .transpose()?;
+        let breaches = config
+            .breached_passwords
+            .as_ref()
+            .map(PwnedPasswords::new)
+            .transpose()?
+            .map_or_else(BreachSource::default, |source| {
+                BreachSource::new(Arc::new(source))
+            });
         let defaults = Self::default();
         let jwks: Arc<dyn JwksResolver> =
             jwks.map_or(defaults.jwks.clone(), |remote| Arc::new(remote));
@@ -196,7 +205,8 @@ impl OidcServices {
         )
         .with_client_keys(Arc::clone(&jwks))
         .with_federations(extensions.federations(&destinations))
-        .with_password_verifiers(extensions.password_verifiers());
+        .with_password_verifiers(extensions.password_verifiers())
+        .with_breached_passwords(breaches);
         Ok(Self {
             tokens: broker
                 .as_ref()

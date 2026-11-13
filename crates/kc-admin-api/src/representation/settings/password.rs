@@ -34,6 +34,9 @@ pub struct PasswordPolicyRepresentation {
     /// Words of the organization (its names, products, places) no password may contain,
     /// whatever the case: 3 to 64 characters each, at most 500.
     pub context_words: BTreeSet<String>,
+    /// Not a password that appeared in known breaches, as the server's source tells
+    /// (`breached_passwords` in the server's configuration).
+    pub not_breached: bool,
     /// A regular expression the whole password must match.
     pub pattern: Option<String>,
     /// Previous passwords that may not be reused.
@@ -55,6 +58,7 @@ impl From<&PasswordPolicy> for PasswordPolicyRepresentation {
             not_email: policy.not_email,
             not_common: policy.not_common,
             context_words: policy.context_words.clone(),
+            not_breached: policy.not_breached,
             pattern: policy.pattern.clone(),
             history: policy.history,
             expire_after_seconds: policy.expire_after.map(seconds),
@@ -102,6 +106,7 @@ impl SettingsGroup for PasswordPolicyRepresentation {
             not_email: self.not_email,
             not_common: self.not_common,
             context_words: self.context_words,
+            not_breached: self.not_breached,
             pattern: self.pattern,
             history: self.history,
             expire_after: self.expire_after_seconds.map(from_seconds),

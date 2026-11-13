@@ -136,6 +136,7 @@ impl RequiredActionProvider for UpdatePassword {
             policy: &ctx.flow.realm.credentials.password,
             hashing: PasswordHashing::default(),
             verifiers: ctx.flow.verifiers,
+            breaches: ctx.flow.breaches,
             now: ctx.flow.request.now,
         };
         match change_password(ctx.flow.tx, ctx.user, password, change).await {
