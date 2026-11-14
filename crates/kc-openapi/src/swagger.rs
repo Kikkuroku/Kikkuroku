@@ -14,8 +14,7 @@ pub fn swagger_ui_init(document_url: &str) -> String {
     include_str!("swagger-ui-init.js").replace(openapi::DOCUMENT_URL_MARKER, &url)
 }
 
-/// The content security policy of the Swagger UI page: scripts and styles from its own
-/// origin and Swagger UI's release only, requests to its own origin, nothing framing it.
+/// The content security policy of the Swagger UI page.
 pub fn swagger_ui_policy() -> String {
     let dist = openapi::SWAGGER_UI_DIST;
     format!(
