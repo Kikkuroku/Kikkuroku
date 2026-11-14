@@ -713,3 +713,24 @@ fn hsts_is_on_until_turned_off_with_null() {
         Ok(())
     });
 }
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn malware_scanning_is_off_until_clamd_is_named() {
+    Jail::expect_with(|jail| {
+        assert_eq!(ServerConfig::default().malware_scanning, None);
+        jail.set_env("KC_MALWARE_SCANNING__CLAMD", "clamav:3310");
+        let config: ServerConfig = ServerConfig::figment(None).extract()?;
+        assert_eq!(
+            config.malware_scanning,
+            Some(MalwareScanningConfig {
+                clamd: "clamav:3310".to_owned(),
+                timeout_secs: NonZeroU64::new(30).unwrap(),
+            })
+        );
+        Ok(())
+    });
+}

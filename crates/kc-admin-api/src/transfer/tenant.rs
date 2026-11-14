@@ -1,6 +1,7 @@
 //! Whole tenants as documents, for moving tenants between installations: the tenant's settings
 //! and every realm's document.
 
+use kc_core::malware::MalwareScanner;
 use kc_core::user_profile::ValidatorRegistry;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -51,6 +52,8 @@ pub struct TenantImport<'a> {
     pub default_limits: TenantLimits,
     /// What compiles the modules of the realms' WebAssembly components.
     pub components: &'a dyn RealmComponents,
+    /// What the modules the import writes are scanned with; none leaves them unscanned.
+    pub scanner: Option<&'a dyn MalwareScanner>,
     pub now: Timestamp,
 }
 
@@ -243,6 +246,7 @@ async fn filled(
         validators: import.validators,
         quotas: tenant.limits.over(import.default_limits).quotas(),
         components: import.components,
+        scanner: import.scanner,
         now: import.now,
     };
     let policy = ImportPolicy {

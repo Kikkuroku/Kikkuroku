@@ -33,6 +33,7 @@ mod detail {
     pub(super) const STORAGE_UNAVAILABLE: &str = "the storage is unavailable, retry later";
     pub(super) const INTERNAL: &str = "internal error";
     pub(super) const MEDIA_TYPE: &str = "expected application/json";
+    pub(super) const SCANNER_UNAVAILABLE: &str = "the malware scanner is unavailable, retry later";
     pub(super) const INSUFFICIENT_AUTHENTICATION: &str =
         "the operation needs a more recent or stronger authentication";
 }
@@ -228,6 +229,11 @@ impl AdminError {
             )
             .0
         }))
+    }
+
+    /// The malware scanner could not judge an upload, so it is not taken.
+    pub(crate) fn scanner_unavailable() -> Self {
+        Self::new(AdminErrorKind::Unavailable, detail::SCANNER_UNAVAILABLE)
     }
 
     pub(crate) fn unsupported_media_type() -> Self {

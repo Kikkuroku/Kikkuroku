@@ -435,6 +435,14 @@ Tenants' components are off unless `components.realms.enabled`
 tenants' limits. Built without the feature `wasm`, a server with it set refuses to start; with
 it unset, uploads are refused.
 
+With `malware_scanning.clamd` set (`host:port`, `timeout_secs` 30), ClamAV's `clamd` scans
+every uploaded module, and every module an imported document writes, admin API and `kc-server
+import` alike, before it is compiled or stored; so are theme images. Content `clamd` finds
+malicious is refused with `error-malware` and the signature's name, and logged as a `malware`
+security event; content it cannot scan (unreachable, too slow, past its `StreamMaxLength`) is
+not taken (503). Modules pulled by digest from `components.install` are the operator's choice
+and are not scanned. Keycloak scans nothing.
+
 | Operation (under `/admin/v1/realms/{realm}`) | Role | |
 |---|---|---|
 | `POST extension-modules` | `manage-realm` | uploads a module (`application/wasm`) |

@@ -71,6 +71,7 @@ pub(crate) fn tenancy(config: &ServerConfig) -> impl Tenancy + 'static {
 pub(crate) fn routes(state: &AppState) -> Router<AppState> {
     let config = state.config();
     let tenancy = tenancy(config);
+    let scanner = crate::malware::configured(config);
     let admin = AdminState::new(
         state.shared_store(),
         Arc::new(tenancy),
@@ -91,6 +92,10 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
     .with_providers(state.provider_catalog())
     .with_default_limits(state.config().limits)
     .with_document_limit(state.config().admin.document_max_bytes);
+    let admin = match scanner {
+        Some(scanner) => admin.with_scanner(scanner),
+        None => admin,
+    };
     kc_admin_api::router(match state.extensions().authorizer() {
         Some(authorizer) => admin.with_authorizer(authorizer),
         None => admin,

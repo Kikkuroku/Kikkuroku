@@ -24,6 +24,7 @@ The chart's `networkPolicy.egress`, when set, is the only way out of the server'
 | Authentication channel (CIBA) | `authentication_channel.url` | HTTPS, plain HTTP only with `allow_http` | [m18](migration/m18-grants.md) |
 | Component registries | `components.registries`, `components.install` | OCI distribution over HTTPS | [m24](migration/m24-wasm-extensions.md) |
 | Pwned Passwords range API | `breached_passwords` | HTTPS; only for realms whose password policy has `notBreached` | [m1](migration/m1-domain-model.md) |
+| ClamAV `clamd` | `malware_scanning.clamd` | Plain TCP (`INSTREAM`; `clamd` has no TLS), so on the same host or a private network; the content of every upload | [m24](migration/m24-wasm-extensions.md#admin-api) |
 | The operator's components | the hosts each declares | HTTP(S); private networks only with `components.private_networks` | [m24](migration/m24-wasm-extensions.md) |
 
 ## Outbound, set by realm administrators

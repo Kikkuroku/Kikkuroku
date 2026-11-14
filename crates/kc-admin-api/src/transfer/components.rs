@@ -13,6 +13,7 @@ use super::run::ImportRun;
 use crate::components::RealmComponents;
 use crate::error::AdminError;
 use crate::quota::admit;
+use crate::scanning::admitted;
 
 /// What installing a document's components did.
 #[derive(Debug, Default)]
@@ -71,6 +72,9 @@ pub(super) async fn install(
         .map(|module| module.bytes.len())
         .sum();
     admit(tx, run.quotas, Quota::ExtensionModuleBytes, more(bytes)).await?;
+    stream::iter(planned.modules.iter().map(Ok))
+        .try_for_each(|module| admitted(run.scanner, &module.bytes))
+        .await?;
     let writes = planned.writes();
     let entries = written(tx, realm, planned).await?;
     Ok(Installed { entries, writes })

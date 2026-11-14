@@ -10,6 +10,7 @@ mod health;
 mod impersonation;
 mod jobs;
 mod listeners;
+mod malware;
 mod outbound;
 mod passwords;
 mod public_url;
@@ -51,6 +52,7 @@ pub use self::listeners::{
     CertificateHeader, ClientCertificateConfig, ForwardedHeader, HttpConfig, ManagementConfig,
     ProxyConfig, ShutdownConfig, StrictTransportConfig, TenancyConfig,
 };
+pub use self::malware::MalwareScanningConfig;
 pub use self::outbound::{
     AuthenticationChannelConfig, BackchannelLogoutConfig, BrokeringConfig, ClientJwksConfig,
     SmtpTokensConfig,
@@ -130,6 +132,8 @@ pub struct ServerConfig {
     /// Where realms refusing breached passwords ask about them; `None` lets such passwords
     /// through unchecked.
     pub breached_passwords: Option<BreachedPasswordsConfig>,
+    /// What uploaded images and modules are scanned with; `None` stores them unscanned.
+    pub malware_scanning: Option<MalwareScanningConfig>,
     /// What every tenant may use unless its own limits, set through the admin API and applied
     /// at once on every instance, say otherwise; unset limits are unlimited.
     pub limits: TenantLimits,
@@ -220,6 +224,7 @@ impl Default for ServerConfig {
             theme: ThemeConfig::default(),
             password_hashing: PasswordHashingConfig::default(),
             breached_passwords: Some(BreachedPasswordsConfig::default()),
+            malware_scanning: None,
             limits: TenantLimits::default(),
             import: ImportConfig::default(),
             components: ComponentsConfig::default(),

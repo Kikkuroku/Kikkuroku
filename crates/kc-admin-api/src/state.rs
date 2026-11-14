@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use kc_authn::{Registry, RequiredActions, builtin};
 use kc_broker::Presets;
+use kc_core::malware::MalwareScanner;
 use kc_core::{Administration, BreachSource, BreachedPasswords, EventPublisher};
 use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::{DomainName, Quotas, RealmName, Tenant, TenantAddress, TenantLimits, TenantName};
@@ -76,6 +77,7 @@ pub struct AdminState {
     components: Arc<dyn RealmComponents>,
     document_limit: usize,
     providers: ProviderCatalog,
+    scanner: Option<Arc<dyn MalwareScanner>>,
 }
 
 impl AdminState {
@@ -103,7 +105,22 @@ impl AdminState {
             components: Arc::new(NoRealmComponents),
             document_limit: limit::DOCUMENT_BYTES,
             providers: ProviderCatalog::default(),
+            scanner: None,
         }
+    }
+
+    /// Scans uploaded images and modules with `scanner` before storing them; without it, they
+    /// are stored unscanned.
+    #[must_use]
+    pub fn with_scanner(self, scanner: Arc<dyn MalwareScanner>) -> Self {
+        Self {
+            scanner: Some(scanner),
+            ..self
+        }
+    }
+
+    pub(crate) fn scanner(&self) -> Option<&dyn MalwareScanner> {
+        self.scanner.as_deref()
     }
 
     /// Lists `providers` as the installation's (`GET server-info`); without it, none.

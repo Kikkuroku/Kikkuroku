@@ -21,6 +21,8 @@ pub mod kind {
     pub const FORGED_FORM: &str = "forged_form";
     /// A login session continued by a browser it is not bound to.
     pub const FOREIGN_BROWSER: &str = "foreign_browser";
+    /// Uploaded content a malware scanner found malicious.
+    pub const MALWARE: &str = "malware";
 }
 
 /// Why a request was refused, as its answer tells the security log.
@@ -43,6 +45,11 @@ pub fn record_actor(actor: &impl Display) {
 
 pub fn record(kind: &'static str) {
     tracing::info!(target: TARGET, kind, "security event");
+}
+
+/// Uploaded content refused because a scanner matched `signature`.
+pub fn record_malware(signature: &str) {
+    tracing::warn!(target: TARGET, kind = kind::MALWARE, signature, "security event");
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@ use super::drawing::drawing;
 use crate::error::AdminError;
 use crate::extract::media_type;
 use crate::request::AdminRequest;
+use crate::scanning::admitted;
 use crate::vocabulary::limit;
 
 /// The image a request's body holds: in a format the pages show, as its `Content-Type` names
@@ -59,6 +60,7 @@ impl Upload {
         request: &AdminRequest<P>,
         owner: ImageOwner,
     ) -> Result<ImageDigest, AdminError> {
+        admitted(request.state.scanner(), &self.content).await?;
         let digest = self.digest.clone();
         request
             .tx

@@ -64,6 +64,7 @@ pub mod key {
     pub const PLAINTEXT_CREDENTIALS: &str = "error-plaintext-credentials";
     pub const UNMAPPED_ACR: &str = "error-unmapped-acr";
     pub const UNUSABLE_KEY: &str = "error-unusable-key";
+    pub const MALWARE: &str = "error-malware";
 }
 
 /// English messages; `{0}`, `{1}`, … are the arguments.
@@ -136,4 +137,5 @@ pub mod template {
     pub const PLAINTEXT_CREDENTIALS: &str = "credentials need an encrypted connection";
     pub const UNMAPPED_ACR: &str = "the realm maps no level to this acr value";
     pub const UNUSABLE_KEY: &str = "the key cannot be imported: {0}";
+    pub const MALWARE: &str = "the content holds malware ({0})";
 }

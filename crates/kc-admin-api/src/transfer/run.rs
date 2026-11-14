@@ -6,6 +6,7 @@ use std::fmt;
 
 use futures::{StreamExt, stream};
 use kc_broker::Presets;
+use kc_core::malware::MalwareScanner;
 use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{Administration, RealmBlueprint, create_realm, default_keys};
 use kc_crypto::{HashVerifiers, PasswordHashing};
@@ -64,6 +65,8 @@ pub struct ImportRun<'a> {
     pub quotas: Quotas,
     /// What compiles the modules of the document's WebAssembly components.
     pub components: &'a dyn RealmComponents,
+    /// What the modules the import writes are scanned with; none leaves them unscanned.
+    pub scanner: Option<&'a dyn MalwareScanner>,
     pub now: Timestamp,
 }
 
@@ -172,7 +175,7 @@ pub async fn import_new(
         strategy,
         pruning: Pruning::Keep,
     };
-    let imported = import_into(tx, created, document, policy, run).await?;
+    let imported = Box::pin(import_into(tx, created, document, policy, run)).await?;
     Ok(Imported {
         changed: run.run == Run::Write,
         ..imported
