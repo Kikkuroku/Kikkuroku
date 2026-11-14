@@ -2746,6 +2746,7 @@ dependencies = [
  "kc-model",
  "kc-storage",
  "moka",
+ "rcgen",
  "sea-query",
  "sea-query-sqlx",
  "serde",
