@@ -26,6 +26,8 @@ kc_model::violations! {
         Pattern = PATTERN,
         /// The password is the current one or one of the previous `history - 1`.
         Reused { history: u32 } = HISTORY,
+        /// The password is the current one, which users choosing a new one may not keep.
+        Current = CURRENT,
         Common = COMMON,
         ContextWord = CONTEXT_WORD,
         /// The password appeared in a breach; only setting it checks this.

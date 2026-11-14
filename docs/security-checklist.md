@@ -158,7 +158,7 @@ Not applicable: 5.4.2.
 | 6.3.2 | Met | No built-in accounts; the first administrator comes from configuration. | `http::bootstrap_gives_administrators_a_way_in` |
 | 6.3.3 | Met by configuration | Second factors through flows and required actions. | `otp_users_need_a_second_factor` |
 | 6.3.4 | Met | One list of pathways ([authentication.md](authentication.md)); what is not implemented is named, and the gaps between pathways are its open items. | |
-| 6.4.1 | Partly | Admin-set temporary passwords do not expire; admin-issued action links last 12 hours. | |
+| 6.4.1 | Met | The server generates no initial passwords. A temporary one an administrator sets signs nobody in until the user chose another, which may not be the same, so it never becomes the lasting password; admin-issued action links last 12 hours. | `users_choosing_a_password_may_not_keep_the_current_one`; `update_password_enforces_confirmation_and_policy` |
 | 6.4.2 | Met | No hints or secret questions. | |
 | 6.4.3, 6.4.4 | Met | The default reset-credentials flow asks a user with a second factor for it (a code, a security key or a recovery code) after the e-mailed link and before the new password; it never removes the factor. Losing every factor needs an administrator. | `reset_credentials::users_with_a_second_factor_prove_it_before_choosing_a_password`; `mail_flows::resets_ask_for_the_second_factor_before_a_new_password` |
 | 6.5.1, 6.5.4 | Met | TOTP codes are single-use unless the realm allows reuse; recovery codes are single-use, 136 bits. | `otp::totp_codes_are_single_use_unless_reusable`; `recovery_codes::codes_are_shown_once_and_stored_after_confirmation` |
