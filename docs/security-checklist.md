@@ -164,7 +164,7 @@ Not applicable: 5.4.2.
 | 6.5.1, 6.5.4 | Met | TOTP codes are single-use unless the realm allows reuse; recovery codes are single-use, 136 bits. | `otp::totp_codes_are_single_use_unless_reusable`; `recovery_codes::codes_are_shown_once_and_stored_after_confirmation` |
 | 6.5.2 | Met | Recovery codes have 136 bits, so SHA-256 stores them; Argon2 for each of a user's codes would cost twelve password hashes per attempt. | `codes_are_grouped_unique_and_verify_loosely` |
 | 6.5.3 | Met | The operating system's random generator (aws-lc-rs). | |
-| 6.5.5 | Partly | TOTP accepts one step ahead by default (about 90 seconds). | |
+| 6.5.5 | Met by configuration | A TOTP code is accepted in its 30-second step and one step either side (`look_ahead_window`, 1 by default), so at most 90 seconds, and once only unless the realm allows reuse; realms set the period and the window (0 leaves the code its own step). | `otp::totp_codes_are_single_use_unless_reusable` |
 | 6.6.2 | Met | Backchannel decisions are bound to their request. | `backchannel_requests_poll_until_the_device_decides` |
 | 6.8.1–6.8.3 | Met | Links keyed by provider and subject; provider tokens and assertions verified, signed, bound to the login's request. | `first_login::accounts_linked_to_another_identity_of_the_provider_are_refused`; `signed::tests::symmetric_and_unsigned_tokens_are_refused`; `sign_on::assertions_naming_no_request_are_refused_whatever_wraps_them` |
 | 6.8.4 | Partly | The provider's `acr`, `amr` and `auth_time` are not carried; the flow's own level counts. | |
