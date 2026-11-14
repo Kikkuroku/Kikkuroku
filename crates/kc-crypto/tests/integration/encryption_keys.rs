@@ -1,6 +1,8 @@
 use aws_lc_rs::rsa::{OAEP_SHA256_MGF1SHA256, OaepPublicEncryptingKey, PublicEncryptingKey};
 use chrono::{TimeZone, Utc};
-use kc_crypto::{DecryptionKey, KeyRing, OaepHash, SigningKey, generate_key};
+use kc_crypto::{
+    DecryptionKey, JwkParams, KeyRing, OaepHash, SigningKey, from_base64url, generate_key,
+};
 use kc_model::{
     EncryptionAlgorithm, KeyAlgorithm, KeyStatus, RealmContext, RealmId, RealmKey,
     RealmKeyAlgorithm, RealmKeyId, TenantContext, TenantId,
@@ -81,4 +83,28 @@ fn passive_encryption_keys_only_decrypt() {
         panic!("one decryption key")
     };
     assert_eq!(only.kid(), passive.kid);
+}
+
+#[test]
+fn rsa_keys_of_new_realms_have_3072_bits() {
+    let modulus_bits = |algorithm: KeyAlgorithm| {
+        let signer = SigningKey::load(&key(algorithm)).unwrap();
+        match signer.public_jwk().unwrap().params {
+            JwkParams::Rsa { n, .. } => from_base64url(&n).unwrap().len() * 8,
+            _ => 0,
+        }
+    };
+    for algorithm in [
+        KeyAlgorithm::Rs256,
+        KeyAlgorithm::Ps256,
+        KeyAlgorithm::Rs384,
+        KeyAlgorithm::Ps384,
+    ] {
+        assert_eq!(modulus_bits(algorithm), 3072, "{algorithm:?}");
+    }
+    assert_eq!(modulus_bits(KeyAlgorithm::Rs512), 4096);
+    let decryption = DecryptionKey::load(&key(EncryptionAlgorithm::RsaOaep)).unwrap();
+    let certificate = decryption.certificate().unwrap();
+    let public = PublicEncryptingKey::from_der(certificate.public_key_info()).unwrap();
+    assert_eq!(public.key_size_bits(), 3072);
 }

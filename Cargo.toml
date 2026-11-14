@@ -129,6 +129,10 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# Key generation in tests at the speed of release builds: realms get RSA keys of 3072 bits.
+[profile.dev.package.aws-lc-sys]
+opt-level = 3
+
 [profile.release]
 lto = "thin"
 strip = "debuginfo"

@@ -234,7 +234,8 @@ The RFC 9700 section above covers most of this chapter.
 |---|---|---|---|
 | 11.1.1, 11.1.2 | Met | One inventory of keys and secrets with algorithms, sizes, uses, cryptoperiods and rotation ([cryptography.md](cryptography.md)); lifecycle details in [m3-crypto.md](migration/m3-crypto.md). Rotation is the operator's, not scheduled. | |
 | 11.2.1, 11.2.2 | Met | aws-lc-rs, RustCrypto `argon2`, rustls; key rings per algorithm, sealed values versioned, `kc-server rekey`, rehash on login. | `rotating_data_keys_seals_with_the_newest`; `rekeying_seals_secrets_stored_in_the_open`; `parameter_changes_require_rehash` |
-| 11.2.3, 11.3.2, 11.6.1 | Partly | RSA keys are 2048 bits by default, RS256 the default signing algorithm (OpenID Connect requires it), and JWE accepts AES-128 and CBC-HMAC; sealing uses AES-256-GCM-SIV. | |
+| 11.2.3 | Met | Generated keys have at least 128-bit strength: RSA 3072 bits (4096 for RS512 and PS512), EC P-256 and up, Ed25519, HS512; AES-128 and up. Keys of 2048 bits a realm had before or imports keep working until rotated. | `rsa_keys_of_new_realms_have_3072_bits` |
+| 11.3.2, 11.6.1 | Partly | JWE accepts CBC-HMAC besides GCM, as clients choose; sealing uses AES-256-GCM-SIV. | |
 | 11.3.1, 11.3.3 | Met | No ECB, no RSA1_5; sealing is bound to tenant and version. | `sealed_values_open_with_their_key_and_data_only` |
 | 11.4.1 | Partly | SHA-1 remains where interoperability needs it: HMAC-SHA1 TOTP by default, JWE `RSA-OAEP`, XML Encryption OAEP. | |
 | 11.4.2 | Met | Argon2id (m=19456, t=2, p=1); imported PBKDF2 hashes are rehashed at the first login. | `hashes_verify_and_are_salted`; `pbkdf2_hashes_verify_and_reject_wrong_passwords` |

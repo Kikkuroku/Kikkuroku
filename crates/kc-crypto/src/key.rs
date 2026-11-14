@@ -247,7 +247,7 @@ impl fmt::Debug for SigningKey {
 
 /// A new realm key with fresh key material. Asymmetric keys get their RFC 7638 thumbprint as
 /// `kid` and a self-signed certificate naming the `kid`, valid from `created_at`; RSA-OAEP
-/// keys are RSA keys of 2048 bits.
+/// keys are RSA keys of 3072 bits.
 pub fn generate_key(
     id: RealmKeyId,
     realm: RealmContext,
@@ -259,7 +259,7 @@ pub fn generate_key(
         RealmKeyAlgorithm::Signing(signing) => (signing, generate_material(signing)?),
         RealmKeyAlgorithm::Encryption(EncryptionAlgorithm::RsaOaep) => (
             ENCRYPTION_CERTIFICATE_ALGORITHM,
-            rsa_pkcs8(KeySize::Rsa2048)
+            rsa_pkcs8(KeySize::Rsa3072)
                 .map(|der| KeyMaterial::Pkcs8(Secret::new(base64url(&der))))?,
         ),
     };
@@ -310,10 +310,7 @@ fn generate_material(algorithm: KeyAlgorithm) -> CryptoResult<KeyMaterial> {
     let failed = |_| CryptoError::internal("key generation failed");
     let pkcs8 = |der: &[u8]| KeyMaterial::Pkcs8(Secret::new(base64url(der)));
     match algorithm {
-        KeyAlgorithm::Rs256 | KeyAlgorithm::Ps256 => {
-            rsa_pkcs8(KeySize::Rsa2048).map(|der| pkcs8(&der))
-        }
-        KeyAlgorithm::Rs384 | KeyAlgorithm::Ps384 => {
+        KeyAlgorithm::Rs256 | KeyAlgorithm::Ps256 | KeyAlgorithm::Rs384 | KeyAlgorithm::Ps384 => {
             rsa_pkcs8(KeySize::Rsa3072).map(|der| pkcs8(&der))
         }
         KeyAlgorithm::Rs512 | KeyAlgorithm::Ps512 => {
