@@ -222,7 +222,7 @@ The RFC 9700 section above covers most of this chapter.
 | 10.4.8 | Met by configuration | Offline sessions without an absolute lifetime unless set. | `offline_sessions_only_idle_out_without_max_lifespan` |
 | 10.4.9–10.4.11 | Met | Consents and sessions are revocable; every endpoint authenticates the client; full scope is off by default. | `revoking_consent_ends_the_offline_access_it_allowed`; `new_clients_are_locked_down` |
 | 10.5.1–10.5.4 | Met | `nonce`, `aud`, `azp`, `sub` of provider ID tokens. | `id_token::tests::every_expectation_is_checked`; `identity::tests::identities_need_a_subject` |
-| 10.5.5 | Partly | Logout tokens are taken once; tokens without `typ` are taken too, since providers often send none. | `logout_token::tests::foreign_old_or_nonced_tokens_are_refused`; `brokering::providers_log_users_out_over_the_back_channel` |
+| 10.5.5 | Met | Logout tokens are verified with the provider's asymmetric keys and need its issuer, the client as audience, a recent `iat`, a `jti` taken once, the back-channel logout event and no `nonce`, so neither a replayed token nor an ID token passes; `typ` must be `logout+jwt` when present, since providers often send none. | `logout_token::tests::foreign_old_or_nonced_tokens_are_refused`; `logout_token::tests::tokens_without_the_logout_event_do_not_parse`; `brokering::providers_log_users_out_over_the_back_channel` |
 | 10.6.2 | Met | A logout without a hint asks the signed-in browser. | `logout_without_a_hint_is_confirmed_by_the_signed_in_browser_only` |
 | 10.7.1 | Met by configuration | Consent per client. | `clients_requiring_consent_ask_once` |
 | 10.7.2 | Met | The consent page names the client (warning when no administrator reviewed it), the scopes, the resource servers asked for, and how long the access lasts: the session, or until revoked for offline access. | `rendering::consent_pages_name_the_services_and_how_long_access_lasts`; `clients_requiring_consent_ask_once` |
@@ -272,7 +272,7 @@ Not applicable: 11.4.4.
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
 | 14.1.1, 14.1.2 | Met | Secret, personal, internal and public data, their inventory and what protects each level: at rest, in transit, access, logs, caches, export, retention (`docs/data-protection.md`). | |
-| 14.2.1 | Partly | Codes and action tokens travel in URLs, single-use, as the protocols require; a SAML assertion may travel in a URL over HTTP-Redirect. | |
+| 14.2.1 | Met by configuration | No session or API secret travels in a URL. Authorization codes and action tokens do, as the protocols require, single-use and time-limited (`response_mode=form_post` keeps codes out of URLs). SAML responses go by HTTP-POST unless a provider is set to answer by the binding it asks for (`binding: requested`). | |
 | 14.2.2, 14.3.2 | Met | Token, user info and introspection answers, login pages and every admin and account API answer carry `Cache-Control: no-store`. | `client_credentials_tokens_can_be_introspected_and_revoked`; `api_answers_are_not_cached` |
 | 14.2.3 | Met | Pages load nothing from other origins. | `csp::pages_allow_only_their_own_scripts_and_styles` |
 | 14.2.4 | Met by configuration | As documented (`docs/data-protection.md`); the purge job deletes expired invitations and lockout records that no longer count; events are kept for the realm's expiration, without one for good. | `login_failures` and `organization_invitations` storage contract tests |
