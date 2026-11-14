@@ -77,7 +77,7 @@ explained under each chapter's open items.
 | 1.2.9 | Met | User input never becomes a regular expression; admins' patterns run on the linear `regex` crate. | |
 | 1.3.2, 1.3.7 | Met | No evaluation of input; templates are built in or the operator's; realms' components run sandboxed and are off by default. | `component_pages::component_pages_show_their_texts_escaped_with_typed_fields` |
 | 1.3.3, 1.3.11 | Met | E-mail headers stay on one line, addresses are parsed. | `header_text_stays_on_one_line` |
-| 1.3.4 | Partly | Uploaded SVG images are served with a sandboxing CSP and `nosniff`, in `<img>` only, but are not sanitized. | `login_pages_show_the_realm_s_logo_and_panel_picture_from_its_resources` |
+| 1.3.4 | Met | Uploaded SVG images must be drawings: SVG drawing elements only, no event handlers, no references outside the image; they are served with a sandboxing CSP and `nosniff`, in `<img>` only. | `login_pages_show_the_realm_s_logo_and_panel_picture_from_its_resources`; `drawing::tests::scripts_handlers_and_references_out_are_refused`; `images_must_be_what_their_content_type_says_and_small_enough` |
 | 1.3.5 | Met | Realms style pages through typed settings only. | `theme::colours_are_a_hash_and_six_hex_digits_kept_lowercase` |
 | 1.3.6 | Met | Servers realms name are reached at allowed addresses only ([m4-server.md](migration/m4-server.md#outbound-destinations-m22)). | `addresses_outside_the_allowed_networks_are_unreachable`; `servers_outside_the_allowed_networks_are_not_connected_to` |
 | 1.3.10 | Met | Message formats are fixed; texts fill placeholders. | |
@@ -97,7 +97,7 @@ Not applicable: 1.2.5, 1.2.7, 1.2.8, 1.3.1, 1.3.8, 1.3.9.
 | 2.3.1 | Met | Steps run in the flow's order; forms carry a token of the page shown. | `step::forms_of_earlier_pages_are_stale`; `another_way::only_listed_ways_can_be_chosen` |
 | 2.3.2 | Met | Quotas and request rates. | `quotas::creations_stop_at_the_tenant_s_quotas`; `limits::unauthenticated_requests_do_not_use_up_the_admins_rate` |
 | 2.3.3 | Partly | Changes commit in one transaction, but a full LDAP sync commits in batches. | `realm::changes_are_recorded_as_admin_events_when_the_realm_stores_them` |
-| 2.3.4 | Partly | Quotas and session limits are counted within the transaction: concurrent creations may pass them by the few that race. | |
+| 2.3.4 | Met | Quotas and session limits are counted after guarding their key, so concurrent creations and logins take turns on every instance: the second fails with a retryable conflict instead of passing the limit. A login that shows a page after the session count opens its session outside that turn. | `guarded_transactions_take_turns` (storage contract, both backends) |
 | 2.4.1 | Met by configuration | Request rates per tenant (`limits`, unlimited by default); brute-force protection per realm (off by default); the human check (off by default). | `limits::a_tenant_s_new_limits_apply_at_once_on_every_instance` |
 
 ### V3 Web Frontend Security
@@ -250,7 +250,7 @@ Not applicable: 11.4.4.
 | 12.1.1, 12.1.2 | Met by configuration | Outbound TLS 1.2 and 1.3 with forward-secret AEAD suites (rustls); inbound TLS is the proxy's. | |
 | 12.1.3 | Met by configuration | Client certificates from trusted proxies, against `client_certificates.trust_anchors`. | `oidc::clients_authenticate_with_certificates_from_trusted_proxies` |
 | 12.2.1, 12.2.2 | Met | Realms refuse plain HTTP from external clients (or all); HSTS by default; TLS at the ingress. | `tls_requirement::plain_http_from_external_clients_is_refused` |
-| 12.3.1–12.3.4 | Partly | Outbound HTTP, SMTP and LDAP verify certificates when they use TLS, but some connections may go without it: LDAP and SMTP as realms configure them, PostgreSQL as its URL says (`sslmode`), OTLP export to an `http` endpoint, and the management listener in plain text. | `plain_http_is_refused_unless_allowed`; `starttls_servers_are_verified_against_the_trust_anchors`; `directory::tls_connections_trust_the_given_certificates`; `collector_tls::tests::collectors_are_reached_over_tls_trusting_the_configured_authorities` |
+| 12.3.1–12.3.4 | Met by configuration | Outbound HTTP, SMTP and LDAP verify certificates when they use TLS. Realms' HTTP destinations need `https` by default; their SMTP and LDAP servers need TLS with `outbound.plaintext = "refused"` (allowed by default, as in Keycloak). PostgreSQL uses TLS as its URL says (`sslmode`), OTLP for `https` endpoints; the management listener is plain, for the platform's network. | `plain_http_is_refused_unless_allowed`; `starttls_servers_are_verified_against_the_trust_anchors`; `directory::tls_connections_trust_the_given_certificates`; `collector_tls::tests::collectors_are_reached_over_tls_trusting_the_configured_authorities`; `smtp::tests::servers_without_encryption_are_refused_where_the_destinations_refuse_them`; `adapter::tests::directories_without_encryption_are_refused_where_the_destinations_refuse_them` |
 
 ### V13 Configuration
 

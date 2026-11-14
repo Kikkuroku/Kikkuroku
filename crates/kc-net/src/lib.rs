@@ -8,5 +8,5 @@ mod error;
 mod http;
 
 pub use self::address::public;
-pub use self::destinations::Destinations;
+pub use self::destinations::{Destinations, Plaintext};
 pub use self::error::{Unreachable, UnreachableKind};

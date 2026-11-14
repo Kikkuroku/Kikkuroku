@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 use async_trait::async_trait;
 use kc_model::vocabulary::authenticator::{config, session_limit};
 use kc_model::{ClientId, MessageKey, SessionKind, StringMap};
-use kc_storage::{Page, SessionQuery};
+use kc_storage::{GuardKey, Page, SessionQuery};
 
 use crate::config::{ConfigEntries, ConfigError, StepConfig, check_config};
 use crate::error::AuthResult;
@@ -97,6 +97,12 @@ impl Authenticator for UserSessionLimits {
             (sso.is_none(), limits.realm, online(None)),
             (new_client_session, limits.client, online(Some(client))),
         ];
+        if checks
+            .iter()
+            .any(|(opens, limit, _)| *opens && limit.is_some())
+        {
+            ctx.tx.guard(GuardKey::UserSessions(user.id)).await?;
+        }
         for (opens, limit, query) in checks {
             let Some(limit) = limit.filter(|_| opens) else {
                 continue;

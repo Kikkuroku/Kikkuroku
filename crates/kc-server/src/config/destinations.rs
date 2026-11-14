@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use ipnet::IpNet;
-use kc_net::Destinations;
+use kc_net::{Destinations, Plaintext};
 use serde::{Deserialize, Serialize};
 
 /// Where the server connects on realms' behalf: identity providers, clients' JWK Sets,
@@ -13,11 +13,27 @@ pub struct OutboundConfig {
     /// Networks besides the public internet, e.g. `10.20.0.0/16` for a directory on the
     /// operator's network; `0.0.0.0/0` and `::/0` allow every address.
     pub allowed_networks: BTreeSet<IpNet>,
+    /// Whether realms' SMTP and LDAP servers are reached without encryption when their
+    /// settings say so.
+    pub plaintext: PlaintextConnections,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaintextConnections {
+    #[default]
+    Allowed,
+    Refused,
 }
 
 impl OutboundConfig {
     pub fn destinations(&self) -> Destinations {
-        Destinations::new(self.allowed_networks.iter().copied())
+        Destinations::new(self.allowed_networks.iter().copied()).with_plaintext(
+            match self.plaintext {
+                PlaintextConnections::Allowed => Plaintext::Allowed,
+                PlaintextConnections::Refused => Plaintext::Refused,
+            },
+        )
     }
 }
 
@@ -34,6 +50,7 @@ mod tests {
         assert!(!OutboundConfig::default().destinations().allows(private));
         let listed = OutboundConfig {
             allowed_networks: BTreeSet::from(["10.20.0.0/16".parse().unwrap()]),
+            ..OutboundConfig::default()
         };
         assert!(listed.destinations().allows(private));
     }

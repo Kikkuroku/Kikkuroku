@@ -17,7 +17,6 @@ use crate::support::{LABEL, LABEL_VALUE, POSTGRES_TAG, admin_url_of, database_ow
 const ROLE: &str = "kc_certified";
 const HOST: &str = "localhost";
 const LOOPBACK: &str = "127.0.0.1";
-/// Where the server's files are copied in the container.
 const SERVER_FILES: &str = "/certificates/";
 /// The server's key, owned by `postgres` with mode 600 as PostgreSQL demands.
 const SERVER_KEY: &str = "/var/lib/postgresql/server.key";

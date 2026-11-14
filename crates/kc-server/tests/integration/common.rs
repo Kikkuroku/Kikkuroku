@@ -45,6 +45,7 @@ pub(crate) fn loopback() -> OutboundConfig {
             .into_iter()
             .map(|network| network.parse().unwrap())
             .collect(),
+        ..OutboundConfig::default()
     }
 }
 

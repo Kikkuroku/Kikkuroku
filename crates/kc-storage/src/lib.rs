@@ -1,5 +1,6 @@
 mod encryption;
 mod error;
+mod guard;
 mod observe;
 mod query;
 mod rekeying;
@@ -12,6 +13,7 @@ pub mod testkit;
 
 pub use encryption::{KeyEncryptionKey, KeyEncryptionKeys};
 pub use error::{ErrorKind, StorageError, StorageResult};
+pub use guard::GuardKey;
 pub use observe::{Access, PoolStats, StorageObserver, Unobserved, Work};
 pub use query::{
     AdminEventQuery, BrokerMatch, BrokerSessions, ClientQuery, ComponentParent, ComponentQuery,
