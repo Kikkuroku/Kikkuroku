@@ -10,7 +10,8 @@ use kc_model::realm::{SignCountRegression, WebAuthnPolicy};
 use kc_model::vocabulary::required_action;
 use kc_model::{Credential, CredentialData, CredentialKind, StringMap, User};
 
-use super::password::{Refusal, locked, record, succeeded};
+use super::failures::{locked, record, succeeded};
+use super::refusal::Refusal;
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Failure, Message, Outcome, Page};
@@ -280,7 +281,7 @@ pub(super) async fn verify_assertion(
             .map(|asserted| (credential, asserted))
     });
     let Some((credential, asserted)) = accepted else {
-        let lockout = record(ctx, &user, failures, factor).await?;
+        let lockout = record(&ctx.outer(), &user, failures, factor).await?;
         return Ok(Err(Refusal {
             message: Message::InvalidWebAuthn,
             lockout,
@@ -297,7 +298,7 @@ pub(super) async fn verify_assertion(
             ..credential
         })
         .await?;
-    succeeded(ctx, &user, failures, factor).await?;
+    succeeded(&ctx.outer(), &user, failures, factor).await?;
     Ok(Ok(user))
 }
 

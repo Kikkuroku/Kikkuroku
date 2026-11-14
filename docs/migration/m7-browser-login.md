@@ -46,6 +46,14 @@
   security keys; a step component's answer does not reach the component, and the login fails
   with the error `user_temporarily_disabled`. A session already past the password therefore
   cannot go on guessing second factors once a lockout starts.
+- A password change a client asks for (`kc_action=update-password`) asks for the current
+  password too, unless the same login just verified it (the authentication session's
+  `pwd` method) or the user has none; a provider's user is asked when the provider keeps their
+  password. The current password is checked like one at login: a wrong one counts towards
+  brute-force protection, a locked user's is refused unchecked, and each wrong one records
+  `update_password` with the error `invalid_user_credentials`. Changes after a reset link, or
+  required by an administrator or an expired password, ask for none. Keycloak's
+  `UpdatePassword` relies on `maxAuthAge` only; here the recent login stays required as well.
 - A disabled user is never signed in, whatever the flow: steps that identify a user without
   checking a credential (the username form, a component step) leave the check to the end of the
   flow, which fails the login as `user_disabled` (Keycloak's `AuthenticationProcessor`

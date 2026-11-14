@@ -36,7 +36,7 @@ impl ComponentAuthenticator {
             StepDecision::Success => {
                 if let Some(user) = ctx.user.filter(|_| answered) {
                     let failures = ctx.tx.login_failures().get(ctx.realm.context(), user.id);
-                    succeeded(ctx, user, failures.await?, Factor::Second).await?;
+                    succeeded(&ctx.outer(), user, failures.await?, Factor::Second).await?;
                 }
                 Ok(Outcome::Success(None))
             }
@@ -52,7 +52,7 @@ impl ComponentAuthenticator {
                     return Ok(shown);
                 };
                 let failures = ctx.tx.login_failures().get(ctx.realm.context(), user.id);
-                let lockout = record(ctx, user, failures.await?, Factor::Second).await?;
+                let lockout = record(&ctx.outer(), user, failures.await?, Factor::Second).await?;
                 Ok(shown.recording(lockout))
             }
             StepDecision::Denied => Ok(Outcome::Failure(Failure::AccessDenied(None))),

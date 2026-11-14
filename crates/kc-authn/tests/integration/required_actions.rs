@@ -5,7 +5,9 @@ use crate::common::{Fixture, PASSWORD};
 use chrono::Utc;
 use kc_authn::level::Standing;
 use kc_authn::vocabulary::field;
-use kc_authn::{ActionsResult, CredentialAction, Form, Message, Page, RequiredActions};
+use kc_authn::{
+    ActionsResult, CredentialAction, CurrentPassword, Form, Message, Page, RequiredActions,
+};
 use kc_core::PolicyViolation;
 use kc_crypto::otp::{hotp, totp_step};
 use kc_crypto::{HashVerifiers, from_base32};
@@ -73,7 +75,14 @@ async fn update_password_enforces_confirmation_and_policy() {
     .await;
 
     let (session, page) = challenge(f.actions(f.session(&[]), user.clone(), None).await);
-    assert!(matches!(page, Page::UpdatePassword { message: None, .. }));
+    assert!(matches!(
+        page,
+        Page::UpdatePassword {
+            current: CurrentPassword::NotAsked,
+            message: None,
+            ..
+        }
+    ));
     let (session, page) = challenge(
         f.actions(
             session,
@@ -96,6 +105,7 @@ async fn update_password_enforces_confirmation_and_policy() {
     assert_eq!(
         page,
         Page::UpdatePassword {
+            current: CurrentPassword::NotAsked,
             message: Some(Message::PasswordPolicy),
             violations: vec![PolicyViolation::TooShort { min: 12 }],
         }

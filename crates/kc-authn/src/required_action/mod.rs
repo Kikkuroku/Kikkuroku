@@ -1,7 +1,9 @@
+mod current_password;
 mod delete_account;
 mod delete_credential;
 mod elsewhere;
 mod locale;
+mod new_password;
 mod password;
 mod profile;
 mod realms;
@@ -27,10 +29,10 @@ use kc_model::{
 pub use self::delete_account::DeleteAccount;
 pub use self::delete_credential::DeleteCredential;
 pub use self::locale::UpdateLocale;
-pub use self::password::UpdatePassword;
-pub(crate) use self::password::{
+pub(crate) use self::new_password::{
     PasswordProblem, confirmed_password, hash as hash_password, store_password,
 };
+pub use self::password::UpdatePassword;
 pub use self::profile::{UpdateProfile, VerifyProfile};
 pub use self::recovery_codes::{ConfigureRecoveryCodes, DEFAULT_WARNING_THRESHOLD};
 pub use self::registry::RequiredActions;
@@ -95,6 +97,8 @@ pub struct ActionEvent {
     /// The user it is about, when not the login's.
     pub user: Option<UserId>,
     pub details: StringMap,
+    /// Why the operation failed, when it did.
+    pub error: Option<String>,
 }
 
 impl ActionEvent {
@@ -103,6 +107,15 @@ impl ActionEvent {
             kind,
             user: None,
             details: StringMap::new(),
+            error: None,
+        }
+    }
+
+    #[must_use]
+    pub fn failed(self, error: impl Into<String>) -> Self {
+        Self {
+            error: Some(error.into()),
+            ..self
         }
     }
 

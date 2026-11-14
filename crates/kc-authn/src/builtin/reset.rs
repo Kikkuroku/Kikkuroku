@@ -3,7 +3,7 @@ use futures::{TryStreamExt, stream};
 use kc_model::vocabulary::required_action;
 use kc_model::{Alias, CredentialData, StepStatus, User};
 
-use super::password::find_user;
+use super::lookup::find_user;
 use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
 use crate::notification::Notification;
