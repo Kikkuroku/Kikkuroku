@@ -234,7 +234,8 @@
       "properties": {
         "enabled": { "type": "boolean" },
         "from": { "type": "array", "items": { "type": "object" } },
-        "managementFrom": { "type": "array", "items": { "type": "object" } }
+        "managementFrom": { "type": "array", "items": { "type": "object" } },
+        "egress": { "type": "array", "items": { "type": "object" } }
       }
     },
     "resources": { "type": "object" },
