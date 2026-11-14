@@ -1,7 +1,7 @@
 use axum::Json;
 use axum::http::StatusCode;
 use kc_core::{
-    PasswordChange, PasswordSubject, PolicyViolation, UncheckedRule, change_password,
+    ChosenBy, PasswordChange, PasswordSubject, PolicyViolation, UncheckedRule, change_password,
     check_password,
 };
 use kc_federation::{FederationErrorKind, PasswordHandling};
@@ -130,6 +130,7 @@ async fn set_password(
     }
     let change = PasswordChange {
         policy: &request.realm.credentials.password,
+        chosen_by: ChosenBy::Administrator,
         hashing: request.state.hashing(),
         verifiers: request.state.verifiers(),
         breaches: request.state.breaches(),

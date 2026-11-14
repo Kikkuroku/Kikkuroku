@@ -1,5 +1,5 @@
 use futures::{TryStreamExt, stream};
-use kc_core::{NoBreachSource, PasswordChange, change_password};
+use kc_core::{ChosenBy, NoBreachSource, PasswordChange, change_password};
 use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::validation::Refused;
 use kc_model::{OrganizationMember, Realm, RealmContext, Timestamp};
@@ -49,6 +49,7 @@ impl Step {
             Self::SetPassword { user, password } => {
                 let change = PasswordChange {
                     policy: &target.realm.credentials.password,
+                    chosen_by: ChosenBy::Administrator,
                     hashing: target.hashing,
                     verifiers: target.verifiers,
                     breaches: &NoBreachSource,

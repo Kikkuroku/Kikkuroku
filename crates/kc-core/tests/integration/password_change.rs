@@ -4,7 +4,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use chrono::{TimeDelta, TimeZone, Utc};
 use kc_core::{
-    BreachedPasswords, NoBreachSource, PasswordChange, PolicyViolation, change_password,
+    BreachedPasswords, ChosenBy, NoBreachSource, PasswordChange, PolicyViolation, change_password,
     default_keys, password_expired, provision_tenant,
 };
 use kc_crypto::{HashVerifiers, PasswordHashing};
@@ -67,6 +67,7 @@ async fn breached_passwords_are_refused_where_the_policy_asks() {
     };
     let change = |policy| PasswordChange {
         policy,
+        chosen_by: ChosenBy::Administrator,
         hashing: CHEAP,
         verifiers: &verifiers,
         breaches: &Leaks,
@@ -130,6 +131,7 @@ async fn passwords_are_remembered_for_the_policy_history() {
     let verifiers = HashVerifiers::built_in();
     let change = |day| PasswordChange {
         policy: &policy,
+        chosen_by: ChosenBy::User,
         hashing: CHEAP,
         verifiers: &verifiers,
         breaches: &NoBreachSource,
@@ -194,4 +196,56 @@ async fn passwords_are_remembered_for_the_policy_history() {
         at(5) + TimeDelta::hours(23)
     ));
     assert!(password_expired(&policy, password, at(6)));
+}
+
+#[tokio::test]
+async fn users_choosing_a_password_may_not_keep_the_current_one() {
+    let store = MemoryStore::new();
+    let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), at(1));
+    let realm_id = RealmId::generate();
+    let keys = default_keys(tenant.context().realm(realm_id), at(1))
+        .await
+        .unwrap();
+    let (tenant, realm) = provision_tenant(&store, tenant, realm_id, "main".parse().unwrap(), keys)
+        .await
+        .unwrap();
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let user = tx
+        .users()
+        .create(User::new(
+            UserId::generate(),
+            realm.context(),
+            "jane".parse().unwrap(),
+            at(1),
+        ))
+        .await
+        .unwrap();
+    let verifiers = HashVerifiers::built_in();
+    let policy = PasswordPolicy::default();
+    let change = |chosen_by| PasswordChange {
+        policy: &policy,
+        chosen_by,
+        hashing: CHEAP,
+        verifiers: &verifiers,
+        breaches: &NoBreachSource,
+        now: at(1),
+    };
+    let temporary = "temporary-1";
+    let set =
+        |password, chosen_by| change_password(tx.as_ref(), &user, password, change(chosen_by));
+
+    assert_eq!(
+        set(temporary, ChosenBy::User).await.unwrap(),
+        Ok(()),
+        "no current password yet"
+    );
+    assert_eq!(
+        set(temporary, ChosenBy::Administrator).await.unwrap(),
+        Ok(())
+    );
+    assert_eq!(
+        set(temporary, ChosenBy::User).await.unwrap(),
+        Err(vec![PolicyViolation::Current])
+    );
+    assert_eq!(set("chosen-2", ChosenBy::User).await.unwrap(), Ok(()));
 }

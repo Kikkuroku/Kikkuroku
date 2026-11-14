@@ -78,6 +78,7 @@ pub(crate) mod violation {
         pub(crate) const EMAIL: &str = "invalidPasswordNotEmailMessage";
         pub(crate) const PATTERN: &str = "invalidPasswordRegexPatternMessage";
         pub(crate) const HISTORY: &str = "invalidPasswordHistoryMessage";
+        pub(crate) const CURRENT: &str = "invalidPasswordCurrentMessage";
         /// Keycloak's key for its password blacklist.
         pub(crate) const COMMON: &str = "invalidPasswordBlacklistedMessage";
         pub(crate) const CONTEXT_WORD: &str = "invalidPasswordContextWordMessage";
@@ -96,6 +97,7 @@ pub(crate) mod violation {
         pub(crate) const EMAIL: &str = "must not contain the e-mail address";
         pub(crate) const PATTERN: &str = "does not match the required pattern";
         pub(crate) const HISTORY: &str = "must not be one of the last {0} passwords";
+        pub(crate) const CURRENT: &str = "must differ from the current password";
         pub(crate) const COMMON: &str = "is too common";
         pub(crate) const CONTEXT_WORD: &str = "must not contain the organization's words";
         pub(crate) const BREACHED: &str = "appeared in a data breach";

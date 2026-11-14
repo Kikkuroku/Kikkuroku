@@ -60,6 +60,8 @@
   "invalidPasswordContextWordMessage": "The password must not contain the organization's words.",
   "invalidPasswordBreachedMessage": "The password appeared in a data breach. Choose another one.",
   "invalidPasswordRegexPatternMessage": "The password does not match the required pattern.",
+  "invalidPasswordHistoryMessage": "Use a password other than your last {0}.",
+  "invalidPasswordCurrentMessage": "Use a password other than your current one.",
   "consentTitle": "Grant access",
   "consentIntro": "{0} wants to access:",
   "doAccept": "Allow",
