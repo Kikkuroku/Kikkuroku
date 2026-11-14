@@ -84,6 +84,7 @@ impl LoginService {
                 .details
                 .into_iter()
                 .fold(event, |event, (key, value)| event.with_detail(key, value));
+            let event = action.error.into_iter().fold(event, LoginEvent::failed);
             self.events.record_login(browser.tx, browser.realm, event)
         });
         Ok(recorded.try_collect().await?)

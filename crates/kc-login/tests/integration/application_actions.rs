@@ -3,7 +3,7 @@ use std::time::Duration;
 use crate::common::{Fixture, Jar, PASSWORD, query_value};
 use chrono::{TimeDelta, Utc};
 use kc_authn::vocabulary::{event_detail, field};
-use kc_authn::{Form, Message, Page};
+use kc_authn::{CurrentPassword, Form, Message, Page};
 use kc_core::built_in_client_role;
 use kc_login::{Login, Outcome};
 use kc_model::realm::{OtpAlgorithm, OtpDigits};
@@ -15,8 +15,8 @@ use kc_model::{
 use kc_oidc::vocabulary::param;
 use kc_storage::Store;
 
-const CLIENT: &str = "spa";
-const NEW_PASSWORD: &str = "Brand-New-Secret-99";
+pub(crate) const CLIENT: &str = "spa";
+pub(crate) const NEW_PASSWORD: &str = "Brand-New-Secret-99";
 const UNKNOWN_ACTION: &str = "no-such-action";
 const ACCEPTED: &str = "true";
 const STALE_MINUTES: i64 = 10;
@@ -24,14 +24,14 @@ const OTP_SECRET: &str = "JBSWY3DPEHPK3PXP";
 const OTP_PERIOD: Duration = Duration::from_secs(30);
 
 /// A browser signed in with its password.
-async fn signed_in(f: &Fixture) -> Jar {
+pub(crate) async fn signed_in(f: &Fixture) -> Jar {
     let started = f.authorize(&Jar::default(), CLIENT, &[]).await;
     let jar = Jar::default().absorb(&started);
     let done = f.answer(&jar, &started, PASSWORD).await;
     jar.absorb(&done)
 }
 
-async fn asking(f: &Fixture, jar: &Jar, action: &str) -> Login {
+pub(crate) async fn asking(f: &Fixture, jar: &Jar, action: &str) -> Login {
     f.authorize(jar, CLIENT, &[(param::ACTION, action)]).await
 }
 
@@ -125,6 +125,7 @@ async fn signed_in_users_go_through_the_action_the_client_asks_for() {
             &jar,
             &asked,
             Form::new([
+                (field::PASSWORD.to_owned(), PASSWORD.to_owned()),
                 (field::PASSWORD_NEW.to_owned(), NEW_PASSWORD.to_owned()),
                 (field::PASSWORD_CONFIRM.to_owned(), NEW_PASSWORD.to_owned()),
             ]),
@@ -202,13 +203,20 @@ async fn actions_need_a_recent_authentication() {
         asked.outcome
     );
     let action = f.answer(&jar, &asked, PASSWORD).await;
-    assert!(matches!(
-        action.outcome,
-        Outcome::Page {
-            page: Page::UpdatePassword { .. },
-            ..
-        }
-    ));
+    assert!(
+        matches!(
+            action.outcome,
+            Outcome::Page {
+                page: Page::UpdatePassword {
+                    current: CurrentPassword::NotAsked,
+                    ..
+                },
+                ..
+            }
+        ),
+        "the password just given is not asked again, got {:?}",
+        action.outcome
+    );
 }
 
 #[tokio::test]

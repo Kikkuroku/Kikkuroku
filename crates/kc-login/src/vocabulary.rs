@@ -103,7 +103,7 @@ pub mod event_detail {
 
 /// `error` values of failed login events.
 pub mod event_error {
-    pub const INVALID_CREDENTIALS: &str = "invalid_user_credentials";
+    pub use kc_model::vocabulary::event_error::INVALID_CREDENTIALS;
     pub const USER_DISABLED: &str = "user_disabled";
     pub const USER_LOCKED: &str = "user_temporarily_disabled";
     pub const UNKNOWN_USER: &str = "user_not_found";

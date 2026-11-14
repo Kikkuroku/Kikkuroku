@@ -45,6 +45,8 @@ pub(crate) enum PageModel<'a> {
         message: Option<&'static str>,
     },
     UpdatePassword {
+        /// Asks for the current password too.
+        current_password: bool,
         message: Option<&'static str>,
         violations: Vec<ViolationModel>,
     },

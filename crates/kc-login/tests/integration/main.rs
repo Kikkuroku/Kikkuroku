@@ -19,5 +19,6 @@ mod invitations;
 mod locales;
 mod login_actions;
 mod organization_login;
+mod password_change;
 mod session_limits;
 mod step_up;

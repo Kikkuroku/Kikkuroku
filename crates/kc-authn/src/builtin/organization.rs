@@ -9,7 +9,8 @@ use kc_model::{
     StringMap, User,
 };
 
-use super::password::{find_user, username_hint};
+use super::lookup::find_user;
+use super::password::username_hint;
 use crate::config::{ConfigEntries, ConfigError, StepConfig, check_config};
 use crate::error::AuthResult;
 use crate::form::Form;

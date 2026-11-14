@@ -4,9 +4,9 @@ use kc_model::{FlowStep, Requirement, StepAction, StepStatus};
 use crate::error::AuthResult;
 use crate::provider::{Provider, StepContext};
 
-use super::FlowEngine;
 use super::state::State;
 use super::walk::{Scope, Target};
+use super::{FlowContext, FlowEngine};
 
 impl FlowEngine {
     /// Whether a conditional sub-flow is off: it has no enabled condition or one does not
@@ -84,6 +84,24 @@ impl FlowEngine {
             siblings: target.siblings,
             config: target.config,
             registry: &self.registry,
+        }
+    }
+}
+
+impl<'a> StepContext<'a> {
+    /// What the flow the step belongs to runs against.
+    pub fn outer(&self) -> FlowContext<'a> {
+        FlowContext {
+            tx: self.tx,
+            realm: self.realm,
+            client: self.client,
+            request: self.request,
+            scopes: self.scopes,
+            validators: self.validators,
+            federation: self.federation,
+            verifiers: self.verifiers,
+            breaches: self.breaches,
+            quotas: self.quotas,
         }
     }
 }

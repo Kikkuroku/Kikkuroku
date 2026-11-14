@@ -144,6 +144,11 @@ pub mod event_detail {
     pub const ORGANIZATION: &str = "org_id";
 }
 
+/// `error` values of failed login events shared by the crates recording them.
+pub mod event_error {
+    pub const INVALID_CREDENTIALS: &str = "invalid_user_credentials";
+}
+
 /// Values of `kc_action_status`.
 pub mod action_status {
     pub const SUCCESS: &str = "success";

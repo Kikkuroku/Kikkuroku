@@ -1,5 +1,5 @@
 use kc_authn::vocabulary::field;
-use kc_authn::{ConsentLasting, CredentialChoice, Message, Page};
+use kc_authn::{ConsentLasting, CredentialChoice, CurrentPassword, Message, Page};
 use kc_model::{AuthenticationSessionId, CredentialId, FlowStepId};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::param;
@@ -198,13 +198,19 @@ fn challenge(page: &Page) -> (Challenge, Option<Message>) {
             message,
             ..
         } => (otp(credentials), *message),
-        Page::UpdatePassword { message, .. } => (
+        Page::UpdatePassword {
+            current, message, ..
+        } => (
             Challenge::UpdatePassword {
-                fields: vec![
-                    field::PASSWORD_NEW,
-                    field::PASSWORD_CONFIRM,
-                    field::LOGOUT_SESSIONS,
-                ],
+                fields: (*current == CurrentPassword::Asked)
+                    .then_some(field::PASSWORD)
+                    .into_iter()
+                    .chain([
+                        field::PASSWORD_NEW,
+                        field::PASSWORD_CONFIRM,
+                        field::LOGOUT_SESSIONS,
+                    ])
+                    .collect(),
             },
             *message,
         ),

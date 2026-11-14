@@ -186,6 +186,7 @@ pub enum Page {
         message: Option<Message>,
     },
     UpdatePassword {
+        current: CurrentPassword,
         message: Option<Message>,
         violations: Vec<PolicyViolation>,
     },
@@ -418,6 +419,13 @@ pub enum ConsentLasting {
     UntilRevoked,
 }
 
+/// Whether a new password is set only together with the current one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CurrentPassword {
+    Asked,
+    NotAsked,
+}
+
 /// A message on a page; themes look up its text by [`Message::key`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -430,6 +438,8 @@ pub enum Message {
     MissingPassword,
     PasswordMismatch,
     PasswordPolicy,
+    /// The current password given to change it is wrong.
+    InvalidCurrentPassword,
     /// The password is the user federation provider's, which the realm does not change.
     PasswordReadOnly,
     SessionExpired,
@@ -483,6 +493,7 @@ impl Message {
             Self::MissingPassword => message::MISSING_PASSWORD,
             Self::PasswordMismatch => message::PASSWORD_MISMATCH,
             Self::PasswordReadOnly => message::PASSWORD_READ_ONLY,
+            Self::InvalidCurrentPassword => message::INVALID_CURRENT_PASSWORD,
             Self::TermsRequired => message::TERMS_REQUIRED,
             Self::RegistrationNotAllowed => message::REGISTRATION_NOT_ALLOWED,
             Self::HumanCheckFailed => message::HUMAN_CHECK_FAILED,

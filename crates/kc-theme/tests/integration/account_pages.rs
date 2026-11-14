@@ -1,5 +1,5 @@
 use kc_authn::vocabulary::field;
-use kc_authn::{FieldInput, FormError, FormField, Message, Page};
+use kc_authn::{CurrentPassword, FieldInput, FormError, FormField, Message, Page};
 use kc_core::{FieldError, FieldErrorKind, PolicyViolation};
 use kc_model::vocabulary::attribute;
 use kc_model::{CredentialKind, Email, Locale, Realm, RealmId, StringMap, TenantContext, TenantId};
@@ -196,6 +196,7 @@ const CANCEL_BUTTON: &str = r#"name="cancel-aia""#;
 #[test]
 fn actions_clients_asked_for_can_be_cancelled() {
     let page = Page::UpdatePassword {
+        current: CurrentPassword::NotAsked,
         message: None,
         violations: Vec::new(),
     };
@@ -218,6 +219,28 @@ fn actions_clients_asked_for_can_be_cancelled() {
         "en",
     );
     assert!(!required.contains(CANCEL_BUTTON));
+}
+
+const CURRENT_PASSWORD_FIELD: &str = r#"autocomplete="current-password""#;
+
+#[test]
+fn password_changes_ask_for_the_current_password_when_the_page_says_so() {
+    let page = |current| Page::UpdatePassword {
+        current,
+        message: Some(Message::InvalidCurrentPassword),
+        violations: Vec::new(),
+    };
+    let links = || Links {
+        login: Some(LOGIN),
+        ..Links::default()
+    };
+    let asked = flow(&page(CurrentPassword::Asked), links(), "en");
+    assert!(asked.contains(CURRENT_PASSWORD_FIELD), "{asked}");
+    assert!(asked.contains("Current password"));
+    assert!(asked.contains("The current password is not correct."));
+    let not_asked = flow(&page(CurrentPassword::NotAsked), links(), "pl");
+    assert!(!not_asked.contains(CURRENT_PASSWORD_FIELD), "{not_asked}");
+    assert!(not_asked.contains("Obecne hasło jest nieprawidłowe."));
 }
 
 const DELETE_BUTTON: &str = r#"name="delete" value="confirm""#;

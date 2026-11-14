@@ -1,4 +1,4 @@
-use kc_authn::{ConsentLasting, Message, Page};
+use kc_authn::{ConsentLasting, CurrentPassword, Message, Page};
 use kc_model::{Secret, StringMap};
 
 use super::choices::OrganizationModel;
@@ -21,9 +21,11 @@ impl<'a> PageModel<'a> {
                 message: key(*message),
             },
             Page::UpdatePassword {
+                current,
                 message,
                 violations,
             } => Self::UpdatePassword {
+                current_password: *current == CurrentPassword::Asked,
                 message: key(*message),
                 violations: violations.iter().copied().map(ViolationModel::of).collect(),
             },

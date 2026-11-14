@@ -1,98 +1,52 @@
 use async_trait::async_trait;
 use kc_core::{
     ChosenBy, PasswordChange, PasswordChangeError, PolicyViolation, change_password,
-    password_violations, password_work,
+    password_violations,
 };
 use kc_crypto::PasswordHashing;
 use kc_federation::{FederationErrorKind, PasswordHandling};
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
-use kc_model::{
-    Credential, CredentialData, CredentialId, RealmScoped, SecretHash, Timestamp, User,
-};
-use kc_storage::TenantTransaction;
+use kc_model::{CredentialKind, EventKind, SecretMap, StringMap, User};
 
-use kc_model::{CredentialKind, EventKind};
-
+use super::current_password::{self, Refused};
 use super::elsewhere::signed_out_elsewhere;
+use super::new_password::{PasswordProblem, confirmed_password};
 use super::{ActionContext, ActionEvent, ActionOutcome, CredentialAction, RequiredActionProvider};
-use crate::error::{AuthError, AuthResult};
+use crate::error::AuthResult;
 use crate::form::Form;
-use crate::outcome::{Message, Page};
+use crate::outcome::{CurrentPassword, Message, Page};
 use crate::vocabulary::{event_detail, field};
 
 /// Sets a new password that satisfies the realm's password policy.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UpdatePassword;
 
-/// Why a new password is not accepted.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum PasswordProblem {
-    Missing,
-    /// The confirmation differs.
-    Mismatch,
-    Policy(Vec<PolicyViolation>),
-}
-
-/// The password in the `name` field of `form`, when the confirmation field repeats it.
-pub(crate) fn confirmed_password<'f>(
-    form: &'f Form,
-    name: &str,
-) -> Result<&'f str, PasswordProblem> {
-    let password = form
-        .raw(name)
-        .filter(|value| !value.is_empty())
-        .ok_or(PasswordProblem::Missing)?;
-    if form.raw(field::PASSWORD_CONFIRM) == Some(password) {
-        Ok(password)
-    } else {
-        Err(PasswordProblem::Mismatch)
-    }
-}
-
-/// Makes `password` the password of `user`, replacing the one they had.
-pub(crate) async fn store_password(
-    tx: &dyn TenantTransaction,
-    user: &User,
-    password: &str,
-    now: Timestamp,
-) -> AuthResult<()> {
-    let hash = hash(password.to_owned()).await?;
-    let realm = user.realm_context();
-    let credentials = tx.credentials();
-    let existing = credentials
-        .list_for_user(realm, user.id)
-        .await?
-        .into_iter()
-        .find(|credential| matches!(credential.data, CredentialData::Password(_)));
-    match existing {
-        Some(credential) => {
-            credentials
-                .update(Credential {
-                    data: CredentialData::Password(hash),
-                    ..credential
-                })
-                .await?
-        }
-        None => {
-            credentials
-                .create(Credential::new(
-                    CredentialId::generate(),
-                    realm,
-                    user.id,
-                    CredentialData::Password(hash),
-                    now,
-                ))
-                .await?
-        }
-    };
-    Ok(())
-}
-
-fn page(message: Option<Message>, violations: Vec<PolicyViolation>) -> ActionOutcome {
+/// The page asking for a new password, with the current one when `current` says so.
+fn page(
+    current: CurrentPassword,
+    message: Option<Message>,
+    violations: Vec<PolicyViolation>,
+) -> ActionOutcome {
     ActionOutcome::page(Page::UpdatePassword {
+        current,
         message,
         violations,
     })
+}
+
+/// The page again, after a current password that was not taken.
+fn refused(Refused { message, events }: Refused) -> ActionOutcome {
+    ActionOutcome::Challenge {
+        page: Page::UpdatePassword {
+            current: CurrentPassword::Asked,
+            message: Some(message),
+            violations: Vec::new(),
+        },
+        notes: StringMap::new(),
+        secret_notes: SecretMap::new(),
+        notifications: Vec::new(),
+        events,
+    }
 }
 
 #[async_trait]
@@ -106,32 +60,40 @@ impl RequiredActionProvider for UpdatePassword {
     }
 
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
-        let message = (ctx.locked().await?.password == PasswordHandling::Locked)
-            .then_some(Message::PasswordReadOnly);
-        Ok(page(message, Vec::new()))
+        let handling = ctx.locked().await?.password;
+        let message = (handling == PasswordHandling::Locked).then_some(Message::PasswordReadOnly);
+        let current = current_password::asked(ctx, handling).await?;
+        Ok(page(current, message, Vec::new()))
     }
 
     /// A password a read-only federation provider owns is not changed, and the action stays
     /// pending; a writable provider takes the new password once the realm's policy accepts it.
     async fn process(&self, ctx: &ActionContext<'_>, form: &Form) -> AuthResult<ActionOutcome> {
         let handling = ctx.locked().await?.password;
+        let current = current_password::asked(ctx, handling).await?;
+        let again = |message, violations| page(current, Some(message), violations);
         if handling == PasswordHandling::Locked {
-            return Ok(page(Some(Message::PasswordReadOnly), Vec::new()));
+            return Ok(again(Message::PasswordReadOnly, Vec::new()));
         }
         let password = match confirmed_password(form, field::PASSWORD_NEW) {
             Ok(password) => password,
             Err(PasswordProblem::Missing) => {
-                return Ok(page(Some(Message::MissingPassword), Vec::new()));
+                return Ok(again(Message::MissingPassword, Vec::new()));
             }
             Err(PasswordProblem::Mismatch) => {
-                return Ok(page(Some(Message::PasswordMismatch), Vec::new()));
+                return Ok(again(Message::PasswordMismatch, Vec::new()));
             }
             Err(PasswordProblem::Policy(violations)) => {
-                return Ok(page(Some(Message::PasswordPolicy), violations));
+                return Ok(again(Message::PasswordPolicy, violations));
             }
         };
+        if current == CurrentPassword::Asked
+            && let Some(refusal) = current_password::refusal(ctx, form).await?
+        {
+            return Ok(refused(refusal));
+        }
         if handling == PasswordHandling::Provider {
-            return provider_password(ctx, form, password).await;
+            return provider_password(ctx, form, password, current).await;
         }
         let change = PasswordChange {
             policy: &ctx.flow.realm.credentials.password,
@@ -143,7 +105,7 @@ impl RequiredActionProvider for UpdatePassword {
         };
         match change_password(ctx.flow.tx, ctx.user, password, change).await {
             Ok(Ok(())) => signed_out_elsewhere(ctx, form, updated()).await,
-            Ok(Err(violations)) => Ok(page(Some(Message::PasswordPolicy), violations)),
+            Ok(Err(violations)) => Ok(again(Message::PasswordPolicy, violations)),
             Err(PasswordChangeError::Storage(err)) => Err(err.into()),
             Err(PasswordChangeError::Hashing(err)) => Err(err.into()),
         }
@@ -163,10 +125,11 @@ async fn provider_password(
     ctx: &ActionContext<'_>,
     form: &Form,
     password: &str,
+    current: CurrentPassword,
 ) -> AuthResult<ActionOutcome> {
     let violations = password_violations(&ctx.flow.realm.credentials.password, password, ctx.user);
     if !violations.is_empty() {
-        return Ok(page(Some(Message::PasswordPolicy), violations));
+        return Ok(page(current, Some(Message::PasswordPolicy), violations));
     }
     match ctx
         .flow
@@ -176,7 +139,7 @@ async fn provider_password(
     {
         Ok(()) => signed_out_elsewhere(ctx, form, updated()).await,
         Err(err) if err.kind() == FederationErrorKind::Refused => {
-            Ok(page(Some(Message::PasswordPolicy), Vec::new()))
+            Ok(page(current, Some(Message::PasswordPolicy), Vec::new()))
         }
         Err(err) => Err(err.into()),
     }
@@ -193,11 +156,4 @@ fn changed(user: &User) -> User {
             .collect(),
         ..user.clone()
     }
-}
-
-/// Argon2 off the async workers ([`password_work`]).
-pub(crate) async fn hash(password: String) -> AuthResult<SecretHash> {
-    password_work(move || PasswordHashing::default().hash(&password))
-        .await?
-        .map_err(AuthError::from)
 }

@@ -23,9 +23,9 @@ pub use form::Form;
 pub use human::{HumanCheck, HumanChecks, Widget};
 pub use notification::Notification;
 pub use outcome::{
-    AuthenticatorChoice, ConsentLasting, CredentialChoice, Duplicate, Failure, FieldGroup,
-    FieldInput, FieldOption, FormError, FormField, Message, OrganizationChoice, Outcome, Page,
-    Redirect,
+    AuthenticatorChoice, ConsentLasting, CredentialChoice, CurrentPassword, Duplicate, Failure,
+    FieldGroup, FieldInput, FieldOption, FormError, FormField, Message, OrganizationChoice,
+    Outcome, Page, Redirect,
 };
 pub use provider::{
     Authenticator, Condition, FormAction, FormPage, LoginRequest, Provider, Registry, StepContext,

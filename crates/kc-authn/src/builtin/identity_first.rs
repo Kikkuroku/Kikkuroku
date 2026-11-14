@@ -3,9 +3,10 @@ use std::fmt;
 use async_trait::async_trait;
 use kc_model::{CredentialKind, User};
 
-use super::password::{
-    check_password, find_user, password_credential, password_verified, submitted_password,
-};
+use super::lookup::find_user;
+use super::password::{password_verified, submitted_password};
+use super::password_check::check_password;
+use super::stored_password::password_credential;
 use super::webauthn::{
     conditional_passkey, passkey_verified, signed_in_with_passkey, verify_assertion,
 };
@@ -109,7 +110,7 @@ impl Authenticator for PasswordForm {
     }
 
     async fn configured_for(&self, ctx: &StepContext<'_>, user: &User) -> AuthResult<bool> {
-        Ok(password_credential(ctx, user).await?.is_some())
+        Ok(password_credential(&ctx.outer(), user).await?.is_some())
     }
 
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {
@@ -128,7 +129,7 @@ impl Authenticator for PasswordForm {
         let Some(password) = submitted_password(form) else {
             return Ok(retry(Message::MissingPassword));
         };
-        Ok(check_password(ctx, ctx.user.cloned(), password)
+        Ok(check_password(&ctx.outer(), ctx.user.cloned(), password)
             .await?
             .map_or_else(
                 |refusal| {
