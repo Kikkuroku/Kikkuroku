@@ -89,6 +89,7 @@ macro_rules! conformance_tests {
             tenant_isolation,
             commit_and_rollback,
             concurrent_writers_conflict,
+            guarded_transactions_take_turns,
             job_leases,
             concurrent_lease_takers_conflict,
             storage_clock,

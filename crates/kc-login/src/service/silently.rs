@@ -81,6 +81,7 @@ impl LoginService {
         }
         if !consent::missing(browser, client, &session, &user)
             .await?
+            .scopes
             .is_empty()
         {
             return Ok(refuse(Reason::ConsentRequired));

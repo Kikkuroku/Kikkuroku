@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use kc_model::{TenantContext, Timestamp};
 
 use crate::error::StorageResult;
+use crate::guard::GuardKey;
 use crate::repository::{
     AdminPermissionRepository, AuthenticationFlowRepository, AuthenticationSessionRepository,
     ClientInitialAccessRepository, ClientRepository, ClientScopeRepository,
@@ -67,6 +68,11 @@ pub trait TenantTransaction: Send + Sync + Debug {
     fn resource_permissions(&self) -> &dyn ResourcePermissionRepository;
     fn outgoing_emails(&self) -> &dyn OutgoingEmailRepository;
     fn outgoing_events(&self) -> &dyn OutgoingEventRepository;
+
+    /// Makes this transaction and every concurrent one guarding `key` commit in turn: of two,
+    /// the one finishing second fails with a retryable `Conflict`, here or at `commit`. A count
+    /// taken after guarding its key thus sees every creation it gates.
+    async fn guard(&self, key: GuardKey) -> StorageResult<()>;
 
     /// Fails with `Conflict` when a concurrent transaction committed conflicting changes.
     async fn commit(self: Box<Self>) -> StorageResult<()>;

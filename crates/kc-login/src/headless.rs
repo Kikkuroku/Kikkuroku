@@ -1,11 +1,12 @@
 use kc_authn::vocabulary::field;
-use kc_authn::{CredentialChoice, Message, Page};
+use kc_authn::{ConsentLasting, CredentialChoice, Message, Page};
 use kc_model::{AuthenticationSessionId, CredentialId, FlowStepId};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::param;
 use serde::Serialize;
 
 use crate::service::{Login, Outcome};
+use crate::vocabulary::consent;
 
 /// A headless login's state after a request, as the JSON API returns it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -55,9 +56,12 @@ pub enum Challenge {
         provisioning_uri: String,
         fields: Vec<&'static str>,
     },
+    /// `lasting` is `session`, or `until_revoked` for offline access.
     Consent {
         client: String,
         scopes: Vec<String>,
+        resources: Vec<String>,
+        lasting: &'static str,
         fields: Vec<&'static str>,
     },
     Terms {
@@ -219,11 +223,18 @@ fn challenge(page: &Page) -> (Challenge, Option<Message>) {
         Page::Consent {
             client,
             scopes,
+            resources,
+            lasting,
             message,
         } => (
             Challenge::Consent {
                 client: client.clone(),
                 scopes: scopes.clone(),
+                resources: resources.clone(),
+                lasting: match lasting {
+                    ConsentLasting::Session => consent::SESSION,
+                    ConsentLasting::UntilRevoked => consent::UNTIL_REVOKED,
+                },
                 fields: vec![field::CONSENT],
             },
             *message,

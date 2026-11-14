@@ -11,7 +11,6 @@ use kc_crypto::sha1_hex_upper;
 use crate::config::BreachedPasswordsConfig;
 use crate::outbound;
 
-/// The public range API.
 const PUBLIC_RANGE_URL: &str = "https://api.pwnedpasswords.com/range/";
 const PREFIX_LEN: usize = 5;
 const COUNT_SEPARATOR: char = ':';

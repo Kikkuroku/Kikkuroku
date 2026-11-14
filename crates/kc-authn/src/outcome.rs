@@ -207,11 +207,13 @@ pub enum Page {
         codes: Vec<Secret>,
         message: Option<Message>,
     },
-    /// Asks the user to let `client` access `scopes` (their consent texts); `message` warns
-    /// about a client no administrator reviewed.
+    /// Asks the user to let `client` access `scopes` (their consent texts) at `resources`, for
+    /// as long as `lasting` says; `message` warns about a client no administrator reviewed.
     Consent {
         client: String,
         scopes: Vec<String>,
+        resources: Vec<String>,
+        lasting: ConsentLasting,
         message: Option<Message>,
     },
     /// Asks the user to accept the realm's terms and conditions.
@@ -405,6 +407,15 @@ impl FormError {
             Self::Field { field, .. } | Self::Policy { field, .. } => field,
         }
     }
+}
+
+/// How long the access a consent page asks for lasts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConsentLasting {
+    /// While the user stays signed in.
+    Session,
+    /// Until the user revokes it: offline access outlives signing out.
+    UntilRevoked,
 }
 
 /// A message on a page; themes look up its text by [`Message::key`].

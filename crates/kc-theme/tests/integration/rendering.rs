@@ -1,6 +1,6 @@
 use kc_authn::{
-    AuthenticatorChoice, CredentialChoice, FieldGroup, FieldInput, FieldOption, FormField, Message,
-    Page,
+    AuthenticatorChoice, ConsentLasting, CredentialChoice, FieldGroup, FieldInput, FieldOption,
+    FormField, Message, Page,
 };
 use kc_crypto::webauthn::{Challenge, CreationOptions, RelyingParty, RequestOptions, UserEntity};
 use kc_model::realm::{InputKind, WebAuthnPolicy};
@@ -692,6 +692,8 @@ fn consent_pages_warn_about_clients_no_administrator_reviewed() {
     let consent = |message| Page::Consent {
         client: "Gadget".to_owned(),
         scopes: vec!["Your profile".to_owned()],
+        resources: Vec::new(),
+        lasting: ConsentLasting::Session,
         message,
     };
     let warned = flow(&consent(Some(Message::UnreviewedClient)));
@@ -701,4 +703,31 @@ fn consent_pages_warn_about_clients_no_administrator_reviewed() {
     assert!(warned.contains("Gadget wants to access:"));
     let reviewed = flow(&consent(None));
     assert!(!reviewed.contains("No administrator has reviewed"));
+}
+
+#[test]
+fn consent_pages_name_the_services_and_how_long_access_lasts() {
+    let offline = Page::Consent {
+        client: "Gadget".to_owned(),
+        scopes: vec!["Offline access".to_owned()],
+        resources: vec!["https://api.example.com/".to_owned()],
+        lasting: ConsentLasting::UntilRevoked,
+        message: None,
+    };
+    let html = flow(&offline);
+    assert!(
+        html.contains("<li><code>https://api.example.com/</code></li>"),
+        "{html}"
+    );
+    assert!(html.contains("until you revoke it"));
+    let online = Page::Consent {
+        client: "Gadget".to_owned(),
+        scopes: vec!["Your profile".to_owned()],
+        resources: Vec::new(),
+        lasting: ConsentLasting::Session,
+        message: None,
+    };
+    let html = flow(&online);
+    assert!(!html.contains("At these services"));
+    assert!(html.contains("while you stay signed in"));
 }

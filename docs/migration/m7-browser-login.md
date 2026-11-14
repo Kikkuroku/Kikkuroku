@@ -59,7 +59,11 @@
   (see [m7-step-up.md](m7-step-up.md)).
 - Consent: clients with `consent_required` ask for every granted scope that is shown on consent
   screens and not consented to before (all of them with `prompt=consent`); denial answers
-  `access_denied`, `prompt=none` answers `consent_required`.
+  `access_denied`, `prompt=none` answers `consent_required`. Besides the client and the scopes,
+  the page names the resource servers the request asks for (`resource`, RFC 8707) and how long
+  the access lasts: while the user stays signed in, or, when `offline_access` is granted, until
+  the user revokes it. Headless challenges carry them as `resources` and `lasting` (`session`,
+  `until_revoked`). Keycloak's consent screen shows the client and the scopes.
 - Cookies are `HttpOnly`, `SameSite=Lax` and, over HTTPS, `Secure`. When the tenant has the
   host to itself (host mode, or its canonical domain) and the server runs over HTTPS, they are
   `__Host-` cookies on `/`, named after the realm (`__Host-KC_IDENTITY-{realm}`) so that the
@@ -164,6 +168,12 @@
       in `/settings/theme`, and a `PUT` of the settings keeps them. The `Content-Type` has to
       name the format the first bytes show; for SVG, the first element after the prolog has to
       be `svg`. Anything else gets a 415.
+    - An SVG image has to be a drawing (400 otherwise, naming what it holds besides): plain XML
+      without a document type, of SVG elements that draw (shapes, text, gradients, patterns,
+      masks, filters, `use`, `style`; `metadata` with whatever editors keep there), no event
+      handler attributes, and no reference outside the image: `href` and `url(…)` name its own
+      elements (`#id`), and no `javascript:` or `@import`. `script`, `foreignObject`, `image`,
+      `a` and animations are refused (OWASP ASVS 1.3.4).
     - They are stored in the realm's storage (`ThemeImageRepository`, the table `theme_images`
       with row-level security), once per realm under their SHA-256, and deleted with the realm.
       Changing or removing an image deletes the realm's images the settings no longer show, in

@@ -77,6 +77,9 @@ roles, the per-test databases and the default privileges with raw DDL for the sa
   The tests seed through a sealing store, so `data_keys` has rows too.
 - RLS guards against application bugs, not against hostile SQL: any session of the app role can
   set `kc.tenant_id`.
+- `TenantTransaction::guard` upserts the key's row of `transaction_guards`, adding a turn: of two
+  transactions guarding a key, the second blocks until the first ends and then fails with a
+  serialization failure, so a count taken after guarding sees every creation it gates.
 - Each repository write runs in a nested `sqlx` transaction (a savepoint), so a failed operation
   leaves the transaction usable; serialization failures and `NOWAIT` lock failures surface as
   retryable `Conflict` errors.

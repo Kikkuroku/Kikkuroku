@@ -1,4 +1,4 @@
-use kc_authn::{Message, Page};
+use kc_authn::{ConsentLasting, Message, Page};
 use kc_model::{Secret, StringMap};
 
 use super::choices::OrganizationModel;
@@ -40,10 +40,14 @@ impl<'a> PageModel<'a> {
             Page::Consent {
                 client,
                 scopes,
+                resources,
+                lasting,
                 message,
             } => Self::Consent {
                 client,
                 scopes,
+                resources,
+                until_revoked: *lasting == ConsentLasting::UntilRevoked,
                 message: key(*message),
             },
             Page::JoinOrganization { organization } => Self::JoinOrganization { organization },

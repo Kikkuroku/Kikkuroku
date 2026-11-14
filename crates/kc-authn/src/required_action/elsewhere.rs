@@ -1,4 +1,4 @@
-//! Signing out everywhere else once the password changed, when the user asks for it
+//! Signing out everywhere else once a way to sign in changed, when the user asks for it
 //! (`logout-sessions`).
 
 use kc_model::{SessionKind, UserSession, UserSessionId};

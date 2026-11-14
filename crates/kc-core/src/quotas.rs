@@ -2,7 +2,7 @@
 
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::{Quota, Quotas, Realm, RealmContext};
-use kc_storage::{StorageResult, TenantTransaction, UserQuery};
+use kc_storage::{GuardKey, StorageResult, TenantTransaction, UserQuery};
 
 /// The tenant holds as many of `quota` as it may: `limit`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,8 +12,8 @@ pub struct QuotaReached {
 }
 
 /// Whether the tenant of `tx` may hold `more` more of `quota` under `quotas`, counted within
-/// `tx`. Creations racing in other transactions are not seen, so they may pass a quota by the
-/// few that race.
+/// `tx` after guarding the quota: of two transactions creating at once, the second fails with a
+/// retryable conflict instead of passing the quota.
 pub async fn within_quota(
     tx: &dyn TenantTransaction,
     quotas: Quotas,
@@ -23,6 +23,7 @@ pub async fn within_quota(
     let Some(limit) = quotas.of(quota) else {
         return Ok(Ok(()));
     };
+    tx.guard(GuardKey::Quota(quota)).await?;
     let held = Box::pin(held(tx, quota)).await?;
     Ok(if held.saturating_add(more) > limit {
         Err(QuotaReached { quota, limit })

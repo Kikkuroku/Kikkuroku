@@ -77,7 +77,7 @@ explained under each chapter's open items.
 | 1.2.9 | Met | User input never becomes a regular expression; admins' patterns run on the linear `regex` crate. | |
 | 1.3.2, 1.3.7 | Met | No evaluation of input; templates are built in or the operator's; realms' components run sandboxed and are off by default. | `component_pages::component_pages_show_their_texts_escaped_with_typed_fields` |
 | 1.3.3, 1.3.11 | Met | E-mail headers stay on one line, addresses are parsed. | `header_text_stays_on_one_line` |
-| 1.3.4 | Partly | Uploaded SVG images are served with a sandboxing CSP and `nosniff`, in `<img>` only, but are not sanitized. | `login_pages_show_the_realm_s_logo_and_panel_picture_from_its_resources` |
+| 1.3.4 | Met | Uploaded SVG images must be drawings: SVG drawing elements only, no event handlers, no references outside the image; they are served with a sandboxing CSP and `nosniff`, in `<img>` only. | `login_pages_show_the_realm_s_logo_and_panel_picture_from_its_resources`; `drawing::tests::scripts_handlers_and_references_out_are_refused`; `images_must_be_what_their_content_type_says_and_small_enough` |
 | 1.3.5 | Met | Realms style pages through typed settings only. | `theme::colours_are_a_hash_and_six_hex_digits_kept_lowercase` |
 | 1.3.6 | Met | Servers realms name are reached at allowed addresses only ([m4-server.md](migration/m4-server.md#outbound-destinations-m22)). | `addresses_outside_the_allowed_networks_are_unreachable`; `servers_outside_the_allowed_networks_are_not_connected_to` |
 | 1.3.10 | Met | Message formats are fixed; texts fill placeholders. | |
@@ -97,7 +97,7 @@ Not applicable: 1.2.5, 1.2.7, 1.2.8, 1.3.1, 1.3.8, 1.3.9.
 | 2.3.1 | Met | Steps run in the flow's order; forms carry a token of the page shown. | `step::forms_of_earlier_pages_are_stale`; `another_way::only_listed_ways_can_be_chosen` |
 | 2.3.2 | Met | Quotas and request rates. | `quotas::creations_stop_at_the_tenant_s_quotas`; `limits::unauthenticated_requests_do_not_use_up_the_admins_rate` |
 | 2.3.3 | Partly | Changes commit in one transaction, but a full LDAP sync commits in batches. | `realm::changes_are_recorded_as_admin_events_when_the_realm_stores_them` |
-| 2.3.4 | Partly | Quotas and session limits are counted within the transaction: concurrent creations may pass them by the few that race. | |
+| 2.3.4 | Met | Quotas and session limits are counted after guarding their key, so concurrent creations and logins take turns on every instance: the second fails with a retryable conflict instead of passing the limit. A login that shows a page after the session count opens its session outside that turn. | `guarded_transactions_take_turns` (storage contract, both backends) |
 | 2.4.1 | Met by configuration | Request rates per tenant (`limits`, unlimited by default); brute-force protection per realm (off by default); the human check (off by default). | `limits::a_tenant_s_new_limits_apply_at_once_on_every_instance` |
 
 ### V3 Web Frontend Security
@@ -225,7 +225,8 @@ The RFC 9700 section above covers most of this chapter.
 | 10.5.5 | Partly | Logout tokens are taken once; tokens without `typ` are taken too, since providers often send none. | `logout_token::tests::foreign_old_or_nonced_tokens_are_refused`; `brokering::providers_log_users_out_over_the_back_channel` |
 | 10.6.2 | Met | A logout without a hint asks the signed-in browser. | `logout_without_a_hint_is_confirmed_by_the_signed_in_browser_only` |
 | 10.7.1 | Met by configuration | Consent per client. | `clients_requiring_consent_ask_once` |
-| 10.7.2, 10.7.3 | Partly | The consent page names the client and scopes only. Users review their consents, narrow them to some of their scopes and revoke them (account API); the application's sessions end with what it lost. | `consents_narrow_to_some_of_their_scopes_and_the_application_signs_in_again`; `revoking_consent_ends_the_offline_access_it_allowed` |
+| 10.7.2 | Met | The consent page names the client (warning when no administrator reviewed it), the scopes, the resource servers asked for, and how long the access lasts: the session, or until revoked for offline access. | `rendering::consent_pages_name_the_services_and_how_long_access_lasts`; `clients_requiring_consent_ask_once` |
+| 10.7.3 | Met | Users review their consents, narrow them to some of their scopes and revoke them (account API); the application's sessions end with what it lost. | `consents_narrow_to_some_of_their_scopes_and_the_application_signs_in_again`; `revoking_consent_ends_the_offline_access_it_allowed` |
 
 ### V11 Cryptography
 

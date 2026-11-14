@@ -4,13 +4,15 @@ use axum::extract::{FromRequest, Request};
 use kc_crypto::sha256_hex;
 use kc_model::{ImageDigest, ImageOwner, ImageType, ThemeImage};
 
+use super::drawing::drawing;
 use crate::error::AdminError;
 use crate::extract::media_type;
 use crate::request::AdminRequest;
 use crate::vocabulary::limit;
 
 /// The image a request's body holds: in a format the pages show, as its `Content-Type` names
-/// and its first bytes confirm, and at most [`limit::THEME_IMAGE_BYTES`] long.
+/// and its first bytes confirm, and at most [`limit::THEME_IMAGE_BYTES`] long; an SVG image
+/// only draws.
 pub(super) struct Upload {
     digest: ImageDigest,
     image_type: ImageType,
@@ -34,6 +36,11 @@ impl<S: Send + Sync> FromRequest<S> for Upload {
             })?;
         if ImageType::of(&content) != Some(declared) {
             return Err(AdminError::unsupported_media_type());
+        }
+        if declared == ImageType::Svg {
+            drawing(&content, limit::THEME_IMAGE_BYTES).map_err(|excess| {
+                AdminError::invalid_request(format!("the SVG image {excess}; images only draw"))
+            })?;
         }
         let digest =
             ImageDigest::parse(&sha256_hex(&content)).map_err(|_| AdminError::internal())?;
