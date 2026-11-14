@@ -33,8 +33,9 @@ pub use http::{HttpClient, HttpRequest, HttpResponse, NoHttp};
 pub use identity::BrokeredIdentity;
 pub use link_action::{LinkIdentityProvider, with_link_action};
 pub use login::{
-    LoginState, PendingLogin, broker_session, post_login, take_pending_login, with_broker_session,
-    with_post_login, without_post_login,
+    LoginState, PendingLogin, broker_session, post_login, provider_authenticated_at,
+    take_pending_login, with_broker_session, with_post_login, with_provider_authentication,
+    without_post_login,
 };
 pub use mapper::{
     CustomIdpMapper, IdpMapper, IdpMappers, MappedUser, MapperPhase, RealmIdpMappers, session_notes,

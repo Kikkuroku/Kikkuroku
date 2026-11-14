@@ -33,6 +33,8 @@ pub mod note {
     pub const LINK_REFUSED: &str = "broker-link-refused";
     /// The provider session the user session will come from.
     pub const BROKER_SESSION: &str = "broker-session";
+    /// When the user authenticated at the provider, as it says.
+    pub const PROVIDER_AUTHENTICATED_AT: &str = "broker-authenticated-at";
 }
 
 /// OpenID Connect Discovery 1.0.
