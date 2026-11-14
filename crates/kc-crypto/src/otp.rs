@@ -46,14 +46,18 @@ pub fn hotp(
         "{:0width$}",
         DECIMAL_BASE
             .checked_pow(width)
-            .map_or(truncated, |modulus| truncated % modulus),
+            .and_then(|modulus| truncated.checked_rem(modulus))
+            .unwrap_or(truncated),
         width = width as usize
     ))
 }
 
 /// RFC 6238 time step of `now`.
 pub fn totp_step(now: Timestamp, period: Duration) -> u64 {
-    u64::try_from(now.timestamp()).unwrap_or_default() / period.as_secs().max(1)
+    u64::try_from(now.timestamp())
+        .unwrap_or_default()
+        .checked_div(period.as_secs().max(1))
+        .unwrap_or_default()
 }
 
 /// The credential to store after `code` was accepted, or `None` when it is rejected. TOTP codes

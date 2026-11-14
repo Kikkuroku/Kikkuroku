@@ -51,7 +51,9 @@ impl Encryption {
     ) -> StorageResult<u64> {
         stream::iter(columns)
             .then(|column| self.reseal_column(pool, tenant, column.as_ref()))
-            .try_fold(0, |total, resealed| async move { Ok(total + resealed) })
+            .try_fold(0_u64, |total, resealed| async move {
+                Ok(total.saturating_add(resealed))
+            })
             .await
     }
 
@@ -70,7 +72,9 @@ impl Encryption {
                     .map(Some),
             }
         })
-        .try_fold(0, |total, resealed| async move { Ok(total + resealed) })
+        .try_fold(0_u64, |total, resealed| async move {
+            Ok(total.saturating_add(resealed))
+        })
         .await
     }
 
@@ -86,7 +90,8 @@ impl Encryption {
     ) -> StorageResult<(u64, Cursor)> {
         match self.reseal_page_once(pool, tenant, column, cursor).await {
             Err(error) if error.kind() == ErrorKind::Conflict && attempts > 1 => {
-                Box::pin(self.reseal_page(pool, tenant, column, cursor, attempts - 1)).await
+                Box::pin(self.reseal_page(pool, tenant, column, cursor, attempts.saturating_sub(1)))
+                    .await
             }
             done => done,
         }
@@ -109,7 +114,7 @@ impl Encryption {
             .page(&mut tx, cursor.after(), RESEAL_PAGE)
             .await
             .map_err(failed)?;
-        let mut resealed = 0;
+        let mut resealed = 0_u64;
         for row in &rows {
             let survey = Arc::new(Surveying::new(Arc::clone(&sealing)));
             let sealing: Arc<dyn SecretSealing> = Arc::clone(&survey) as Arc<dyn SecretSealing>;
@@ -121,7 +126,7 @@ impl Encryption {
                     .write(&mut tx, &position(row).map_err(failed)?, value)
                     .await
                     .map_err(failed)?;
-                resealed += 1;
+                resealed = resealed.saturating_add(1);
             }
         }
         tx.commit()

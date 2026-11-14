@@ -390,7 +390,7 @@ fn path_of(
     let ancestry = std::iter::successors(Some(Some(group)), |current| {
         current.and_then(|group| group.parent_id.map(|parent| by_id.get(&parent).copied()))
     })
-    .take(limit + 1)
+    .take(limit.saturating_add(1))
     .collect::<Option<Vec<&Group>>>()?;
     let reaches_root = ancestry.last().is_some_and(|top| top.parent_id.is_none());
     reaches_root.then(|| {

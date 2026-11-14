@@ -77,8 +77,10 @@ impl AuthenticationLevels {
 
     /// `level` was reached no longer than `max_age` before `now`.
     pub fn holds(&self, level: AuthenticationLevel, max_age: Duration, now: Timestamp) -> bool {
-        self.reached_at(level)
-            .is_some_and(|at| TimeDelta::from_std(max_age).is_ok_and(|max_age| now - at <= max_age))
+        self.reached_at(level).is_some_and(|at| {
+            TimeDelta::from_std(max_age)
+                .is_ok_and(|max_age| now.signed_duration_since(at) <= max_age)
+        })
     }
 
     pub fn is_empty(&self) -> bool {

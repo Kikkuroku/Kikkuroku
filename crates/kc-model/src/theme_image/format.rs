@@ -8,6 +8,8 @@ const JPEG_SIGNATURE: &[u8] = b"\xFF\xD8\xFF";
 const RIFF: &[u8] = b"RIFF";
 const WEBP: &[u8] = b"WEBP";
 const RIFF_SIZE_BYTES: usize = 4;
+/// Where a WebP file names its format, after `RIFF` and the file's size.
+const WEBP_AT: usize = RIFF.len() + RIFF_SIZE_BYTES;
 const BYTE_ORDER_MARK: char = '\u{feff}';
 const SVG_ROOT: &str = "<svg";
 const PROCESSING_INSTRUCTION: (&str, &str) = ("<?", "?>");
@@ -51,7 +53,7 @@ impl ImageType {
     pub fn of(content: &[u8]) -> Option<Self> {
         let webp = content.starts_with(RIFF)
             && content
-                .get(RIFF.len() + RIFF_SIZE_BYTES..)
+                .get(WEBP_AT..)
                 .is_some_and(|rest| rest.starts_with(WEBP));
         if content.starts_with(PNG_SIGNATURE) {
             Some(Self::Png)

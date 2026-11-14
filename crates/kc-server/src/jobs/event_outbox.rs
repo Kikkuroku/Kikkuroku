@@ -103,7 +103,7 @@ impl EventOutboxJob {
 
     async fn logged_round(&self) {
         match self.round().await {
-            Ok(round) if round.delivered + round.retried + round.given_up > 0 => {
+            Ok(round) if round.delivered > 0 || round.retried > 0 || round.given_up > 0 => {
                 tracing::debug!(?round, "delivered queued events");
             }
             Ok(_) => {}
@@ -248,9 +248,9 @@ impl DeliveryRound {
 
     fn and(self, other: Self) -> Self {
         Self {
-            delivered: self.delivered + other.delivered,
-            retried: self.retried + other.retried,
-            given_up: self.given_up + other.given_up,
+            delivered: self.delivered.saturating_add(other.delivered),
+            retried: self.retried.saturating_add(other.retried),
+            given_up: self.given_up.saturating_add(other.given_up),
             oldest: self.oldest.into_iter().chain(other.oldest).min(),
         }
     }
@@ -259,7 +259,7 @@ impl DeliveryRound {
     #[must_use]
     pub fn lag(&self, now: Timestamp) -> Duration {
         self.oldest
-            .and_then(|oldest| (now - oldest).to_std().ok())
+            .and_then(|oldest| now.signed_duration_since(oldest).to_std().ok())
             .unwrap_or(Duration::ZERO)
     }
 }

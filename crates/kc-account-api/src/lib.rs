@@ -2,6 +2,11 @@
 //! bearer tokens their realm issued for it (audience `account`), from the browser origins of
 //! the token's client.
 
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 mod cors;
 pub mod device;
 mod error;

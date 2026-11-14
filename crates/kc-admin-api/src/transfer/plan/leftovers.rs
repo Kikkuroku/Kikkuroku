@@ -169,7 +169,7 @@ fn outermost_first(policies: &BTreeMap<PolicyName, Policy>) -> Vec<PolicyId> {
                 .collect();
             (!containers.is_empty()).then_some(containers)
         })
-        .take(by_id.len() + 1)
+        .take(by_id.len().saturating_add(1))
         .count()
     };
     let ordered: BTreeSet<(usize, PolicyId)> = by_id.keys().map(|id| (depth(*id), *id)).collect();

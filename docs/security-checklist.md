@@ -82,7 +82,7 @@ explained under each chapter's open items.
 | 1.3.6 | Met | Servers realms name are reached at allowed addresses only ([m4-server.md](migration/m4-server.md#outbound-destinations-m22)). | `addresses_outside_the_allowed_networks_are_unreachable`; `servers_outside_the_allowed_networks_are_not_connected_to` |
 | 1.3.10 | Met | Message formats are fixed; texts fill placeholders. | |
 | 1.4.1, 1.4.3 | Met | Safe Rust: `unsafe_code = "forbid"`. | |
-| 1.4.2 | Partly | Release builds do not check integer overflow; arithmetic on untrusted sizes uses saturating or checked operations where reviewed. | |
+| 1.4.2 | Met | The workspace denies arithmetic that can overflow or divide by zero (`clippy::arithmetic_side_effects`): parsed numbers and lengths use checked operations and are refused when out of range, counters saturate, instants move with `SaturatingTime` and differ by `signed_duration_since`. Only tests and test support, built with overflow checks, are exempt. | `cargo clippy` (`arithmetic_side_effects`); `cbor` and `dn` parser tests |
 | 1.5.1 | Met | XML refuses document types, entities beyond the predefined ones and processing instructions, within size and depth limits. | `parse::document_types_entities_and_instructions_are_forbidden`, `limits_bound_documents` |
 | 1.5.2 | Met | Typed deserialization refusing unknown members; YAML within a budget. | `realm::bodies_are_checked_strictly`; `format::tests::alias_bombs_are_refused_before_they_expand` |
 

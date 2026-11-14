@@ -122,6 +122,8 @@ todo = "warn"
 unimplemented = "warn"
 indexing_slicing = "warn"
 string_slice = "warn"
+# Integer and time arithmetic says what happens on overflow: checked, saturating or wrapping.
+arithmetic_side_effects = "warn"
 
 [profile.dev]
 debug = "line-tables-only"

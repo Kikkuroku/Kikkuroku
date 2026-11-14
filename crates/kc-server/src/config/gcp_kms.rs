@@ -63,7 +63,7 @@ impl TryFrom<String> for GcpKeyName {
 
     fn try_from(name: String) -> Result<Self, Self::Error> {
         let segments: Vec<&str> = name.split(SEPARATOR).collect();
-        let shaped = segments.len() == COLLECTIONS.len() * 2
+        let shaped = segments.len() == SEGMENTS
             && segments.chunks(2).zip(COLLECTIONS).all(|(pair, collection)| {
                 matches!(pair, [kind, id] if *kind == collection
                     && (1..=MAX_ID_CHARS).contains(&id.len())
@@ -91,6 +91,8 @@ impl fmt::Display for GcpKeyName {
 
 const SEPARATOR: char = '/';
 const COLLECTIONS: [&str; 4] = ["projects", "locations", "keyRings", "cryptoKeys"];
+/// A collection's name and an id for each of [`COLLECTIONS`].
+const SEGMENTS: usize = COLLECTIONS.len() * 2;
 const ID_PUNCTUATION: &[u8] = b"-_";
 const MAX_ID_CHARS: usize = 63;
 const INVALID_KEY_NAME: &str = "a Cloud KMS key is \

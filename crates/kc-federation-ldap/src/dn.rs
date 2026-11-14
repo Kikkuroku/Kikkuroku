@@ -88,7 +88,10 @@ fn unescaped(value: &str) -> String {
 
 fn hex_byte(high: char, low: char) -> Option<u8> {
     let digit = |c: char| c.to_digit(HEX_RADIX);
-    u8::try_from(digit(high)? * HEX_RADIX + digit(low)?).ok()
+    let value = digit(high)?
+        .checked_mul(HEX_RADIX)?
+        .checked_add(digit(low)?)?;
+    u8::try_from(value).ok()
 }
 
 fn push_char(bytes: &mut Vec<u8>, c: char) {

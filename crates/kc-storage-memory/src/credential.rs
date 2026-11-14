@@ -47,7 +47,7 @@ impl TenantState {
         })?;
         self.webauthn_id_free(&credential)?;
         let updated = Credential {
-            version: credential.version + 1,
+            version: credential.version.saturating_add(1),
             ..credential
         };
         Ok((

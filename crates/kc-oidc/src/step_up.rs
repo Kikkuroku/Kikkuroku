@@ -22,8 +22,8 @@ pub fn stepped_up(
     let Some(session) = session.filter(|session| session.origin == SessionOrigin::Login) else {
         return false;
     };
-    let recent =
-        TimeDelta::from_std(max_age).is_ok_and(|max_age| now - session.authenticated_at <= max_age);
+    let recent = TimeDelta::from_std(max_age)
+        .is_ok_and(|max_age| now.signed_duration_since(session.authenticated_at) <= max_age);
     let leveled = level.is_none_or(|acr| {
         levels
             .level_of(acr)

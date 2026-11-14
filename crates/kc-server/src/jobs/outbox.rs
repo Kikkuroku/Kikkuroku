@@ -282,9 +282,9 @@ impl OutboxRound {
 
     fn and(self, other: Self) -> Self {
         Self {
-            sent: self.sent + other.sent,
-            retried: self.retried + other.retried,
-            given_up: self.given_up + other.given_up,
+            sent: self.sent.saturating_add(other.sent),
+            retried: self.retried.saturating_add(other.retried),
+            given_up: self.given_up.saturating_add(other.given_up),
         }
     }
 }

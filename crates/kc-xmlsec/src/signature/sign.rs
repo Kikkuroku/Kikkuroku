@@ -180,5 +180,5 @@ fn position(element: &Element, placement: Placement<'_>) -> usize {
         .filter(|(_, first)| {
             matches!(first, Node::Element(first) if first.name().is(Some(namespace), local))
         })
-        .map_or(0, |(index, _)| index + 1)
+        .map_or(0, |(index, _)| index.saturating_add(1))
 }

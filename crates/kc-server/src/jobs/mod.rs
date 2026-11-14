@@ -194,27 +194,35 @@ pub async fn purge_all(store: &dyn Store) -> StorageResult<u64> {
     sys.rollback().await?;
     stream::iter(tenants)
         .then(|tenant| async move { purge_tenant(store, &tenant).await })
-        .try_fold(0, |total, removed| async move { Ok(total + removed) })
+        .try_fold(0_u64, |total, removed| async move {
+            Ok(total.saturating_add(removed))
+        })
         .await
 }
 
 async fn purge_tenant(store: &dyn Store, tenant: &Tenant) -> StorageResult<u64> {
     let now = Utc::now();
     let tx = store.begin(tenant.context()).await?;
-    let expired = tx.revoked_tokens().purge(now).await?
-        + tx.client_initial_access().purge(now).await?
-        + tx.user_sessions().purge(now).await?
-        + tx.single_use().purge(now).await?
-        + tx.authentication_sessions().purge(now).await?
-        + tx.organization_invitations().purge(now).await?;
+    let expired = [
+        tx.revoked_tokens().purge(now).await?,
+        tx.client_initial_access().purge(now).await?,
+        tx.user_sessions().purge(now).await?,
+        tx.single_use().purge(now).await?,
+        tx.authentication_sessions().purge(now).await?,
+        tx.organization_invitations().purge(now).await?,
+    ]
+    .into_iter()
+    .fold(0_u64, u64::saturating_add);
     let realms = tx.realms().list().await?;
     let scoped = tx.as_ref();
     let of_realms = stream::iter(realms)
         .then(|realm| async move { purge_realm(scoped, &realm, now).await })
-        .try_fold(0, |total, removed| async move { Ok(total + removed) })
+        .try_fold(0_u64, |total, removed| async move {
+            Ok(total.saturating_add(removed))
+        })
         .await?;
     tx.commit().await?;
-    let removed = expired + of_realms;
+    let removed = expired.saturating_add(of_realms);
     if removed > 0 {
         tracing::debug!(tenant = %tenant.name, removed, "purged expired entries");
     }
@@ -237,7 +245,7 @@ async fn purge_realm(
         }
         None => 0,
     };
-    Ok(events + failures)
+    Ok(events.saturating_add(failures))
 }
 
 /// Removes events older than the realm's retention.
@@ -260,5 +268,5 @@ async fn purge_events(
         Some(before) => tx.events().purge_admin(realm.context(), before).await?,
         None => 0,
     };
-    Ok(login + admin)
+    Ok(login.saturating_add(admin))
 }

@@ -243,7 +243,8 @@ pub fn requires_reauthentication(
     now: Timestamp,
 ) -> bool {
     let older_than = |max_age: Duration| {
-        TimeDelta::from_std(max_age).is_ok_and(|max_age| now - sso.authenticated_at > max_age)
+        TimeDelta::from_std(max_age)
+            .is_ok_and(|max_age| now.signed_duration_since(sso.authenticated_at) > max_age)
     };
     request.prompt.contains(&Prompt::Login)
         || request

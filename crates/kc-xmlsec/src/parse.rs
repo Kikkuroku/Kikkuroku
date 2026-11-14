@@ -133,7 +133,7 @@ impl<'a> Parser<'a> {
         if self.root.is_some() && self.open.is_empty() {
             return Err(XmlError::malformed("more than one document element"));
         }
-        self.elements += 1;
+        self.elements = self.elements.saturating_add(1);
         if self.elements > self.limits.max_elements {
             return Err(XmlError::too_large("too many elements"));
         }

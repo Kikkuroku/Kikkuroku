@@ -3,6 +3,11 @@
 //! `LdapUserFederation`, the `UserFederation` of LDAP providers, and the mappers reading users
 //! from their entries, extensible through `MapperKind`.
 
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 mod adapter;
 mod directory;
 mod dn;

@@ -157,7 +157,8 @@ fn sent_at(ctx: &ActionContext<'_>) -> Option<Timestamp> {
 }
 
 fn cooled_down(sent: Timestamp, now: Timestamp) -> bool {
-    TimeDelta::from_std(RESEND_COOLDOWN).is_ok_and(|cooldown| now - sent >= cooldown)
+    TimeDelta::from_std(RESEND_COOLDOWN)
+        .is_ok_and(|cooldown| now.signed_duration_since(sent) >= cooldown)
 }
 
 /// The form for a new address, pre-filled with `address`.

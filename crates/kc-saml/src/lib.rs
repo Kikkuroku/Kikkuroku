@@ -2,6 +2,11 @@
 //! providers, messages over the HTTP-Redirect and HTTP-POST bindings, authentication requests
 //! and their responses, and single logout.
 
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 mod asserted;
 mod attributes;
 mod authn_request;

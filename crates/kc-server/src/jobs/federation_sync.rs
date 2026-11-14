@@ -110,12 +110,12 @@ impl FederationSyncJob {
             .fold(FederationSyncRound::default(), |round, synced| async move {
                 if synced {
                     FederationSyncRound {
-                        synced: round.synced + 1,
+                        synced: round.synced.saturating_add(1),
                         ..round
                     }
                 } else {
                     FederationSyncRound {
-                        failed: round.failed + 1,
+                        failed: round.failed.saturating_add(1),
                         ..round
                     }
                 }

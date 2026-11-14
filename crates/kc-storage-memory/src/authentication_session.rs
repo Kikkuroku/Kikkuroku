@@ -51,7 +51,7 @@ impl TenantState {
         })?;
         self.check_authentication_session(&session)?;
         let updated = AuthenticationSession {
-            version: session.version + 1,
+            version: session.version.saturating_add(1),
             ..session
         };
         let authentication_sessions = self

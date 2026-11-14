@@ -9,7 +9,9 @@ const NANOS_PER_SECOND: u64 = 1_000_000_000;
 
 /// Nanoseconds between two requests at `rate`.
 fn interval(rate: RequestRate) -> u64 {
-    NANOS_PER_SECOND / u64::from(rate.per_second.get())
+    NANOS_PER_SECOND
+        .checked_div(u64::from(rate.per_second.get()))
+        .unwrap_or(NANOS_PER_SECOND)
 }
 
 /// How far ahead of `now` the arrival time may run: the burst beyond the first request.

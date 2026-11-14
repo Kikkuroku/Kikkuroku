@@ -123,9 +123,16 @@ impl Credentials for WebIdentity {
 /// `instant`: once two thirds of their remaining life passed.
 fn renewal_at(expiration: DateTime<Utc>, now: DateTime<Utc>, instant: Instant) -> Instant {
     let (part, whole) = RENEWED_AFTER;
-    let life = (expiration - now).to_std().unwrap_or(Duration::ZERO);
+    let life = expiration
+        .signed_duration_since(now)
+        .to_std()
+        .unwrap_or(Duration::ZERO);
     instant
-        .checked_add(life.saturating_mul(part) / whole)
+        .checked_add(
+            life.saturating_mul(part)
+                .checked_div(whole)
+                .unwrap_or(Duration::ZERO),
+        )
         .unwrap_or(instant)
 }
 

@@ -36,7 +36,9 @@ pub fn record_failure(
         Lockout::PermanentAfter(count) => (true, count.get()),
     };
     let permanent_only = permanent && max_temporary == 0;
-    let since_last = previous.last_failure.map(|last| now - last);
+    let since_last = previous
+        .last_failure
+        .map(|last| now.signed_duration_since(last));
     let reset =
         !permanent_only && since_last.is_some_and(|delta| delta > to_delta(policy.failure_reset));
     let base = if reset {
@@ -58,7 +60,10 @@ pub fn record_failure(
         TimeDelta::zero()
     } else {
         match policy.backoff {
-            Backoff::Multiplicative => times(increment, failures / factor_count),
+            Backoff::Multiplicative => times(
+                increment,
+                failures.checked_div(factor_count).unwrap_or_default(),
+            ),
             Backoff::Linear => times(
                 increment,
                 failures.saturating_add(1).saturating_sub(factor_count),

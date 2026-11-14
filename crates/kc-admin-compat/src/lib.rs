@@ -2,6 +2,11 @@
 //! Keycloak's paths and representations into calls of the native admin API in the same process,
 //! so authorization, validation and admin events are the native ones.
 
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 mod clients;
 mod context;
 mod credentials;

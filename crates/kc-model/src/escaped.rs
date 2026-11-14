@@ -9,7 +9,7 @@ pub fn split<'a>(raw: &'a str, escape: char, separators: &[char]) -> Option<Vec<
                 match (escaped, c) {
                     (false, c) if c == escape => (cuts, true),
                     (false, c) if separators.contains(&c) => {
-                        cuts.push((at, at + c.len_utf8()));
+                        cuts.push((at, at.saturating_add(c.len_utf8())));
                         (cuts, false)
                     }
                     _ => (cuts, false),

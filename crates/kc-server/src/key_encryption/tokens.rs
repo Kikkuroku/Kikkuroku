@@ -125,7 +125,10 @@ impl Tokens {
 /// When a token living `expires_in` seconds from `now` is renewed.
 fn renewal_at(expires_in: u64, now: Instant) -> Instant {
     let (part, whole) = RENEWED_AFTER;
-    let after = Duration::from_secs(expires_in).saturating_mul(part) / whole;
+    let after = Duration::from_secs(expires_in)
+        .saturating_mul(part)
+        .checked_div(whole)
+        .unwrap_or(Duration::ZERO);
     now.checked_add(after).unwrap_or(now)
 }
 

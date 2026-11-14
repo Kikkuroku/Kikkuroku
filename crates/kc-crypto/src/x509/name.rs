@@ -194,7 +194,7 @@ fn split_unescaped(text: &str, separator: char) -> Vec<&str> {
             ESCAPE => (parts, start, true),
             c if c == separator => (
                 pushed(parts, text.get(start..index).unwrap_or_default()),
-                index + c.len_utf8(),
+                index.saturating_add(c.len_utf8()),
                 false,
             ),
             _ => (parts, start, false),
@@ -245,7 +245,9 @@ fn trim_unescaped(text: &str) -> &str {
     if backslashes.is_multiple_of(2) || end.len() == start.len() {
         end
     } else {
-        start.get(..end.len() + SPACE.len_utf8()).unwrap_or(end)
+        start
+            .get(..end.len().saturating_add(SPACE.len_utf8()))
+            .unwrap_or(end)
     }
 }
 

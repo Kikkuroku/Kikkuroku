@@ -74,8 +74,12 @@ pub fn refresh_worth_writing(
     refreshed: &UserSession,
     now: Timestamp,
 ) -> bool {
-    let left = (refreshed.expires_at - now).to_std().unwrap_or_default();
-    let step = REFRESH_WRITE_STEP.min(left / REFRESH_WRITE_FRACTION);
+    let left = refreshed
+        .expires_at
+        .signed_duration_since(now)
+        .to_std()
+        .unwrap_or_default();
+    let step = REFRESH_WRITE_STEP.min(left.checked_div(REFRESH_WRITE_FRACTION).unwrap_or_default());
     refreshed.expires_at > stored.expires_at
         && after(stored.expires_at, step) <= refreshed.expires_at
 }

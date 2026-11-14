@@ -47,7 +47,8 @@ impl RequiredActionProvider for VerifyEmail {
     async fn process(&self, ctx: &ActionContext<'_>, _: &Form) -> AuthResult<ActionOutcome> {
         let now = ctx.flow.request.now;
         let cooled_down = |sent: Timestamp| {
-            TimeDelta::from_std(RESEND_COOLDOWN).is_ok_and(|cooldown| now - sent >= cooldown)
+            TimeDelta::from_std(RESEND_COOLDOWN)
+                .is_ok_and(|cooldown| now.signed_duration_since(sent) >= cooldown)
         };
         Ok(match pending(ctx.user) {
             Pending::Verified => ActionOutcome::Completed,

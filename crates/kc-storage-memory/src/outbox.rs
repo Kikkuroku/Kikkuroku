@@ -32,7 +32,7 @@ impl TenantState {
             attempts: email.attempts,
             next_attempt_at: email.next_attempt_at,
             last_error: email.last_error,
-            version: stored.version + 1,
+            version: stored.version.saturating_add(1),
             ..stored.clone()
         };
         Ok((
@@ -72,7 +72,7 @@ impl TenantState {
             attempts: event.attempts,
             next_attempt_at: event.next_attempt_at,
             last_error: event.last_error,
-            version: stored.version + 1,
+            version: stored.version.saturating_add(1),
             ..stored.clone()
         };
         Ok((

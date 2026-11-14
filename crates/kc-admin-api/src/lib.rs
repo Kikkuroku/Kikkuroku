@@ -2,6 +2,11 @@
 //! token authentication against the issuing realm, pluggable authorization and admin events
 //! recorded in the mutating transaction.
 
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 mod admin_scope;
 mod api;
 pub mod auth;

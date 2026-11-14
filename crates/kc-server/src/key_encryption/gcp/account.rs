@@ -7,7 +7,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta, Utc};
 use kc_crypto::{JwsHeader, SigningKey, Zeroizing, pkcs8_from_pem, sign};
-use kc_model::{KeyAlgorithm, Secret};
+use kc_model::{KeyAlgorithm, SaturatingTime, Secret};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -94,7 +94,9 @@ fn assertion(
         scope: SCOPE,
         aud: token_uri.as_str(),
         iat: now.timestamp(),
-        exp: (now + TimeDelta::seconds(ASSERTION_SECS)).timestamp(),
+        exp: now
+            .saturating_add(TimeDelta::seconds(ASSERTION_SECS))
+            .timestamp(),
     };
     let payload =
         serde_json::to_vec(&claims).map_err(|error| Failure::Rejected(error.to_string()))?;
