@@ -340,9 +340,12 @@ that dynamic registration may create. Here operators cap what a whole tenant hol
   a realm checks only the realm quota, so they can take the client count past its quota, after
   which new clients are refused); users a federation imports from its directory, which decides
   who exists; provisioning a tenant with its admin realm and first administrator.
-- **Counted within the creating transaction:** creations racing in other transactions are not
-  seen, so concurrent creations can pass a quota by the few that race. Lowering a quota below
-  what a tenant holds deletes nothing; it refuses new creations.
+- **Counted in turn:** the creating transaction guards the quota before counting
+  (`TenantTransaction::guard`, a row of `transaction_guards` it updates). A tenant's creations
+  under one quota thus commit one at a time, on every instance: a concurrent one fails with a
+  retryable conflict (409 in the admin API, 503 with `Retry-After` in registrations) instead of
+  passing the quota, and its retry counts what the first created. Kinds without a quota are not
+  guarded. Lowering a quota below what a tenant holds deletes nothing; it refuses new creations.
 
 ## Upgrades without downtime
 

@@ -4,7 +4,7 @@ use kc_storage::{
     AdminPermissionRepository, AuthenticationFlowRepository, AuthenticationSessionRepository,
     ClientInitialAccessRepository, ClientRepository, ClientScopeRepository,
     ClientSessionRepository, ComponentRepository, CredentialRepository, EventRepository,
-    ExtensionRepository, FederatedIdentityRepository, GroupRepository,
+    ExtensionRepository, FederatedIdentityRepository, GroupRepository, GuardKey,
     IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
     LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
     OrganizationRepository, OutgoingEmailRepository, OutgoingEventRepository, PolicyRepository,
@@ -160,6 +160,10 @@ impl TenantTransaction for CachedTenantTransaction {
 
     fn outgoing_events(&self) -> &dyn OutgoingEventRepository {
         self.inner.outgoing_events()
+    }
+
+    async fn guard(&self, key: GuardKey) -> StorageResult<()> {
+        self.inner.guard(key).await
     }
 
     async fn commit(self: Box<Self>) -> StorageResult<()> {

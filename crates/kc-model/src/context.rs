@@ -95,6 +95,7 @@ pub enum EntityKind {
     OutgoingEmail,
     OutgoingEvent,
     JobLease,
+    TransactionGuard,
 }
 
 impl EntityKind {
@@ -141,6 +142,7 @@ impl EntityKind {
             Self::OutgoingEmail => "outgoing e-mail",
             Self::OutgoingEvent => "outgoing event",
             Self::JobLease => "job lease",
+            Self::TransactionGuard => "transaction guard",
         }
     }
 }

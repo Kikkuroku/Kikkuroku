@@ -64,7 +64,7 @@ The `user-session-limits` step in a flow limits them ([m7](migration/m7-authenti
 - **At the limit**, `behavior` decides:
   - `deny-new-session` (the default): the login fails with `error_message`, by default `sessionLimitExceeded`;
   - `terminate-oldest-session`: the oldest sessions end, and their clients are told as in a logout.
-- **Concurrency:** sessions are counted inside the login's transaction, so logins racing each other may exceed the limit by the few that race (ASVS 2.3.4).
+- **Concurrency:** concurrent logins of the user count in turn; the second is asked to retry (503) and then sees the first's session. A login that shows a required action or consent page after the count opens its session later, outside that turn.
 
 Users see their sessions, with address and browser, in the account API, and can end one or every other one. A new password or authentication factor offers to end the others. Administrators can end:
 - one session;

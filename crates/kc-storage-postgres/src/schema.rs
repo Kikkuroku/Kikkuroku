@@ -61,6 +61,19 @@ impl Table for DataKeys {
     const TABLE: Self = Self::Table;
 }
 
+/// Rows transactions take turns on (`0037_transaction_guards`).
+#[derive(Debug, Clone, Copy, Iden)]
+pub(crate) enum TransactionGuards {
+    Table,
+    TenantId,
+    Key,
+    Turns,
+}
+
+impl Table for TransactionGuards {
+    const TABLE: Self = Self::Table;
+}
+
 /// The migrations applied, as `sqlx` records them.
 #[derive(Debug, Clone, Copy, Iden)]
 pub(crate) enum SqlxMigrations {
