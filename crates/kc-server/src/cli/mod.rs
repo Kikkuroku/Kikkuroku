@@ -25,10 +25,11 @@ use self::rekey::{RekeyArgs, rekey};
 use self::serve::serve;
 use self::theme::{ThemeArgs, theme};
 use self::transfer::{ExportArgs, ImportArgs, export, import};
-use crate::components::{ComponentCalls, DefaultShares};
+use crate::components::{ComponentCalls, DefaultShares, RealmProviders};
 use crate::config::TelemetryConfig;
 use crate::extension::{self, Extension, Extensions};
 use crate::telemetry::init_tracing;
+use crate::transfer::ImportProviders;
 use crate::{ServerConfig, components};
 
 pub(super) type BoxError = Box<dyn Error + Send + Sync>;
@@ -139,6 +140,19 @@ async fn collector_anchors(telemetry: &TelemetryConfig) -> Result<Option<String>
     }
 }
 
+/// What imports use: the extensions' providers, the realms' components, the server's default
+/// limits and its malware scanner.
+fn import_providers(
+    config: &ServerConfig,
+    realms: &RealmProviders,
+    extensions: &Extensions,
+) -> ImportProviders {
+    realms
+        .imports(extensions.import_providers())
+        .with_default_limits(config.limits)
+        .with_scanner(crate::malware::configured(config))
+}
+
 async fn run_command(
     config: ServerConfig,
     command: Command,
@@ -148,9 +162,8 @@ async fn run_command(
         Command::Serve => Box::pin(serve(config, extensions)).await,
         Command::Import(args) => {
             let shares = Arc::new(DefaultShares(config.limits));
-            let providers = components::realms(&config, &extensions, shares)?
-                .imports(extensions.import_providers())
-                .with_default_limits(config.limits);
+            let realms = components::realms(&config, &extensions, shares)?;
+            let providers = import_providers(&config, &realms, &extensions);
             Box::pin(import(config, args, &providers)).await
         }
         Command::Export(args) => Box::pin(export(config, args)).await,

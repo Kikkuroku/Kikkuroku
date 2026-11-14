@@ -138,7 +138,7 @@ Not applicable: 4.3.1, 4.3.2, 4.4.1–4.4.4 (no GraphQL, no WebSocket).
 | 5.2.1–5.2.3 | Met | Images 2 MiB, modules 8 MiB, documents 16 MiB; an image's type must match its first bytes; SAML messages inflate within a limit. | `images_must_be_what_their_content_type_says_and_small_enough`; `uploads_must_be_components_within_the_limit`; `extensions::transfer::documents_beyond_the_server_s_limit_are_refused`; `binding::malformed_redirect_queries_are_refused` |
 | 5.3.1, 5.3.2 | Met | Uploads live in the database and are served as data, by name from a map; no user file names. | |
 | 5.4.1 | Met | No user file name is used: uploads are stored under their digest and served under the server's names (a theme's asset names, the image slots). Nothing is offered as a download: images are shown inline with their media type, `nosniff` and a sandboxing policy, and realm documents are API answers. | `login_pages_show_the_realm_s_logo_and_panel_picture_from_its_resources` |
-| 5.4.3 | Not met | Uploaded images and modules are not scanned for malware. | |
+| 5.4.3 | Met by configuration | With `malware_scanning.clamd` set, ClamAV's `clamd` scans uploaded theme images, uploaded modules and the modules imported documents write before they are stored; malicious content is refused (`error-malware`) and logged as a `malware` security event, and content that cannot be scanned is not taken (503). Off by default. Components the operator installs by digest are not scanned. | `malware::tests::clamd_finds_malware_in_chunked_content`; `extensions::malware::uploaded_images_and_modules_are_scanned_before_they_are_stored`, `modules_of_imported_documents_are_scanned` |
 
 Not applicable: 5.4.2.
 

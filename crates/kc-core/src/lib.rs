@@ -14,6 +14,7 @@ mod event_sink;
 pub mod events;
 pub mod holders;
 pub mod keys;
+pub mod malware;
 pub mod password_change;
 pub mod password_check;
 pub mod password_policy;

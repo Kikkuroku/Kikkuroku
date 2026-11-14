@@ -28,6 +28,7 @@ mod jwks;
 pub mod key_encryption;
 mod keys;
 pub mod limits;
+mod malware;
 mod management;
 mod outbound;
 mod paths;

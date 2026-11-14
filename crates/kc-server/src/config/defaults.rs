@@ -76,6 +76,12 @@ pub(super) const SMTP_TOKENS_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(10);
 pub(super) const SMTP_TOKENS_MAX_BYTES: usize = 64 * 1024;
 pub(super) const SMTP_TOKENS_CACHE_ENTRIES: u64 = 10_000;
 pub(super) const BREACHED_PASSWORDS_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(3);
+/// A scan of the largest module takes seconds.
+const MALWARE_SCAN_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(30);
+
+pub(super) const fn malware_scan_timeout_secs() -> NonZeroU64 {
+    MALWARE_SCAN_TIMEOUT_SECS
+}
 /// A padded range answer lists 800 to 1000 suffixes of 40 bytes or so.
 pub(super) const BREACHED_PASSWORDS_MAX_BYTES: usize = 256 * 1024;
 pub(super) const BROKERING_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(10);

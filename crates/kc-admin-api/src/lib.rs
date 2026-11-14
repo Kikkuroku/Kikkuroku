@@ -22,6 +22,7 @@ mod quota;
 pub mod representation;
 mod request;
 mod routes;
+mod scanning;
 mod state;
 mod supervision;
 pub mod transfer;

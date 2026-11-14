@@ -44,6 +44,10 @@ config:
   #   kafka-events:
   #     url: http://kafka-bridge.kafka.svc:8080
   #     topic: kikkuroku-events
+  # Uploaded theme images and component modules scanned by ClamAV before they are stored; with
+  # `networkPolicy.egress` set, allow its port too.
+  # malware_scanning:
+  #   clamd: clamav.clamav.svc:3310
 
 database:
   # Connections the release may open in all; unless `config.storage.pool.max_connections` is set,

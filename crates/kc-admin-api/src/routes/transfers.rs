@@ -236,6 +236,7 @@ async fn import_realm(
         validators: request.state.validators(),
         quotas: request.state.quotas(&request.tenant),
         components: request.state.components(),
+        scanner: request.state.scanner(),
         now: request.now,
     };
     let imported = Box::pin(import_new(
@@ -273,15 +274,16 @@ async fn import(
         validators: request.state.validators(),
         quotas: request.state.quotas(&request.tenant),
         components: request.state.components(),
+        scanner: request.state.scanner(),
         now: request.now,
     };
-    let imported = import_into(
+    let imported = Box::pin(import_into(
         request.tx.as_ref(),
         request.realm.clone(),
         &document,
         options.policy(),
         run,
-    )
+    ))
     .await?;
     if !imported.changed {
         request.close().await?;

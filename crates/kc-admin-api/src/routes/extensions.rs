@@ -22,6 +22,7 @@ use crate::extract::{Body, Ids, WasmModule};
 use crate::quota::admit;
 use crate::representation::{ExtensionModuleRepresentation, ExtensionRepresentation};
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
+use crate::scanning::admitted;
 use crate::version::{Precondition, Versioned};
 use crate::vocabulary::{capture, field, segment, tag};
 
@@ -141,6 +142,7 @@ async fn upload(
     WasmModule(bytes): WasmModule,
 ) -> Result<(StatusCode, Json<ExtensionModuleRepresentation>), AdminError> {
     let bytes = bytes.to_vec();
+    admitted(request.state.scanner(), &bytes).await?;
     let hash: ModuleHash = fingerprint(&bytes)
         .parse()
         .map_err(|_| AdminError::invalid_request("the module's hash is malformed"))?;

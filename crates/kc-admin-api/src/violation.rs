@@ -94,5 +94,7 @@ kc_model::violations! {
         UnusableKey { reason: String } = UNUSABLE_KEY,
         /// One more realm, client or user than the tenant's quotas allow.
         QuotaReached { quota: String } = QUOTA_REACHED,
+        /// Uploaded content the malware scanner found malicious, by the signature that matched.
+        Malware { signature: String } = MALWARE,
     }
 }

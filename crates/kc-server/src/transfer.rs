@@ -19,6 +19,7 @@ use kc_admin_api::transfer::{
     export_realm, export_tenant, import_into, import_new, import_tenant,
 };
 use kc_broker::Presets;
+use kc_core::malware::MalwareScanner;
 use kc_core::user_profile::ValidatorRegistry;
 use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::{RealmName, Tenant, TenantLimits, TenantName, Timestamp};
@@ -206,6 +207,8 @@ pub struct ImportProviders {
     pub default_limits: TenantLimits,
     /// What compiles the modules of realms' WebAssembly components.
     pub components: Arc<dyn RealmComponents>,
+    /// What the modules imports write are scanned with; none leaves them unscanned.
+    pub scanner: Option<Arc<dyn MalwareScanner>>,
 }
 
 impl fmt::Debug for ImportProviders {
@@ -228,6 +231,7 @@ impl Default for ImportProviders {
             verifiers: HashVerifiers::built_in(),
             default_limits: TenantLimits::default(),
             components: Arc::new(NoRealmComponents),
+            scanner: None,
         }
     }
 }
@@ -239,6 +243,11 @@ impl ImportProviders {
             default_limits,
             ..self
         }
+    }
+
+    #[must_use]
+    pub fn with_scanner(self, scanner: Option<Arc<dyn MalwareScanner>>) -> Self {
+        Self { scanner, ..self }
     }
 }
 
@@ -343,6 +352,7 @@ pub async fn import_tenant_document(
         validators: &providers.validators,
         default_limits: providers.default_limits,
         components: providers.components.as_ref(),
+        scanner: providers.scanner.as_deref(),
         now,
     };
     let tenancy = crate::admin::tenancy(config);
@@ -390,6 +400,7 @@ async fn imported(
         validators: &providers.validators,
         quotas: tenant.limits.over(providers.default_limits).quotas(),
         components: providers.components.as_ref(),
+        scanner: providers.scanner.as_deref(),
         now,
     };
     let existing = match &document.realm.name {
