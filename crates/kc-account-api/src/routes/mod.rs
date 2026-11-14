@@ -1,4 +1,5 @@
 mod applications;
+mod consent;
 mod credentials;
 mod linked_accounts;
 mod organizations;

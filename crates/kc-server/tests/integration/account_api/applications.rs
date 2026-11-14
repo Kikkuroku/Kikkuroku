@@ -4,10 +4,10 @@ use axum::http::{Method, StatusCode};
 use chrono::{TimeDelta, Utc};
 use kc_model::vocabulary::scope;
 use kc_model::{
-    ClientIdentifier, ClientSession, EventKind, ScopeName, SessionKind, UserConsent, UserSession,
-    UserSessionId, Username,
+    ClientIdentifier, ClientScopeId, ClientSession, EventKind, ScopeName, SessionKind, UserConsent,
+    UserSession, UserSessionId, Username,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::{JANE, NOBODY, Response, SPA, Server, VIEWER, server};
 
@@ -50,6 +50,11 @@ impl Server {
 
     /// Jane's consent to `client`'s `profile` scope.
     async fn consent(&self, client: &str) {
+        self.consent_to(client, &[scope::PROFILE]).await;
+    }
+
+    /// Jane's consent to `client`'s `scopes`; their ids, in order.
+    async fn consent_to(&self, client: &str, scopes: &[&str]) -> Vec<ClientScopeId> {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let ctx = self.realm.context();
         let jane = tx
@@ -64,18 +69,23 @@ impl Server {
             .await
             .unwrap()
             .unwrap();
-        let profile = tx
-            .client_scopes()
-            .get_by_name(ctx, &ScopeName::parse(scope::PROFILE).unwrap())
-            .await
-            .unwrap()
-            .unwrap();
+        let mut ids = Vec::new();
+        for name in scopes {
+            let found = tx
+                .client_scopes()
+                .get_by_name(ctx, &ScopeName::parse(name).unwrap())
+                .await
+                .unwrap()
+                .unwrap();
+            ids.push(found.id);
+        }
         let now = Utc::now();
         tx.user_consents()
-            .create(UserConsent::new(ctx, jane.id, client.id, now).granting([profile.id], now))
+            .create(UserConsent::new(ctx, jane.id, client.id, now).granting(ids.clone(), now))
             .await
             .unwrap();
         tx.commit().await.unwrap();
+        ids
     }
 
     /// An offline session of Jane's that `client` has a part in.
@@ -211,4 +221,53 @@ async fn revoking_an_applications_sessions_signs_it_out_everywhere() {
         StatusCode::UNAUTHORIZED
     );
     assert_eq!(server.login_events(EventKind::Logout).await, 3);
+}
+
+#[tokio::test]
+async fn consents_narrow_to_some_of_their_scopes_and_the_application_signs_in_again() {
+    let server = server().await;
+    let token = server.token(SPA).await;
+    let ids = server
+        .consent_to(NOBODY, &[scope::PROFILE, scope::EMAIL])
+        .await;
+    let offline = server.offline_access(NOBODY).await;
+    let keeping = |kept: &[ClientScopeId]| json!({"grantedScopes": kept.iter().map(|id| json!({"id": id})).collect::<Vec<_>>()});
+    let consent = application(NOBODY, CONSENT);
+
+    let narrowed = server
+        .call(Method::PUT, &consent, &token, Some(keeping(&ids[..1])))
+        .await;
+    assert_eq!(narrowed.status, StatusCode::NO_CONTENT, "{}", narrowed.body);
+    assert!(!server.session_exists(offline).await);
+    let nobody = listed(&server.applications(&token).await, NOBODY);
+    assert_eq!(
+        nobody["consent"]["grantedScopes"]
+            .as_array()
+            .map(|scopes| scopes
+                .iter()
+                .map(|scope| scope["name"].clone())
+                .collect::<Vec<_>>()),
+        Some(vec![json!(scope::PROFILE)])
+    );
+
+    let widened = server
+        .call(Method::PUT, &consent, &token, Some(keeping(&ids[1..])))
+        .await;
+    assert_eq!(widened.status, StatusCode::BAD_REQUEST, "{}", widened.body);
+    let unknown = server
+        .call(
+            Method::PUT,
+            &application(UNKNOWN, CONSENT),
+            &token,
+            Some(keeping(&[])),
+        )
+        .await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND, "{}", unknown.body);
+
+    let emptied = server
+        .call(Method::PUT, &consent, &token, Some(keeping(&[])))
+        .await;
+    assert_eq!(emptied.status, StatusCode::NO_CONTENT, "{}", emptied.body);
+    assert!(listed(&server.applications(&token).await, NOBODY).is_null());
+    assert_eq!(server.login_events(EventKind::RevokeGrant).await, 2);
 }

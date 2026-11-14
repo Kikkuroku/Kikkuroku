@@ -17,14 +17,14 @@ use super::route;
 use crate::error::AccountError;
 use crate::extract::Ids;
 use crate::openapi::Api;
-use crate::representation::{ApplicationRepresentation, Usage};
+use crate::representation::{ApplicationRepresentation, ConsentUpdate, Usage};
 use crate::request::{AccountRequest, ManageAccount, ViewProfile};
 use crate::state::AccountState;
 use crate::vocabulary::{event_detail, path, tag};
 
 #[derive(Debug, Deserialize, JsonSchema)]
-struct ApplicationPath {
-    client: ClientIdentifier,
+pub(super) struct ApplicationPath {
+    pub(super) client: ClientIdentifier,
 }
 
 pub(super) fn routes() -> Api {
@@ -48,6 +48,14 @@ pub(super) fn routes() -> Api {
                 revoke_consent,
                 Doc::new("Revoke the consent to an application and its offline access")
                     .no_content(),
+            )
+            .put(
+                super::consent::narrow,
+                Doc::new(
+                    "Narrow the consent to some of its scopes; the application's sessions end",
+                )
+                .body::<ConsentUpdate>()
+                .no_content(),
             ),
         )
         .route(
@@ -208,7 +216,7 @@ async fn existing<P>(
     Ok(found.into_iter().flatten().collect())
 }
 
-async fn find<P>(
+pub(super) async fn find<P>(
     request: &AccountRequest<P>,
     client: &ClientIdentifier,
 ) -> Result<Option<Client>, AccountError> {
