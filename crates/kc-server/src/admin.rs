@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::http::StatusCode;
-use axum::http::header::CONTENT_TYPE;
+use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use axum::response::Html;
 use axum::routing::{MethodRouter, get};
 use kc_admin_api::{AdminState, Tenancy};
@@ -172,8 +172,20 @@ pub(crate) fn docs(state: &AppState) -> Router<AppState> {
             get(move || async move { ([(CONTENT_TYPE, MediaType::Json.as_str())], schema) }),
         );
     if config.admin.swagger_ui {
-        let page = kc_admin_api::swagger_ui(paths::OPENAPI);
-        openapi.route(paths::SWAGGER_UI, get(move || async move { Html(page) }))
+        let page = kc_admin_api::swagger_ui(paths::SWAGGER_UI_INIT);
+        let policy = kc_admin_api::swagger_ui_policy();
+        let init = kc_admin_api::swagger_ui_init(paths::OPENAPI);
+        openapi
+            .route(
+                paths::SWAGGER_UI,
+                get(move || async move { ([(CONTENT_SECURITY_POLICY, policy)], Html(page)) }),
+            )
+            .route(
+                paths::SWAGGER_UI_INIT,
+                get(
+                    move || async move { ([(CONTENT_TYPE, MediaType::JavaScript.as_str())], init) },
+                ),
+            )
     } else {
         openapi
     }
