@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::CONTENT_TYPE;
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Method, Request, StatusCode};
 use chrono::Utc;
 use futures::StreamExt;
@@ -12,7 +12,7 @@ use http_body_util::BodyExt;
 use kc_cache::{BusError, BusNotice, CachedStore, Invalidation, InvalidationBus};
 use kc_core::{default_keys, provision_tenant};
 use kc_media::MediaType;
-use kc_model::{RealmId, Tenant, TenantId};
+use kc_model::{RealmId, Secret, Tenant, TenantId};
 use kc_server::config::{CacheConfig, ManagementConfig, StorageConfig};
 use kc_server::extension::Extensions;
 use kc_server::health::HealthCheck;
@@ -427,4 +427,38 @@ async fn token_endpoint_calls_count_as_login_events() {
     .into_iter()
     .find(|line| !line.contains(r#"error="""#));
     assert!(failed.is_some(), "{metrics}");
+}
+
+#[tokio::test]
+async fn metrics_ask_for_the_operator_s_token_and_health_does_not() {
+    const TOKEN: &str = "a-metrics-token-of-the-operator";
+    let server = server(ServerConfig {
+        management: ManagementConfig {
+            metrics_token: Some(Secret::new(TOKEN)),
+            ..ManagementConfig::default()
+        },
+        ..ServerConfig::default()
+    })
+    .await;
+    let scrape = |token: &str| {
+        Request::get("/metrics")
+            .header(AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap()
+    };
+    assert_eq!(
+        get(&server.management, "/metrics").await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        call(&server.management, scrape("another-token"))
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        call(&server.management, scrape(TOKEN)).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(get(&server.management, LIVE).await.status, StatusCode::OK);
 }

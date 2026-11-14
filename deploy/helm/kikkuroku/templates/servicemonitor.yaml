@@ -18,4 +18,11 @@ spec:
     - port: management
       path: /metrics
       interval: {{ .Values.metrics.serviceMonitor.interval }}
+      {{- with include "kikkuroku.metricsTokenKey" . }}
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ include "kikkuroku.secretName" $ }}
+          key: {{ . }}
+      {{- end }}
 {{- end }}

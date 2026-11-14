@@ -61,6 +61,8 @@ secret:
   # The URL of the role owning the schema, stored as `migration-database-url`, when the role of
   # `databaseUrl` only reads and writes rows (`migrations.databaseUrlKey`).
   migrationDatabaseUrl: ""
+  # The bearer token `/metrics` asks for, stored as `metrics-token` (`metrics.tokenKey`).
+  metricsToken: ""
   # `openssl rand -base64 32`; without it the stored secrets cannot be read.
   keyEncryptionKey: ""
   adminPassword: ""
@@ -191,6 +193,10 @@ httpRoute:
   hostnames: []
 
 metrics:
+  # The secret's key holding the bearer token `/metrics` asks for (`management.metrics_token`).
+  # Empty: `metrics-token` when `secret.metricsToken` is set, else metrics are open to whoever
+  # reaches the management port.
+  tokenKey: ""
   serviceMonitor:
     enabled: false
     interval: 30s

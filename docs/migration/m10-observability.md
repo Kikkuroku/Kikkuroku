@@ -38,6 +38,12 @@
   are read from storage per request, which the `storage` check covers.
 - Requests to the management listener are neither traced nor counted, so scrapes and probes do
   not show up in HTTP metrics or exported traces.
+- `management.metrics_token` (a secret, `file:` and `env:` references taken) makes `/metrics`
+  ask for `Authorization: Bearer <token>`, compared in constant time; anything else gets `401`
+  with `WWW-Authenticate: Bearer`. Health stays open for the platform's probes. The Helm chart
+  sets it from `secret.metricsToken` (or `metrics.tokenKey` of an existing secret) and gives
+  its ServiceMonitor the same key as `authorization`. Keycloak's metrics have no
+  authentication of their own.
 
 ## Metrics
 
