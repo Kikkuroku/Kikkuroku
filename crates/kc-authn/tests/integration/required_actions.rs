@@ -17,6 +17,7 @@ use kc_model::{
 use kc_storage::Store;
 
 const NEW_PASSWORD: &str = "Another-Secret-42";
+const THIRD_PASSWORD: &str = "Third-Secret-43";
 
 fn alias(raw: &str) -> Alias {
     Alias::parse(raw).unwrap()
@@ -285,11 +286,11 @@ async fn a_new_password_signs_the_user_out_elsewhere_when_asked() {
         elsewhere.push(tx.user_sessions().create(f.sso(&user)).await.unwrap().id);
     }
     tx.commit().await.unwrap();
-    let answer = |logout: bool| {
+    let answer = |password: &str, logout: bool| {
         Form::new(
             [
-                (field::PASSWORD_NEW, NEW_PASSWORD),
-                (field::PASSWORD_CONFIRM, NEW_PASSWORD),
+                (field::PASSWORD_NEW, password),
+                (field::PASSWORD_CONFIRM, password),
             ]
             .into_iter()
             .chain(logout.then_some((field::LOGOUT_SESSIONS, field::CHECKED)))
@@ -297,13 +298,16 @@ async fn a_new_password_signs_the_user_out_elsewhere_when_asked() {
         )
     };
 
-    for (logout, ended) in [(false, Vec::new()), (true, elsewhere.clone())] {
+    for (password, logout, ended) in [
+        (NEW_PASSWORD, false, Vec::new()),
+        (THIRD_PASSWORD, true, elsewhere.clone()),
+    ] {
         let (session, _) = challenge(f.actions(f.session(&[]), user.clone(), None).await);
         let run = f
             .actions_run(
                 session,
                 user.clone(),
-                Some(answer(logout)),
+                Some(answer(password, logout)),
                 Utc::now(),
                 &Standing::default(),
             )
