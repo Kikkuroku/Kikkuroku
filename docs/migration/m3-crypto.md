@@ -22,7 +22,10 @@ Decisions:
 - An HOTP counter at `u64::MAX` accepts no further code instead of wrapping to zero, which
   would make every earlier code valid again.
 - New realms get RS256 and HS512 keys (`kc_core::default_keys`); generation is impure and
-  happens at the edge, the realm blueprint stays pure.
+  happens at the edge, the realm blueprint stays pure. Generated RSA keys have 3072 bits
+  (128-bit strength, OWASP ASVS 11.2.3) for RS256, PS256, RS384 and PS384, 4096 for RS512
+  and PS512; Keycloak generates 2048. Keys of 2048 bits are still accepted on import and keep
+  working until rotated.
 
 Encryption keys arrived with M19. Key material and the other secrets are sealed at rest since
 M22, with key encryption keys in files or in the Transit engine of OpenBao or Vault; see below.
@@ -82,7 +85,7 @@ their values. New realms get an RSA-OAEP key besides RS256 and HS512 (Keycloak:
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
-| `rsa-enc-generated` key provider, `KeyUse.ENC`, algorithm `RSA-OAEP` (or `RSA-OAEP-256`) | `EncryptionAlgorithm::RsaOaep`: an RSA key of 2048 bits; the OAEP digest is the encrypting party's to name |
+| `rsa-enc-generated` key provider, `KeyUse.ENC`, algorithm `RSA-OAEP` (or `RSA-OAEP-256`) | `EncryptionAlgorithm::RsaOaep`: an RSA key of 3072 bits (Keycloak: 2048); the OAEP digest is the encrypting party's to name |
 | encryption keys in the JWKS with `use: enc` | in the JWKS with `use: enc` since request objects may be encrypted for the realm (JWE, see below) |
 | `KeysMetadataRepresentation` lists them with `use` | `GET /keys` lists them with algorithm `RSA-OAEP`, their public key with `use: enc` |
 

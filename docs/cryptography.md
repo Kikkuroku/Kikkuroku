@@ -13,9 +13,9 @@ The cryptoperiods are what this server recommends, after NIST SP 800-57 part 1. 
 
 | Key | Algorithm and size | Kept | Used for | Cryptoperiod |
 |---|---|---|---|---|
-| Realm signing key | RS256 with RSA 2048 by default; RS384 and PS384 use 3072 bits, RS512 and PS512 4096, ES256 to ES512 their curves, EdDSA Ed25519 | `realm_keys`, sealed | Access, ID and logout tokens, SAML signatures, and the realm's certificate in metadata | 1 year of signing |
+| Realm signing key | RS256 with RSA 3072 by default; RS256, PS256, RS384 and PS384 use 3072 bits, RS512 and PS512 4096, ES256 to ES512 their curves, EdDSA Ed25519 | `realm_keys`, sealed | Access, ID and logout tokens, SAML signatures, and the realm's certificate in metadata | 1 year of signing |
 | Realm HMAC key | HS512, 512 bits | `realm_keys`, sealed | Tokens only the realm reads: refresh tokens, action tokens in e-mails, login state sent to identity providers | 1 year |
-| Realm encryption key | RSA-OAEP with RSA 2048 | `realm_keys`, sealed | Request objects and SAML assertions encrypted for the realm | 2 years of encryption; it decrypts as long as senders may use it |
+| Realm encryption key | RSA-OAEP with RSA 3072 | `realm_keys`, sealed | Request objects and SAML assertions encrypted for the realm | 2 years of encryption; it decrypts as long as senders may use it |
 | Realm identifier secret | 256 random bits | The realm, sealed | Persistent SAML `NameID`s | The realm's life: changing it changes every identifier |
 | Data keys | AES-256-GCM-SIV, one per tenant | `data_keys`, wrapped | Sealing secrets at rest | 1 year, and at once when a key encryption key may be exposed |
 | Key encryption keys | AES-256 key files, or keys of a Transit engine or a cloud KMS | Outside the database | Wrapping data keys | 1 to 2 years, or the KMS's rotation policy |
@@ -67,9 +67,7 @@ Users' secrets live as long as their users; client secrets until rotated, which 
 ## Not done
 
 - **No schedule:** nothing reminds operators of the cryptoperiods, and no key rotates on a schedule.
-- **Key strength below 128 bits:**
-  - RS256 keys have 2048 bits (112-bit strength) by default, as OpenID Connect deployments and Keycloak use them. RS384 or PS384 keys give 128 bits.
-  - Encryption keys have 2048 bits.
+- **Key strength below 128 bits:** the realm generates RSA keys of 3072 bits (128-bit strength), Keycloak 2048. Keys realms had before, and keys imported, keep their size until they are rotated; the server accepts RSA keys of 2048 bits and more.
 - **SHA-1 remains where interoperability needs it:**
   - TOTP's default HMAC;
   - `RSA-OAEP`;
