@@ -20,7 +20,7 @@ use kc_crypto::{KeyRing, PasswordHashing, from_base32, s256_challenge};
 use kc_login::vocabulary::link;
 use kc_login::{
     BackchannelLogout, Browser, BrowserIdentity, Login, LoginService, Logout, LogoutOutcome,
-    MailKind, Outcome,
+    MailKind, Navigation, Outcome,
 };
 use kc_model::realm::{OtpAlgorithm, OtpDigits, SmtpEncryption, SmtpSettings};
 use kc_model::vocabulary::{action_status, attribute, authenticator};
@@ -473,6 +473,7 @@ impl Fixture {
             locale: None,
             client_certificate: None,
             quotas: Quotas::default(),
+            navigation: Navigation::default(),
         })
         .await;
         tx.commit().await.unwrap();

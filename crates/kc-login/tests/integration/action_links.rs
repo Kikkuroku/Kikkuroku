@@ -9,7 +9,7 @@ use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{HashVerifiers, KeyRing, PasswordHashing, s256_challenge};
 use kc_login::action::execute_actions_link;
 use kc_login::vocabulary::link;
-use kc_login::{Browser, Login, LoginFlow, LoginService, MailKind, Outcome};
+use kc_login::{Browser, Login, LoginFlow, LoginService, MailKind, Navigation, Outcome};
 use kc_model::vocabulary::{attribute, required_action};
 use kc_model::{
     Alias, Client, ClientId, Credential, CredentialData, CredentialId, Email, GrantType,
@@ -157,6 +157,7 @@ impl Fixture {
             locale: None,
             client_certificate: None,
             quotas: Quotas::default(),
+            navigation: Navigation::default(),
         })
         .await;
         tx.commit().await.unwrap();

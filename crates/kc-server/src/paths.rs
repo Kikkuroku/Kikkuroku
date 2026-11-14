@@ -132,6 +132,9 @@ pub(crate) mod login_actions {
 /// Fetch metadata the browser attaches to requests.
 pub(crate) mod fetch_metadata {
     pub(crate) const SITE: &str = "sec-fetch-site";
+    /// What the answer is for: `document` for a navigation.
+    pub(crate) const DEST: &str = "sec-fetch-dest";
+    pub(crate) const DOCUMENT: &str = "document";
     pub(crate) const SAME_ORIGIN: &str = "same-origin";
     /// The `Origin` of requests whose referrer policy hides it.
     pub(crate) const OPAQUE_ORIGIN: &str = "null";

@@ -70,6 +70,11 @@
 - `id_token_hint` must be an ID token (`typ` `JWT`) signed with one of the realm's keys, with
   this realm's `iss` and an `aud` containing its `azp`. Expired hints are accepted, as the
   specification asks.
+- A hinted logout ends the session without asking only when the browser navigates to it: a
+  request whose fetch metadata (`Sec-Fetch-Dest`) says the browser loads the answer into a
+  page (an image, a frame, a script's request) gets the confirmation page, so a page cannot
+  sign its visitors out with an embedded URL. Requests without fetch metadata count as
+  navigations. Keycloak logs out on any hinted `GET`.
 - Errors are never redirected: every failure is shown on an error page. Keycloak shows a
   confirmation page for an unknown `client_id`; here an unknown or disabled client, named by
   `client_id` or by the hint's `azp`, is `UnknownClient`. `client_id` and the hint naming

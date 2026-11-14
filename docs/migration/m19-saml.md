@@ -489,7 +489,9 @@ Iframes are cross-site for the providers: a provider whose own session cookie is
 ### Provider-initiated logout
 
 A `LogoutRequest` to `/realms/{realm}/protocol/saml` (either binding) is read and validated
-against its enabled provider (`kc_login::LoginService::log_out_saml`). It ends the sessions its
+against its enabled provider (`kc_login::LoginService::log_out_saml`). Both bindings reach the
+realm as navigations; a request the browser loads into a page (`Sec-Fetch-Dest` other than
+`document`) ends nothing and gets the error page. It ends the sessions its
 `SessionIndex`es name when the provider's requests must be signed (`RequestSigning::Required`),
 else the browser's single sign-on session, of those in which the provider has a part under the
 name the request gives (the noted name ID); a request naming someone else ends nothing. A

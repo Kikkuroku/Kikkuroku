@@ -9,7 +9,7 @@ use kc_broker::testkit::{FakeClientCheck, FakeIdp};
 use kc_broker::{Broker, Connectors, OidcConnector, with_first_login_steps};
 use kc_core::{FieldErrorKind, default_keys, provision_tenant};
 use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
-use kc_login::{Browser, Login, LoginService, Outcome};
+use kc_login::{Browser, Login, LoginService, Navigation, Outcome};
 use kc_model::realm::{EventSettings, LoginEventStorage};
 use kc_model::vocabulary::authenticator::{self as auth, config};
 use kc_model::vocabulary::config_value::TRUE;
@@ -168,6 +168,7 @@ impl Fixture {
             locale: None,
             client_certificate: None,
             quotas: Quotas::default(),
+            navigation: Navigation::default(),
         })
         .await;
         tx.commit().await.unwrap();

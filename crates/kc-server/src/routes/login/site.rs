@@ -56,6 +56,7 @@ impl Site {
             ip_address: request.ip_address,
             user_agent: request.user_agent.clone(),
             client_certificate,
+            navigation: request.navigation,
         })
     }
 
@@ -103,6 +104,7 @@ impl Site {
             locale: self.picked.as_ref(),
             client_certificate: self.client_certificate.as_ref(),
             quotas: self.quotas,
+            navigation: self.navigation,
         }
     }
 

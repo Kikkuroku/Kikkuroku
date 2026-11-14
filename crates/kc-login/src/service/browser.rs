@@ -36,6 +36,16 @@ pub struct Browser<'a> {
     pub client_certificate: Option<&'a Certificate>,
     /// How many users the realm's tenant may hold, among others.
     pub quotas: Quotas,
+    pub navigation: Navigation,
+}
+
+/// How the browser asked: navigating to the page, or loading it into another one (an image, a
+/// frame, a script's request), as its fetch metadata says. Without fetch metadata, a navigation.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Navigation {
+    #[default]
+    TopLevel,
+    Embedded,
 }
 
 impl<'a> Browser<'a> {

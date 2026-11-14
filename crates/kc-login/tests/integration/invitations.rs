@@ -9,7 +9,7 @@ use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
 use kc_login::action::InvitationToken;
 use kc_login::vocabulary::link;
-use kc_login::{Browser, Login, LoginFlow, LoginService, Outcome};
+use kc_login::{Browser, Login, LoginFlow, LoginService, Navigation, Outcome};
 use kc_model::realm::{EventSettings, LoginEventStorage};
 use kc_model::vocabulary::attribute;
 use kc_model::{
@@ -211,6 +211,7 @@ impl Fixture {
             locale: None,
             client_certificate: None,
             quotas: Quotas::default(),
+            navigation: Navigation::default(),
         })
         .await;
         tx.commit().await.unwrap();
