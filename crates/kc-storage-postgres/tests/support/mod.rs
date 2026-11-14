@@ -260,9 +260,8 @@ pub(crate) async fn fresh_store() -> TestStore {
     store_at(&fresh_database().await, None).await
 }
 
-/// A fresh store in least privilege: `kc_migrator` owns the schema and migrated it, and the
-/// store connects as `kc_server`, which the owner's default privileges let read and write the
-/// rows of every table, and nothing else.
+/// A fresh store in least privilege: `kc_migrator` owns and migrated the schema, and the store
+/// connects as `kc_server`, which its default privileges let read and write rows.
 #[expect(
     clippy::disallowed_methods,
     reason = "default privileges are DDL that sea-query cannot build"

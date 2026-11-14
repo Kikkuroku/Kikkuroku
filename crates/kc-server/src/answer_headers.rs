@@ -22,7 +22,6 @@ pub(crate) fn nosniff() -> SetResponseHeaderLayer<HeaderValue> {
     SetResponseHeaderLayer::if_not_present(X_CONTENT_TYPE_OPTIONS, NOSNIFF)
 }
 
-/// Lets no page frame the answer.
 pub(crate) fn not_framed() -> SetResponseHeaderLayer<HeaderValue> {
     SetResponseHeaderLayer::if_not_present(CONTENT_SECURITY_POLICY, NOT_FRAMED)
 }

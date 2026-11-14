@@ -2,7 +2,7 @@
 
 Every connection the server accepts or opens, who decides where it goes, and how it is protected (OWASP ASVS 13.1.1). The milestone documents in `docs/migration/` hold the details.
 
-Outbound connections whose address a realm administrator or a client sets go only to public addresses and to the networks the operator lists in `outbound.allowed_networks` ([m4](migration/m4-server.md#outbound-destinations-m22)). Those the operator configures are not confined. Names resolve through the system's resolver.
+Outbound connections whose address a realm administrator or a client sets go only to public addresses and to the networks the operator lists in `outbound.allowed_networks` ([m4](migration/m4-server.md#outbound-destinations-m22)). Those the operator configures are not confined. Names resolve through the system's resolver. With `outbound.plaintext = "refused"`, realms' SMTP and LDAP servers are reached only with TLS.
 
 ## Inbound
 

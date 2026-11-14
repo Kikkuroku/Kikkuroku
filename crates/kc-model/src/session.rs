@@ -193,9 +193,7 @@ pub enum SignIn {
 }
 
 /// How a session came to be: a login of this server authenticated the user in it, or a grant
-/// started it on someone else's word (an identity provider's assertion, an authentication
-/// channel, an administrator impersonating, an exchanged token). Sessions stored before this
-/// was recorded read as logins.
+/// started it on someone else's word. Sessions stored before this was recorded read as logins.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SessionOrigin {

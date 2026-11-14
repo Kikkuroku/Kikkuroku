@@ -46,11 +46,21 @@ struct Settings {
 
 impl LdapDirectory {
     /// The directory `connection` describes, at the addresses `destinations` allow. Connects
-    /// only when used; refused for settings that do not validate or certificates that do not
-    /// parse.
+    /// only when used; refused for settings that do not validate, certificates that do not
+    /// parse, or connections without encryption that `destinations` refuse.
     pub fn new(connection: &LdapConnection, destinations: &Destinations) -> LdapResult<Self> {
         connection
             .validate()
+            .map_err(|err| LdapError::configuration(err.to_string()))?;
+        connection
+            .urls
+            .iter()
+            .try_for_each(|url| {
+                destinations.admit(
+                    url.host(),
+                    url.is_tls() || connection.transport == LdapTransport::StartTls,
+                )
+            })
             .map_err(|err| LdapError::configuration(err.to_string()))?;
         let settings = Settings {
             connection: connection.clone(),
@@ -415,7 +425,30 @@ fn failed(err: &ProtocolError) -> LdapError {
 
 #[cfg(test)]
 mod tests {
+    use kc_net::Plaintext;
+
     use super::*;
+
+    fn connection(url: &str, transport: LdapTransport) -> LdapConnection {
+        LdapConnection {
+            transport,
+            ..LdapConnection::new(vec![LdapUrl::parse(url).unwrap()], LdapBind::Anonymous)
+        }
+    }
+
+    #[test]
+    fn directories_without_encryption_are_refused_where_the_destinations_refuse_them() {
+        let refusing = Destinations::default().with_plaintext(Plaintext::Refused);
+        let plain = connection("ldap://ldap.example.com", LdapTransport::Plain);
+        assert!(LdapDirectory::new(&plain, &refusing).is_err());
+        assert!(LdapDirectory::new(&plain, &Destinations::default()).is_ok());
+        for encrypted in [
+            connection("ldap://ldap.example.com", LdapTransport::StartTls),
+            connection("ldaps://ldap.example.com", LdapTransport::Plain),
+        ] {
+            assert!(LdapDirectory::new(&encrypted, &refusing).is_ok());
+        }
+    }
 
     #[test]
     fn active_directory_passwords_are_quoted_utf16le() {

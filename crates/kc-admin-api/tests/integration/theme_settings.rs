@@ -138,6 +138,19 @@ async fn images_must_be_what_their_content_type_says_and_small_enough() {
     assert_eq!(mislabelled.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
     let page = upload(&harness, LOGO, &admin, SVG, b"<html><svg></svg></html>").await;
     assert_eq!(page.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let scripted = br#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>"#;
+    let scripted = upload(&harness, LOGO, &admin, SVG, scripted).await;
+    assert_eq!(
+        scripted.status,
+        StatusCode::BAD_REQUEST,
+        "{}",
+        scripted.body
+    );
+    assert!(
+        scripted.body.to_string().contains("script"),
+        "{}",
+        scripted.body
+    );
     let gif = upload(&harness, LOGO, &admin, "image/gif", b"GIF89a").await;
     assert_eq!(gif.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
     let huge = [PNG_BYTES, &vec![0; 2 * 1024 * 1024]].concat();
