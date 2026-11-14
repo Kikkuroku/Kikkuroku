@@ -39,6 +39,19 @@ pub struct ConsentRepresentation {
     pub updated_at: Timestamp,
 }
 
+/// The scopes a consent keeps: some of those it has.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConsentUpdate {
+    pub granted_scopes: Vec<ScopeReference>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ScopeReference {
+    pub id: ClientScopeId,
+}
+
 /// A scope the user consented to, with the text the consent page showed for it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

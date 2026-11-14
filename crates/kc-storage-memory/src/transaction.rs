@@ -7,7 +7,7 @@ use kc_storage::{
     AdminPermissionRepository, AuthenticationFlowRepository, AuthenticationSessionRepository,
     ClientInitialAccessRepository, ClientRepository, ClientScopeRepository,
     ClientSessionRepository, ComponentRepository, CredentialRepository, EventRepository,
-    ExtensionRepository, FederatedIdentityRepository, GroupRepository,
+    ExtensionRepository, FederatedIdentityRepository, GroupRepository, GuardKey,
     IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
     LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
     OrganizationRepository, OutgoingEmailRepository, OutgoingEventRepository, PolicyRepository,
@@ -251,6 +251,11 @@ impl TenantTransaction for MemoryTenantTransaction {
 
     fn outgoing_events(&self) -> &dyn OutgoingEventRepository {
         self
+    }
+
+    /// Writing transactions of a tenant already commit in turn; guarding makes this one writing.
+    async fn guard(&self, _: GuardKey) -> StorageResult<()> {
+        self.write(|state| Ok((state.clone(), ())))
     }
 
     async fn commit(self: Box<Self>) -> StorageResult<()> {

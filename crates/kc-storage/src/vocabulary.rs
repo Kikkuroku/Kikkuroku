@@ -22,3 +22,17 @@ pub mod separator {
     /// Between the parts of a composite id in errors, e.g. `<user id>/<client id>`.
     pub const COMPOSITE_ID: &str = "/";
 }
+
+/// Names of the keys transactions guard.
+pub mod guard {
+    pub const QUOTA: &str = "quota:";
+    pub const USER_SESSIONS: &str = "sessions:";
+
+    pub mod quota {
+        pub const REALMS: &str = "realms";
+        pub const CLIENTS: &str = "clients";
+        pub const USERS: &str = "users";
+        pub const EXTENSIONS: &str = "extensions";
+        pub const EXTENSION_MODULE_BYTES: &str = "extension-module-bytes";
+    }
+}

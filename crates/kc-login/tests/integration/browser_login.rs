@@ -1,7 +1,7 @@
 use crate::common::{Fixture, ISSUER, Jar, PASSWORD, REDIRECT_URI, query_value};
 use chrono::Utc;
 use kc_authn::vocabulary::field;
-use kc_authn::{Form, Message, Page};
+use kc_authn::{ConsentLasting, Form, Message, Page};
 use kc_crypto::base64url;
 use kc_crypto::webauthn::testkit::SoftwareAuthenticator;
 use kc_crypto::webauthn::{
@@ -298,6 +298,8 @@ async fn clients_requiring_consent_ask_once() {
             Page::Consent {
                 client,
                 scopes,
+                resources,
+                lasting: ConsentLasting::Session,
                 message: None,
             },
         ..
@@ -307,6 +309,7 @@ async fn clients_requiring_consent_ask_once() {
     };
     assert_eq!(client, "consenting");
     assert_ne!(scopes.len(), 0);
+    assert_eq!(resources, &Vec::<String>::new());
     let denied = f.submit(&jar, &asked, consent("deny")).await;
     assert_eq!(
         query_value(&denied, param::ERROR).as_deref(),

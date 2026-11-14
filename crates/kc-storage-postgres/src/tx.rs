@@ -6,7 +6,7 @@ use kc_storage::{
     Access, AdminPermissionRepository, AuthenticationFlowRepository,
     AuthenticationSessionRepository, ClientInitialAccessRepository, ClientRepository,
     ClientScopeRepository, ClientSessionRepository, ComponentRepository, CredentialRepository,
-    EventRepository, ExtensionRepository, FederatedIdentityRepository, GroupRepository,
+    EventRepository, ExtensionRepository, FederatedIdentityRepository, GroupRepository, GuardKey,
     IdentityProviderMapperRepository, IdentityProviderRepository, JobLeaseRepository,
     KeyRepository, LocalizationRepository, LoginFailureRepository,
     OrganizationInvitationRepository, OrganizationRepository, OutgoingEmailRepository,
@@ -295,6 +295,10 @@ impl TenantTransaction for PgTenantTransaction {
 
     fn outgoing_events(&self) -> &dyn OutgoingEventRepository {
         self
+    }
+
+    async fn guard(&self, key: GuardKey) -> StorageResult<()> {
+        self.take_turn(key).await
     }
 
     async fn commit(self: Box<Self>) -> StorageResult<()> {

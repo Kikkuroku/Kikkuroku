@@ -45,6 +45,16 @@ impl UserConsent {
             ..self
         }
     }
+
+    /// The consent to `scopes` only, changed `at`.
+    #[must_use]
+    pub fn narrowed(self, scopes: BTreeSet<ClientScopeId>, at: Timestamp) -> Self {
+        Self {
+            scopes,
+            updated_at: at,
+            ..self
+        }
+    }
 }
 
 impl_realm_scoped!(UserConsent => UserConsent);

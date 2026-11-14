@@ -71,6 +71,9 @@ pub mod event_detail {
     pub const USERNAME: &str = "username";
     /// The client whose access the user revoked.
     pub const REVOKED_CLIENT: &str = "revoked_client";
+    /// The scopes a narrowed consent keeps, separated by
+    /// [`EVENT_DETAIL_LIST_SEPARATOR`](super::EVENT_DETAIL_LIST_SEPARATOR).
+    pub const GRANTED_SCOPES: &str = "granted_scopes";
     pub const IDENTITY_PROVIDER: &str = "identity_provider";
     /// The user's name at the identity provider.
     pub const IDENTITY_PROVIDER_IDENTITY: &str = "identity_provider_identity";

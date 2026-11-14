@@ -386,15 +386,16 @@ impl Question for Consent {
         } = asking;
         let missing = consent::missing(browser, client, &session, user).await?;
         let approves_device = session.notes.contains_key(note::DEVICE_USER_CODE);
-        if missing.is_empty() && !approves_device {
+        if missing.scopes.is_empty() && !approves_device {
             return Ok(Asked::settled(session));
         }
         match answer.map(consent::accepted) {
             Some(true) => {
-                consent::grant(browser, client, user, &missing).await?;
+                consent::grant(browser, client, user, &missing.scopes).await?;
                 let granted = ActionEvent::new(EventKind::GrantConsent).with_detail(
                     event_detail::GRANTED_SCOPES,
                     missing
+                        .scopes
                         .iter()
                         .map(|scope| scope.name.as_str())
                         .collect::<Vec<_>>()
@@ -415,7 +416,12 @@ impl Question for Consent {
             ))),
             None => {
                 let request = ScopeRequest::parse(session.request.scope());
-                let page = consent::page(client, &missing, &request);
+                let resources = session
+                    .request
+                    .oidc()
+                    .into_iter()
+                    .flat_map(|oidc| &oidc.resources);
+                let page = consent::page(client, &missing, &request, resources);
                 let session = with_note(session, note::CONSENT_PHASE);
                 Ok(Asked::ended(
                     asking

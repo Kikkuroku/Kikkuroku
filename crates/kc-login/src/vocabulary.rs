@@ -37,6 +37,9 @@ pub mod note {
 pub mod consent {
     /// Between a delegation scope's text and the delegate it names.
     pub const DELEGATE_SEPARATOR: &str = ": ";
+    /// How long a consent's access lasts, as headless challenges say it.
+    pub const SESSION: &str = "session";
+    pub const UNTIL_REVOKED: &str = "until_revoked";
 }
 
 /// Action links: e-mailed URLs carrying a signed, single-use action token.
