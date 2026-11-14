@@ -74,8 +74,9 @@ world exports `plugin.describe`, which answers once, at installation:
 - name and version, one line of at most 128 characters each;
 - the extension points it implements (`points`: `protocol-mapper`, `idp-mapper`,
   `profile-validator`, `event-sink`, `route`, `authenticator`, `required-action`);
-- the JSON Schema of its installation settings and of its settings per use, with secret fields
-  marked `"writeOnly": true`. A schema is at most 64 KiB. References outside it (`$ref`,
+- the JSON Schema of its installation settings, with secret fields marked `"writeOnly": true`,
+  and of its settings per use, which hold no secret: they are stored and answered as they are,
+  so a component marking one `writeOnly` is refused. A schema is at most 64 KiB. References outside it (`$ref`,
   `$schema`) are not resolved. It holds at most 32 regular expressions (`pattern`,
   `patternProperties`), which use the linear-time `regex` engine: no lookaround or
   backreferences, 64 KiB each compiled;

@@ -44,7 +44,8 @@ interface plugin {
         points: list<extension-point>,
         /// JSON Schema of the installation settings; secret fields are `"writeOnly": true`.
         installation-schema: option<json>,
-        /// JSON Schema of the settings of each use, an object of string values.
+        /// JSON Schema of the settings of each use, an object of string values; none of them is
+        /// secret, since they are stored and shown as they are.
         usage-schema: option<json>,
         /// Hosts the component sends HTTP requests to; `*.example.com` covers its subdomains,
         /// and `{setting}` stands for the host of the URL in that installation setting, so
