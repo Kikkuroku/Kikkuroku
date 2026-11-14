@@ -45,6 +45,14 @@ compatibility API maps the `external.token.*` attributes, m23-keycloak-compat.md
 
 ## Semantics
 
+- **How recent the login is.** A client's `max_age` goes on to OpenID Connect providers, so
+  their single sign-on cannot answer for a login older than the client allows. A login that
+  verified nothing here takes the provider's `auth_time` (from its ID token or user info, never
+  later than now) as the user session's authentication time. The `auth_time` of the realm's ID
+  token, `max_age` checks and the account API's recent-login rule then see how long ago the
+  user really authenticated. A login that also verified a credential here, e.g. a second
+  factor, counts from now. A provider without `auth_time` counts from the login. Keycloak
+  passes `max_age` on only with `passMaxAge` and counts brokered logins from their end.
 - Every login sends a fresh `state`, `nonce` and PKCE verifier; the `S256` challenge goes out
   unless the provider is configured without PKCE. The provider's answer is only accepted from
   the browser whose binding cookie the authentication session stores, and the pending login is

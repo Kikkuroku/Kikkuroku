@@ -1,5 +1,8 @@
+use chrono::DateTime;
 use kc_model::vocabulary::claim;
-use kc_model::{Alias, BrokerSession, ClaimPath, ClaimType, Email, IdentityProvider, StringMap};
+use kc_model::{
+    Alias, BrokerSession, ClaimPath, ClaimType, Email, IdentityProvider, StringMap, Timestamp,
+};
 use kc_oidc::Claims;
 use kc_oidc::vocabulary::separator::NAME_PARTS;
 use serde::{Deserialize, Serialize};
@@ -87,6 +90,14 @@ impl BrokeredIdentity {
             .try_fold(self.claims.get(first)?, |value, segment| {
                 value.get(segment.as_str())
             })
+    }
+
+    /// When the user authenticated at the provider, as its `auth_time` says.
+    pub fn authenticated_at(&self) -> Option<Timestamp> {
+        self.claims
+            .get(claim::AUTH_TIME)
+            .and_then(Value::as_i64)
+            .and_then(|seconds| DateTime::from_timestamp(seconds, 0))
     }
 
     pub fn broker_session(&self) -> BrokerSession {

@@ -7,6 +7,7 @@ mod user;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use kc_model::realm::SignatureAlgorithm;
@@ -42,6 +43,8 @@ pub struct LoginStart<'a> {
     pub login_hint: Option<&'a str>,
     /// What the client's authorization request asked the realm for in `prompt`.
     pub prompt: &'a BTreeSet<Prompt>,
+    /// How recently the client wants the user to have authenticated (`max_age`).
+    pub max_age: Option<Duration>,
     /// The realm, for signed requests: its issuer, keys and the time.
     pub realm: Issuer<'a>,
     /// The realm's signature algorithm, for signed requests without one of their own.

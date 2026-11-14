@@ -3,6 +3,7 @@ use std::str::FromStr;
 use kc_crypto::{hash_secret, verify_secret};
 use kc_model::{
     Alias, AuthenticationSession, AuthenticationSessionId, BrokerSession, Secret, SecretHash,
+    Timestamp,
 };
 use kc_oidc::Params;
 use kc_oidc::vocabulary::param;
@@ -141,6 +142,22 @@ pub fn with_broker_session(
 /// The provider session the user session is to come from.
 pub fn broker_session(session: &AuthenticationSession) -> Option<BrokerSession> {
     record(session, note::BROKER_SESSION)
+}
+
+/// `session` recording when the provider authenticated the user, when it said.
+pub fn with_provider_authentication(
+    session: AuthenticationSession,
+    at: Option<Timestamp>,
+) -> BrokerResult<AuthenticationSession> {
+    match at {
+        Some(at) => with_record(session, note::PROVIDER_AUTHENTICATED_AT, &at),
+        None => Ok(session),
+    }
+}
+
+/// When the provider the login came through authenticated the user, when it said.
+pub fn provider_authenticated_at(session: &AuthenticationSession) -> Option<Timestamp> {
+    record(session, note::PROVIDER_AUTHENTICATED_AT)
 }
 
 pub(crate) fn with_record<T: Serialize>(
