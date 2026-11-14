@@ -9,9 +9,11 @@ use kc_model::realm::{
 use kc_model::vocabulary::client_profile;
 use kc_model::{
     AuthorizationRequest, BackchannelLogout, CertificateBinding, CertificateIdentity, Client,
-    ClientAuthentication, ClientCiba, ClientId, ClientSecret, GrantType, JwksSource, OidcRequest,
-    OidcSettings, Realm, RealmId, RequestObjectRequirement, RequestedAcr, ResponseSigning, Role,
-    RoleId, SecretHash, StoredSecret, Tenant, TenantId, Timestamp, WebOrigin, WebOrigins,
+    ClientAuthentication, ClientCiba, ClientEncryption, ClientId, ClientSecret,
+    ContentEncryptionAlgorithm, GrantType, JweAlgorithms, JwksSource, KeyManagementAlgorithm,
+    OidcRequest, OidcSettings, Realm, RealmId, RequestObjectRequirement, RequestedAcr,
+    ResponseSigning, Role, RoleId, SecretHash, StoredSecret, Tenant, TenantId, Timestamp,
+    WebOrigin, WebOrigins,
 };
 use kc_oidc::client_policy::{PolicyEvent, Setup, configured, enforce};
 use kc_oidc::vocabulary::client_policy as refusal;
@@ -266,6 +268,7 @@ async fn token_requests_are_checked_by_grant() {
         grant,
         dpop,
         certificate: false,
+        resources: false,
     };
     assert_eq!(
         reason(f.enforce(token(GrantType::ClientCredentials, false)).await),
@@ -417,6 +420,7 @@ async fn holder_of_key_binds_tokens_to_certificates() {
         grant,
         dpop: false,
         certificate,
+        resources: false,
     };
     for grant in [GrantType::AuthorizationCode, GrantType::RefreshToken] {
         assert_eq!(
@@ -458,6 +462,7 @@ async fn the_mutual_tls_profiles_bind_tokens_to_certificates() {
                     grant: GrantType::AuthorizationCode,
                     dpop: false,
                     certificate: false,
+                    resources: false,
                 })
                 .await
             ),
@@ -519,6 +524,7 @@ async fn client_roles_select_clients_holding_them() {
         grant: GrantType::ClientCredentials,
         dpop: false,
         certificate: false,
+        resources: false,
     };
     assert_eq!(
         reason(f.enforce(token(&premium)).await),
@@ -827,4 +833,51 @@ async fn revocations_prove_their_binding_but_stay_open_to_every_client() {
         Reason::PolicyViolation(refusal::HOLDER_OF_KEY)
     );
     assert!(f.enforce(revocation(true)).await.is_ok());
+}
+
+#[tokio::test]
+async fn encryption_algorithms_keep_clients_to_the_allowed_ones() {
+    let gcm = JweAlgorithms {
+        key_management: KeyManagementAlgorithm::RsaOaep256,
+        content: ContentEncryptionAlgorithm::A256Gcm,
+    };
+    let f = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![Executor::EncryptionAlgorithms {
+            key_management: [KeyManagementAlgorithm::RsaOaep256].into(),
+            content: [ContentEncryptionAlgorithm::A256Gcm].into(),
+            auto_configure: true,
+        }],
+    );
+    let encrypting = |id_token| {
+        let client = f.client(SECURE_REDIRECT);
+        let settings = client.oidc().unwrap().clone();
+        client.with_oidc(OidcSettings {
+            encryption: ClientEncryption {
+                id_token,
+                ..ClientEncryption::default()
+            },
+            ..settings
+        })
+    };
+    let configured = f
+        .configured(encrypting(Some(gcm)), UpdaterContext::Administrator)
+        .await
+        .unwrap();
+    assert_eq!(
+        configured.oidc().unwrap().request_objects.encryption,
+        Some(gcm),
+        "request objects take the allowed algorithms"
+    );
+    let cbc = JweAlgorithms {
+        content: ContentEncryptionAlgorithm::A128CbcHs256,
+        ..gcm
+    };
+    assert_eq!(
+        reason(
+            f.configured(encrypting(Some(cbc)), UpdaterContext::Administrator)
+                .await
+        ),
+        Reason::InvalidClientMetadata(refusal::ENCRYPTION.to_owned())
+    );
 }

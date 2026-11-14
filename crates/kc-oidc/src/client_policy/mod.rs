@@ -3,8 +3,10 @@
 
 mod binding;
 mod clients;
+mod encryption;
 mod executor;
 mod requests;
+mod resources;
 mod rotation;
 mod selection;
 mod uris;
@@ -39,12 +41,13 @@ pub enum PolicyEvent<'a> {
         request: &'a AuthorizationRequest,
     },
     /// A token request; `dpop` when it proved a DPoP key, `certificate` when it came with a TLS
-    /// client certificate.
+    /// client certificate, `resources` when it names resource servers (`resource`).
     Token {
         client: &'a Client,
         grant: GrantType,
         dpop: bool,
         certificate: bool,
+        resources: bool,
     },
     /// An RP-initiated logout naming `client`, with the post-logout redirect URI it asks for.
     Logout {

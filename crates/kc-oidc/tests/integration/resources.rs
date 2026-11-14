@@ -1,12 +1,15 @@
 use std::collections::BTreeSet;
 
 use chrono::Utc;
+use kc_model::realm::{
+    ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor, PolicyState,
+};
 use kc_model::{
-    Audience, AudienceClaim, Client, ExchangedRefreshTokens, GrantType, MapperContainer, Mapping,
-    OidcSettings, ProtocolMapper, ResourceIndicator, Timestamp, TokenTarget,
+    Alias, Audience, AudienceClaim, Client, ExchangedRefreshTokens, GrantType, MapperContainer,
+    Mapping, OidcSettings, ProtocolMapper, Realm, ResourceIndicator, Timestamp, TokenTarget,
 };
 use kc_oidc::grant::{AuthorizationCode, authorize_device, decide_device};
-use kc_oidc::vocabulary::{exchanged_token_type, param};
+use kc_oidc::vocabulary::{client_policy, exchanged_token_type, param};
 use kc_oidc::{
     AccessToken, AudienceRestriction, Params, Reason, RefreshToken, TokenResponse, verify,
 };
@@ -345,4 +348,45 @@ async fn devices_keep_to_the_resources_they_asked_for() {
         restriction_of(&f, &tokens).await,
         AudienceRestriction::of_resources(resources(&[ORDERS, BILLING]))
     );
+}
+
+#[tokio::test]
+async fn a_resource_indicators_policy_makes_clients_name_their_resources() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let (client, _) = backend(&f, now).await;
+    let client = allowing(&f, &client, &[ORDERS]).await;
+    let profile: Alias = "named-resources".parse().unwrap();
+    let policies = ClientPolicies {
+        profiles: vec![ClientProfile {
+            name: profile.clone(),
+            description: None,
+            executors: vec![Executor::ResourceIndicators],
+        }],
+        policies: vec![ClientPolicy {
+            name: "everyone".parse().unwrap(),
+            description: None,
+            state: PolicyState::Enabled,
+            conditions: vec![Condition::AnyClient],
+            profiles: vec![profile],
+        }],
+    };
+    let realm = Realm {
+        client_policies: policies,
+        ..f.realm.clone()
+    };
+    f.create(async |tx| tx.realms().update(realm).await.unwrap())
+        .await;
+    let request = |asked: &[&'static str]| {
+        with_resources(
+            &[(param::GRANT_TYPE, GrantType::ClientCredentials.as_str())],
+            asked,
+        )
+    };
+    assert_eq!(
+        reason(f.token(&client, &request(&[]), now).await),
+        Reason::PolicyViolation(client_policy::RESOURCES)
+    );
+    let named = f.token(&client, &request(&[ORDERS]), now).await.unwrap();
+    assert_eq!(audience_of(&f, &named).await, audiences(&[ORDERS]));
 }
