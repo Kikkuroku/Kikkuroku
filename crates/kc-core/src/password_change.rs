@@ -13,11 +13,9 @@ use crate::breached_passwords::{BreachedPasswords, breach_violation};
 use crate::password_policy::{PolicyViolation, password_violations};
 use crate::password_work::password_work;
 
-/// Who chooses a new password.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChosenBy {
-    /// The user, who may not keep the current password, so that one an administrator set
-    /// does not stay.
+    /// The user, who may not keep the current password.
     User,
     /// An administrator, or an import.
     Administrator,

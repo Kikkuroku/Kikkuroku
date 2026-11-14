@@ -1,6 +1,5 @@
-//! How long a client assertion is usable, as Keycloak decides it: within a clock skew of its
-//! `exp` and `nbf`, and up to a minute after its `iat`; without `iat`, only if it expires within
-//! a minute.
+//! How long a client assertion is usable: within a clock skew of its `exp` and `nbf`, and up to
+//! a minute after its `iat`; without `iat`, only if it expires within a minute.
 
 use chrono::DateTime;
 use kc_model::Timestamp;
