@@ -721,9 +721,11 @@ fn consent_pages_name_the_services_and_how_long_access_lasts() {
     );
     assert!(html.contains("until you revoke it"));
     let online = Page::Consent {
+        client: "Gadget".to_owned(),
+        scopes: vec!["Your profile".to_owned()],
         resources: Vec::new(),
         lasting: ConsentLasting::Session,
-        ..offline
+        message: None,
     };
     let html = flow(&online);
     assert!(!html.contains("At these services"));
