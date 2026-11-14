@@ -5,6 +5,9 @@
 {{ alert(page.message) }}
 <p>{{ msg.consentIntro | replace("{0}", page.client) }}</p>
 <ul>{% for scope in page.scopes %}<li>{{ scope }}</li>{% endfor %}</ul>
+{% if page.resources %}<p>{{ msg.consentResources }}</p>
+<ul>{% for resource in page.resources %}<li><code>{{ resource }}</code></li>{% endfor %}</ul>{% endif %}
+<p>{% if page.until_revoked %}{{ msg.consentUntilRevoked }}{% else %}{{ msg.consentWhileSignedIn }}{% endif %}</p>
 <form method="post" action="{{ action }}">{{ form_token() }}
 <button type="submit" name="consent" value="accept">{{ msg.doAccept }}</button>
 <button type="submit" name="consent" value="deny" class="secondary">{{ msg.doDeny }}</button>

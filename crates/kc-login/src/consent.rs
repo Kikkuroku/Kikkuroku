@@ -1,8 +1,9 @@
 use kc_authn::vocabulary::field;
-use kc_authn::{Form, Message, Page};
+use kc_authn::{ConsentLasting, Form, Message, Page};
+use kc_model::vocabulary::scope;
 use kc_model::{
-    AuthenticationSession, Client, ClientScope, ConsentScreen, Prompt, RegistrationAuth, User,
-    UserConsent,
+    AuthenticationSession, Client, ClientScope, ConsentScreen, Prompt, RegistrationAuth,
+    ResourceIndicator, User, UserConsent,
 };
 use kc_oidc::{GrantedScopes, ScopeRequest};
 
@@ -10,17 +11,26 @@ use crate::error::LoginResult;
 use crate::service::Browser;
 use crate::vocabulary::consent;
 
-/// The scopes shown on consent screens that `user` has not consented to yet for `client`
-/// (all of them with `prompt=consent`), and the delegation scopes, consented to at every login;
-/// empty when the client does not ask for consent.
+/// What a consent page asks for: the scopes shown on consent screens that `user` has not
+/// consented to yet for `client` (all of them with `prompt=consent`) and the delegation scopes,
+/// consented to at every login, none when the client does not ask for consent; and how long
+/// the access lasts.
+pub(crate) struct Missing {
+    pub(crate) scopes: Vec<ClientScope>,
+    pub(crate) lasting: ConsentLasting,
+}
+
 pub(crate) async fn missing(
     browser: Browser<'_>,
     client: &Client,
     session: &AuthenticationSession,
     user: &User,
-) -> LoginResult<Vec<ClientScope>> {
+) -> LoginResult<Missing> {
     if !client.consent_required {
-        return Ok(Vec::new());
+        return Ok(Missing {
+            scopes: Vec::new(),
+            lasting: ConsentLasting::Session,
+        });
     }
     let context = browser.realm.context();
     let realm_scopes = browser.tx.client_scopes().list(context).await?;
@@ -29,12 +39,20 @@ pub(crate) async fn missing(
         realm_scopes,
         &ScopeRequest::parse(session.request.scope()),
     )?;
+    let lasting = if granted.contains(scope::OFFLINE_ACCESS) {
+        ConsentLasting::UntilRevoked
+    } else {
+        ConsentLasting::Session
+    };
     let shown = granted
         .scopes()
         .iter()
         .filter(|scope| scope.consent_screen != ConsentScreen::Hidden);
     if session.request.prompt.contains(&Prompt::Consent) {
-        return Ok(shown.cloned().collect());
+        return Ok(Missing {
+            scopes: shown.cloned().collect(),
+            lasting,
+        });
     }
     let given = browser
         .tx
@@ -43,26 +61,35 @@ pub(crate) async fn missing(
         .await?
         .map(|consent| consent.scopes)
         .unwrap_or_default();
-    Ok(shown
-        .filter(|scope| scope.parameter.delegates() || !given.contains(&scope.id))
-        .cloned()
-        .collect())
+    Ok(Missing {
+        scopes: shown
+            .filter(|scope| scope.parameter.delegates() || !given.contains(&scope.id))
+            .cloned()
+            .collect(),
+        lasting,
+    })
 }
 
 pub(crate) fn accepted(form: &Form) -> bool {
     form.get(field::CONSENT) == Some(field::CONSENT_ACCEPT)
 }
 
-/// The consent page for `scopes`; a delegation scope names the delegate `request` asks for. A
-/// client that registered itself without a token comes with a warning: no administrator
-/// reviewed it.
-pub(crate) fn page(client: &Client, scopes: &[ClientScope], request: &ScopeRequest) -> Page {
+/// The consent page for `missing` at `resources`; a delegation scope names the delegate
+/// `request` asks for. A client that registered itself without a token comes with a warning:
+/// no administrator reviewed it.
+pub(crate) fn page<'r>(
+    client: &Client,
+    missing: &Missing,
+    request: &ScopeRequest,
+    resources: impl IntoIterator<Item = &'r ResourceIndicator>,
+) -> Page {
     Page::Consent {
         client: client
             .name
             .clone()
             .unwrap_or_else(|| client.client_id.to_string()),
-        scopes: scopes
+        scopes: missing
+            .scopes
             .iter()
             .map(|scope| {
                 let text = match &scope.consent_screen {
@@ -80,6 +107,11 @@ pub(crate) fn page(client: &Client, scopes: &[ClientScope], request: &ScopeReque
                     })
             })
             .collect(),
+        resources: resources
+            .into_iter()
+            .map(|resource| resource.as_str().to_owned())
+            .collect(),
+        lasting: missing.lasting,
         message: client
             .registration
             .as_ref()
@@ -138,7 +170,11 @@ mod tests {
     }
 
     fn message(client: &Client) -> Option<Message> {
-        match page(client, &[], &ScopeRequest::default()) {
+        let missing = Missing {
+            scopes: Vec::new(),
+            lasting: ConsentLasting::Session,
+        };
+        match page(client, &missing, &ScopeRequest::default(), []) {
             Page::Consent { message, .. } => message,
             _ => None,
         }
