@@ -126,8 +126,12 @@ impl SmtpSender {
     }
 
     /// The sender for `settings` with the time limits, token source, trust anchors and
-    /// destinations of `senders`.
+    /// destinations of `senders`; refused without encryption when the destinations refuse it.
     pub fn configured(settings: &SmtpSettings, senders: &SmtpSenders) -> EmailResult<Self> {
+        senders
+            .destinations
+            .admit(&settings.host, settings.encryption != SmtpEncryption::None)
+            .map_err(address::unreachable)?;
         let envelope_from = settings
             .envelope_from
             .as_ref()
@@ -315,6 +319,7 @@ async fn within<T>(
 #[cfg(test)]
 mod tests {
     use kc_model::Secret;
+    use kc_net::Plaintext;
 
     use super::*;
 
@@ -347,6 +352,35 @@ mod tests {
 
     fn error(kind: EmailErrorKind) -> EmailError {
         EmailError::new(kind, "refused")
+    }
+
+    #[test]
+    fn servers_without_encryption_are_refused_where_the_destinations_refuse_them() {
+        let settings = |encryption| SmtpSettings {
+            host: "mail.example.com".to_owned(),
+            port: 587,
+            encryption,
+            auth: None,
+            from: "noreply@example.com".parse().unwrap(),
+            from_display_name: None,
+            reply_to: None,
+            envelope_from: None,
+        };
+        let refusing = SmtpSenders {
+            destinations: Destinations::default().with_plaintext(Plaintext::Refused),
+            ..SmtpSenders::default()
+        };
+        let refused = SmtpSender::configured(&settings(SmtpEncryption::None), &refusing)
+            .err()
+            .map(|error| error.kind());
+        assert_eq!(refused, Some(EmailErrorKind::Configuration));
+        for encryption in [SmtpEncryption::Tls, SmtpEncryption::StartTls] {
+            assert!(SmtpSender::configured(&settings(encryption), &refusing).is_ok());
+        }
+        assert!(
+            SmtpSender::configured(&settings(SmtpEncryption::None), &SmtpSenders::default())
+                .is_ok()
+        );
     }
 
     #[test]

@@ -22,10 +22,10 @@ pub(super) async fn address(
         .ok_or_else(|| EmailError::new(EmailErrorKind::Unavailable, host.to_owned()))
 }
 
-fn unreachable(error: Unreachable) -> EmailError {
+pub(super) fn unreachable(error: Unreachable) -> EmailError {
     let kind = match error.kind() {
         UnreachableKind::Unresolved => EmailErrorKind::Unavailable,
-        UnreachableKind::Refused => EmailErrorKind::Configuration,
+        UnreachableKind::Refused | UnreachableKind::Unencrypted => EmailErrorKind::Configuration,
     };
     EmailError::new(kind, error)
 }
