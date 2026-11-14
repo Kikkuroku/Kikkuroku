@@ -264,7 +264,7 @@ pub(super) fn pending_answer(
     now: Timestamp,
 ) -> OAuthResult<Reason> {
     let interval = TimeDelta::from_std(interval).map_err(|_| Reason::Internal)?;
-    let early = polled_at.is_some_and(|polled_at| now - polled_at < interval);
+    let early = polled_at.is_some_and(|polled_at| now.signed_duration_since(polled_at) < interval);
     Ok(if early {
         Reason::SlowDown
     } else {

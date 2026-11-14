@@ -2,6 +2,11 @@
 //! engine with its limits, loading components, and adapters that implement the server's
 //! extension traits with them.
 
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 mod action;
 mod authenticator;
 mod bindings;

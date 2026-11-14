@@ -1,3 +1,8 @@
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 mod bus;
 mod coherence;
 mod dirty;

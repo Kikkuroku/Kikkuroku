@@ -82,7 +82,7 @@ impl CbcHmac {
 
 impl ContentCipher for CbcHmac {
     fn key_len(&self) -> usize {
-        self.half() * 2
+        self.half().saturating_mul(2)
     }
 
     fn iv_len(&self) -> usize {

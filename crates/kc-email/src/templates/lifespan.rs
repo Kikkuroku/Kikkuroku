@@ -19,14 +19,21 @@ const UNITS: [(&str, Duration); 3] = [
 /// `lifespan` in the largest unit that expresses it exactly, e.g. "12 hours"; seconds round up
 /// to whole minutes.
 pub(super) fn describe(lifespan: Duration, language: &str, messages: &StringMap) -> String {
-    let seconds = lifespan.as_secs().div_ceil(MINUTE.as_secs()).max(1) * MINUTE.as_secs();
+    let seconds = lifespan
+        .as_secs()
+        .div_ceil(MINUTE.as_secs())
+        .max(1)
+        .saturating_mul(MINUTE.as_secs());
     let (unit, count) = UNITS
         .iter()
         .map(|(unit, size)| (*unit, size.as_secs()))
         .find(|(_, size)| seconds.is_multiple_of(*size))
         .map_or(
-            (time_period::MINUTES, seconds / MINUTE.as_secs()),
-            |(unit, size)| (unit, seconds / size),
+            (
+                time_period::MINUTES,
+                seconds.checked_div(MINUTE.as_secs()).unwrap_or_default(),
+            ),
+            |(unit, size)| (unit, seconds.checked_div(size).unwrap_or_default()),
         );
     let pattern = [Plural::of(language, count), Plural::Other]
         .iter()

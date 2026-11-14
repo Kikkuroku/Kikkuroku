@@ -3,6 +3,11 @@
 //! group lineage) before deciding, so the same policies serve admin permissions and resource
 //! servers ([`protection`]).
 
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 mod admin;
 mod decision;
 mod identity;

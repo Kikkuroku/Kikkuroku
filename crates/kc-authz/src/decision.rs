@@ -35,9 +35,9 @@ pub fn decide_by(
             .into_iter()
             .fold((0_usize, 0_usize), |(permits, denials), decision| {
                 if decision.permits() {
-                    (permits + 1, denials)
+                    (permits.saturating_add(1), denials)
                 } else {
-                    (permits, denials + 1)
+                    (permits, denials.saturating_add(1))
                 }
             });
     Decision::of(match strategy {

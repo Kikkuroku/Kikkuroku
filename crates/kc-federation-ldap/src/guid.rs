@@ -46,7 +46,7 @@ pub(crate) fn guid_bytes(text: &str) -> Option<Vec<u8>> {
 /// The bytes `group` writes, each with the position it belongs at; none unless the group
 /// writes one byte for each of `positions`.
 fn placed_group(positions: &[usize], group: &str) -> Option<Vec<(usize, u8)>> {
-    if group.len() != positions.len() * BYTE_DIGITS {
+    if Some(group.len()) != positions.len().checked_mul(BYTE_DIGITS) {
         return None;
     }
     positions
@@ -58,9 +58,9 @@ fn placed_group(positions: &[usize], group: &str) -> Option<Vec<(usize, u8)>> {
 
 /// The byte at `index` of `digits`, written as two hex digits per byte.
 fn hex_byte(digits: &str, index: usize) -> Option<u8> {
-    let start = index * BYTE_DIGITS;
+    let start = index.checked_mul(BYTE_DIGITS)?;
     digits
-        .get(start..start + BYTE_DIGITS)
+        .get(start..start.checked_add(BYTE_DIGITS)?)
         .and_then(|pair| u8::from_str_radix(pair, HEX_RADIX).ok())
 }
 

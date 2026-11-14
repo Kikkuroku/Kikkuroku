@@ -37,7 +37,11 @@ impl Epochs {
     #[must_use]
     pub(crate) fn bumped(&self, scopes: impl IntoIterator<Item = EpochScope>) -> Self {
         Self(scopes.into_iter().fold(self.0.clone(), |epochs, scope| {
-            let next = epochs.get(&scope).copied().unwrap_or_default() + 1;
+            let next = epochs
+                .get(&scope)
+                .copied()
+                .unwrap_or_default()
+                .saturating_add(1);
             epochs.update(scope, next)
         }))
     }
@@ -46,7 +50,10 @@ impl Epochs {
     /// starts with the epoch of `All`, so no earlier key stays reachable.
     #[must_use]
     pub(crate) fn flushed(&self) -> Self {
-        Self(OrdMap::unit(EpochScope::All, self.of(EpochScope::All) + 1))
+        Self(OrdMap::unit(
+            EpochScope::All,
+            self.of(EpochScope::All).saturating_add(1),
+        ))
     }
 }
 

@@ -1,9 +1,18 @@
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 mod error;
 mod message;
 mod sender;
 mod smtp;
 mod templates;
 #[cfg(feature = "testkit")]
+#[allow(
+    clippy::arithmetic_side_effects,
+    reason = "test support fails by panicking"
+)]
 pub mod testkit;
 mod token;
 pub mod vocabulary;

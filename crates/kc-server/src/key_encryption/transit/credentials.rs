@@ -121,7 +121,10 @@ impl Credentials for JwtLogin {
 /// passed; `None` for a token that does not expire, or whose renewal lies past any instant.
 fn renewal_at(lease_secs: u64, now: Instant) -> Option<Instant> {
     let (part, whole) = RENEWED_AFTER;
-    let after = Duration::from_secs(lease_secs).saturating_mul(part) / whole;
+    let after = Duration::from_secs(lease_secs)
+        .saturating_mul(part)
+        .checked_div(whole)
+        .unwrap_or(Duration::ZERO);
     (lease_secs > 0).then(|| now.checked_add(after)).flatten()
 }
 

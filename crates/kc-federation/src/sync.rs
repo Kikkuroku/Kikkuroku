@@ -33,10 +33,10 @@ pub struct SyncOutcome {
 impl SyncOutcome {
     fn plus(self, other: Self) -> Self {
         Self {
-            added: self.added + other.added,
-            refreshed: self.refreshed + other.refreshed,
-            removed: self.removed + other.removed,
-            failed: self.failed + other.failed,
+            added: self.added.saturating_add(other.added),
+            refreshed: self.refreshed.saturating_add(other.refreshed),
+            removed: self.removed.saturating_add(other.removed),
+            failed: self.failed.saturating_add(other.failed),
         }
     }
 }
@@ -212,7 +212,7 @@ async fn handled(
                         .await?;
                 }
             }
-            changed += 1;
+            changed = changed.saturating_add(1);
         }
         tx.commit().await?;
     }

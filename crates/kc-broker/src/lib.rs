@@ -1,3 +1,8 @@
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 mod accounts;
 mod broker;
 mod connector;
@@ -16,6 +21,10 @@ mod tokens;
 pub mod vocabulary;
 
 #[cfg(feature = "testkit")]
+#[allow(
+    clippy::arithmetic_side_effects,
+    reason = "test support fails by panicking"
+)]
 pub mod testkit;
 
 pub use broker::{

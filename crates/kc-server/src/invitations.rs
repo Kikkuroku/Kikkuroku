@@ -47,7 +47,11 @@ impl MailedInvitations {
             locale: invitee_locale(tx, realm, &invitation.email).await?,
             organization: notice.organization.name.clone(),
             link: InvitationToken::new(&issuer, invitation, notice.client.clone()).url(&issuer)?,
-            lifespan: (invitation.expires_at - now).to_std().unwrap_or_default(),
+            lifespan: invitation
+                .expires_at
+                .signed_duration_since(now)
+                .to_std()
+                .unwrap_or_default(),
         };
         Ok(mail::compose(
             self.state.oidc().emails.as_ref(),

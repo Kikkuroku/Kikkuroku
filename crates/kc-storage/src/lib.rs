@@ -1,3 +1,8 @@
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 mod encryption;
 mod error;
 mod guard;
@@ -9,6 +14,10 @@ mod store;
 pub mod vocabulary;
 
 #[cfg(feature = "testkit")]
+#[allow(
+    clippy::arithmetic_side_effects,
+    reason = "test support fails by panicking"
+)]
 pub mod testkit;
 
 pub use encryption::{KeyEncryptionKey, KeyEncryptionKeys};

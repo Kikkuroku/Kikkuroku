@@ -2,6 +2,11 @@
 //! cannot drift apart, and the document assembled from them. Schemas are JSON Schema 2020-12,
 //! OpenAPI 3.1's own dialect, shaped for client generators.
 
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 mod api;
 mod document;
 mod model;

@@ -70,8 +70,13 @@ fn evaluate(
     shared: DateTime<Utc>,
     max: Duration,
 ) -> Result<(), String> {
-    let local = before.saturating_add((after - before) / 2);
-    let skew = (shared - local).abs();
+    let local = before.saturating_add(
+        after
+            .signed_duration_since(before)
+            .checked_div(2)
+            .unwrap_or_default(),
+    );
+    let skew = shared.signed_duration_since(local).abs();
     let allowed = TimeDelta::from_std(max).unwrap_or(TimeDelta::MAX);
     if skew > allowed {
         Err(format!(

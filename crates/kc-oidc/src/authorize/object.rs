@@ -158,7 +158,9 @@ fn checked(
     }
     match claims.nbf.map(instant).transpose()? {
         Some(not_before) if not_before > ctx.now => Err(refused(NOT_YET_VALID)),
-        Some(not_before) if expires_at - not_before > MAX_LIFETIME => Err(refused(LIFETIME)),
+        Some(not_before) if expires_at.signed_duration_since(not_before) > MAX_LIFETIME => {
+            Err(refused(LIFETIME))
+        }
         _ => Ok(()),
     }
 }

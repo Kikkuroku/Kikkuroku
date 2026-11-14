@@ -3,6 +3,11 @@
 //! namespaces built from parsed or written documents, exclusive canonicalization, enveloped
 //! signatures, and element encryption.
 
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 mod build;
 mod c14n;
 mod encryption;

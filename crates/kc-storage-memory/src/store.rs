@@ -63,7 +63,7 @@ impl StoreState {
         })?;
         let entry = TenantEntry {
             data,
-            version: entry.version + 1,
+            version: entry.version.saturating_add(1),
             ..entry.clone()
         };
         Ok(Self {
@@ -96,7 +96,7 @@ impl StoreState {
             })
             .collect();
         Ok(Self {
-            system_version: base_version + 1,
+            system_version: base_version.saturating_add(1),
             tenants: entries,
             ..self.clone()
         })
@@ -109,7 +109,7 @@ impl StoreState {
             StorageError::conflict("job leases were taken by a concurrent transaction")
         })?;
         Ok(Self {
-            leases_version: base_version + 1,
+            leases_version: base_version.saturating_add(1),
             leases: leases.clone(),
             ..self.clone()
         })

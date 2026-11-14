@@ -1,5 +1,10 @@
 //! The media types the server reads and writes.
 
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 use std::fmt;
 
 /// Separates a media type from its parameters, e.g. `; charset=utf-8`.

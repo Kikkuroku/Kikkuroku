@@ -135,7 +135,7 @@ pub(crate) fn count(row: &PgRow) -> OpResult<u64> {
 
 /// The version after an optimistic-locking update.
 pub(crate) const fn next_version(version: u64) -> u64 {
-    version + VERSION_INCREMENT
+    version.saturating_add(VERSION_INCREMENT)
 }
 
 pub(crate) fn uuid(id: impl Into<Uuid>) -> Uuid {

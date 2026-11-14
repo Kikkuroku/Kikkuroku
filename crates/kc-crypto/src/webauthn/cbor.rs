@@ -88,7 +88,10 @@ fn item(bytes: &[u8], depth: usize) -> WebAuthnResult<(Value, &[u8])> {
             let (argument, rest) = argument(info, rest)?;
             match major_type {
                 major::UNSIGNED => Ok((Value::Integer(i128::from(argument)), rest)),
-                major::NEGATIVE => Ok((Value::Integer(-1 - i128::from(argument)), rest)),
+                major::NEGATIVE => (-1_i128)
+                    .checked_sub(i128::from(argument))
+                    .map(|integer| (Value::Integer(integer), rest))
+                    .ok_or(WebAuthnError::malformed()),
                 major::BYTES => {
                     take(rest, argument).map(|(bytes, rest)| (Value::Bytes(bytes.to_vec()), rest))
                 }
@@ -150,7 +153,7 @@ fn items(bytes: &[u8], count: u64, depth: usize) -> WebAuthnResult<(Vec<Value>, 
     (0..count).try_fold(
         (Vec::with_capacity(count), bytes),
         |(mut items, rest), _| {
-            let (value, rest) = item(rest, depth + 1)?;
+            let (value, rest) = item(rest, depth.saturating_add(1))?;
             items.push(value);
             Ok((items, rest))
         },
@@ -191,7 +194,10 @@ pub(crate) fn encode(value: &Value) -> Vec<u8> {
         }
         Value::Integer(integer) => header(
             major::NEGATIVE,
-            u64::try_from(-1 - *integer).unwrap_or(u64::MAX),
+            (-1_i128)
+                .checked_sub(*integer)
+                .and_then(|magnitude| u64::try_from(magnitude).ok())
+                .unwrap_or(u64::MAX),
         ),
         Value::Bytes(bytes) => [header(major::BYTES, length(bytes.len())), bytes.clone()].concat(),
         Value::Text(text) => [
@@ -273,13 +279,17 @@ mod tests {
 
     #[test]
     fn decodes_rfc_8949_examples() {
-        let cases: [(&[u8], Value); 6] = [
+        let cases: [(&[u8], Value); 7] = [
             (&[0x17], Value::Integer(23)),
             (&[0x19, 0x03, 0xe8], Value::Integer(1000)),
             (&[0x38, 0x63], Value::Integer(-100)),
             (
                 &[0x1b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
                 Value::Integer(i128::from(u64::MAX)),
+            ),
+            (
+                &[0x3b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
+                Value::Integer(-1 - i128::from(u64::MAX)),
             ),
             (&[0x64, 0x49, 0x45, 0x54, 0x46], text("IETF")),
             (

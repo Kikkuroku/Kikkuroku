@@ -38,9 +38,9 @@ impl Encryption {
         .try_collect()
         .await?;
         let mut tx = bound(pool, tenant).await?;
-        let mut stored = 0;
+        let mut stored = 0_u64;
         for (data_key, wrapped) in rewrapped {
-            stored += update(
+            let updated = update(
                 vec![
                     (DataKeys::KekId, Expr::val(current.id())),
                     (DataKeys::Wrapped, Expr::val(wrapped)),
@@ -54,6 +54,7 @@ impl Encryption {
             .await
             .map_err(backend)?
             .rows_affected();
+            stored = stored.saturating_add(updated);
         }
         tx.commit().await.map_err(backend)?;
         self.forget(tenant);
@@ -68,7 +69,7 @@ impl Encryption {
             .iter()
             .map(|data_key| data_key.version)
             .max()
-            .map_or(FIRST_DATA_KEY, |newest| newest + 1);
+            .map_or(FIRST_DATA_KEY, |newest| newest.saturating_add(1));
         let stored = self.store_new_data_key(pool, tenant, version).await?;
         self.forget(tenant);
         stored

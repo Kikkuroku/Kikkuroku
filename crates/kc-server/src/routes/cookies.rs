@@ -115,7 +115,11 @@ impl CookieScope {
         let expiring = |base: &str, identity: &Identity| {
             let cookie = self.cookie(base, identity.value.clone());
             if identity.persistent {
-                let max_age = (identity.expires_at - now).num_seconds().max(0);
+                let max_age = identity
+                    .expires_at
+                    .signed_duration_since(now)
+                    .num_seconds()
+                    .max(0);
                 cookie.max_age(cookie::time::Duration::seconds(max_age))
             } else {
                 cookie

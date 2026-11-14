@@ -1,6 +1,11 @@
 //! In-memory storage on persistent data structures, for tests and development. Transactions
 //! work on immutable snapshots and publish them atomically on commit.
 
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 mod atomic;
 mod authentication;
 mod authentication_session;

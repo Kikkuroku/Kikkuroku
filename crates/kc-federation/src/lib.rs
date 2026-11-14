@@ -2,6 +2,11 @@
 //! `Federations`, which looks users up at a realm's providers and keeps their imported copies
 //! (decision 14).
 
+#![cfg_attr(
+    test,
+    allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
+)]
+
 mod error;
 mod federations;
 mod provider;
