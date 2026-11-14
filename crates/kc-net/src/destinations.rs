@@ -14,10 +14,21 @@ const IPV6_OPEN: char = '[';
 const IPV6_CLOSE: char = ']';
 
 /// The addresses the server connects to on realms' behalf: public ones, and those of the
-/// networks the operator allows. The default allows public addresses only.
+/// networks the operator allows; and whether it connects without encryption. The default
+/// allows public addresses only, and connections without encryption.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Destinations {
     allowed: Arc<[IpNet]>,
+    plaintext: Plaintext,
+}
+
+/// Whether connections that realms configure without encryption (SMTP without TLS, `ldap://`
+/// without StartTLS) are made.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Plaintext {
+    #[default]
+    Allowed,
+    Refused,
 }
 
 impl Destinations {
@@ -25,6 +36,21 @@ impl Destinations {
     pub fn new(allowed: impl IntoIterator<Item = IpNet>) -> Self {
         Self {
             allowed: allowed.into_iter().collect(),
+            plaintext: Plaintext::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_plaintext(self, plaintext: Plaintext) -> Self {
+        Self { plaintext, ..self }
+    }
+
+    /// Refuses a connection to `host` that would not be `encrypted`, unless such connections
+    /// are allowed.
+    pub fn admit(&self, host: &str, encrypted: bool) -> Result<(), Unreachable> {
+        match (encrypted, self.plaintext) {
+            (false, Plaintext::Refused) => Err(Unreachable::unencrypted(host)),
+            _ => Ok(()),
         }
     }
 
@@ -101,6 +127,18 @@ mod tests {
 
     fn loopback() -> Destinations {
         Destinations::new(["127.0.0.0/8".parse().unwrap()])
+    }
+
+    #[test]
+    fn connections_without_encryption_are_refused_only_when_asked() {
+        let host = "mail.example.com";
+        let allowing = Destinations::default();
+        assert!(allowing.admit(host, false).is_ok());
+        let refusing = allowing.with_plaintext(Plaintext::Refused);
+        assert!(refusing.admit(host, true).is_ok());
+        let refused = refusing.admit(host, false).unwrap_err();
+        assert_eq!(refused.kind(), UnreachableKind::Unencrypted);
+        assert!(refused.to_string().contains(host));
     }
 
     #[test]

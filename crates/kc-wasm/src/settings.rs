@@ -135,6 +135,22 @@ impl SettingsSchema {
         &self.secrets
     }
 
+    /// The schema of the settings of each use, which hold no secret: a property marked secret is
+    /// refused.
+    pub fn parse_usage(text: &str) -> WasmResult<Self> {
+        let schema = Self::parse(text)?;
+        match schema.secrets.first() {
+            Some(secret) => Err(WasmError::new(
+                WasmErrorKind::Invalid,
+                format!(
+                    "the component marks the setting per use {secret} secret: secrets belong to \
+                     its installation settings"
+                ),
+            )),
+            None => Ok(schema),
+        }
+    }
+
     /// Whether `settings` match; errors name each failing path, never a value.
     pub fn check(&self, settings: &Value) -> WasmResult<()> {
         let problems: Vec<String> = self
@@ -256,6 +272,18 @@ mod tests {
             schema.named(json!({"URL": 2, "api_key": 4})),
             json!({"url": 2, "apiKey": 4})
         );
+    }
+
+    #[test]
+    fn settings_per_use_hold_no_secrets() {
+        let secret = json!({"properties": {"token": {"type": "string", "writeOnly": true}}});
+        assert!(parsed(&secret).is_ok(), "installation settings may");
+        let refused = SettingsSchema::parse_usage(&secret.to_string())
+            .err()
+            .map(|error| error.to_string());
+        assert!(refused.is_some_and(|error| error.contains("token")));
+        let plain = json!({"properties": {"claim": {"type": "string"}}});
+        assert!(SettingsSchema::parse_usage(&plain.to_string()).is_ok());
     }
 
     #[test]
