@@ -148,6 +148,22 @@ not the client's current binding, and lets `manage-clients` bind the scope. Here
 `admin-api` for every realm, since the issuer already names the realm, and the check cannot be
 turned off.
 
+### Step-up before changes
+
+A realm may ask its administrators for a recent authentication before they change anything:
+`settings/admin` holds `{"stepUp": {"reauthenticationSeconds", "level"?}}`, changed by realm
+admins only (`Administer`), and nothing by default. The realm that issued the token decides, so
+a tenant's admin realm sets it for the tenant's administrators. A request whose actions change
+something (`Manage`, `MapRoles`, `ManageMembership`, `Administer`) needs the token's session to
+be a login of this server authenticated at most that long ago and, with `level`, to have reached
+it within that time (`kc_oidc::step_up`, shared with the account API). Otherwise it answers 401
+with `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age="…"` and
+`acr_values` for a level (RFC 9470), once the actor is known to be allowed, so a forbidden
+change still answers 403. Reading needs nothing more, nor does deciding what a listing shows.
+Service accounts sign nobody in and are never asked; sessions JWT bearer, CIBA, impersonation
+or token exchange started never pass. The setting travels in realm documents (`settings.admin`).
+Keycloak has no such setting: its admin console relies on the admin realm's session lifetimes.
+
 ## Authorization
 
 `AdminAuthorizer` is the extension point (`authorize(actor, action, target) -> Result<(),

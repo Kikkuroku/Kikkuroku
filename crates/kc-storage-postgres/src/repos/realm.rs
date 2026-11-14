@@ -1,9 +1,9 @@
 use async_trait::async_trait;
 use kc_model::realm::{
-    AccountSettings, BruteForceProtection, ClientPolicies, CredentialPolicies, EmailUsage,
-    EventSettings, FlowBindings, Localization, LoginSettings, OAuthPolicies, RealmDefaults,
-    RegistrationPolicies, SecurityHeaders, SessionSettings, SmtpSettings, SubgroupAttributes,
-    ThemeSettings, TlsRequirement, TokenSettings, UserProfileConfig,
+    AccountSettings, AdminSettings, BruteForceProtection, ClientPolicies, CredentialPolicies,
+    EmailUsage, EventSettings, FlowBindings, Localization, LoginSettings, OAuthPolicies,
+    RealmDefaults, RegistrationPolicies, SecurityHeaders, SessionSettings, SmtpSettings,
+    SubgroupAttributes, ThemeSettings, TlsRequirement, TokenSettings, UserProfileConfig,
 };
 use kc_model::{AcrLevels, EntityKind, Realm, RealmContext, RealmName, Secret};
 use kc_storage::{RealmRepository, StorageError, StorageResult};
@@ -70,6 +70,8 @@ struct Settings {
     #[serde(default)]
     account: AccountSettings,
     #[serde(default)]
+    admin: AdminSettings,
+    #[serde(default)]
     client_registration: RegistrationPolicies,
     #[serde(default)]
     client_policies: ClientPolicies,
@@ -103,6 +105,7 @@ impl From<&Realm> for Settings {
             acr_levels: realm.acr_levels.clone(),
             subgroup_attributes: realm.subgroup_attributes,
             account: realm.account.clone(),
+            admin: realm.admin.clone(),
             client_registration: realm.client_registration.clone(),
             client_policies: realm.client_policies.clone(),
             theme: realm.theme.clone(),
@@ -134,6 +137,7 @@ fn realm(row: &PgRow) -> OpResult<Realm> {
         acr_levels: settings.acr_levels,
         subgroup_attributes: settings.subgroup_attributes,
         account: settings.account,
+        admin: settings.admin,
         client_registration: settings.client_registration,
         client_policies: settings.client_policies,
         theme: settings.theme,

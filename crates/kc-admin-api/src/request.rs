@@ -21,7 +21,7 @@ use serde::Serialize;
 use crate::api::Requirement;
 use crate::auth::bearer::{Addressed, authenticate, bearer_token};
 use crate::auth::{
-    AdminAction, AdminActor, AdminArea, AdminTarget, AuthorizationContext, RoleAuthorizer,
+    AdminAction, AdminActor, AdminArea, AdminTarget, AuthorizationContext, RoleAuthorizer, step_up,
 };
 use crate::error::{AdminError, AdminErrorKind};
 use crate::escalation;
@@ -384,6 +384,7 @@ async fn authorized<P: Permission, S: Scope>(
         .map(|target| target.resolve(scope.target(), &params))
         .collect::<Result<Vec<_>, _>>()?;
     let authority = allowed(state, tx.as_ref(), &actor, P::ACTIONS, &targets, now).await?;
+    step_up::check(&actor, P::ACTIONS)?;
     Ok(Authorized {
         state: state.clone(),
         tenant,
@@ -538,6 +539,30 @@ impl<P> AdminRequest<P> {
         actions: &[AdminAction],
         target: AdminTarget,
     ) -> Result<(), AdminError> {
+        self.permitted(actions, target).await?;
+        step_up::check(&self.actor, actions)
+    }
+
+    /// Whether the actor may also perform `actions` on `target`; fails only when that cannot
+    /// be decided. A pending step-up does not count, since the answer only shapes what the
+    /// request shows.
+    pub(crate) async fn may(
+        &self,
+        actions: &[AdminAction],
+        target: AdminTarget,
+    ) -> Result<bool, AdminError> {
+        match self.permitted(actions, target).await {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == AdminErrorKind::Forbidden => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn permitted(
+        &self,
+        actions: &[AdminAction],
+        target: AdminTarget,
+    ) -> Result<(), AdminError> {
         allowed(
             &self.state,
             self.tx.as_ref(),
@@ -548,20 +573,6 @@ impl<P> AdminRequest<P> {
         )
         .await
         .map(|_| ())
-    }
-
-    /// Whether the actor may also perform `actions` on `target`; fails only when that cannot
-    /// be decided.
-    pub(crate) async fn may(
-        &self,
-        actions: &[AdminAction],
-        target: AdminTarget,
-    ) -> Result<bool, AdminError> {
-        match self.require(actions, target).await {
-            Ok(()) => Ok(true),
-            Err(error) if error.kind() == AdminErrorKind::Forbidden => Ok(false),
-            Err(error) => Err(error),
-        }
     }
 
     /// The issuer identifier of the request's realm, as in its tokens.

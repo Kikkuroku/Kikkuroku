@@ -1,6 +1,7 @@
 mod authorizer;
 pub(crate) mod bearer;
 mod role;
+pub(crate) mod step_up;
 
 use std::collections::BTreeSet;
 use std::error::Error;
@@ -11,6 +12,7 @@ use async_trait::async_trait;
 use std::collections::BTreeMap;
 
 use kc_core::AuthorizationFacts;
+use kc_model::realm::StepUpPolicy;
 use kc_model::{
     ClientId, GroupId, OrganizationAdmin, OrganizationId, RealmContext, TenantContext, Timestamp,
     UserId,
@@ -56,6 +58,16 @@ pub enum AdminAction {
     ManageMembership,
 }
 
+impl AdminAction {
+    /// Whether the action changes something, as opposed to reading.
+    pub const fn changes(self) -> bool {
+        match self {
+            Self::Query(_) | Self::View(_) => false,
+            Self::Administer | Self::Manage(_) | Self::MapRoles | Self::ManageMembership => true,
+        }
+    }
+}
+
 /// Which realms an actor's admin roles apply to, given the realm that issued its token.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Reach {
@@ -81,6 +93,9 @@ pub struct AdminActor {
     /// Organizations of the issuing realm the actor administers as a member.
     pub organizations: BTreeMap<OrganizationId, OrganizationAdmin>,
     pub ip_address: Option<IpAddr>,
+    /// The step-up the issuing realm asks before changes and the token's session lacks;
+    /// changes answer with its challenge while set.
+    pub pending_step_up: Option<StepUpPolicy>,
 }
 
 impl AdminActor {

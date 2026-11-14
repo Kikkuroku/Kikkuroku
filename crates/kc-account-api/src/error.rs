@@ -9,6 +9,7 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use kc_media::MediaType;
 use kc_model::{AcrValue, Refusals, Refused};
+use kc_oidc::step_up;
 use kc_oidc::{OAuthError, OAuthErrorKind};
 use kc_storage::{ErrorKind, StorageError};
 use schemars::JsonSchema;
@@ -30,17 +31,10 @@ mod detail {
         "the operation needs a more recent or stronger authentication";
 }
 
-/// `WWW-Authenticate` challenges (RFC 6750 section 3, RFC 9470 section 3).
+/// `WWW-Authenticate` challenges (RFC 6750 section 3).
 mod challenge {
     pub(super) const BEARER: &str = "Bearer";
     pub(super) const INVALID_TOKEN: &str = r#"Bearer error="invalid_token""#;
-    pub(super) const INSUFFICIENT_AUTHENTICATION: &str =
-        r#"Bearer error="insufficient_user_authentication""#;
-    pub(super) const MAX_AGE: &str = "max_age";
-    pub(super) const ACR_VALUES: &str = "acr_values";
-    pub(super) const PARAMETER_SEPARATOR: &str = ", ";
-    pub(super) const ASSIGNMENT: &str = "=";
-    pub(super) const QUOTE: &str = "\"";
 }
 
 /// A refused field as the problem lists it: its JSON path, the violation's message key, the
@@ -188,30 +182,8 @@ impl AccountError {
     /// The token's session lacks an authentication at most `max_age` old reaching `acr`, so
     /// the client has to obtain a new token after another login (RFC 9470).
     pub(crate) fn insufficient_authentication(max_age: Duration, acr: Option<&AcrValue>) -> Self {
-        let quoted = |name: &str, value: &str| {
-            [
-                name,
-                challenge::ASSIGNMENT,
-                challenge::QUOTE,
-                value,
-                challenge::QUOTE,
-            ]
-            .concat()
-        };
-        let parameters = [Some(quoted(
-            challenge::MAX_AGE,
-            &max_age.as_secs().to_string(),
-        ))]
-        .into_iter()
-        .chain([acr.map(|acr| quoted(challenge::ACR_VALUES, acr.as_str()))])
-        .flatten();
-        let header = [challenge::INSUFFICIENT_AUTHENTICATION.to_owned()]
-            .into_iter()
-            .chain(parameters)
-            .collect::<Vec<_>>()
-            .join(challenge::PARAMETER_SEPARATOR);
         Self(Box::new(Repr {
-            challenge: Some(header.into()),
+            challenge: Some(step_up::challenge(max_age, acr).into()),
             ..*Self::new(
                 AccountErrorKind::Unauthenticated,
                 detail::INSUFFICIENT_AUTHENTICATION,

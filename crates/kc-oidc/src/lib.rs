@@ -20,6 +20,7 @@ pub mod resource_set;
 mod restriction;
 mod scope;
 pub mod single_use;
+pub mod step_up;
 mod token;
 pub mod vocabulary;
 

@@ -22,6 +22,7 @@ Each realm sets these (admin API `/settings/sessions`, `/settings/tokens`, `/set
 | Authorization code | its lifespan, or its use | 1 minute |
 | Action link (e-mail) | issued by an administrator; by the user | 12 hours; 5 minutes |
 | Recent login for sensitive account operations (`account.reauthentication`) | — | 5 minutes |
+| Recent login for administrators' changes (`admin.step_up.reauthentication`) | — | none (not asked) |
 
 Rules that apply to every row:
 - **Expiry on every read:** a session's expiry is stored and checked whenever it is read. The purge job only deletes what has already expired ([m5](migration/m5-sessions-events.md)).

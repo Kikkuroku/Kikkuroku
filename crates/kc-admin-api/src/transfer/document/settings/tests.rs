@@ -157,6 +157,7 @@ fn members_are_named_as_the_vocabulary_names_them() {
         events: Some(EventSettingsRepresentation::read(&realm)),
         acr_levels: Some(AcrLevelsRepresentation::read(&realm)),
         account: Some(AccountSettingsRepresentation::read(&realm)),
+        admin: Some(AdminSettingsRepresentation::read(&realm)),
         locales: Some(LocaleSettingsRepresentation::read(&realm)),
         security_headers: Some(SecurityHeadersRepresentation::read(&realm)),
         oauth: Some(OAuthPoliciesRepresentation::read(&realm)),
@@ -182,6 +183,7 @@ fn members_are_named_as_the_vocabulary_names_them() {
         group::EVENTS,
         group::ACR_LEVELS,
         group::ACCOUNT,
+        group::ADMIN,
         group::LOCALES,
         group::SECURITY_HEADERS,
         group::OAUTH,
@@ -191,6 +193,17 @@ fn members_are_named_as_the_vocabulary_names_them() {
     ]);
     assert_eq!(members, named);
     assert!(SettingsDocument::default().is_empty());
+}
+
+#[test]
+fn admin_step_ups_travel_and_are_checked_as_their_endpoint_checks_them() {
+    let document = settings(&json!({"admin": {"stepUp": {"reauthenticationSeconds": 900}}}));
+    let source = document.clone().apply(realm()).unwrap();
+    assert_eq!(changed(&source).admin, document.admin);
+    let refused = settings(&json!({"admin": {"stepUp": {"reauthenticationSeconds": 0}}}))
+        .apply(realm())
+        .unwrap_err();
+    assert_eq!(paths(&refused), ["admin.stepUp.reauthenticationSeconds"]);
 }
 
 #[test]

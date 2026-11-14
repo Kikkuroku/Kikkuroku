@@ -95,6 +95,7 @@ pub const PORT: &str = "port";
 pub const AUTH: &str = "auth";
 pub const CLIENT_SECRET: &str = "clientSecret";
 pub const REAUTHENTICATION: &str = "reauthenticationSeconds";
+pub const STEP_UP: &str = "stepUp";
 pub const LEVEL: &str = "level";
 pub const STEPS: &str = "steps";
 pub const PROVIDER: &str = "provider";

@@ -17,7 +17,7 @@ use kc_storage::TenantTransaction;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::{AdminActor, AdminRole, Reach};
+use super::{AdminActor, AdminRole, Reach, step_up};
 use crate::admin_scope::admin_api_scope;
 use crate::error::AdminError;
 use crate::state::{AdminState, Tenancy};
@@ -172,6 +172,7 @@ async fn verify(
         roles,
         organizations,
         ip_address: None,
+        pending_step_up: step_up::pending(&realm, &active, now),
     })
 }
 

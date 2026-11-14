@@ -31,6 +31,7 @@ pub mod settings {
     pub const DEFAULT_GROUPS: &str = "default-groups";
     pub const EMAIL: &str = "email";
     pub const ACCOUNT: &str = "account";
+    pub const ADMIN: &str = "admin";
     pub const LOCALES: &str = "locales";
     pub const SECURITY_HEADERS: &str = "security-headers";
     pub const WEBAUTHN: &str = "webauthn";

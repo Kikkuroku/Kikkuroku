@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::error::Error;
 use std::fmt;
+use std::time::Duration;
 
 use axum::http::header::{CONTENT_TYPE, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
@@ -10,7 +11,8 @@ use kc_core::PasswordChangeError;
 use kc_core::security_log::Refusal;
 use kc_crypto::CryptoError;
 use kc_media::MediaType;
-use kc_model::{FieldPath, Invalid, Refusals, Refused, Violation};
+use kc_model::{AcrValue, FieldPath, Invalid, Refusals, Refused, Violation};
+use kc_oidc::step_up;
 use kc_oidc::{OAuthError, OAuthErrorKind};
 use kc_storage::{ErrorKind, StorageError};
 use schemars::JsonSchema;
@@ -31,6 +33,8 @@ mod detail {
     pub(super) const STORAGE_UNAVAILABLE: &str = "the storage is unavailable, retry later";
     pub(super) const INTERNAL: &str = "internal error";
     pub(super) const MEDIA_TYPE: &str = "expected application/json";
+    pub(super) const INSUFFICIENT_AUTHENTICATION: &str =
+        "the operation needs a more recent or stronger authentication";
 }
 
 /// `WWW-Authenticate` challenges (RFC 6750 section 3).
@@ -128,7 +132,7 @@ struct Repr {
     /// The message key of a refusal (a conflict); field errors carry their own.
     code: Option<String>,
     errors: Refusals,
-    challenge: Option<&'static str>,
+    challenge: Option<Cow<'static, str>>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -201,15 +205,28 @@ impl AdminError {
 
     pub(crate) fn missing_token() -> Self {
         Self(Box::new(Repr {
-            challenge: Some(challenge::BEARER),
+            challenge: Some(challenge::BEARER.into()),
             ..*Self::new(AdminErrorKind::Unauthenticated, detail::MISSING_TOKEN).0
         }))
     }
 
     pub(crate) fn invalid_token() -> Self {
         Self(Box::new(Repr {
-            challenge: Some(challenge::INVALID_TOKEN),
+            challenge: Some(challenge::INVALID_TOKEN.into()),
             ..*Self::new(AdminErrorKind::Unauthenticated, detail::INVALID_TOKEN).0
+        }))
+    }
+
+    /// The actor's session lacks an authentication at most `max_age` old reaching `acr`, so
+    /// the client has to obtain a new token after another login (RFC 9470).
+    pub(crate) fn insufficient_authentication(max_age: Duration, acr: Option<&AcrValue>) -> Self {
+        Self(Box::new(Repr {
+            challenge: Some(step_up::challenge(max_age, acr).into()),
+            ..*Self::new(
+                AdminErrorKind::Unauthenticated,
+                detail::INSUFFICIENT_AUTHENTICATION,
+            )
+            .0
         }))
     }
 
@@ -349,6 +366,7 @@ impl IntoResponse for AdminError {
         match self
             .0
             .challenge
+            .as_deref()
             .and_then(|challenge| HeaderValue::from_str(challenge).ok())
         {
             Some(challenge) => (

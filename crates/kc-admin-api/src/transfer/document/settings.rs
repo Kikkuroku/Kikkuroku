@@ -6,12 +6,12 @@ use serde::{Deserialize, Serialize};
 use super::RealmDocument;
 use super::applying::Applying;
 use crate::representation::settings::{
-    AccountSettingsRepresentation, AcrLevelsRepresentation, BruteForceRepresentation,
-    ClientPoliciesRepresentation, EventSettingsRepresentation, LocaleSettingsRepresentation,
-    LoginSettingsRepresentation, OAuthPoliciesRepresentation, OtpPolicyRepresentation,
-    PasswordPolicyRepresentation, SecurityHeadersRepresentation, SessionSettingsRepresentation,
-    SettingsGroup, ThemeSettingsRepresentation, TokenSettingsRepresentation,
-    UserProfileRepresentation, WebAuthnSettingsRepresentation,
+    AccountSettingsRepresentation, AcrLevelsRepresentation, AdminSettingsRepresentation,
+    BruteForceRepresentation, ClientPoliciesRepresentation, EventSettingsRepresentation,
+    LocaleSettingsRepresentation, LoginSettingsRepresentation, OAuthPoliciesRepresentation,
+    OtpPolicyRepresentation, PasswordPolicyRepresentation, SecurityHeadersRepresentation,
+    SessionSettingsRepresentation, SettingsGroup, ThemeSettingsRepresentation,
+    TokenSettingsRepresentation, UserProfileRepresentation, WebAuthnSettingsRepresentation,
 };
 use crate::vocabulary::document::{self as member, settings as group};
 
@@ -42,6 +42,8 @@ pub struct SettingsDocument {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<AccountSettingsRepresentation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admin: Option<AdminSettingsRepresentation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locales: Option<LocaleSettingsRepresentation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub security_headers: Option<SecurityHeadersRepresentation>,
@@ -71,6 +73,7 @@ impl SettingsDocument {
             events: changed(realm, pristine, EventSettingsRepresentation::read),
             acr_levels: changed(realm, pristine, AcrLevelsRepresentation::read),
             account: changed(realm, pristine, AccountSettingsRepresentation::read),
+            admin: changed(realm, pristine, AdminSettingsRepresentation::read),
             locales: changed(realm, pristine, LocaleSettingsRepresentation::read),
             security_headers: changed(realm, pristine, SecurityHeadersRepresentation::read),
             oauth: changed(realm, pristine, OAuthPoliciesRepresentation::read),
@@ -94,6 +97,7 @@ impl SettingsDocument {
             .then(group::EVENTS, replaced(self.events))
             .then(group::ACR_LEVELS, replaced(self.acr_levels))
             .then(group::ACCOUNT, replaced(self.account))
+            .then(group::ADMIN, replaced(self.admin))
             .then(group::LOCALES, replaced(self.locales))
             .then(group::SECURITY_HEADERS, replaced(self.security_headers))
             .then(group::OAUTH, replaced(self.oauth))
