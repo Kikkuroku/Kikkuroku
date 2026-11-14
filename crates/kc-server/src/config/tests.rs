@@ -416,6 +416,7 @@ fn management_and_telemetry_are_configurable() {
             ManagementConfig {
                 bind: SocketAddr::from(([127, 0, 0, 1], 9100)),
                 health_on_public_port: true,
+                metrics_token: None,
             }
         );
         assert_eq!(

@@ -3,10 +3,10 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use super::PublicUrl;
-use super::defaults;
+use super::{defaults, reference};
 use crate::tenancy::TenantResolution;
 use ipnet::IpNet;
-use kc_model::TenantName;
+use kc_model::{Secret, TenantName};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +79,10 @@ pub struct ManagementConfig {
     pub bind: SocketAddr,
     /// Also serves the health endpoints on the public port.
     pub health_on_public_port: bool,
+    /// The bearer token `/metrics` asks for; `None` serves metrics to anyone reaching the
+    /// listener. Health stays open for the platform's probes.
+    #[serde(default, deserialize_with = "reference::optional_secret")]
+    pub metrics_token: Option<Secret>,
 }
 
 /// How the server stops on `SIGTERM` or Ctrl-C.
@@ -106,6 +110,7 @@ impl Default for ManagementConfig {
         Self {
             bind: SocketAddr::from((defaults::BIND_ADDRESS, defaults::MANAGEMENT_PORT)),
             health_on_public_port: false,
+            metrics_token: None,
         }
     }
 }
