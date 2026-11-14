@@ -393,10 +393,34 @@ async fn the_openapi_document_and_swagger_ui_are_served_when_configured() {
         .await
         .unwrap();
     assert_eq!(page.status(), StatusCode::OK);
+    let policy = page.headers()[CONTENT_SECURITY_POLICY].to_str().unwrap();
+    assert!(
+        policy.contains("script-src 'self' https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/;")
+    );
+    assert!(!policy.contains("unsafe"), "{policy}");
     let html = page.into_body().collect().await.unwrap().to_bytes();
     let html = String::from_utf8(html.to_vec()).unwrap();
     assert!(html.contains("swagger-ui-bundle.js"));
-    assert!(html.contains("\"/admin/v1/openapi.json\""));
+    assert!(html.contains(r#"<script src="/admin/v1/swagger-ui.js"></script>"#));
+    let script = browsable
+        .app
+        .clone()
+        .oneshot(get("/admin/v1/swagger-ui.js"))
+        .await
+        .unwrap();
+    assert_eq!(script.status(), StatusCode::OK);
+    assert!(
+        script.headers()[CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/javascript")
+    );
+    let script = script.into_body().collect().await.unwrap().to_bytes();
+    assert!(
+        String::from_utf8(script.to_vec())
+            .unwrap()
+            .contains("\"/admin/v1/openapi.json\"")
+    );
     let (_, document) = browsable.send(get("/admin/v1/openapi.json")).await;
     assert_eq!(
         document["servers"][0]["url"],
