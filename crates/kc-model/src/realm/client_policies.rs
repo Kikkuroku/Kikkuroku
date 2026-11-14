@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::client::GrantType;
 use crate::duration::days;
+use crate::jwe::{ContentEncryptionAlgorithm, KeyManagementAlgorithm};
 use crate::names::{AcrValue, Alias, RoleName, ScopeName};
 use crate::realm::SignatureAlgorithm;
 use crate::serde_util;
@@ -183,6 +184,9 @@ pub enum Executor {
     ConfidentialClient,
     /// Authorization responses come as signed JWTs (JARM).
     SignedResponses,
+    /// Authorization requests, and token requests that start a grant of their own, name the
+    /// resource servers (RFC 8707) their tokens are for, so every token's `aud` is exactly those.
+    ResourceIndicators,
     /// Clients log out through the back channel; front-channel logout only when allowed.
     SecureLogout {
         #[serde(default)]
@@ -194,6 +198,16 @@ pub enum Executor {
         allowed: BTreeSet<SignatureAlgorithm>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         default: Option<SignatureAlgorithm>,
+    },
+    /// ID tokens, user info and request objects are encrypted only with these key management
+    /// (`alg`) and content encryption (`enc`) algorithms. A client whose request objects may be
+    /// encrypted with any algorithms gets the first of each with `autoConfigure`, and is refused
+    /// without it.
+    EncryptionAlgorithms {
+        key_management: BTreeSet<KeyManagementAlgorithm>,
+        content: BTreeSet<ContentEncryptionAlgorithm>,
+        #[serde(default)]
+        auto_configure: bool,
     },
     /// Client secrets expire `lifespan` (seconds) after registrations and updates first see
     /// them. Registrations and updates replace an expired secret; dynamic client updates also

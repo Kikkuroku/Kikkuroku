@@ -222,7 +222,15 @@
   when allowed), `pushed_requests`, `dpop`, `holder_of_key`, `request_objects`, `consent_required`,
   `full_scope_disabled`, `confidential_client`, `signed_responses` (JARM response modes),
   `secure_logout` (no front-channel logout URL unless allowed), `signing_algorithms`,
-  `secret_rotation`. Those with
+  `secret_rotation`, `resource_indicators` (authorization requests, and token requests that
+  start a grant of their own, name their resources with RFC 8707 `resource`, so every token's
+  `aud` is exactly those; codes and refresh tokens keep their authorization's resources, UMA
+  tickets their resource server, SAML requests their service provider; Keycloak has no such
+  executor), `encryption_algorithms`
+  (`keyManagement` and `content`: the only JWE `alg` and `enc` of the client's ID token, user
+  info and request object encryption; request objects open to any algorithms get the first
+  of each with `autoConfigure` and are refused without it; Keycloak has no such executor).
+  Those with
   `autoConfigure` set the client up when it is registered or updated; without it they refuse
   clients that are not.
 - **Where they apply:** dynamic registration and management, client creation and updates in the

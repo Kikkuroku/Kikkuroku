@@ -222,6 +222,7 @@ impl TokenEndpoint {
             grant: grant.grant_type(),
             dpop: ctx.dpop.is_some(),
             certificate: ctx.certificate.is_some(),
+            resources: !params.values(param::RESOURCE).is_empty(),
         };
         enforce(ctx.tx, ctx.realm, event).await?;
         Ok(grant)

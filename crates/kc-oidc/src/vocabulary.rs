@@ -227,6 +227,9 @@ pub mod client_policy {
         "the client policy requires JWT-secured authorization responses";
     pub const FRONTCHANNEL_LOGOUT: &str = "the client policy does not allow front-channel logout";
     pub const ALGORITHMS: &str = "the client policy does not allow the client's signing algorithms";
+    pub const RESOURCES: &str = "the client policy requires the resource parameter";
+    pub const ENCRYPTION: &str =
+        "the client policy does not allow the client's encryption algorithms";
 }
 
 /// Assertions presented as authorization grants (RFC 7523 section 2.1): what makes one invalid.

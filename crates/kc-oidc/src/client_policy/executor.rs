@@ -3,7 +3,9 @@ use kc_model::realm::Executor;
 
 use super::binding::{Authenticators, Dpop, HolderOfKey};
 use super::clients::{Algorithms, Confidential, Consent, NoFullScope, SignedResponses};
+use super::encryption::EncryptionAlgorithms;
 use super::requests::{Objects, Pkce, Pushed};
+use super::resources::ResourceIndicators;
 use super::rotation::SecretRotation;
 use super::uris::{SecureLogout, SecureUris};
 use super::{PolicyEvent, Setup};
@@ -31,6 +33,7 @@ pub(super) fn rule(executor: &Executor) -> Box<dyn PolicyExecutor + '_> {
         Executor::FullScopeDisabled { auto_configure } => Box::new(NoFullScope(*auto_configure)),
         Executor::ConfidentialClient => Box::new(Confidential),
         Executor::SignedResponses => Box::new(SignedResponses),
+        Executor::ResourceIndicators => Box::new(ResourceIndicators),
         Executor::SecureLogout { allow_frontchannel } => {
             Box::new(SecureLogout(*allow_frontchannel))
         }
@@ -46,6 +49,15 @@ pub(super) fn rule(executor: &Executor) -> Box<dyn PolicyExecutor + '_> {
         Executor::SigningAlgorithms { allowed, default } => Box::new(Algorithms {
             allowed,
             default: *default,
+        }),
+        Executor::EncryptionAlgorithms {
+            key_management,
+            content,
+            auto_configure,
+        } => Box::new(EncryptionAlgorithms {
+            key_management,
+            content,
+            auto_configure: *auto_configure,
         }),
     }
 }
