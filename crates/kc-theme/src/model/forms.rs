@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
 use kc_authn::{Duplicate, FormError, FormField, Message, Widget};
-use kc_model::{CredentialKind, StringMap};
+use kc_model::{CredentialKind, Email, StringMap};
 use serde::Serialize;
 
 use super::errors::ErrorModel;
-use super::fields::{field_models, label};
+use super::fields::{FieldModel, field_models, label};
 use super::{PageModel, key};
 
 impl<'a> PageModel<'a> {
@@ -14,6 +14,28 @@ impl<'a> PageModel<'a> {
         Self::WebAuthn {
             passkey,
             options,
+            message: key(message),
+        }
+    }
+
+    /// The form for a new e-mail address, and the one waiting for its link, when one is.
+    pub(super) fn update_email(
+        attributes: &'a [FormField],
+        pending: Option<&'a Email>,
+        message: Option<Message>,
+        errors: &'a [FormError],
+        messages: &StringMap,
+    ) -> Self {
+        Self::UpdateEmail {
+            attributes: attributes
+                .iter()
+                .map(|field| FieldModel::of(field, attributes, messages, false))
+                .collect(),
+            errors: errors
+                .iter()
+                .map(|error| ErrorModel::of(error, attributes, messages))
+                .collect(),
+            pending: pending.map(Email::as_str),
             message: key(message),
         }
     }

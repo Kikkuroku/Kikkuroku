@@ -98,6 +98,7 @@ pub mod message {
     pub const IDENTITY_PROVIDER_FAILED: &str = "identityProviderAuthenticationFailedMessage";
     pub const INVALID_WEBAUTHN: &str = "webauthn-error-auth-verification";
     pub const WEBAUTHN_UNAVAILABLE: &str = "webauthn-error-api-get";
+    pub const UNREVIEWED_CLIENT: &str = "consentUnreviewedClient";
     pub const WEBAUTHN_REGISTRATION_FAILED: &str = "webauthn-error-register-verification";
     pub const WEBAUTHN_ALREADY_REGISTERED: &str = "webauthn-error-api-invalid-state";
     pub const AUTHENTICATOR_NOT_ALLOWED: &str = "webauthn-error-registration-not-allowed";

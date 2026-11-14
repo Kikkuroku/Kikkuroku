@@ -62,6 +62,7 @@
   "invalidPasswordRegexPatternMessage": "The password does not match the required pattern.",
   "consentTitle": "Grant access",
   "consentIntro": "{0} wants to access:",
+  "consentUnreviewedClient": "No administrator has reviewed this application: it registered itself. Allow it access only if you trust it.",
   "doAccept": "Allow",
   "doDeny": "Deny",
   "access-denied": "Access denied.",
