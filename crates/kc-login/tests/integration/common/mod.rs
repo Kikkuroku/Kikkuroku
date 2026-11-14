@@ -5,7 +5,7 @@ use kc_authn::Form;
 use kc_authn::vocabulary::field;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
-use kc_login::{Browser, Login, LoginService, Outcome, Posted};
+use kc_login::{Browser, Login, LoginService, Navigation, Outcome, Posted};
 use kc_model::{
     AuthenticationSessionId, Client, ClientId, Credential, CredentialData, CredentialId, GrantType,
     Locale, OidcSettings, Quotas, Realm, RealmId, Secret, Tenant, TenantId, User, UserId,
@@ -246,6 +246,7 @@ impl Fixture {
             locale: jar.locale.as_ref(),
             client_certificate: None,
             quotas: Quotas::default(),
+            navigation: Navigation::default(),
         })
         .await;
         tx.commit().await.unwrap();

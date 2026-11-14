@@ -3,17 +3,19 @@ use std::fmt;
 use std::net::{IpAddr, SocketAddr};
 
 use axum::extract::{ConnectInfo, FromRequestParts, Path};
+use axum::http::HeaderMap;
 use axum::http::header::{HOST, USER_AGENT};
 use axum::http::request::Parts;
 use chrono::Utc;
 use kc_crypto::x509::CertificateChain;
+use kc_login::Navigation;
 use kc_model::{ClientAddress, Realm, RealmName, ResolvedTenant, Tenant, UserAgent};
 use kc_oidc::Issuer;
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use kc_storage::{StorageResult, TenantTransaction};
 
 use crate::error::ApiError;
-use crate::paths::param;
+use crate::paths::{fetch_metadata, param};
 use crate::routes::oidc::bearer;
 use crate::state::AppState;
 use crate::telemetry;
@@ -29,6 +31,7 @@ pub struct RealmRequest {
     pub(crate) user_agent: Option<UserAgent>,
     /// The TLS client certificate chain a trusted proxy passed on.
     pub(crate) client_certificate: Option<CertificateChain>,
+    pub(crate) navigation: Navigation,
 }
 
 impl FromRequestParts<AppState> for RealmRequest {
@@ -94,7 +97,19 @@ impl FromRequestParts<AppState> for RealmRequest {
             ip_address,
             user_agent,
             client_certificate,
+            navigation: navigation(&parts.headers),
         })
+    }
+}
+
+/// A navigation unless the fetch metadata says the browser loads the answer into a page.
+fn navigation(headers: &HeaderMap) -> Navigation {
+    match headers
+        .get(fetch_metadata::DEST)
+        .and_then(|value| value.to_str().ok())
+    {
+        None | Some(fetch_metadata::DOCUMENT) => Navigation::TopLevel,
+        Some(_) => Navigation::Embedded,
     }
 }
 

@@ -25,6 +25,6 @@ pub use identity::{SsoCookie, sso_session};
 pub use logout::{BrowserIdentity, Logout, LogoutConfirmation, LogoutOutcome};
 pub use mail::{Mail, MailKind};
 pub use restart::RestartToken;
-pub use service::{Browser, Cookies, Identity, Login, LoginService, Outcome};
+pub use service::{Browser, Cookies, Identity, Login, LoginService, Navigation, Outcome};
 pub use step::{FormToken, Posted, Step};
 pub use upstream::{BackchannelLogout, BrokerLogoutState};

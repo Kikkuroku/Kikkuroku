@@ -22,7 +22,7 @@ use url::Url;
 use crate::error::LoginResult;
 use crate::identity::sso_session;
 use crate::saml;
-use crate::service::{Browser, LoginService};
+use crate::service::{Browser, LoginService, Navigation};
 use crate::vocabulary::{LOGOUT_CONFIRMATION_TOKEN_TYPE, event_detail};
 
 /// The logout confirmation form's token: the request's parameters and the session it ends,
@@ -148,7 +148,8 @@ impl Logout {
 
 impl LoginService {
     /// Handles an RP-initiated logout request: ends the browser's session without asking when
-    /// the request's `id_token_hint` names it, else asks the user first. `registry` completes
+    /// the request's `id_token_hint` names it and the browser navigated here, else asks the user
+    /// first. `registry` completes
     /// the endpoint context; logout maps no claims.
     pub async fn log_out(
         &self,
@@ -169,8 +170,10 @@ impl LoginService {
         )
         .await?;
         match request.decide(sso.map(|(session, _)| session.id)) {
-            LogoutDecision::LogOut(session) => self.end(browser, &ctx, request, session).await,
-            LogoutDecision::Confirm(session) => Ok(Logout {
+            LogoutDecision::LogOut(session) if browser.navigation == Navigation::TopLevel => {
+                self.end(browser, &ctx, request, session).await
+            }
+            LogoutDecision::LogOut(session) | LogoutDecision::Confirm(session) => Ok(Logout {
                 outcome: LogoutOutcome::Confirm {
                     confirmation: confirmation(&browser.issuer, browser.realm, session, params)?,
                 },
@@ -227,6 +230,9 @@ impl LoginService {
         received: &Received,
         saml_endpoint: &str,
     ) -> LoginResult<Logout> {
+        if browser.navigation == Navigation::Embedded {
+            return Ok(Logout::error(Message::InvalidRequest));
+        }
         let Some((client, request)) =
             saml::logout_request(browser, received, saml_endpoint).await?
         else {

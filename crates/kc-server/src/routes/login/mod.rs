@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use kc_crypto::KeyRing;
 use kc_crypto::x509::Certificate;
+use kc_login::Navigation;
 use kc_model::{Locale, Organization, Quotas, Realm, Timestamp, UserAgent};
 
 use super::cookies::CookieScope;
@@ -50,4 +51,5 @@ pub(super) struct Site {
     quotas: Quotas,
     /// The organization whose theme the pages show, over the realm's.
     brand: Option<Organization>,
+    navigation: Navigation,
 }

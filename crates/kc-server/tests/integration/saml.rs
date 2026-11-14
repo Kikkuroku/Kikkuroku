@@ -26,6 +26,8 @@ use url::Url;
 
 use crate::common::complete_profile;
 
+/// Fetch metadata: what the browser loads the answer into.
+const SEC_FETCH_DEST: &str = "sec-fetch-dest";
 const ENDPOINT: &str = "/t/acme/realms/main/protocol/saml";
 const DISCOVERY: &str = "/t/acme/realms/main/.well-known/openid-configuration";
 const ENTITY: &str = "https://sp.example/metadata";
@@ -490,6 +492,17 @@ async fn logouts_tell_saml_providers_through_the_browser() {
 
 /// A logout request of the provider for `name_id`'s session `index`, over HTTP-Redirect.
 async fn logout_requested(app: &Router, name_id: &str, index: &str, cookies: &str) -> Answer {
+    logout_loaded(app, name_id, index, cookies, None).await
+}
+
+/// [`logout_requested`] as the browser loads it into `dest` (`Sec-Fetch-Dest`), when given.
+async fn logout_loaded(
+    app: &Router,
+    name_id: &str,
+    index: &str,
+    cookies: &str,
+    dest: Option<&str>,
+) -> Answer {
     let xml = format!(
         "<samlp:LogoutRequest xmlns:samlp=\"{PROTOCOL}\" xmlns:saml=\"{ASSERTION}\" \
          ID=\"_logout\" Version=\"2.0\" IssueInstant=\"2026-10-28T12:00:00Z\">\
@@ -498,14 +511,12 @@ async fn logout_requested(app: &Router, name_id: &str, index: &str, cookies: &st
     );
     let message = base64(&compress_to_vec(xml.as_bytes(), DEFLATE_LEVEL));
     let query = encoded(&[("SAMLRequest", &message), ("RelayState", "back")]);
-    send(
-        app,
-        Request::get(format!("{ENDPOINT}?{query}"))
-            .header(COOKIE, cookies)
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await
+    let request = Request::get(format!("{ENDPOINT}?{query}")).header(COOKIE, cookies);
+    let request = match dest {
+        Some(dest) => request.header(SEC_FETCH_DEST, dest),
+        None => request,
+    };
+    send(app, request.body(Body::empty()).unwrap()).await
 }
 
 #[tokio::test]
@@ -609,6 +620,13 @@ async fn unsigned_or_stray_logout_messages_leave_other_sessions_alone() {
                 .contains("SAMLResponse")
         }
     };
+
+    let embedded = logout_loaded(app, "jane", &index, &jar.join("; "), Some("image")).await;
+    assert!(!clears_identity(&embedded), "{:?}", embedded.cookies);
+    assert!(
+        alive("_after_embedded").await,
+        "a logout request loaded into a page ends nothing"
+    );
 
     let elsewhere = logout_requested(app, "jane", &index, "").await;
     assert!(elsewhere.location.is_some(), "{}", elsewhere.body);

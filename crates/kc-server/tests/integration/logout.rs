@@ -30,6 +30,8 @@ use tokio::sync::mpsc;
 use tower::ServiceExt;
 use url::Url;
 
+/// Fetch metadata: what the browser loads the answer into.
+const SEC_FETCH_DEST: &str = "sec-fetch-dest";
 const PROTOCOL: &str = "/t/acme/realms/main/protocol/openid-connect";
 const CONFIRM: &str = "/t/acme/realms/main/login-actions/logout";
 const ISSUER: &str = "http://localhost:8080/t/acme/realms/main";
@@ -320,6 +322,50 @@ async fn hinted_logout_redirects_with_state_and_clears_the_cookie() {
         format!("{LOGGED_OUT}?state={STATE}")
     );
     assert!(clears_identity(&response));
+    assert_eq!(refresh(&app, &browser).await, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn hinted_logouts_loaded_into_a_page_ask_for_confirmation() {
+    let app = server(OidcSettings::default(), ServerConfig::default()).await;
+    let browser = sign_in(&app).await;
+    let query = encoded(&[
+        (param::ID_TOKEN_HINT, &browser.id_token),
+        (param::POST_LOGOUT_REDIRECT_URI, LOGGED_OUT),
+    ]);
+
+    let embedded = send(
+        &app,
+        Request::get(format!("{PROTOCOL}/logout?{query}"))
+            .header(COOKIE, &browser.cookies)
+            .header(SEC_FETCH_DEST, "image")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+
+    assert_eq!(embedded.status, StatusCode::OK, "{}", embedded.body);
+    assert!(
+        unescaped(&embedded.body).contains(&format!(r#"action="{ISSUER}/login-actions/logout""#))
+    );
+    assert!(!clears_identity(&embedded));
+    assert_eq!(refresh(&app, &browser).await, StatusCode::OK);
+
+    let navigated = send(
+        &app,
+        Request::get(format!("{PROTOCOL}/logout?{query}"))
+            .header(COOKIE, &browser.cookies)
+            .header(SEC_FETCH_DEST, "document")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(
+        navigated.status,
+        StatusCode::SEE_OTHER,
+        "{}",
+        navigated.body
+    );
     assert_eq!(refresh(&app, &browser).await, StatusCode::BAD_REQUEST);
 }
 
