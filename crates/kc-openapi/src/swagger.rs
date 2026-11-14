@@ -39,7 +39,7 @@ mod tests {
         assert!(!page.contains("<script>"), "no inline script");
         let dist = openapi::SWAGGER_UI_DIST.trim_start_matches(REMOTE);
         let remote: Vec<&str> = page.split(REMOTE).skip(1).collect();
-        assert!(!remote.is_empty());
+        assert_ne!(remote.len(), 0);
         assert!(remote.iter().all(|url| url.starts_with(dist)));
         assert!(swagger_ui_policy().contains(openapi::SWAGGER_UI_DIST));
         assert!(!swagger_ui_policy().contains("unsafe"));
