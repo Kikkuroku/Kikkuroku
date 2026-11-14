@@ -81,7 +81,11 @@ impl Component {
             name,
             loaded: Arc::new(Loaded {
                 installation,
-                usage: schema(metadata.usage_schema)?,
+                usage: metadata
+                    .usage_schema
+                    .as_deref()
+                    .map(SettingsSchema::parse_usage)
+                    .transpose()?,
                 declared_name: metadata.name,
                 version: metadata.version,
                 pre,
