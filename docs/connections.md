@@ -11,6 +11,8 @@ Outbound connections whose address a realm administrator or a client sets go onl
 | Public (`http.bind`, 8080) | Browsers, clients and the admin and account APIs | Plain HTTP behind a TLS-terminating proxy; forwarded headers believed from `http.proxies.trusted` only; realms refuse plain HTTP from external clients ([m21](migration/m21-ha.md)) |
 | Management (`management.bind`, 9000) | Health and Prometheus metrics | Plain and unauthenticated; the Helm chart's network policy limits it to `networkPolicy.managementFrom` |
 
+The chart's `networkPolicy.egress`, when set, is the only way out of the server's pods: it lists DNS, the database and the servers below that a deployment uses, and every other connection is refused.
+
 ## Outbound, set by the operator
 
 | Destination | Setting | Protocol | Docs |
