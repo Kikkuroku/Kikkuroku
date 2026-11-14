@@ -23,6 +23,7 @@ pub(crate) mod param {
 /// outside every tenant.
 pub(crate) const OPENAPI: &str = "/admin/v1/openapi.json";
 pub(crate) const SWAGGER_UI: &str = "/admin/v1/swagger-ui";
+pub(crate) const SWAGGER_UI_INIT: &str = "/admin/v1/swagger-ui.js";
 pub(crate) const DOCUMENT_SCHEMA: &str = "/admin/v1/realm-document.schema.json";
 pub(crate) const ACCOUNT_OPENAPI: &str = "/account/v1/openapi.json";
 

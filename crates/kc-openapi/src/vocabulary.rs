@@ -22,8 +22,12 @@ pub mod openapi {
     pub const ETAG_DESCRIPTION: &str = "The version of the representation, for If-Match";
     pub const IF_MATCH_DESCRIPTION: &str =
         "Apply the change only while the resource is at one of these versions (ETag), else 412";
-    /// Replaced by the document's URL in the Swagger UI page.
+    /// Replaced by the document's URL in the Swagger UI script.
     pub const DOCUMENT_URL_MARKER: &str = "__DOCUMENT_URL__";
+    /// Replaced by the Swagger UI script's URL in its page.
+    pub const INIT_URL_MARKER: &str = "__INIT_URL__";
+    /// Where the Swagger UI page loads Swagger UI from.
+    pub const SWAGGER_UI_DIST: &str = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/";
 }
 
 /// JSON Schema and OpenAPI keywords the document is shaped with.
