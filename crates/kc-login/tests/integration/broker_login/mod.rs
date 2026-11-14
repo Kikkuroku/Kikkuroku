@@ -1165,14 +1165,9 @@ async fn token_requests_carry_the_providers_extra_parameters() {
 #[tokio::test]
 async fn logins_through_the_provider_pass_max_age_on_and_take_its_authentication_time() {
     let earlier = (Utc::now() - TimeDelta::hours(2)).timestamp();
-    let f = Fixture::new(upstream_user(json!({
-        "sub": "u-1",
-        "preferred_username": "max",
-        "email": "max@corp.example",
-        "email_verified": true,
-        "auth_time": earlier,
-    })))
-    .await;
+    let mut claims = complete("u-1", "max", "max@corp.example");
+    claims["auth_time"] = json!(earlier);
+    let f = Fixture::new(upstream_user(claims)).await;
     let started = f
         .authorize_with(
             &Jar::default(),
