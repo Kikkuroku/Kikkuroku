@@ -82,6 +82,12 @@ allowed_networks = ["10.20.0.0/16", "fd00:20::/48"]
   resolve the name itself.
 - SMTP connects to the first allowed address of the host; LDAP to the first that answers. Both
   verify the server's certificate for the configured host name, not the address.
+- `outbound.plaintext = "refused"` (`KC_OUTBOUND__PLAINTEXT=refused`) keeps realms from
+  reaching their SMTP servers without TLS (`encryption: none`) and their directories over
+  `ldap://` without StartTLS. Such settings then fail when the sender or the directory is set
+  up, so a connection test reports them, and nothing goes out in the clear: no mail with its
+  links, no bind password, no user's password checked by a bind. The default, `allowed`,
+  leaves it to the realms, as Keycloak does (OWASP ASVS 12.3).
 - Operator-configured destinations are not confined: the event webhook, the backchannel
   authentication channel, component registries and the key encryption services.
 - Components keep their own setting (`components.private_networks`); realms' components never

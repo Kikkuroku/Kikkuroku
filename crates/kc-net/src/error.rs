@@ -7,6 +7,8 @@ pub enum UnreachableKind {
     Unresolved,
     /// It resolves only to addresses the server may not reach.
     Refused,
+    /// The connection would not be encrypted, which the server refuses.
+    Unencrypted,
 }
 
 /// A host the server does not connect to.
@@ -20,6 +22,7 @@ pub struct Unreachable {
 enum Cause {
     Unresolved(io::Error),
     Refused,
+    Unencrypted,
 }
 
 impl Unreachable {
@@ -37,11 +40,19 @@ impl Unreachable {
         }
     }
 
+    pub(crate) fn unencrypted(host: &str) -> Self {
+        Self {
+            host: host.to_owned(),
+            cause: Cause::Unencrypted,
+        }
+    }
+
     #[must_use]
     pub fn kind(&self) -> UnreachableKind {
         match self.cause {
             Cause::Unresolved(_) => UnreachableKind::Unresolved,
             Cause::Refused => UnreachableKind::Refused,
+            Cause::Unencrypted => UnreachableKind::Unencrypted,
         }
     }
 }
@@ -55,6 +66,11 @@ impl fmt::Display for Unreachable {
                 "{} resolves to no address the server may reach",
                 self.host
             ),
+            Cause::Unencrypted => write!(
+                f,
+                "{} would be reached without encryption, which the server refuses",
+                self.host
+            ),
         }
     }
 }
@@ -63,7 +79,7 @@ impl error::Error for Unreachable {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match &self.cause {
             Cause::Unresolved(error) => Some(error),
-            Cause::Refused => None,
+            Cause::Refused | Cause::Unencrypted => None,
         }
     }
 }
