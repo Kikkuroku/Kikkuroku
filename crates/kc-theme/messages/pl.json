@@ -60,6 +60,8 @@
   "invalidPasswordContextWordMessage": "Hasło nie może zawierać słów organizacji.",
   "invalidPasswordBreachedMessage": "To hasło wyciekło w jednym z naruszeń danych. Wybierz inne.",
   "invalidPasswordRegexPatternMessage": "Hasło nie pasuje do wymaganego wzorca.",
+  "invalidPasswordHistoryMessage": "Użyj hasła innego niż ostatnie {0}.",
+  "invalidPasswordCurrentMessage": "Użyj hasła innego niż obecne.",
   "consentTitle": "Udziel dostępu",
   "consentIntro": "{0} prosi o dostęp do:",
   "consentUnreviewedClient": "Żaden administrator nie sprawdził tej aplikacji: zarejestrowała się sama. Zezwól jej na dostęp tylko wtedy, gdy jej ufasz.",

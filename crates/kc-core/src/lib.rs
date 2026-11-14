@@ -41,8 +41,8 @@ pub use holders::{
 };
 pub use keys::{Rotation, active_keys_lost, imported_key, new_key, priority_above, rotation};
 pub use password_change::{
-    PasswordChange, PasswordChangeError, change_password, hash_password, import_password_hash,
-    password_expired,
+    ChosenBy, PasswordChange, PasswordChangeError, change_password, hash_password,
+    import_password_hash, password_expired,
 };
 pub use password_check::{PasswordSubject, PasswordVerdict, UncheckedRule, check_password};
 pub use password_policy::{PolicyViolation, password_violations};

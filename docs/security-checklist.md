@@ -137,7 +137,7 @@ Not applicable: 4.3.1, 4.3.2, 4.4.1–4.4.4 (no GraphQL, no WebSocket).
 | 5.1.1 | Met | Upload kinds and sizes are documented (m7-browser-login, m15-organizations, m24). | |
 | 5.2.1–5.2.3 | Met | Images 2 MiB, modules 8 MiB, documents 16 MiB; an image's type must match its first bytes; SAML messages inflate within a limit. | `images_must_be_what_their_content_type_says_and_small_enough`; `uploads_must_be_components_within_the_limit`; `extensions::transfer::documents_beyond_the_server_s_limit_are_refused`; `binding::malformed_redirect_queries_are_refused` |
 | 5.3.1, 5.3.2 | Met | Uploads live in the database and are served as data, by name from a map; no user file names. | |
-| 5.4.1 | Partly | Served files carry their media type but no `Content-Disposition`. | |
+| 5.4.1 | Met | No user file name is used: uploads are stored under their digest and served under the server's names (a theme's asset names, the image slots). Nothing is offered as a download: images are shown inline with their media type, `nosniff` and a sandboxing policy, and realm documents are API answers. | `login_pages_show_the_realm_s_logo_and_panel_picture_from_its_resources` |
 | 5.4.3 | Not met | Uploaded images and modules are not scanned for malware. | |
 
 Not applicable: 5.4.2.
@@ -158,13 +158,13 @@ Not applicable: 5.4.2.
 | 6.3.2 | Met | No built-in accounts; the first administrator comes from configuration. | `http::bootstrap_gives_administrators_a_way_in` |
 | 6.3.3 | Met by configuration | Second factors through flows and required actions. | `otp_users_need_a_second_factor` |
 | 6.3.4 | Met | One list of pathways ([authentication.md](authentication.md)); what is not implemented is named, and the gaps between pathways are its open items. | |
-| 6.4.1 | Partly | Admin-set temporary passwords do not expire; admin-issued action links last 12 hours. | |
+| 6.4.1 | Met | The server generates no initial passwords. A temporary one an administrator sets signs nobody in until the user chose another, which may not be the same, so it never becomes the lasting password; admin-issued action links last 12 hours. | `users_choosing_a_password_may_not_keep_the_current_one`; `update_password_enforces_confirmation_and_policy` |
 | 6.4.2 | Met | No hints or secret questions. | |
 | 6.4.3, 6.4.4 | Met | The default reset-credentials flow asks a user with a second factor for it (a code, a security key or a recovery code) after the e-mailed link and before the new password; it never removes the factor. Losing every factor needs an administrator. | `reset_credentials::users_with_a_second_factor_prove_it_before_choosing_a_password`; `mail_flows::resets_ask_for_the_second_factor_before_a_new_password` |
 | 6.5.1, 6.5.4 | Met | TOTP codes are single-use unless the realm allows reuse; recovery codes are single-use, 136 bits. | `otp::totp_codes_are_single_use_unless_reusable`; `recovery_codes::codes_are_shown_once_and_stored_after_confirmation` |
 | 6.5.2 | Met | Recovery codes have 136 bits, so SHA-256 stores them; Argon2 for each of a user's codes would cost twelve password hashes per attempt. | `codes_are_grouped_unique_and_verify_loosely` |
 | 6.5.3 | Met | The operating system's random generator (aws-lc-rs). | |
-| 6.5.5 | Partly | TOTP accepts one step ahead by default (about 90 seconds). | |
+| 6.5.5 | Met by configuration | A TOTP code is accepted in its 30-second step and one step either side (`look_ahead_window`, 1 by default), so at most 90 seconds, and once only unless the realm allows reuse; realms set the period and the window (0 leaves the code its own step). | `otp::totp_codes_are_single_use_unless_reusable` |
 | 6.6.2 | Met | Backchannel decisions are bound to their request. | `backchannel_requests_poll_until_the_device_decides` |
 | 6.8.1–6.8.3 | Met | Links keyed by provider and subject; provider tokens and assertions verified, signed, bound to the login's request. | `first_login::accounts_linked_to_another_identity_of_the_provider_are_refused`; `signed::tests::symmetric_and_unsigned_tokens_are_refused`; `sign_on::assertions_naming_no_request_are_refused_whatever_wraps_them` |
 | 6.8.4 | Partly | The provider's `acr`, `amr` and `auth_time` are not carried; the flow's own level counts. | |

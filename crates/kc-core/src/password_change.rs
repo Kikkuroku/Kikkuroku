@@ -13,10 +13,21 @@ use crate::breached_passwords::{BreachedPasswords, breach_violation};
 use crate::password_policy::{PolicyViolation, password_violations};
 use crate::password_work::password_work;
 
+/// Who chooses a new password.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChosenBy {
+    /// The user, who may not keep the current password, so that one an administrator set
+    /// does not stay.
+    User,
+    /// An administrator, or an import.
+    Administrator,
+}
+
 /// How a new password is checked and hashed.
 #[derive(Clone, Copy)]
 pub struct PasswordChange<'a> {
     pub policy: &'a PasswordPolicy,
+    pub chosen_by: ChosenBy,
     pub hashing: PasswordHashing,
     /// What the current and previous hashes are checked with.
     pub verifiers: &'a HashVerifiers,
@@ -29,6 +40,7 @@ impl fmt::Debug for PasswordChange<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PasswordChange")
             .field("policy", self.policy)
+            .field("chosen_by", &self.chosen_by)
             .field("hashing", &self.hashing)
             .field("now", &self.now)
             .finish_non_exhaustive()
@@ -37,7 +49,8 @@ impl fmt::Debug for PasswordChange<'_> {
 
 /// Makes `password` the password of `user` when the realm's policy accepts it, including its
 /// history (the new password may not be the current one or one of the previous `history - 1`)
-/// and, when it asks, breaches. The password credential's `created_at` becomes `now`, which is what
+/// and, when it asks, breaches. A user may not keep the current password even without a
+/// history. The password credential's `created_at` becomes `now`, which is what
 /// `expire_after` counts from, and the replaced hash joins the history. Argon2 runs on the
 /// blocking thread pool.
 ///
@@ -54,17 +67,8 @@ pub async fn change_password(
         return Ok(Err(violations));
     }
     let stored = StoredPasswords::load(tx, user).await?;
-    if let Some(limit) = change.policy.history
-        && reused(
-            change.verifiers.clone(),
-            stored.recent(limit),
-            password.to_owned(),
-        )
-        .await?
-    {
-        return Ok(Err(vec![PolicyViolation::Reused {
-            history: limit.get(),
-        }]));
+    if let Some(reuse) = reuse(&change, &stored, password).await? {
+        return Ok(Err(vec![reuse]));
     }
     if let Some(breached) = breach_violation(change.policy, change.breaches, password).await {
         return Ok(Err(vec![breached]));
@@ -247,6 +251,34 @@ fn history_hashes(credential: &Credential) -> Vec<SecretHash> {
         CredentialData::PasswordHistory(hashes) => hashes.clone(),
         _ => Vec::new(),
     }
+}
+
+/// The violation of `password` repeating a password `change` may not repeat: one of the
+/// policy's history, else, for a user, the current one.
+async fn reuse(
+    change: &PasswordChange<'_>,
+    stored: &StoredPasswords,
+    password: &str,
+) -> Result<Option<PolicyViolation>, CryptoError> {
+    let (limit, violation) = match (change.policy.history, change.chosen_by) {
+        (Some(limit), _) => (
+            limit,
+            PolicyViolation::Reused {
+                history: limit.get(),
+            },
+        ),
+        (None, ChosenBy::User) => (NonZeroU32::MIN, PolicyViolation::Current),
+        (None, ChosenBy::Administrator) => return Ok(None),
+    };
+    let previous = stored.recent(limit);
+    if previous.is_empty() {
+        return Ok(None);
+    }
+    Ok(
+        reused(change.verifiers.clone(), previous, password.to_owned())
+            .await?
+            .then_some(violation),
+    )
 }
 
 fn to_usize(count: u32) -> usize {

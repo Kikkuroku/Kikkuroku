@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use kc_core::{
-    PasswordChange, PasswordChangeError, PolicyViolation, change_password, password_violations,
-    password_work,
+    ChosenBy, PasswordChange, PasswordChangeError, PolicyViolation, change_password,
+    password_violations, password_work,
 };
 use kc_crypto::PasswordHashing;
 use kc_federation::{FederationErrorKind, PasswordHandling};
@@ -135,6 +135,7 @@ impl RequiredActionProvider for UpdatePassword {
         }
         let change = PasswordChange {
             policy: &ctx.flow.realm.credentials.password,
+            chosen_by: ChosenBy::User,
             hashing: PasswordHashing::default(),
             verifiers: ctx.flow.verifiers,
             breaches: ctx.flow.breaches,
