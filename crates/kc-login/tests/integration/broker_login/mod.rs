@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
+use chrono::{TimeDelta, Utc};
 use kc_authn::vocabulary::field;
 use kc_authn::{Duplicate, Form, FormError, Message, Page};
 use kc_broker::testkit::{FakeClientCheck, FakeIdp};
@@ -544,6 +544,20 @@ impl Fixture {
             .unwrap();
         tx.rollback().await.unwrap();
         sessions.into_iter().map(|session| session.broker).collect()
+    }
+
+    async fn authenticated_at_of(&self, user: UserId) -> Vec<i64> {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let sessions = tx
+            .user_sessions()
+            .list_for_user(self.realm.context(), user, Utc::now())
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        sessions
+            .into_iter()
+            .map(|session| session.authenticated_at.timestamp())
+            .collect()
     }
 
     async fn linked_user(&self, subject: &str) -> Option<UserId> {
@@ -1146,4 +1160,34 @@ async fn token_requests_carry_the_providers_extra_parameters() {
         "a code expected, got {:?}",
         done.outcome
     );
+}
+
+#[tokio::test]
+async fn logins_through_the_provider_pass_max_age_on_and_take_its_authentication_time() {
+    let earlier = (Utc::now() - TimeDelta::hours(2)).timestamp();
+    let mut claims = complete("u-1", "max", "max@corp.example");
+    claims["auth_time"] = json!(earlier);
+    let f = Fixture::new(upstream_user(claims)).await;
+    let started = f
+        .authorize_with(
+            &Jar::default(),
+            &[(param::IDP_HINT, ALIAS), (param::MAX_AGE, "600")],
+        )
+        .await;
+    let location = match &started.outcome {
+        Outcome::Redirect(location) => Some(location.clone()),
+        _ => None,
+    };
+    let location = location.unwrap();
+    assert!(
+        location
+            .query_pairs()
+            .any(|(name, value)| name == param::MAX_AGE && value == "600"),
+        "{location}"
+    );
+    let answer = f.idp.sign_in(&location, "u-1").await;
+    let done = f.callback(&Jar::default().absorb(&started), &answer).await;
+    assert!(code(&done).is_some(), "{:?}", done.outcome);
+    let user = f.linked_user("u-1").await.unwrap();
+    assert_eq!(f.authenticated_at_of(user).await, [earlier]);
 }

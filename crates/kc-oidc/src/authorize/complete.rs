@@ -40,6 +40,8 @@ pub struct Completion<'a> {
     pub user_session_notes: &'a StringMap,
     /// Hash of the single sign-on cookie's secret, which a new user session stores.
     pub browser: &'a SecretHash,
+    /// When the login authenticated the user: `now`, or earlier when an identity provider did.
+    pub authenticated_at: Timestamp,
     pub now: Timestamp,
 }
 
@@ -91,7 +93,7 @@ pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserS
                 ..sso
                     .clone()
                     .refreshed(now, expires_at)
-                    .signed_in(completion.sign_in.clone(), now)
+                    .signed_in(completion.sign_in.clone(), completion.authenticated_at)
             })
             .await?)
     } else {
@@ -116,7 +118,7 @@ pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserS
                         expires_at,
                     )
                 }
-                .signed_in(completion.sign_in.clone(), now),
+                .signed_in(completion.sign_in.clone(), completion.authenticated_at),
             )
             .await?)
     }

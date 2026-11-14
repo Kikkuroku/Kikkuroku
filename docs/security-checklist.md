@@ -167,7 +167,7 @@ Not applicable: 5.4.2.
 | 6.5.5 | Met by configuration | A TOTP code is accepted in its 30-second step and one step either side (`look_ahead_window`, 1 by default), so at most 90 seconds, and once only unless the realm allows reuse; realms set the period and the window (0 leaves the code its own step). | `otp::totp_codes_are_single_use_unless_reusable` |
 | 6.6.2 | Met | Backchannel decisions are bound to their request. | `backchannel_requests_poll_until_the_device_decides` |
 | 6.8.1–6.8.3 | Met | Links keyed by provider and subject; provider tokens and assertions verified, signed, bound to the login's request. | `first_login::accounts_linked_to_another_identity_of_the_provider_are_refused`; `signed::tests::symmetric_and_unsigned_tokens_are_refused`; `sign_on::assertions_naming_no_request_are_refused_whatever_wraps_them` |
-| 6.8.4 | Partly | The provider's `acr`, `amr` and `auth_time` are not carried; the flow's own level counts. | |
+| 6.8.4 | Met | Recentness comes from the provider: `max_age` goes on to it, and a login only it authenticated takes its `auth_time`. Strength falls back to the least: a brokered login is level 1 whatever the provider's `acr` and `amr` say, and higher levels need the realm's own steps (documented in authentication.md). | `logins_through_the_provider_pass_max_age_on_and_take_its_authentication_time` |
 
 Not applicable: 6.6.1, 6.6.3.
 

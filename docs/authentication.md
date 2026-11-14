@@ -34,7 +34,7 @@ Refusals answer 429 with `Retry-After` ([m21](migration/m21-ha.md)).
 | X.509 client certificate | Certificate chain and mapping | Not counted: nothing to guess | No `amr` |
 | Step components (WebAssembly) | What the component checks | Wrong answers count as second-factor failures | No `amr` |
 | Single sign-on cookie | An earlier login in this browser | — | That login's levels, while within `max_age` |
-| Identity providers (OIDC, OAuth 2, SAML, social presets) | The provider's login | The provider's; linking an existing account asks for its password (counted) | Level 1; the provider's `acr` and `amr` are not carried |
+| Identity providers (OIDC, OAuth 2, SAML, social presets) | The provider's login | The provider's; linking an existing account asks for its password (counted) | Level 1; the provider's `acr` and `amr` are not carried, its `auth_time` is, and a client's `max_age` goes on to it |
 | Registration (off by default) | Nothing yet | Optional human check | Starts at level 1 |
 | Credential reset (off by default) | The e-mail link, then the user's second factor if they have one | Second factor counted; optional human check | New password; the login continues |
 | Action links (e-mail) | The signed, single-use link | — | Execute-actions links sign nobody in |

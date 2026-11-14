@@ -127,6 +127,11 @@ impl IdentityProviderConnector for OidcConnector {
         )
         .chain(
             start
+                .max_age
+                .map(|age| (param::MAX_AGE, Cow::Owned(age.as_secs().to_string()))),
+        )
+        .chain(
+            start
                 .login_hint
                 .map(|hint| (param::LOGIN_HINT, Cow::Borrowed(hint))),
         );

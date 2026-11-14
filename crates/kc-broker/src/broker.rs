@@ -151,6 +151,7 @@ impl Broker {
                 code_challenge: &s256_challenge(verifier.expose()),
                 login_hint: session.request.login_hint.as_deref(),
                 prompt: &session.request.prompt,
+                max_age: session.request.max_age,
                 realm: ctx.issuer,
                 algorithm: ctx.realm.tokens.signature_algorithm,
             })

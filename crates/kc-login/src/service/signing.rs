@@ -1,8 +1,8 @@
 use kc_authn::level::Achievement;
-use kc_broker::broker_session;
+use kc_broker::{broker_session, provider_authenticated_at};
 use kc_model::{
-    AcrValue, AuthenticationSession, BrokerSession, Client, SecretHash, StringMap, User,
-    UserSession,
+    AcrValue, AuthenticationSession, BrokerSession, Client, SecretHash, SignIn, StringMap,
+    Timestamp, User, UserSession,
 };
 use kc_oidc::authorize::{Completion, establish_session};
 
@@ -16,11 +16,13 @@ use super::browser::{Browser, Identity};
 use super::identify::identity_of;
 
 /// What signing the browser in at the end of a login records: the levels the login reached,
-/// the ACR they map to, and the identity provider session it came through.
+/// the ACR they map to, the identity provider session it came through, and when it
+/// authenticated the user.
 pub(super) struct Signing {
     pub(super) achieved: Achievement,
     pub(super) acr: AcrValue,
     pub(super) broker: Option<BrokerSession>,
+    pub(super) authenticated_at: Timestamp,
     /// The login's notes its client session keeps.
     pub(super) notes: StringMap,
 }
@@ -51,6 +53,7 @@ impl Signing {
             notes: &self.notes,
             user_session_notes: &session.user_session_notes,
             browser: cookie,
+            authenticated_at: self.authenticated_at,
             now: browser.issuer.now,
         }
     }
@@ -69,10 +72,16 @@ impl LoginService {
         let acr = client
             .acr_levels(browser.realm)
             .acr_of(achieved.level, session.request.acr.values());
+        let authenticated_at = authenticated_at(
+            &achieved.sign_in,
+            provider_authenticated_at(session),
+            browser.issuer.now,
+        );
         Ok(Signing {
             achieved,
             acr,
             broker: broker_session(session),
+            authenticated_at,
             notes: session
                 .notes
                 .iter()
@@ -110,5 +119,41 @@ impl LoginService {
             .await?;
         let identity = identity_of(browser, &user_session, &secret);
         Ok((user_session, identity))
+    }
+}
+
+/// When the login authenticated the user: `now`, or, for a login that verified nothing here,
+/// when the identity provider says it did, never later than `now`.
+fn authenticated_at(sign_in: &SignIn, provider: Option<Timestamp>, now: Timestamp) -> Timestamp {
+    let verified_here = match sign_in {
+        SignIn::Fresh(assurance) | SignIn::StepUp(assurance) => !assurance.methods.is_empty(),
+        SignIn::SingleSignOn => true,
+    };
+    provider
+        .filter(|_| !verified_here)
+        .map_or(now, |at| at.min(now))
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{TimeDelta, Utc};
+    use kc_model::{Assurance, AuthenticationMethod};
+
+    use super::*;
+
+    #[test]
+    fn logins_only_a_provider_authenticated_take_its_time_never_a_later_one() {
+        let now = Utc::now();
+        let earlier = now - TimeDelta::hours(3);
+        let brokered = SignIn::Fresh(Assurance::default());
+        assert_eq!(authenticated_at(&brokered, Some(earlier), now), earlier);
+        assert_eq!(authenticated_at(&brokered, None, now), now);
+        assert_eq!(
+            authenticated_at(&brokered, Some(now + TimeDelta::hours(1)), now),
+            now
+        );
+        let verified =
+            SignIn::Fresh(Assurance::default().with_method(AuthenticationMethod::Password));
+        assert_eq!(authenticated_at(&verified, Some(earlier), now), now);
     }
 }

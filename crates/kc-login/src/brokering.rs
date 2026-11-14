@@ -4,7 +4,7 @@ use kc_broker::vocabulary::note as broker_note;
 use kc_broker::{
     Arrival, BrokerContext, BrokerError, BrokeredIdentity, FirstLogin, LoginState, Refusal,
     first_login, post_login, take_pending_login, with_broker_session, with_first_login,
-    with_post_login, without_first_login, without_post_login,
+    with_post_login, with_provider_authentication, without_first_login, without_post_login,
 };
 use kc_core::Dispatch;
 use kc_model::vocabulary::required_action;
@@ -408,12 +408,15 @@ fn arrived(
     identity: &BrokeredIdentity,
     now: Timestamp,
 ) -> LoginResult<AuthenticationSession> {
-    let session = with_broker_session(
-        AuthenticationSession {
-            user_id: Some(user.id),
-            ..session
-        },
-        &identity.broker_session(),
+    let session = with_provider_authentication(
+        with_broker_session(
+            AuthenticationSession {
+                user_id: Some(user.id),
+                ..session
+            },
+            &identity.broker_session(),
+        )?,
+        identity.authenticated_at(),
     )?;
     Ok(match provider.post_broker_login_flow {
         Some(_) => with_post_login(

@@ -45,8 +45,8 @@ impl SsoCookie {
 }
 
 /// The live session and enabled user the cookie opens; `None` for anything else, also when the
-/// user last authenticated in the session before the realm or the user revoked what was issued
-/// so far.
+/// session started and the user last authenticated in it before the realm or the user revoked
+/// what was issued so far.
 pub async fn sso_session(
     tx: &dyn TenantTransaction,
     realm: &Realm,
@@ -72,14 +72,16 @@ pub async fn sso_session(
         .filter(|user| user.enabled)
         .filter(|user| {
             authenticated_since(
-                session.authenticated_at,
+                session.authenticated_at.max(session.started_at),
                 [realm.tokens.revoked_before, user.revoked_before],
             )
         })
         .map(|user| (session, user)))
 }
 
-/// Whether an authentication at `authenticated_at` came at or after every one of `revocations`.
+/// Whether a login at `authenticated_at` came at or after every one of `revocations`. A session
+/// counts from its start or its last authentication, whichever is later: one started after a
+/// revocation is a new login, even when an identity provider authenticated the user before.
 fn authenticated_since(authenticated_at: Timestamp, revocations: [Option<Timestamp>; 2]) -> bool {
     revocations
         .into_iter()
