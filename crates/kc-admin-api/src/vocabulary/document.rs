@@ -66,6 +66,7 @@ pub mod settings {
     pub const EVENTS: &str = "events";
     pub const ACR_LEVELS: &str = "acrLevels";
     pub const ACCOUNT: &str = "account";
+    pub const ADMIN: &str = "admin";
     pub const LOCALES: &str = "locales";
     pub const SECURITY_HEADERS: &str = "securityHeaders";
     pub const OAUTH: &str = "oauth";

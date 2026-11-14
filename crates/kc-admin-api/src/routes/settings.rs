@@ -5,8 +5,8 @@ use crate::api::{Api, Doc, get};
 use crate::error::AdminError;
 use crate::extract::Body;
 use crate::representation::settings::{
-    AccountSettingsRepresentation, AcrLevelsRepresentation, BruteForceRepresentation,
-    ClientPoliciesRepresentation, ClientRegistrationRepresentation,
+    AccountSettingsRepresentation, AcrLevelsRepresentation, AdminSettingsRepresentation,
+    BruteForceRepresentation, ClientPoliciesRepresentation, ClientRegistrationRepresentation,
     DefaultClientScopesRepresentation, DefaultGroupsRepresentation, EmailSettingsRepresentation,
     EventSettingsRepresentation, LocaleSettingsRepresentation, LoginSettingsRepresentation,
     OAuthPoliciesRepresentation, OtpPolicyRepresentation, PasswordPolicyRepresentation,
@@ -15,7 +15,8 @@ use crate::representation::settings::{
     WebAuthnSettingsRepresentation,
 };
 use crate::request::{
-    AdminRequest, Change, ManageEvents, ManageRealm, Permission, ViewEvents, ViewRealm,
+    AdminRequest, AdministerRealm, Change, ManageEvents, ManageRealm, Permission, ViewEvents,
+    ViewRealm,
 };
 use crate::usage::check_uses;
 use crate::version::{Precondition, Versioned};
@@ -36,6 +37,11 @@ pub(super) fn routes() -> Api {
         .merge(realm_group::<DefaultGroupsRepresentation>())
         .merge(realm_group::<EmailSettingsRepresentation>())
         .merge(realm_group::<AccountSettingsRepresentation>())
+        .merge(group::<
+            AdminSettingsRepresentation,
+            ViewRealm,
+            AdministerRealm,
+        >())
         .merge(realm_group::<LocaleSettingsRepresentation>())
         .merge(realm_group::<SecurityHeadersRepresentation>())
         .merge(realm_group::<WebAuthnSettingsRepresentation>())

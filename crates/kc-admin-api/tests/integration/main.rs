@@ -9,6 +9,7 @@
 )]
 
 mod account_settings;
+mod admin_step_up;
 mod authentication;
 mod authorization;
 mod authorization_matrix;

@@ -1,4 +1,5 @@
 mod account;
+mod admin;
 mod brute_force;
 mod client_policies;
 mod email;
@@ -23,6 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 pub use self::account::AccountSettings;
+pub use self::admin::{AdminSettings, StepUpPolicy};
 pub use self::brute_force::{Backoff, BruteForcePolicy, BruteForceProtection, Lockout};
 pub use self::client_policies::{
     AccessType, ClientAuthMethod, ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor,
@@ -89,6 +91,8 @@ pub struct Realm {
     pub organizations_enabled: bool,
     pub subgroup_attributes: SubgroupAttributes,
     pub account: AccountSettings,
+    #[serde(default)]
+    pub admin: AdminSettings,
     /// What dynamic client registration allows.
     #[serde(default)]
     pub client_registration: RegistrationPolicies,
@@ -131,6 +135,7 @@ impl Realm {
             organizations_enabled: false,
             subgroup_attributes: SubgroupAttributes::default(),
             account: AccountSettings::default(),
+            admin: AdminSettings::default(),
             client_registration: RegistrationPolicies::default(),
             client_policies: ClientPolicies::default(),
             theme: ThemeSettings::default(),

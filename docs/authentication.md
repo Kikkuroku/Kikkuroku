@@ -80,6 +80,7 @@ Not implemented, so not a way in:
 - **Admin API:** bearer tokens with the `admin-api` audience whose client is bound to the realm's `admin-api` scope ([m8](migration/m8-admin-api.md)).
   - People get them through `admin-cli` with the device grant, so the admin realm's browser flow and brute-force settings apply.
   - Automation uses client credentials.
+  - A realm may ask its administrators for a recent authentication, and a level, before every change (`settings/admin`, `stepUp`). A token of an older session gets 401 with an `insufficient_user_authentication` challenge (RFC 9470), and only a login of this server counts. Reading needs nothing more, and service accounts are never asked. Off by default.
 - **Account API:** bearer tokens with the `account` audience, of users, not service accounts ([m12](migration/m12-account-api.md)).
   - Sensitive operations need a recent authentication, and the realm's level when one is set: removing credentials, unlinking identity providers, deleting the account, a new e-mail address, ending other sessions. Only a login of this server counts: sessions of JWT bearer, CIBA, impersonation and token exchange never pass.
 - **Bootstrap:** `KC_BOOTSTRAP__ADMIN_USERNAME`/`PASSWORD` create a realm admin of the system tenant's `master` realm. The bootstrap admin client needs a secret of at least 32 characters.
@@ -92,7 +93,7 @@ Not implemented, so not a way in:
 - **Device user codes:** 8 letters from 20, about 35 bits. Wrong codes are limited only by the tenant's request rate, not counted.
 - **Locked users elsewhere:** a temporarily locked user still signs in with a single sign-on session made before, through an identity provider, an X.509 certificate, CIBA or JWT bearer.
 - **Client authentication** has no failure counter; only the request rate limits guessing, which secrets of 256 bits make pointless.
-- **Admin operations** ask for no level or recent login of their own.
+- **Admin step-up** is off by default, and service accounts are exempt: automation with client credentials changes anything its roles allow without anyone signing in.
 - **Lockouts as denial of service:** anyone who knows a username can lock its account, and disable it under permanent lockout or the second-factor limit. Temporary lockout, the default mode, caps the wait at 15 minutes.
 - **Enumeration that remains:**
   - registration reports taken names;

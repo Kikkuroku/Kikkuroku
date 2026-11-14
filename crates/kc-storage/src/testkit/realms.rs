@@ -1,9 +1,10 @@
 use std::collections::BTreeSet;
 
 use kc_model::realm::{
-    AttributeDefinition, ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor, Layout,
-    PolicyState, ProfileRole, RealmDefaults, RegistrationPolicies, RegistrationPolicy,
-    ThemeSettings, UnmanagedAttributes, UserProfileConfig, Validation,
+    AdminSettings, AttributeDefinition, ClientPolicies, ClientPolicy, ClientProfile, Condition,
+    Executor, Layout, PolicyState, ProfileRole, RealmDefaults, RegistrationPolicies,
+    RegistrationPolicy, StepUpPolicy, ThemeSettings, UnmanagedAttributes, UserProfileConfig,
+    Validation,
 };
 use kc_model::{
     AcrLevels, AcrValue, AuthenticationLevel, GroupId, Locale, LocalizedTexts, OidcSettings, Realm,
@@ -93,6 +94,12 @@ pub async fn realm_crud_and_cascade(store: &dyn Store) {
                 seed: Some(parse("#0f766e")),
                 logo: Some(parse(&"a".repeat(64))),
                 panel: None,
+            },
+            admin: AdminSettings {
+                step_up: Some(StepUpPolicy {
+                    reauthentication: std::time::Duration::from_secs(600),
+                    level: Some(parse("2")),
+                }),
             },
             ..realm
         })

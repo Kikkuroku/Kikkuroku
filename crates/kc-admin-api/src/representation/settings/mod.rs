@@ -2,6 +2,7 @@
 
 mod account;
 mod acr;
+mod admin;
 mod brute_force;
 mod client_policies;
 mod defaults;
@@ -30,6 +31,7 @@ use serde::de::DeserializeOwned;
 
 pub use self::account::AccountSettingsRepresentation;
 pub use self::acr::AcrLevelsRepresentation;
+pub use self::admin::{AdminSettingsRepresentation, StepUpRepresentation};
 pub use self::brute_force::{
     BackoffRepresentation, BruteForcePolicyRepresentation, BruteForceRepresentation,
     LockoutRepresentation,

@@ -199,6 +199,17 @@ pub mod scheme {
     pub const DPOP: &str = "DPoP";
 }
 
+/// `WWW-Authenticate` challenges of resource servers (RFC 6750 section 3, RFC 9470 section 3).
+pub mod challenge {
+    pub const ERROR: &str = "error";
+    pub const INSUFFICIENT_USER_AUTHENTICATION: &str = "insufficient_user_authentication";
+    /// Between the scheme and its first parameter.
+    pub const SCHEME_SEPARATOR: &str = " ";
+    pub const PARAMETER_SEPARATOR: &str = ", ";
+    pub const ASSIGNMENT: &str = "=";
+    pub const QUOTE: &str = "\"";
+}
+
 /// What client policies refuse.
 pub mod client_policy {
     pub const PKCE: &str = "the client policy requires PKCE";

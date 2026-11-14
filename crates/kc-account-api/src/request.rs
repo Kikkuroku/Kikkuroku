@@ -8,17 +8,18 @@ use axum::extract::{ConnectInfo, FromRequestParts, Path};
 use axum::http::HeaderMap;
 use axum::http::header::{AUTHORIZATION, HOST};
 use axum::http::request::Parts;
-use chrono::{TimeDelta, Utc};
+use chrono::Utc;
 use futures::{StreamExt, TryStreamExt, future, stream};
 use kc_core::{Dispatch, EventPublisher, effective_roles, security_log};
 use kc_crypto::KeyRing;
 use kc_model::vocabulary::account;
 use kc_model::{
     AuthenticationLevel, Client, ClientAddress, ClientIdentifier, EventId, EventKind, LoginEvent,
-    Realm, RealmName, ResolvedTenant, RoleContainer, SessionOrigin, Tenant, TenantAddress,
-    Timestamp, User, UserSession,
+    Realm, RealmName, ResolvedTenant, RoleContainer, Tenant, TenantAddress, Timestamp, User,
+    UserSession,
 };
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
+use kc_oidc::step_up;
 use kc_oidc::vocabulary::{scheme, separator};
 use kc_oidc::{GrantedScopes, Issuer, MapperRegistry, ScopeRequest, granted_roles};
 use kc_openapi::Guard;
@@ -309,26 +310,18 @@ impl<P> AccountRequest<P> {
 /// started (JWT bearer, CIBA, impersonation, token exchange) never count.
 fn stepped_up(realm: &Realm, token: &ActiveToken, now: Timestamp) -> Result<(), AccountError> {
     let settings = &realm.account;
-    let max_age = settings.reauthentication;
-    let session = token
-        .session
-        .as_ref()
-        .map(|(session, _)| session)
-        .filter(|session| session.origin == SessionOrigin::Login);
-    let recent = session.is_some_and(|session| {
-        TimeDelta::from_std(max_age).is_ok_and(|max_age| now - session.authenticated_at <= max_age)
-    });
-    let leveled = settings.level.as_ref().is_none_or(|acr| {
-        realm
-            .acr_levels
-            .level_of(acr)
-            .is_some_and(|level| holds(session, level, max_age, now))
-    });
-    if recent && leveled {
+    let session = token.session.as_ref().map(|(session, _)| session);
+    if step_up::stepped_up(
+        session,
+        settings.reauthentication,
+        settings.level.as_ref(),
+        &realm.acr_levels,
+        now,
+    ) {
         Ok(())
     } else {
         Err(AccountError::insufficient_authentication(
-            max_age,
+            settings.reauthentication,
             settings.level.as_ref(),
         ))
     }
