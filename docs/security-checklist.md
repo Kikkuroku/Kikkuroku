@@ -226,7 +226,7 @@ The RFC 9700 section above covers most of this chapter.
 | 10.6.2 | Met | A logout without a hint asks the signed-in browser. | `logout_without_a_hint_is_confirmed_by_the_signed_in_browser_only` |
 | 10.7.1 | Met by configuration | Consent per client. | `clients_requiring_consent_ask_once` |
 | 10.7.2 | Met | The consent page names the client (warning when no administrator reviewed it), the scopes, the resource servers asked for, and how long the access lasts: the session, or until revoked for offline access. | `rendering::consent_pages_name_the_services_and_how_long_access_lasts`; `clients_requiring_consent_ask_once` |
-| 10.7.3 | Partly | Users see and revoke their consents (account API); they cannot narrow one to fewer scopes. | `revoking_consent_ends_the_offline_access_it_allowed` |
+| 10.7.3 | Met | Users review their consents, narrow them to some of their scopes and revoke them (account API); the application's sessions end with what it lost. | `consents_narrow_to_some_of_their_scopes_and_the_application_signs_in_again`; `revoking_consent_ends_the_offline_access_it_allowed` |
 
 ### V11 Cryptography
 

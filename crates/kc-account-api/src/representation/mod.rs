@@ -7,7 +7,8 @@ mod session;
 
 pub(crate) use self::application::Usage;
 pub use self::application::{
-    ApplicationRepresentation, ConsentRepresentation, ConsentScopeRepresentation,
+    ApplicationRepresentation, ConsentRepresentation, ConsentScopeRepresentation, ConsentUpdate,
+    ScopeReference,
 };
 pub(crate) use self::credential::Offers;
 pub use self::credential::{
