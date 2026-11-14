@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use chrono::{Duration, TimeZone, Utc};
+use kc_model::Quota;
 use kc_model::authz::{
     AdminPermission, DecisionStrategy, Grant, Policy, PolicyRule, Targets, UserAccess,
 };
@@ -28,7 +29,7 @@ use kc_model::{
     SingleUseEntry, Tenant, TenantDomains, TenantId, ThemeImage, Timestamp, User, UserConsent,
     UserId, UserOrigin, UserSession, UserSessionId,
 };
-use kc_storage::Store;
+use kc_storage::{GuardKey, Store};
 use kc_storage_postgres::vocabulary::setting;
 use sea_query::{
     Alias as Name, Asterisk, Expr, ExprTrait, Func, Iden, Order, PostgresQueryBuilder, Query,
@@ -529,6 +530,7 @@ pub(crate) async fn seed(store: &TestStore, name: &str) -> TenantId {
         ))
         .await
         .unwrap();
+    tx.guard(GuardKey::Quota(Quota::Users)).await.unwrap();
     tx.commit().await.unwrap();
     tenant.id
 }

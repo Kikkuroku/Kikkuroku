@@ -11,6 +11,7 @@ mod event;
 mod extension;
 mod federated_identity;
 mod group;
+mod guard;
 mod identity_provider;
 mod identity_provider_mapper;
 mod invitation;
