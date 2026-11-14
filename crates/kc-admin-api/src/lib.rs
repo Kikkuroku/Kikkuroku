@@ -36,4 +36,4 @@ pub use crate::paging::{CursorPage, Paged};
 pub use crate::routes::{openapi, router};
 pub use crate::state::{AdminState, Tenancy};
 pub use crate::usage::ComponentUse;
-pub use kc_openapi::swagger_ui;
+pub use kc_openapi::{swagger_ui, swagger_ui_init, swagger_ui_policy};
