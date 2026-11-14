@@ -6,6 +6,7 @@ mod api;
 mod document;
 mod model;
 mod shape;
+mod swagger;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 pub mod vocabulary;
@@ -14,4 +15,5 @@ pub use api::{
     Api, Content, Doc, Endpoint, Guard, GuardedArgs, Media, Operation, Requirement, SchemaOf,
     delete, get, post, put,
 };
-pub use document::{Spec, document, swagger_ui};
+pub use document::{Spec, document};
+pub use swagger::{swagger_ui, swagger_ui_init, swagger_ui_policy};

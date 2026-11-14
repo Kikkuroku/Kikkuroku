@@ -229,10 +229,3 @@ fn query_parameters(query: SchemaOf) -> Vec<Parameter> {
         })
         .unwrap_or_default()
 }
-
-/// A page showing the document at `document_url` with Swagger UI, loaded from a CDN with
-/// subresource integrity.
-pub fn swagger_ui(document_url: &str) -> String {
-    let url = Value::from(document_url).to_string();
-    include_str!("swagger-ui.html").replace(openapi::DOCUMENT_URL_MARKER, &url)
-}

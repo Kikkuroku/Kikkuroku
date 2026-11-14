@@ -202,6 +202,9 @@ networkPolicy:
   from: []
   # Peers allowed to the management port, e.g. Prometheus; empty allows every peer.
   managementFrom: []
+  # Where the pods may connect (NetworkPolicyEgressRule); empty restricts nothing. Set, it is
+  # the only way out: list DNS, the database and every server the realms use.
+  egress: []
 
 resources:
   requests:
