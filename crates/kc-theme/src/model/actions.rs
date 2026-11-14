@@ -1,9 +1,8 @@
 use kc_authn::{Message, Page};
-use kc_model::{Email, Secret, StringMap};
+use kc_model::{Secret, StringMap};
 
 use super::choices::OrganizationModel;
-use super::errors::{ErrorModel, ViolationModel};
-use super::fields::FieldModel;
+use super::errors::ViolationModel;
 use super::forms::{Extras, WidgetModel, json, qr_svg};
 use super::{PageModel, key};
 
@@ -38,7 +37,15 @@ impl<'a> PageModel<'a> {
                 qr_code: qr_svg(provisioning_uri),
                 message: key(*message),
             },
-            Page::Consent { client, scopes } => Self::Consent { client, scopes },
+            Page::Consent {
+                client,
+                scopes,
+                message,
+            } => Self::Consent {
+                client,
+                scopes,
+                message: key(*message),
+            },
             Page::JoinOrganization { organization } => Self::JoinOrganization { organization },
             Page::SelectOrganization { organizations } => Self::SelectOrganization {
                 organizations: organizations.iter().map(OrganizationModel::of).collect(),
@@ -52,18 +59,7 @@ impl<'a> PageModel<'a> {
                 pending,
                 message,
                 errors,
-            } => Self::UpdateEmail {
-                attributes: attributes
-                    .iter()
-                    .map(|field| FieldModel::of(field, attributes, messages, false))
-                    .collect(),
-                errors: errors
-                    .iter()
-                    .map(|error| ErrorModel::of(error, attributes, messages))
-                    .collect(),
-                pending: pending.as_ref().map(Email::as_str),
-                message: key(*message),
-            },
+            } => Self::update_email(attributes, pending.as_ref(), *message, errors, messages),
             Page::VerifyEmail { address, message } => Self::VerifyEmail {
                 address: address.as_str(),
                 message: key(*message),

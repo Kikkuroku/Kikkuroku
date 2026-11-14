@@ -686,3 +686,19 @@ fn profile_fields_render_their_input_kind_options_and_group() {
         "a select without options asks for text"
     );
 }
+
+#[test]
+fn consent_pages_warn_about_clients_no_administrator_reviewed() {
+    let consent = |message| Page::Consent {
+        client: "Gadget".to_owned(),
+        scopes: vec!["Your profile".to_owned()],
+        message,
+    };
+    let warned = flow(&consent(Some(Message::UnreviewedClient)));
+    assert!(warned.contains(
+        r#"<p class="alert" role="alert">No administrator has reviewed this application"#
+    ));
+    assert!(warned.contains("Gadget wants to access:"));
+    let reviewed = flow(&consent(None));
+    assert!(!reviewed.contains("No administrator has reviewed"));
+}

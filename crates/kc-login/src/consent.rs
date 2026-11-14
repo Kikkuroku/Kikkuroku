@@ -1,7 +1,8 @@
 use kc_authn::vocabulary::field;
-use kc_authn::{Form, Page};
+use kc_authn::{Form, Message, Page};
 use kc_model::{
-    AuthenticationSession, Client, ClientScope, ConsentScreen, Prompt, User, UserConsent,
+    AuthenticationSession, Client, ClientScope, ConsentScreen, Prompt, RegistrationAuth, User,
+    UserConsent,
 };
 use kc_oidc::{GrantedScopes, ScopeRequest};
 
@@ -52,7 +53,9 @@ pub(crate) fn accepted(form: &Form) -> bool {
     form.get(field::CONSENT) == Some(field::CONSENT_ACCEPT)
 }
 
-/// The consent page for `scopes`; a delegation scope names the delegate `request` asks for.
+/// The consent page for `scopes`; a delegation scope names the delegate `request` asks for. A
+/// client that registered itself without a token comes with a warning: no administrator
+/// reviewed it.
 pub(crate) fn page(client: &Client, scopes: &[ClientScope], request: &ScopeRequest) -> Page {
     Page::Consent {
         client: client
@@ -77,6 +80,11 @@ pub(crate) fn page(client: &Client, scopes: &[ClientScope], request: &ScopeReque
                     })
             })
             .collect(),
+        message: client
+            .registration
+            .as_ref()
+            .filter(|registration| registration.auth == RegistrationAuth::Anonymous)
+            .map(|_| Message::UnreviewedClient),
     }
 }
 
@@ -104,4 +112,48 @@ pub(crate) async fn grant(
         }
     };
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use kc_model::{ClientId, ClientRegistration, RealmId, SecretHash, TenantContext, TenantId};
+
+    use super::*;
+
+    const ALGORITHM: &str = "sha256";
+    const DIGEST: &str = "digest";
+
+    fn client(registration: Option<RegistrationAuth>) -> Client {
+        Client {
+            registration: registration.map(|auth| ClientRegistration {
+                token: SecretHash::from_digest(ALGORITHM, DIGEST),
+                auth,
+            }),
+            ..Client::new(
+                ClientId::generate(),
+                TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
+                "registered".parse().unwrap(),
+            )
+        }
+    }
+
+    fn message(client: &Client) -> Option<Message> {
+        match page(client, &[], &ScopeRequest::default()) {
+            Page::Consent { message, .. } => message,
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn clients_that_registered_themselves_without_a_token_come_with_a_warning() {
+        assert_eq!(
+            message(&client(Some(RegistrationAuth::Anonymous))),
+            Some(Message::UnreviewedClient)
+        );
+        assert_eq!(
+            message(&client(Some(RegistrationAuth::Authenticated))),
+            None
+        );
+        assert_eq!(message(&client(None)), None);
+    }
 }

@@ -1,5 +1,5 @@
 use kc_authn::vocabulary::field;
-use kc_authn::{Message, Page};
+use kc_authn::{CredentialChoice, Message, Page};
 use kc_model::{AuthenticationSessionId, CredentialId, FlowStepId};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::param;
@@ -193,23 +193,7 @@ fn challenge(page: &Page) -> (Challenge, Option<Message>) {
             credentials,
             message,
             ..
-        } => (
-            Challenge::Otp {
-                credentials: credentials
-                    .iter()
-                    .map(|choice| OtpCredential {
-                        id: choice.id,
-                        label: choice.label.clone(),
-                    })
-                    .collect(),
-                fields: if credentials.is_empty() {
-                    vec![field::OTP]
-                } else {
-                    vec![field::OTP, field::SELECTED_CREDENTIAL]
-                },
-            },
-            *message,
-        ),
+        } => (otp(credentials), *message),
         Page::UpdatePassword { message, .. } => (
             Challenge::UpdatePassword {
                 fields: vec![
@@ -232,13 +216,17 @@ fn challenge(page: &Page) -> (Challenge, Option<Message>) {
             },
             *message,
         ),
-        Page::Consent { client, scopes } => (
+        Page::Consent {
+            client,
+            scopes,
+            message,
+        } => (
             Challenge::Consent {
                 client: client.clone(),
                 scopes: scopes.clone(),
                 fields: vec![field::CONSENT],
             },
-            None,
+            *message,
         ),
         Page::Terms => (
             Challenge::Terms {
@@ -247,5 +235,23 @@ fn challenge(page: &Page) -> (Challenge, Option<Message>) {
             None,
         ),
         _ => (Challenge::BrowserRequired, None),
+    }
+}
+
+/// A one-time code; with several OTP credentials, which one it is from.
+fn otp(credentials: &[CredentialChoice]) -> Challenge {
+    Challenge::Otp {
+        credentials: credentials
+            .iter()
+            .map(|choice| OtpCredential {
+                id: choice.id,
+                label: choice.label.clone(),
+            })
+            .collect(),
+        fields: if credentials.is_empty() {
+            vec![field::OTP]
+        } else {
+            vec![field::OTP, field::SELECTED_CREDENTIAL]
+        },
     }
 }
