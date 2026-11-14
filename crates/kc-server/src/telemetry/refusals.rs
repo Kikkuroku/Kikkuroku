@@ -5,7 +5,6 @@ use axum::response::Response;
 use kc_core::security_log::{self, Refusal, kind};
 use kc_model::ClientAddress;
 
-/// Answers the security log records.
 const REFUSALS: [StatusCode; 3] = [
     StatusCode::UNAUTHORIZED,
     StatusCode::FORBIDDEN,

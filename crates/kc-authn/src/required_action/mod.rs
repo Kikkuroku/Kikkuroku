@@ -139,8 +139,7 @@ pub enum ActionOutcome {
     Completed,
     /// Completed; `event` records what changed.
     CompletedWith(ActionEvent),
-    /// Completed; `event` records what changed, and the user's `sessions` end, e.g. their
-    /// other sessions once their password changed.
+    /// Completed; `event` records what changed, and the user's `sessions` end.
     CompletedEnding {
         event: ActionEvent,
         sessions: Vec<UserSessionId>,

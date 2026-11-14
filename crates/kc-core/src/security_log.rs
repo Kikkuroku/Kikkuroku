@@ -1,12 +1,11 @@
-//! Security events in the log, under one target operators route to their collector: refused
-//! requests and forged login answers (OWASP ASVS 16.3). The request's span adds the route, the
-//! request id, the tenant and realm, and the actor once the request authenticated.
+//! Security events in the log, under one target: refused requests and forged login answers.
+//! The request's span adds the route, the request id, the tenant and realm, and the actor once
+//! the request authenticated.
 
 use std::fmt::Display;
 
 use tracing::Span;
 
-/// The `tracing` target of security events.
 pub const TARGET: &str = "security";
 
 /// The request span's field naming who made the request: a user's id.
@@ -38,12 +37,10 @@ impl Refusal {
     }
 }
 
-/// Records `actor` on the current request's span.
 pub fn record_actor(actor: &impl Display) {
     Span::current().record(ACTOR, tracing::field::display(actor));
 }
 
-/// Logs a security event of `kind` within the current request.
 pub fn record(kind: &'static str) {
     tracing::info!(target: TARGET, kind, "security event");
 }
