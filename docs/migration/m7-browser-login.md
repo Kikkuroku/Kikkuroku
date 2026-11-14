@@ -59,7 +59,11 @@
   (see [m7-step-up.md](m7-step-up.md)).
 - Consent: clients with `consent_required` ask for every granted scope that is shown on consent
   screens and not consented to before (all of them with `prompt=consent`); denial answers
-  `access_denied`, `prompt=none` answers `consent_required`.
+  `access_denied`, `prompt=none` answers `consent_required`. Besides the client and the scopes,
+  the page names the resource servers the request asks for (`resource`, RFC 8707) and how long
+  the access lasts: while the user stays signed in, or, when `offline_access` is granted, until
+  the user revokes it. Headless challenges carry them as `resources` and `lasting` (`session`,
+  `until_revoked`). Keycloak's consent screen shows the client and the scopes.
 - Cookies are `HttpOnly`, `SameSite=Lax` and, over HTTPS, `Secure`. When the tenant has the
   host to itself (host mode, or its canonical domain) and the server runs over HTTPS, they are
   `__Host-` cookies on `/`, named after the realm (`__Host-KC_IDENTITY-{realm}`) so that the

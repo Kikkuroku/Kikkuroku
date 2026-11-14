@@ -225,7 +225,8 @@ The RFC 9700 section above covers most of this chapter.
 | 10.5.5 | Partly | Logout tokens are taken once; tokens without `typ` are taken too, since providers often send none. | `logout_token::tests::foreign_old_or_nonced_tokens_are_refused`; `brokering::providers_log_users_out_over_the_back_channel` |
 | 10.6.2 | Met | A logout without a hint asks the signed-in browser. | `logout_without_a_hint_is_confirmed_by_the_signed_in_browser_only` |
 | 10.7.1 | Met by configuration | Consent per client. | `clients_requiring_consent_ask_once` |
-| 10.7.2, 10.7.3 | Partly | The consent page names the client and scopes only; consents can be revoked, not changed. | |
+| 10.7.2 | Met | The consent page names the client (warning when no administrator reviewed it), the scopes, the resource servers asked for, and how long the access lasts: the session, or until revoked for offline access. | `rendering::consent_pages_name_the_services_and_how_long_access_lasts`; `clients_requiring_consent_ask_once` |
+| 10.7.3 | Partly | Users see and revoke their consents (account API); they cannot narrow one to fewer scopes. | `revoking_consent_ends_the_offline_access_it_allowed` |
 
 ### V11 Cryptography
 
