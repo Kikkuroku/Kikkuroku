@@ -135,9 +135,8 @@ impl SettingsSchema {
         &self.secrets
     }
 
-    /// The schema of the settings of each use. They are stored and answered as they are, so a
-    /// property marked secret is refused: secrets belong to the installation settings, which
-    /// are sealed.
+    /// The schema of the settings of each use, which hold no secret: a property marked secret is
+    /// refused.
     pub fn parse_usage(text: &str) -> WasmResult<Self> {
         let schema = Self::parse(text)?;
         match schema.secrets.first() {
