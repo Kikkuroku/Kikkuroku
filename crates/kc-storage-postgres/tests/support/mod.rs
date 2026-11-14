@@ -197,7 +197,7 @@ async fn own_server() -> (Url, ContainerAsync<Postgres>) {
     (admin_url_of(&container).await, container)
 }
 
-async fn admin_url_of(container: &ContainerAsync<Postgres>) -> Url {
+pub(crate) async fn admin_url_of(container: &ContainerAsync<Postgres>) -> Url {
     let host = container.get_host().await.unwrap();
     let port = container.get_host_port_ipv4(5432).await.unwrap();
     Url::parse(&format!(
@@ -224,7 +224,7 @@ pub(crate) async fn database_on(admin_url: &Url) -> String {
     clippy::disallowed_methods,
     reason = "role and database setup is DDL that sea-query cannot build"
 )]
-async fn database_owned_by(admin_url: &Url, owner: &str) -> String {
+pub(crate) async fn database_owned_by(admin_url: &Url, owner: &str) -> String {
     let admin = PgPool::connect(admin_url.as_str())
         .await
         .expect("connect as admin");
