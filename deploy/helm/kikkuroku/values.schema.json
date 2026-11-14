@@ -20,7 +20,7 @@
     "fullnameOverride": { "type": "string" },
     "config": {
       "type": "object",
-      "description": "The server's settings; the chart owns http.bind, management.bind, storage.kind, storage.url, storage.migrations, storage.encryption and bootstrap.admin_username.",
+      "description": "The server's settings; the chart owns http.bind, management.bind, management.metrics_token (with a metrics token), storage.kind, storage.url, storage.migrations, storage.encryption and bootstrap.admin_username.",
       "required": ["http"],
       "properties": {
         "http": {
@@ -74,6 +74,7 @@
         "existingSecret": { "type": "string" },
         "databaseUrl": { "type": "string" },
         "migrationDatabaseUrl": { "type": "string" },
+        "metricsToken": { "type": "string" },
         "keyEncryptionKey": { "type": "string" },
         "adminPassword": { "type": "string" }
       }
@@ -217,6 +218,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "tokenKey": { "type": "string" },
         "serviceMonitor": {
           "type": "object",
           "additionalProperties": false,

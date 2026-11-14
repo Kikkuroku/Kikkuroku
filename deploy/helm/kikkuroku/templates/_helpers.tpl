@@ -147,7 +147,11 @@ app.kubernetes.io/component: server
 {{- end }}
 {{- $_ := set $storage "encryption" (dict "key" $key) }}
 {{- end }}
-{{- $owned := dict "http" (dict "bind" "0.0.0.0:8080") "management" (dict "bind" "0.0.0.0:9000") "storage" $storage "bootstrap" (dict "admin_username" .Values.bootstrap.adminUsername) }}
+{{- $management := dict "bind" "0.0.0.0:9000" }}
+{{- with include "kikkuroku.metricsTokenKey" . }}
+{{- $_ := set $management "metrics_token" (printf "file:%s/%s" $secrets .) }}
+{{- end }}
+{{- $owned := dict "http" (dict "bind" "0.0.0.0:8080") "management" $management "storage" $storage "bootstrap" (dict "admin_username" .Values.bootstrap.adminUsername) }}
 {{- $sized := dict "storage" (dict "pool" (dict "max_connections" (include "kikkuroku.poolSize" . | int))) }}
 {{- mergeOverwrite $sized (deepCopy .Values.config) $owned | toPrettyJson }}
 {{- end }}
@@ -174,6 +178,15 @@ app.kubernetes.io/component: server
   secret:
     secretName: {{ include "kikkuroku.secretName" . }}
     defaultMode: 0440
+{{- end }}
+
+{{/* The secret's key holding the bearer token `/metrics` asks for, when one is set. */}}
+{{- define "kikkuroku.metricsTokenKey" -}}
+{{- if .Values.metrics.tokenKey }}
+{{- .Values.metrics.tokenKey }}
+{{- else if and .Values.secret.metricsToken (not .Values.secret.existingSecret) }}
+{{- "metrics-token" }}
+{{- end }}
 {{- end }}
 
 {{/* The secret's key holding the URL the migrate job connects with, when it is not the pods' own. */}}
