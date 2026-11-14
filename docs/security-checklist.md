@@ -115,7 +115,7 @@ Not applicable: 1.2.5, 1.2.7, 1.2.8, 1.3.1, 1.3.8, 1.3.9.
 | 3.5.3 | Partly | Logouts by `GET`: OIDC with an `id_token_hint` and unsigned SAML logout requests end the browser's session without asking; `kc_action=idp-link` goes to the provider without asking. | `logout::hinted_logout_redirects_with_state_and_clears_the_cookie` |
 | 3.5.4 | Met by configuration | Host tenancy gives each tenant its own origin; path tenancy (the default) shares one. | |
 | 3.7.1 | Met | No plugins. | |
-| 3.7.2 | Partly | Unknown clients and unregistered URIs get a page; a registered client can use later error redirects as a redirector. | `request::tests::untrusted_clients_and_redirects_are_shown_not_redirected` |
+| 3.7.2 | Met | Redirects go only to URIs registered for the client, the allowlist: administrators register them, or registrations with an administrator's initial access token, or anonymous registrations whose URIs policy confines to the realm's trusted hosts (none by default). Unknown clients and unregistered URIs get a page. A registered client turning its error redirects against users stays a residual risk (threat model). | `request::tests::untrusted_clients_and_redirects_are_shown_not_redirected` |
 
 Not applicable: 3.5.5.
 
