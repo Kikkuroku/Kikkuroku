@@ -1,4 +1,9 @@
-# M20 — Authorization Services (reduced)
+---
+title: "M20 — Authorization Services (reduced)"
+sidebar:
+  label: "M20 — Authorization Services"
+  order: 20
+---
 
 Keycloak's Authorization Services (`authorization/` in `server-spi` and `services`, the
 `ResourceServer`, `Resource`, `Scope`, `Policy` and `PermissionTicket` models, the

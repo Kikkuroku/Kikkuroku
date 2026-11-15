@@ -1,4 +1,9 @@
-# M9 — Export / import (`kc_admin_api::transfer`)
+---
+title: "M9 — Export / import (kc_admin_api::transfer)"
+sidebar:
+  label: "M9 — Export / import"
+  order: 9
+---
 
 Keycloak moves realms as its `RealmRepresentation` JSON (`kc.sh export|import`, the admin
 console's partial import, `POST /admin/realms`), whose entities refer to each other by internal

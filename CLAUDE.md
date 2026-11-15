@@ -56,4 +56,5 @@ cargo test --workspace            # Postgres tests need Docker (testcontainers)
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo deny check                  # advisories, licenses, sources: docs/supply-chain.md
 cargo fmt --all
+cd site && npm ci && npm run build   # documentation site over docs/: site/README.md
 ```

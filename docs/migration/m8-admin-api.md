@@ -1,4 +1,9 @@
-# M8 — Admin API (`kc-admin-api`)
+---
+title: "M8 — Admin API (kc-admin-api)"
+sidebar:
+  label: "M8 — Admin API"
+  order: 8
+---
 
 Keycloak's admin REST API (`/admin/realms/{realm}/...`, `RealmsAdminResource` and friends,
 `AdminAuth`, `AdminPermissions`) is replaced by an own, versioned JSON API. Its

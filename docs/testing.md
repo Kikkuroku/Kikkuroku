@@ -1,4 +1,6 @@
-# Testing
+---
+title: "Testing"
+---
 
 Besides unit tests next to the code, the storage conformance suite (`kc-storage/src/testkit`)
 and the integration tests in `crates/*/tests/`, parsers and pure core logic are covered by

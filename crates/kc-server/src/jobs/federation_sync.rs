@@ -89,7 +89,7 @@ impl FederationSyncJob {
         })
     }
 
-    /// Runs the syncs due at `now` in every realm of every tenant, [`SYNCS_AT_ONCE`] at a time,
+    /// Runs the syncs due at `now` in every realm of every tenant, `SYNCS_AT_ONCE` at a time,
     /// each until its claim expires: a directory that stalls holds up no other.
     pub async fn round(&self, now: Timestamp) -> StorageResult<FederationSyncRound> {
         let sys = self.store.begin_system().await?;

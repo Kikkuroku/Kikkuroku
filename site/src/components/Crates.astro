@@ -1,0 +1,105 @@
+---
+// The workspace's crates by area, each linking to its rustdoc below /api/ once `npm run api`
+// built it; until then the page says how to.
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
+import { Aside, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+const areas = [
+	{
+		title: 'Server',
+		crates: [
+			['kc-server', 'The HTTP server: configuration, tenancy, routes, cookies, jobs, metrics and tracing.'],
+		],
+	},
+	{
+		title: 'Protocols',
+		crates: [
+			['kc-oidc', 'OAuth 2.1 and OpenID Connect: scopes, claims, tokens, client authentication, grants.'],
+			['kc-saml', 'The realm as a SAML 2.0 identity provider and service providers’ metadata.'],
+			['kc-xmlsec', 'Strict XML parsing, exclusive canonicalization and XML signatures for SAML.'],
+			['kc-broker', 'Identity brokering: provider connectors, IdP mappers, first broker login.'],
+		],
+	},
+	{
+		title: 'Signing in',
+		crates: [
+			['kc-login', 'Browser login: authorization requests through flows and required actions to codes.'],
+			['kc-authn', 'Authentication flows: the flow engine, authenticators and conditions.'],
+			['kc-theme', 'Login pages: the renderer port and the built-in theme.'],
+			['kc-i18n', 'Message catalogs and the template engine pages and e-mails share.'],
+			['kc-email', 'E-mail: the sender port, the SMTP adapter and the built-in templates.'],
+		],
+	},
+	{
+		title: 'APIs',
+		crates: [
+			['kc-admin-api', 'The admin REST API: representations, admin authorization, admin events.'],
+			['kc-account-api', 'The account API: users manage their own profile, credentials and sessions.'],
+			['kc-admin-compat', 'Keycloak’s admin REST API on top of the native one (feature keycloak-compat).'],
+			['kc-openapi', 'Routes registered together with their OpenAPI 3.1 description.'],
+		],
+	},
+	{
+		title: 'Domain',
+		crates: [
+			['kc-model', 'The tenant-aware domain model: entities, validated values, realm policies.'],
+			['kc-core', 'Domain services: effective roles, realm blueprints, provisioning, user profiles.'],
+			['kc-authz', 'Authorization policies, decision strategies and their evaluation.'],
+			['kc-crypto', 'Hashing, OTP, realm keys, JWK and JWS, X.509, WebAuthn ceremonies.'],
+		],
+	},
+	{
+		title: 'Storage and federation',
+		crates: [
+			['kc-storage', 'The storage SPI: tenant-bound transactions, repositories, conformance testkit.'],
+			['kc-storage-postgres', 'The PostgreSQL backend with row-level security per tenant.'],
+			['kc-storage-memory', 'The in-memory backend for tests and development.'],
+			['kc-cache', 'The tenant-aware read-through cache over any backend.'],
+			['kc-federation', 'User federation: the provider port and importing federated users.'],
+			['kc-federation-ldap', 'LDAP federation: the directory port and its adapter.'],
+		],
+	},
+	{
+		title: 'Extensions and support',
+		crates: [
+			['kc-wasm', 'Extensions as WebAssembly components: the engine, its limits, the adapters.'],
+			['kc-net', 'Where the server may connect on realms’ behalf.'],
+			['kc-media', 'The media types the server reads and writes.'],
+		],
+	},
+];
+
+const folder = (crate: string) => crate.replaceAll('-', '_');
+const built = (crate: string) => existsSync(path.join('public', 'api', folder(crate), 'index.html'));
+const href = (crate: string) =>
+	`${import.meta.env.BASE_URL.replace(/\/?$/, '/')}api/${folder(crate)}/index.html`;
+const missing = areas.flatMap((area) => area.crates).some(([crate]) => !built(crate));
+---
+
+{
+	missing && (
+		<Aside type="caution" title="The API reference is not built">
+			This copy of the site was built without it. Run <code>npm run api</code> in <code>site/</code>, then
+			build the site again.
+		</Aside>
+	)
+}
+
+{
+	areas.map((area) => (
+		<section>
+			<h2 id={area.title.toLowerCase().replaceAll(' ', '-')}>{area.title}</h2>
+			<CardGrid>
+				{area.crates.map(([crate, description]) =>
+					built(crate) ? (
+						<LinkCard title={crate} description={description} href={href(crate)} />
+					) : (
+						<Card title={crate}>{description}</Card>
+					),
+				)}
+			</CardGrid>
+		</section>
+	))
+}

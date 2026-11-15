@@ -1,4 +1,9 @@
-# M10 — observability & operations (`kc-server::telemetry`)
+---
+title: "M10 — observability & operations (kc-server::telemetry)"
+sidebar:
+  label: "M10 — Observability & operations"
+  order: 10
+---
 
 | Keycloak | keycloak-rs |
 |----------|-------------|

@@ -1,0 +1,200 @@
+---
+// One step of a flow: what happens, the code that does it, and what it touches. A file it names
+// that does not exist fails the build, so the page cannot point at code that has moved.
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
+import { repository, root } from '../site.mjs';
+
+interface Props {
+	/** The step's number in the diagram. */
+	n: number;
+	title: string;
+	/** Files that do the step, relative to the repository root. */
+	code?: string[];
+	reads?: string[];
+	writes?: string[];
+	cached?: string[];
+	cookies?: string[];
+	events?: string[];
+}
+
+const { n, title, code = [], reads = [], writes = [], cached = [], cookies = [], events = [] } =
+	Astro.props;
+
+const facts = [
+	{ kind: 'reads', label: 'Reads', values: reads },
+	{ kind: 'writes', label: 'Writes', values: writes },
+	{ kind: 'cache', label: 'Cache', values: cached },
+	{ kind: 'cookie', label: 'Cookies', values: cookies },
+	{ kind: 'event', label: 'Events', values: events },
+].filter((fact) => fact.values.length > 0);
+
+const missing = code.filter((file) => !existsSync(path.join(root, file.split(':')[0] ?? file)));
+if (missing.length > 0) {
+	throw new Error(`Step ${n} (“${title}”) names files that do not exist: ${missing.join(', ')}`);
+}
+
+const source = (file: string) => {
+	const [path, line] = file.split(':');
+	return `${repository}/blob/main/${path}${line ? `#L${line}` : ''}`;
+};
+---
+
+<li class="step" id={`step-${n}`}>
+	<a class="number" href={`#step-${n}`} aria-label={`Step ${n}`}>{n}</a>
+	<div class="body">
+		<p class="title">{title}</p>
+		<div class="text"><slot /></div>
+		{
+			(facts.length > 0 || code.length > 0) && (
+				<dl class="facts">
+					{facts.map((fact) => (
+						<div class:list={['fact', fact.kind]}>
+							<dt>{fact.label}</dt>
+							{fact.values.map((value) => (
+								<dd>{value}</dd>
+							))}
+						</div>
+					))}
+					{code.length > 0 && (
+						<div class="fact code">
+							<dt>Code</dt>
+							{code.map((file) => (
+								<dd>
+									{repository ? (
+										<a href={source(file)}>
+											<code>{file.replace(/^crates\//, '')}</code>
+										</a>
+									) : (
+										<code>{file.replace(/^crates\//, '')}</code>
+									)}
+								</dd>
+							))}
+						</div>
+					)}
+				</dl>
+			)
+		}
+	</div>
+</li>
+
+<style>
+	.step {
+		display: grid;
+		grid-template-columns: 2rem 1fr;
+		gap: 1rem;
+		position: relative;
+		margin-block-end: 1.75rem;
+	}
+
+	.number {
+		display: grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		border-radius: 50%;
+		background: var(--sl-color-accent);
+		color: var(--sl-color-black);
+		font-weight: 700;
+		font-size: var(--sl-text-sm);
+		text-decoration: none;
+		position: relative;
+		z-index: 1;
+		box-shadow: 0 0 0 4px var(--sl-color-bg);
+	}
+
+	.body {
+		min-width: 0;
+		padding: 0.25rem 0 0;
+	}
+
+	.title {
+		font-weight: 650;
+		font-size: var(--sl-text-lg);
+		color: var(--sl-color-white);
+		margin: 0;
+	}
+
+	.text {
+		margin-top: 0.35rem;
+	}
+
+	.text :global(p) {
+		margin-block: 0.4rem;
+	}
+
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin: 0.75rem 0 0;
+	}
+
+	.fact {
+		--kk-fact: var(--kk-code);
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.25rem 0.5rem;
+		padding: 0.3rem 0.65rem;
+		border: 1px solid color-mix(in srgb, var(--kk-fact) 45%, transparent);
+		border-radius: 0.5rem;
+		background: color-mix(in srgb, var(--kk-fact) 9%, transparent);
+		font-size: var(--sl-text-sm);
+		margin: 0;
+	}
+
+	.fact dt {
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--kk-fact);
+	}
+
+	.fact dd {
+		margin: 0;
+		color: var(--sl-color-gray-1);
+	}
+
+	.fact dd + dd::before {
+		content: '·';
+		margin-inline-end: 0.5rem;
+		color: var(--sl-color-gray-3);
+	}
+
+	.fact.code dd + dd::before {
+		content: none;
+	}
+
+	.fact.code {
+		column-gap: 0.9rem;
+	}
+
+	.fact code {
+		font-size: var(--sl-text-xs);
+		background: none;
+		padding: 0;
+	}
+
+	.reads {
+		--kk-fact: var(--kk-reads);
+	}
+
+	.writes {
+		--kk-fact: var(--kk-writes);
+	}
+
+	.cache {
+		--kk-fact: var(--kk-cache);
+	}
+
+	.cookie {
+		--kk-fact: var(--kk-cookie);
+	}
+
+	.event {
+		--kk-fact: var(--kk-event);
+	}
+</style>

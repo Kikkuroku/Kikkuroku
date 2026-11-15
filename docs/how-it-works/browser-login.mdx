@@ -1,0 +1,313 @@
+---
+title: How a login works
+description: One browser login with the authorization code flow, from the application’s redirect to the tokens — every step, the code that does it, and what it reads and writes.
+---
+
+import { Flow, FlowStep, Legend } from '@components';
+
+This page follows one login through Kikkuroku: a user opens your web application, signs in with a
+password, and the application receives tokens. It is the **authorization code flow with PKCE**,
+the flow every browser-based application should use.
+
+Each numbered step below matches a number in the diagram. Under every step you find the code that
+does it and what it touches:
+
+<Legend />
+
+Cached reads are explained in [Where data lives](./data-and-caching.mdx).
+
+## The whole login
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor user as Browser
+    participant app as Your app
+    participant kk as Kikkuroku
+    participant pg as PostgreSQL
+    user->>app: Open a page
+    app-->>user: Redirect to /auth
+    user->>kk: GET /auth
+    kk->>pg: Check the client,<br/>store the login
+    kk-->>user: Login page
+    user->>kk: Username, password
+    kk->>pg: Check the password
+    kk->>pg: Store the sessions<br/>and a one-time code
+    kk-->>user: Redirect with the code
+    user->>app: GET /callback?code
+    app->>kk: POST /token<br/>code + verifier
+    kk->>pg: Take the code, once
+    kk-->>app: Tokens
+    app-->>user: The page
+```
+
+## Step by step
+
+### Before every request: tenant, realm and keys
+
+Every request first finds its tenant — by the `/t/{tenant}` path segment or the host name, as
+`tenancy.resolution` says — then opens a database transaction bound to that tenant. In
+PostgreSQL the transaction sets `kc.tenant_id`, and row-level security hides every other
+tenant’s rows from it. Then it looks up the realm by name and loads the realm’s signing keys.
+All three lookups normally come from the cache.
+
+<Flow>
+	<FlowStep
+		n={0}
+		title="Find the tenant, the realm and its keys"
+		cached={['tenant', 'realm by name', 'realm keys', 'parsed key ring']}
+		code={['crates/kc-server/src/context.rs', 'crates/kc-server/src/keys.rs', 'crates/kc-storage-postgres/src/binding.rs']}
+	>
+		Parsing keys is slow, so each instance keeps the realm’s parsed key ring and rebuilds it
+		only when the realm’s key list changes.
+	</FlowStep>
+</Flow>
+
+### Starting the login
+
+<Flow>
+	<FlowStep n={1} title="The user opens your application">
+		Your application finds no session of its own and decides the user must sign in.
+	</FlowStep>
+	<FlowStep n={2} title="Your application redirects to Kikkuroku">
+		It sends the browser to the realm’s authorization endpoint with its `client_id`, the
+		`redirect_uri` to come back to, a random `state`, and a PKCE `code_challenge` — the SHA-256
+		of a secret `code_verifier` it keeps for step 11.
+	</FlowStep>
+	<FlowStep
+		n={3}
+		title="Kikkuroku checks the request"
+		cached={['client by client_id', 'client scopes']}
+		code={['crates/kc-server/src/routes/login/authorize.rs', 'crates/kc-oidc/src/authorize/request.rs', 'crates/kc-oidc/src/authorize/redirect.rs']}
+	>
+		The client must exist and be enabled, and the `redirect_uri` must be one the client
+		registered, exactly. If either is wrong the user sees an error page and is **not**
+		redirected, so nobody can use Kikkuroku to send users to a site of their choosing. Then
+		come the response type (`code`), the scopes, PKCE (`S256` only; required for public
+		clients), `prompt`, `max_age`, `login_hint` and the realm’s client policies.
+	</FlowStep>
+	<FlowStep
+		n={4}
+		title="It creates an authentication session"
+		writes={['authentication_sessions']}
+		reads={['user_sessions — is the browser signed in already?']}
+		code={['crates/kc-login/src/service/begin.rs', 'crates/kc-login/src/service/browser.rs', 'crates/kc-model/src/authentication_session/mod.rs']}
+	>
+		The authentication session holds the application’s request and how far the login has come.
+		It expires after the realm’s login timeout (30 minutes by default). It is tied to this
+		browser by a random secret: the browser gets the secret in a cookie, the database keeps
+		only its hash.
+	</FlowStep>
+	<FlowStep
+		n={5}
+		title="The browser gets the login page"
+		cookies={['KC_BINDING', 'KC_RESTART']}
+		code={['crates/kc-server/src/routes/login/respond.rs', 'crates/kc-server/src/routes/login/render.rs', 'crates/kc-server/src/routes/cookies.rs']}
+	>
+		The page’s form posts to `…/login-actions/{session id}/{step}` and carries a hidden
+		`form_token`. `KC_RESTART` holds the application’s request, signed by the realm, so that a
+		login whose session expired can start over instead of failing.
+	</FlowStep>
+</Flow>
+
+### Signing in
+
+<Flow>
+	<FlowStep
+		n={6}
+		title="The user submits the form"
+		reads={['authentication_sessions']}
+		cached={['client']}
+		code={['crates/kc-server/src/routes/login/steps.rs', 'crates/kc-login/src/service/restarts.rs', 'crates/kc-login/src/step.rs']}
+	>
+		Before reading a single field, Kikkuroku checks three things:
+		the request came from Kikkuroku’s own pages (`Origin`, or `Sec-Fetch-Site`);
+		the hash of the browser’s `KC_BINDING` matches the session;
+		and the `form_token` is the one issued for this session and this step.
+		A stale token — from the back button or a second tab — shows the current page again.
+	</FlowStep>
+	<FlowStep
+		n={7}
+		title="The authentication flow checks the password"
+		reads={['login_failures', 'credentials']}
+		cached={['user by username', 'the browser flow']}
+		writes={['login_failures — on a wrong password']}
+		code={['crates/kc-authn/src/engine/mod.rs', 'crates/kc-authn/src/builtin/password.rs', 'crates/kc-authn/src/builtin/password_check.rs', 'crates/kc-authn/src/builtin/failures.rs']}
+	>
+		The realm’s browser flow runs its steps in order — see [the flow engine](#inside-the-flow)
+		below. For a password, Kikkuroku first looks at the user’s login failures: a locked-out user
+		gets the same answer as a wrong password, after the same amount of work, so an attacker
+		cannot tell the two apart. The Argon2 check runs on a separate thread pool, so it never
+		slows down other requests.
+	</FlowStep>
+	<FlowStep
+		n={8}
+		title="The login succeeds: sessions and a one-time code"
+		writes={['user_sessions', 'client_sessions', 'single_use_entries — the code', 'login_events', 'outgoing_events']}
+		events={['LOGIN']}
+		code={['crates/kc-login/src/service/finish.rs', 'crates/kc-oidc/src/authorize/complete.rs', 'crates/kc-oidc/src/grant/authorization_code/record.rs', 'crates/kc-core/src/events.rs']}
+	>
+		Kikkuroku starts the **user session** (single sign-on) and a **client session** for this
+		application, then makes a random code. Only the code’s SHA-256 is stored, as a one-time
+		entry that expires after a minute and remembers the client, the `redirect_uri`, the
+		`nonce` and the PKCE challenge. The authentication session is deleted. The `LOGIN` event is
+		stored if the realm keeps login events, and queued for each event sink in the same
+		transaction, so it is delivered even if the instance stops right after.
+	</FlowStep>
+	<FlowStep
+		n={9}
+		title="The browser goes back with the code"
+		cookies={['KC_IDENTITY']}
+		code={['crates/kc-oidc/src/authorize/response.rs', 'crates/kc-login/src/identity.rs']}
+	>
+		Only after the transaction has committed does the browser get a `303` to the
+		`redirect_uri` with `code`, `state` and `iss`. `KC_IDENTITY` names the user session and
+		carries a fresh secret whose hash the session keeps; it is what lets the next application
+		skip the login form.
+	</FlowStep>
+</Flow>
+
+### Getting the tokens
+
+<Flow>
+	<FlowStep n={10} title="Your application receives the code">
+		It checks that `state` is the one it sent and that `iss` is the realm it expects.
+	</FlowStep>
+	<FlowStep
+		n={11}
+		title="It exchanges the code at the token endpoint"
+		cached={['client']}
+		code={['crates/kc-server/src/routes/oidc/token.rs', 'crates/kc-oidc/src/client_auth/mod.rs']}
+	>
+		A confidential client proves who it is with its secret, a signed JWT or its TLS
+		certificate; a public client only names itself — PKCE protects it instead. It sends the
+		`code` and the original `code_verifier`.
+	</FlowStep>
+	<FlowStep
+		n={12}
+		title="Kikkuroku takes the code, once"
+		reads={['single_use_entries — deleted as it is read', 'user_sessions', 'client_sessions']}
+		cached={['user', 'roles and groups']}
+		code={['crates/kc-oidc/src/grant/authorization_code/mod.rs', 'crates/kc-oidc/src/grant/authorization_code/pkce.rs', 'crates/kc-oidc/src/grant/pipeline.rs']}
+	>
+		The code is deleted in the same statement that reads it, with a row lock, so two
+		simultaneous requests cannot both redeem it. It must belong to this client, the
+		`redirect_uri` must match, and the SHA-256 of the `code_verifier` must equal the
+		`code_challenge`. The user session must still exist and the user must still be enabled.
+	</FlowStep>
+	<FlowStep
+		n={13}
+		title="Tokens are issued"
+		writes={['client_sessions — the refresh token family']}
+		code={['crates/kc-oidc/src/issue/mod.rs', 'crates/kc-oidc/src/issue/tokens.rs']}
+	>
+		The **access token** and **ID token** are signed with the realm’s key for the client’s
+		algorithm (RS256 unless configured otherwise); the **refresh token** is tied to the client
+		session and ends with it. The response carries `Cache-Control: no-store`. The token
+		endpoint stores no event; it counts issued tokens in the metrics.
+	</FlowStep>
+	<FlowStep n={14} title="Your application shows the page">
+		It keeps the tokens on its server, or in memory for a single-page application, and calls
+		its APIs with the access token.
+	</FlowStep>
+</Flow>
+
+## Inside the flow
+
+The login form is not hard-wired: the realm’s **browser flow** decides what to ask. The built-in
+flow looks like this; administrators can change it per realm or per client — for example turn on
+WebAuthn security keys or recovery codes as second factors, which are off in the built-in flow.
+
+```mermaid
+flowchart TB
+    start(["Login starts"]) --> cookie{{"Signed in already?"}}
+    cookie -- "yes" --> done
+    cookie -- "no" --> idp{{"Provider hinted?"}}
+    idp -- "yes" --> broker["Sign in at the<br/>identity provider"]
+    idp -- "no" --> form["Username and password,<br/>or a passkey"]
+    form --> otp{{"OTP device?"}}
+    otp -- "yes" --> code["One-time code"]
+    otp -- "no" --> actions
+    code --> actions
+    broker --> actions["Required actions"]
+    actions --> consent{{"Consent needed?"}}
+    consent -- "yes" --> ask["Consent page"] --> done
+    consent -- "no" --> done(["Code issued — step 8"])
+```
+
+- **Signed in already?** The cookie step: a valid `KC_IDENTITY` ends the flow at once.
+- **Provider hinted?** The application sent `kc_idp_hint`, or the user’s e-mail domain belongs to an
+  organization with its own identity provider: the browser goes there instead.
+- **OTP device?** Users who set up a one-time-password app are asked for a code; users who signed
+  in with a passkey are not, since a passkey is already two factors.
+- **Required actions** are what the user must do before going on: update a temporary password,
+  verify the e-mail address, set up OTP, accept the terms.
+
+Every page the flow shows is one round of steps 5–7: the authentication session is updated (its
+version goes up by one, which invalidates the previous `form_token`) and the browser gets the
+next page.
+
+## When the user is already signed in
+
+The second application the user opens skips the form entirely. The cookie step finds
+`KC_IDENTITY`, checks its secret against the user session, and the login ends inside the very
+first request:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor user as Browser
+    participant kk as Kikkuroku
+    participant pg as PostgreSQL
+    user->>kk: GET /auth with KC_IDENTITY
+    kk->>pg: The user session
+    kk->>pg: Refresh it, store<br/>a one-time code
+    kk-->>user: Redirect with the code
+```
+
+When the application asks for more — `prompt=login`, a `max_age` that has passed, or a higher
+level of authentication (step-up) — the flow asks again for what is missing, and the session
+gets a new secret, so `KC_IDENTITY` changes.
+
+## The cookies
+
+| Cookie | Holds | Lives | Set at |
+|---|---|---|---|
+| `KC_BINDING` | A random secret tying logins to this browser; the database keeps its hash. | Until the browser closes | Step 5, if the browser has none |
+| `KC_RESTART` | The application’s request, signed by the realm. | Up to the login timeout | Step 5 |
+| `KC_IDENTITY` | `{user session id}.{secret}`; the database keeps the secret’s hash. | Until the browser closes, or the session’s end with “remember me” | Step 9 |
+| `KC_LOCALE` | The language the user picked. | Until the browser closes | When the user picks one |
+
+All are `HttpOnly` and `SameSite=Lax`, and `Secure` on HTTPS. When a tenant has its own host
+name they are `__Host-` cookies named after the realm (`__Host-KC_IDENTITY-main`); otherwise
+`__Secure-` cookies on the realm’s path.
+
+## When something goes wrong
+
+| What happens | What Kikkuroku does |
+|---|---|
+| The login page sat open past the login timeout | The authentication session is gone; `KC_RESTART` starts the login over with the same request, and a `RESTART_AUTHENTICATION` event is recorded. |
+| A form is posted from another site | Refused; the server logs `foreign_origin`. |
+| The form comes from another browser | Refused; the server logs `foreign_browser`. |
+| The `form_token` was forged | Refused; the server logs `forged_form`. |
+| The password is wrong | The same page again with “Invalid username or password”. With the realm’s brute-force protection on (it is off in new realms), failures are counted and after the limit the user is locked out for a while, or for good. |
+| The code is used twice | The second request fails, and the refresh tokens issued for the first are revoked — the code may have been stolen. |
+| The `code_verifier` does not match | Refused with `invalid_grant`. Nothing the request did is kept, so the code stays unused until it expires — useless without the right verifier. |
+
+## What was cached, what was not
+
+| Read in this flow | From |
+|---|---|
+| Tenant, realm, client, client scopes, flow, required actions, keys | Cache (configuration, up to 5 minutes stale only if a change notice was lost) |
+| The user, their roles and groups | Cache (users, up to 30 seconds stale only if a change notice was lost) |
+| Authentication session, user session, client session | PostgreSQL, always |
+| Login failures, credentials, consents | PostgreSQL, always |
+| The authorization code | PostgreSQL, always — taken and deleted in one statement |
+
+A login writes nothing that is cached, unless it changes the user — a lockout, a completed
+required action, a rehashed password. Those raise the epoch of the realm’s users on every
+instance.
+
+The details, and how they differ from Keycloak, are in
+[M7 — browser login](../migration/m7-browser-login.md),
+[M6 — OAuth 2.1 / OpenID Connect](../migration/m6-oidc.md) and [Sessions](../sessions.md).

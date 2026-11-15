@@ -1,0 +1,568 @@
+/* Kikkuroku's look for rustdoc: the guides' fonts and colours, room to breathe, and the kind of
+   every item (module, struct, trait, function…) as a coloured badge. */
+
+@font-face {
+	font-family: 'Inter Variable';
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url('inter.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'JetBrains Mono Variable';
+	font-style: normal;
+	font-weight: 100 800;
+	font-display: swap;
+	src: url('jetbrains-mono.woff2') format('woff2');
+}
+
+:root {
+	--font-family: 'Inter Variable', system-ui, sans-serif;
+	--font-family-code: 'JetBrains Mono Variable', ui-monospace, monospace;
+	--desktop-sidebar-width: 280px;
+	--kk-radius: 10px;
+
+	--kk-mod: #d6a21e;
+	--kk-struct: #8a76ef;
+	--kk-enum: #2fb39f;
+	--kk-trait: #2aa7dc;
+	--kk-fn: #5fa94a;
+	--kk-type: #e0883c;
+	--kk-const: #8f9399;
+	--kk-macro: #db5c9a;
+}
+
+:root,
+:root[data-theme='light'] {
+	--kk-accent: #b7410e;
+	--kk-accent-soft: #f6dfd2;
+	--kk-muted: #5f554d;
+	--kk-panel: #f5f2ec;
+	--kk-code: #f1ece4;
+	--kk-keyword: #b7410e;
+
+	--main-background-color: #fcfbf8;
+	--main-color: #1a1614;
+	--sidebar-background-color: #f5f2ec;
+	--sidebar-background-color-hover: #ece6dc;
+	--sidebar-border-color: #e3dcd2;
+	--sidebar-current-link-background-color: #f6dfd2;
+	--sidebar-link-color: #2b2521;
+	--code-block-background-color: #f1ece4;
+	--headings-border-bottom-color: transparent;
+	--border-color: #e3dcd2;
+	--button-background-color: #fcfbf8;
+	--right-side-color: #8f857b;
+	--link-color: #b7410e;
+	--mod-link-color: #9a6c00;
+	--type-link-color: #6a4fd3;
+	--trait-link-color: #1d7fb0;
+	--function-link-color: #3d7f2c;
+	--macro-link-color: #b03a74;
+	--assoc-item-link-color: #b7410e;
+	--keyword-link-color: #b7410e;
+	--attribute-link-color: #b7410e;
+	--stab-background-color: #fbf0d9;
+	--target-background-color: #fbefd6;
+	--target-border-color: #b7410e;
+	--search-input-focused-border-color: #b7410e;
+	--search-tab-button-selected-border-top-color: #b7410e;
+	--code-highlight-kw-color: #b7410e;
+	--code-highlight-kw-2-color: #6a4fd3;
+	--code-highlight-lifetime-color: #9a6c00;
+	--code-highlight-prelude-color: #1d7fb0;
+	--code-highlight-prelude-val-color: #b7410e;
+	--code-highlight-number-color: #3d7f2c;
+	--code-highlight-string-color: #3d7f2c;
+	--code-highlight-literal-color: #b03a74;
+	--code-highlight-attribute-color: #8f857b;
+	--code-highlight-self-color: #b03a74;
+	--code-highlight-macro-color: #1d7fb0;
+	--code-highlight-question-mark-color: #b7410e;
+	--code-highlight-comment-color: #8f857b;
+	--code-highlight-doc-comment-color: #5f554d;
+}
+
+:root[data-theme='dark'] {
+	--kk-accent: #e06a35;
+	--kk-accent-soft: #3a1c0e;
+	--kk-muted: #b3a999;
+	--kk-panel: #1e1a16;
+	--kk-code: #241f1a;
+	--kk-keyword: #f08a5d;
+
+	--main-background-color: #16130f;
+	--main-color: #f0ebe3;
+	--sidebar-background-color: #1e1a16;
+	--sidebar-background-color-hover: #2a241f;
+	--sidebar-border-color: #2f2924;
+	--sidebar-current-link-background-color: #3a1c0e;
+	--sidebar-link-color: #e9e3d9;
+	--code-block-background-color: #241f1a;
+	--headings-border-bottom-color: transparent;
+	--border-color: #342d27;
+	--button-background-color: #1e1a16;
+	--right-side-color: #8f857b;
+	--link-color: #f08a5d;
+	--mod-link-color: #e9be4c;
+	--type-link-color: #ab9cff;
+	--trait-link-color: #5cc6f2;
+	--function-link-color: #8fd47a;
+	--macro-link-color: #f08abd;
+	--assoc-item-link-color: #f08a5d;
+	--keyword-link-color: #f08a5d;
+	--attribute-link-color: #f08a5d;
+	--stab-background-color: #3a2f16;
+	--target-background-color: #3a2a12;
+	--target-border-color: #e06a35;
+	--search-input-focused-border-color: #e06a35;
+	--search-tab-button-selected-border-top-color: #e06a35;
+	--code-highlight-kw-color: #f08a5d;
+	--code-highlight-kw-2-color: #ab9cff;
+	--code-highlight-lifetime-color: #e9be4c;
+	--code-highlight-prelude-color: #5cc6f2;
+	--code-highlight-prelude-val-color: #f08a5d;
+	--code-highlight-number-color: #8fd47a;
+	--code-highlight-string-color: #8fd47a;
+	--code-highlight-literal-color: #f08abd;
+	--code-highlight-attribute-color: #8f857b;
+	--code-highlight-self-color: #f08abd;
+	--code-highlight-macro-color: #5cc6f2;
+	--code-highlight-question-mark-color: #f08a5d;
+	--code-highlight-comment-color: #8f857b;
+	--code-highlight-doc-comment-color: #b3a999;
+}
+
+/* Typography: one sans serif for prose and headings, one monospace for code. */
+
+body {
+	font: 1rem/1.7 var(--font-family);
+	-webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.sidebar,
+rustdoc-topbar,
+.search-input,
+.search-results .result-name,
+.item-table dt > a,
+.sub-heading,
+a.src,
+rustdoc-toolbar,
+summary.hideme,
+.rustdoc-breadcrumbs,
+.search-switcher,
+ul.all-items {
+	font-family: var(--font-family) !important;
+}
+
+code,
+pre,
+.code-header,
+.item-decl,
+.docblock code,
+.docblock-short code {
+	font-family: var(--font-family-code) !important;
+	font-variant-ligatures: none;
+}
+
+main {
+	padding: 2.5rem 3rem 5rem;
+}
+
+.width-limiter {
+	max-width: 62rem;
+	margin-inline: auto;
+}
+
+.docblock,
+.docblock-short {
+	color: var(--main-color);
+}
+
+.docblock p,
+.docblock li {
+	max-width: 46rem;
+}
+
+.docblock code,
+.docblock-short code,
+.item-table dd code {
+	padding: 0.1em 0.35em;
+	border-radius: 5px;
+	background: var(--kk-code);
+	font-size: 0.86em;
+}
+
+.docblock pre.rust,
+.docblock pre {
+	padding: 1rem 1.25rem;
+	border-radius: var(--kk-radius);
+	font-size: 0.9rem;
+	line-height: 1.6;
+}
+
+/* The page's title: the item's kind as a badge, then its name, with its path above. */
+
+.main-heading {
+	grid-template-areas:
+		'main-heading-h1 main-heading-toolbar'
+		'main-heading-breadcrumbs main-heading-toolbar'
+		'main-heading-sub-heading main-heading-toolbar';
+	margin-bottom: 1.75rem;
+	padding-bottom: 0;
+}
+
+.main-heading h1 {
+	font-size: 0;
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+}
+
+.main-heading h1 > span {
+	color: var(--main-color);
+	font-size: 2.4rem;
+	font-weight: 650;
+	letter-spacing: -0.02em;
+	line-height: 1.2;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.85rem;
+}
+
+.main-heading h1 > span::before {
+	width: 2.4rem;
+	height: 2.4rem;
+	font-size: 1.15rem;
+}
+
+.rustdoc-breadcrumbs {
+	font-size: 1.15rem;
+	color: var(--kk-muted);
+	padding-top: 0.35rem;
+	margin-left: 3.25rem;
+}
+
+.sub-heading {
+	margin-left: 3.25rem;
+	padding-top: 0.35rem;
+}
+
+.rustdoc-breadcrumbs a {
+	color: var(--kk-muted) !important;
+}
+
+.sub-heading,
+.sub-heading a.src {
+	color: var(--kk-muted);
+	font-size: 0.85rem;
+}
+
+/* Declarations and signatures sit on cards, keywords in the accent colour. */
+
+pre.item-decl {
+	padding: 1.25rem 1.5rem;
+	border: 1px solid var(--border-color);
+	border-radius: var(--kk-radius);
+	background: var(--kk-code);
+	font-size: 0.92rem;
+	line-height: 1.65;
+	margin: 0 0 1.75rem;
+}
+
+.kk-keyword {
+	color: var(--kk-keyword);
+	font-weight: 500;
+}
+
+/* Section headings, as in Scaladoc: large, plain, with air above. */
+
+h2.section-header,
+h2.small-section-header {
+	font-size: 1.65rem;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	margin: 3rem 0 1rem;
+	padding-bottom: 0.6rem;
+	border-bottom: 1px solid var(--border-color) !important;
+}
+
+.docblock h2,
+.docblock h3,
+.docblock h4 {
+	border-bottom: none;
+	font-weight: 600;
+	margin-top: 1.75rem;
+}
+
+/* Lists of items: one per row, separated by hairlines, the summary muted below the name. */
+
+dl.item-table:not(.reexports) {
+	display: block;
+}
+
+dl.item-table > dt {
+	display: flex;
+	align-items: center;
+	padding: 0.85rem 0 0;
+	border-top: 1px solid var(--border-color);
+	font-size: 1.02rem;
+	font-weight: 550;
+}
+
+dl.item-table > dt:first-child {
+	border-top: none;
+}
+
+dl.item-table > dd {
+	margin: 0.2rem 0 0;
+	padding: 0 0 0.85rem 2.05rem;
+	color: var(--kk-muted);
+	font-size: 0.95rem;
+	line-height: 1.6;
+}
+
+dl.item-table > dt:has(+ dt) {
+	padding-bottom: 0.85rem;
+}
+
+/* Methods and trait items: a signature line, its documentation below. */
+
+.impl-items > details.toggle,
+.impl-items > section,
+#implementations-list > details.toggle > summary,
+.methods > details.toggle,
+.methods > section {
+	border-top: 1px solid var(--border-color);
+}
+
+.impl-items > details.toggle > summary,
+.impl-items > section,
+.methods > details.toggle > summary,
+.methods > section {
+	padding: 0.9rem 0 0.35rem;
+}
+
+h3.code-header {
+	font-size: 1.05rem;
+	font-weight: 500;
+	padding: 0.9rem 1.1rem;
+	border-radius: var(--kk-radius);
+	background: var(--kk-code);
+}
+
+h4.code-header {
+	font-size: 0.95rem;
+	font-weight: 450;
+	line-height: 1.6;
+}
+
+.code-header a.fn,
+.code-header a.fnname,
+.code-header a.tymethod,
+.code-header a.method {
+	font-weight: 650;
+}
+
+.impl-items .docblock,
+.methods .docblock {
+	color: var(--kk-muted);
+	padding-bottom: 0.9rem;
+}
+
+.toggle > summary::before,
+details.toggle > summary.hideme {
+	opacity: 0.6;
+}
+
+a.src.rightside,
+.rightside {
+	color: var(--right-side-color);
+	font-size: 0.8rem;
+}
+
+/* Kind badges: in lists, titles and the sidebar. */
+
+dl.item-table > dt > a::before,
+.main-heading h1 > span::before,
+.sidebar-elems #rustdoc-modnav a::before {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	border-radius: 50%;
+	color: #fff;
+	font-family: var(--font-family);
+	font-weight: 700;
+	line-height: 1;
+}
+
+dl.item-table > dt > a::before {
+	width: 1.35rem;
+	height: 1.35rem;
+	margin-right: 0.7rem;
+	font-size: 0.68rem;
+	vertical-align: middle;
+}
+
+dl.item-table > dt > a {
+	display: inline-flex;
+	align-items: center;
+}
+
+/* Lists and titles carry the kind as a class; the sidebar only in the address. */
+:is(dl.item-table > dt > a, .main-heading h1 > span):is(.mod, .crate)::before,
+body.crate .main-heading h1 > span::before,
+.sidebar-elems #rustdoc-modnav a[href$='/index.html']::before {
+	content: 'M';
+	background: var(--kk-mod);
+}
+
+:is(dl.item-table > dt > a, .main-heading h1 > span).struct::before,
+.sidebar-elems #rustdoc-modnav a[href^='struct.']::before {
+	content: 'S';
+	background: var(--kk-struct);
+}
+
+:is(dl.item-table > dt > a, .main-heading h1 > span).union::before,
+.sidebar-elems #rustdoc-modnav a[href^='union.']::before {
+	content: 'U';
+	background: var(--kk-struct);
+}
+
+:is(dl.item-table > dt > a, .main-heading h1 > span).enum::before,
+.sidebar-elems #rustdoc-modnav a[href^='enum.']::before {
+	content: 'E';
+	background: var(--kk-enum);
+}
+
+:is(dl.item-table > dt > a, .main-heading h1 > span):is(.trait, .traitalias)::before,
+.sidebar-elems #rustdoc-modnav a[href^='trait.']::before {
+	content: 'T';
+	background: var(--kk-trait);
+}
+
+:is(dl.item-table > dt > a, .main-heading h1 > span).fn::before,
+.sidebar-elems #rustdoc-modnav a[href^='fn.']::before {
+	content: 'F';
+	background: var(--kk-fn);
+}
+
+:is(dl.item-table > dt > a, .main-heading h1 > span).type::before,
+.sidebar-elems #rustdoc-modnav a[href^='type.']::before {
+	content: 'A';
+	background: var(--kk-type);
+}
+
+:is(dl.item-table > dt > a, .main-heading h1 > span):is(.constant, .static)::before,
+.sidebar-elems #rustdoc-modnav a:is([href^='constant.'], [href^='static.'])::before {
+	content: 'C';
+	background: var(--kk-const);
+}
+
+:is(dl.item-table > dt > a, .main-heading h1 > span):is(.macro, .derive, .attr)::before,
+.sidebar-elems #rustdoc-modnav a:is([href^='macro.'], [href^='derive.'], [href^='attr.'])::before {
+	content: '!';
+	background: var(--kk-macro);
+}
+
+/* The sidebar: a calm panel, its items with badges and rounded highlights. */
+
+.sidebar {
+	font-size: 0.9rem;
+	background: var(--sidebar-background-color);
+	overflow-x: hidden;
+	padding-bottom: 2rem;
+}
+
+.sidebar-crate h2 {
+	font-size: 1.25rem;
+	font-weight: 650;
+}
+
+.sidebar-crate .logo-container {
+	display: none;
+}
+
+.sidebar h3 {
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--kk-muted);
+	margin-top: 1.5rem;
+}
+
+.sidebar-elems a {
+	display: flex !important;
+	align-items: center;
+	gap: 0.55rem;
+	border-radius: 7px;
+	color: var(--sidebar-link-color);
+	padding-top: 0.3rem !important;
+	padding-bottom: 0.3rem !important;
+}
+
+.sidebar-elems #rustdoc-modnav a::before {
+	width: 1.1rem;
+	height: 1.1rem;
+	font-size: 0.6rem;
+}
+
+.sidebar .current > a,
+.sidebar .current a {
+	font-weight: 600;
+}
+
+/* The tabs that lead back to the guides, at the top of the sidebar. */
+
+.kk-tabs {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 0.25rem;
+	margin: 1rem 0.75rem 0.5rem;
+	padding: 0.25rem;
+	border-radius: 9px;
+	background: var(--sidebar-background-color-hover);
+}
+
+.kk-tabs a {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.45rem;
+	padding: 0.45rem 0.5rem;
+	border-radius: 7px;
+	color: var(--kk-muted) !important;
+	font-weight: 550;
+	text-decoration: none;
+	margin: 0 !important;
+}
+
+.kk-tabs a[aria-current='page'] {
+	background: var(--main-background-color);
+	color: var(--main-color) !important;
+	box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.kk-tabs svg {
+	width: 1.05rem;
+	height: 1.05rem;
+}
+
+/* Toolbar and search. */
+
+rustdoc-toolbar {
+	min-height: 0;
+}
+
+.search-input {
+	border-radius: var(--kk-radius) !important;
+	padding: 0.6rem 0.9rem !important;
+}

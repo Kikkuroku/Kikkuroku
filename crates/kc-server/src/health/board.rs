@@ -60,7 +60,7 @@ impl HealthBoard {
     }
 }
 
-/// Whether the monitor stopped reporting: nothing new for [`STALL_ROUNDS`] rounds and a timeout.
+/// Whether the monitor stopped reporting: nothing new for `STALL_ROUNDS` rounds and a timeout.
 pub fn stalled(touched: Instant, now: Instant, interval: Duration, timeout: Duration) -> bool {
     now.saturating_duration_since(touched)
         > interval

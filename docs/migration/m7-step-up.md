@@ -1,4 +1,9 @@
-# M7 — Step-up and levels of authentication (`kc-model`, `kc-authn`, `kc-login`, `kc-oidc`)
+---
+title: "M7 — Step-up and levels of authentication (kc-model, kc-authn, kc-login, kc-oidc)"
+sidebar:
+  label: "M7 — Step-up and levels of authentication"
+  order: 7
+---
 
 How Keycloak's level-of-authentication (LoA) model maps to typed values.
 

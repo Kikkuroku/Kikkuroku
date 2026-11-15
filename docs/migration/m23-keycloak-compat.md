@@ -1,4 +1,9 @@
-# M23 — Keycloak compatibility profile (`kc-admin-compat`)
+---
+title: "M23 — Keycloak compatibility profile (kc-admin-compat)"
+sidebar:
+  label: "M23 — Keycloak compatibility profile"
+  order: 23
+---
 
 Opt-in pieces that let applications built against Keycloak run unchanged. The core and the
 native APIs stay as they are; everything here sits at the edges. What applications change when

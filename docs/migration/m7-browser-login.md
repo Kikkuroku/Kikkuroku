@@ -1,4 +1,9 @@
-# M7 — browser login (`kc-authn`, `kc-login`, `kc-theme`)
+---
+title: "M7 — browser login (kc-authn, kc-login, kc-theme)"
+sidebar:
+  label: "M7 — Browser login"
+  order: 7
+---
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
@@ -15,7 +20,7 @@
 | `delete_account` (`DeleteAccount`) | `delete-account` (`DeleteAccount`), disabled by default, only at a client's request and for users holding the `account` client's `delete-account` role; otherwise the status is `error` (Keycloak shows an error page). Once the user confirms, the user is deleted with their sessions and authentication session, a `delete_account` event is recorded, and the login ends on an info page linking to the client's root URL; the client gets no response. Until the account client of M12 is part of the blueprint, realms create it with that role themselves |
 | `PasswordPolicy` providers | `kc_core::password_violations`: one pure check returning every violation |
 | FreeMarker login theme | `PageRenderer` port (`render` with a typed view model per page, `asset` for the files pages load); built-in minijinja theme with a base layout, HTML auto-escaping, assets addressed by their digest, and JSON message bundles (en, pl), overlaid like the e-mails' (`kc_i18n::Catalog`: fallback, language, full locale) and overridden by the realm's `LocalizedTexts` |
-| `KEYCLOAK_IDENTITY` cookie (a signed token) | `KC_IDENTITY`: opaque, `{user session id}.{secret}`; the user session stores the secret's hash (`UserSession::browser`). No key signs it, so key rotation keeps browsers signed in, and ending the session revokes it. A login reusing the session keeps the browser's cookie; a new session gets a new secret |
+| `KEYCLOAK_IDENTITY` cookie (a signed token) | `KC_IDENTITY`: opaque, `{user session id}.{secret}`; the user session stores the secret's hash (`UserSession::browser`). No key signs it, so key rotation keeps browsers signed in, and ending the session revokes it. A login that signs in by single sign-on alone keeps the browser's cookie; a fresh login or a step-up, even into the same session, stores a new secret, so the cookie changes and the old one stops working |
 | `AUTH_SESSION_ID` cookie | `KC_BINDING`: a random secret; only its hash is stored |
 | `KEYCLOAK_SESSION`, `AUTH_SESSION_ID_LEGACY`, `KC_STATE_CHECKER` cookies | not ported |
 | `LoginActionsService`, `session_code`, `execution`, `tab_id` | `POST …/login-actions/{session}/{step}` answers the page `{step}` of the authentication session: its version when the page was shown (`kc_login::Step`). Each form carries `form_token`, a MAC of session and step keyed with the hash of the browser's binding secret (`FormToken`); the hash never leaves the server, so only pages shown to that browser have valid tokens. An answer to an earlier page (back button, second tab, double submit) shows the current page instead, as Keycloak does for a replayed `session_code`; a token the session did not issue is `invalid_request`. `GET …/login-actions/{session}` shows the current page (also with `kc_locale`) |

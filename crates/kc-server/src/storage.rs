@@ -33,7 +33,7 @@ pub struct Storage {
     /// The connections of the backend's pool, when it pools them.
     pub pool: Option<Arc<dyn PoolStatistics>>,
     /// The cache, when other instances invalidate it; run it with
-    /// [`jobs::spawn_invalidations`].
+    /// [`crate::jobs::spawn_invalidations`].
     pub invalidations: Option<Arc<dyn FollowsInvalidations>>,
     /// Moves the sealed secrets onto the current keys, when the backend seals them.
     pub rekeying: Option<Arc<dyn Rekeying>>,

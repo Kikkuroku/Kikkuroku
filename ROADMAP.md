@@ -938,8 +938,11 @@ Needs: everything planned for 1.0.
 - [x] Helm chart: deployment, main and management services, HPA, PDB, ServiceMonitor, migration
       job; tested on kind in CI *(done in M21 with Ingress, `HTTPRoute`, `NetworkPolicy` and a
       values schema; tested on k3s by hand, CI waits for the CI decision)*
-- [ ] Docs site (mdBook): getting started, generated configuration reference, rendered OpenAPI,
-      concepts, operations, Keycloak concept map from `docs/migration`
+- [ ] Docs site (Starlight over `docs/`, rustdoc below `/api/`): getting started, generated
+      configuration reference, rendered OpenAPI, concepts, operations, Keycloak concept map from
+      `docs/migration` *(started in `site/`: overview, concepts, how a login works and where
+      data lives with diagrams traced to the code, the existing pages, the API reference;
+      configuration reference, feature flags, deployment guides and OpenAPI follow)*
 - [x] Stability policy: semver for `/v1` APIs, configuration and the export format
       *(`docs/stability.md`: every surface with what breaks it, rolling and skipping upgrades,
       the WIT package and the compatibility profile)*

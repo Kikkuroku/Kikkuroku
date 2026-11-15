@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-28 -27 176 176">
+<title>Kikkuroku</title>
+<rect x="-28" y="-27" width="176" height="176" rx="32" fill="#B7410E"/>
+<path d="M8 24 Q60 12 112 24 L112 35 Q60 25 8 35 Z" fill="#F5F2EC"/>
+<rect x="22" y="45" width="76" height="8" rx="1" fill="#F5F2EC"/>
+<rect x="30" y="34" width="10" height="78" rx="1" fill="#F5F2EC"/>
+<rect x="80" y="34" width="10" height="78" rx="1" fill="#F5F2EC"/>
+<circle cx="60" cy="74" r="10" fill="#16130F"/>
+<path d="M54.5 80 L65.5 80 L69 104 L51 104 Z" fill="#16130F"/>
+</svg>

@@ -1,4 +1,9 @@
-# M1 — realm bootstrap (`kc-core`)
+---
+title: "M1 — realm bootstrap (kc-core)"
+sidebar:
+  label: "M1 — Realm bootstrap"
+  order: 1
+---
 
 Keycloak's `RealmManager.createRealm` mutates a fresh realm step by step (default roles,
 clients, client scopes, flows, required actions, keys). Here `RealmBlueprint::new(realm)` is a

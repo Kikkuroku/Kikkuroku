@@ -1,0 +1,118 @@
+---
+title: Concepts
+description: Tenants, realms, clients, users, sessions and tokens — the words the rest of the documentation uses, and how they fit together.
+---
+
+import { Aside } from '@components';
+
+Kikkuroku signs people in to your applications and tells the applications who they are and what
+they may do. Everything it keeps falls into a few nested containers. Once you know them, every
+other page reads easily.
+
+```mermaid
+flowchart TB
+    subgraph tenant["Tenant — acme"]
+        direction TB
+        subgraph realm["Realm — main"]
+            direction LR
+            clients["Clients<br/><small>your applications</small>"]
+            users["Users<br/><small>and their credentials</small>"]
+            access["Groups and roles"]
+            orgs["Organizations"]
+            idps["Identity providers<br/><small>and LDAP federation</small>"]
+            flows["Authentication flows<br/><small>and required actions</small>"]
+            keys["Realm keys"]
+        end
+        realm2["Realm — partners"]
+    end
+    tenant2["Tenant — globex"]
+    users --- access
+    users --- orgs
+```
+
+## Tenant
+
+The outermost container: one customer of the platform, or one environment. Every row Kikkuroku
+stores carries its tenant, and PostgreSQL’s row-level security makes sure one tenant’s requests
+can never read another tenant’s rows.
+
+A request names its tenant in one of two ways, chosen with `tenancy.resolution`:
+
+| Resolution | Address | When to use |
+|---|---|---|
+| Path (default) | `https://id.example.com/t/acme/realms/main/…` | One host name for everybody; easiest to start with. |
+| Host | `https://acme.id.example.com/realms/main/…` | Each tenant on its own subdomain; tenants may also bring their own domain. |
+
+The **system tenant** (`system` unless `tenancy.system_tenant` says otherwise) holds the `master`
+realm, where the operators of the server sign in.
+
+## Realm
+
+A realm is what users sign in to: its own users, applications, login pages, password rules and
+keys. Two realms share nothing, even within one tenant. Most installations need one realm per
+tenant; a second one is for a separate audience, such as partners next to employees.
+
+## Client
+
+An application that lets the realm sign its users in. A client is either an **OpenID Connect**
+client (web apps, single-page apps, mobile apps, services) or a **SAML 2.0** service provider.
+
+- **Confidential** clients run on a server and prove who they are, with a secret, a signed JWT or
+  a TLS certificate.
+- **Public** clients (single-page and mobile apps) cannot keep a secret; they use PKCE instead.
+
+A **client scope** bundles what a token says about the user (claims) and the text of the consent
+screen. Applications ask for scopes with the `scope` parameter, such as `openid email profile`.
+
+## User and credentials
+
+A user has a username, an e-mail address, attributes defined by the realm’s **user profile**, and
+credentials: a password, one-time-password devices, passkeys and security keys (WebAuthn), and
+recovery codes. Users can also come from an LDAP directory (federation) or sign in through
+another provider (brokering).
+
+## Groups, roles and organizations
+
+- **Roles** say what someone may do. Realm roles hold across the realm; client roles belong to
+  one application. A composite role includes others.
+- **Groups** collect users; members get the group’s roles.
+- **Organizations** are your customers inside one realm: their members, e-mail domains and own
+  identity providers, so that `alice@acme.com` is sent to Acme’s sign-in automatically.
+
+## Sessions
+
+```mermaid
+flowchart LR
+    auth["Authentication session<br/><small>one login in progress,<br/>one browser tab</small>"]
+    user["User session<br/><small>single sign-on:<br/>the user is signed in</small>"]
+    c1["Client session<br/><small>app A</small>"]
+    c2["Client session<br/><small>app B</small>"]
+    auth -- "login succeeds" --> user
+    user --> c1
+    user --> c2
+```
+
+- An **authentication session** exists while someone is signing in. It remembers the request of
+  the application and how far the login has come.
+- A **user session** starts when the login succeeds. It is what single sign-on means: the next
+  application the user opens finds it and skips the login form.
+- A **client session** records that one application has received tokens within the user session.
+  Signing out ends the user session and every client session in it.
+
+## Tokens
+
+After a login the application receives tokens, signed with the realm’s keys:
+
+| Token | For | Lifetime |
+|---|---|---|
+| ID token | The application: who signed in, how and when. | Short |
+| Access token | APIs the application calls on the user’s behalf. | Minutes |
+| Refresh token | The application, to get new access tokens without a new login. | Up to the session’s end |
+
+Anyone can check a token’s signature with the realm’s public keys, published at
+`…/protocol/openid-connect/certs`.
+
+<Aside type="tip" title="Coming from Keycloak?">
+	The words are Keycloak’s, with one level added on top: the tenant. The differences, stage by
+	stage, are under [Differences to Keycloak](../migration/README.md).
+</Aside>

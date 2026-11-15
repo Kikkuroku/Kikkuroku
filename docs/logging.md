@@ -1,4 +1,6 @@
-# Logging
+---
+title: "Logging"
+---
 
 This page is an inventory of every record the server keeps of what happens, and every record it hands to others (OWASP ASVS 16.1.1). For each one it gives:
 - what it records, and in what format;

@@ -1,4 +1,9 @@
-# M16 — user profile & LDAP federation
+---
+title: "M16 — user profile & LDAP federation"
+sidebar:
+  label: "M16 — User profile & LDAP federation"
+  order: 16
+---
 
 The user profile parts of M16 (requested scopes and `verify-profile`, groups and input hints,
 configuration checks and unmanaged attributes) are described with the rest of the user profile

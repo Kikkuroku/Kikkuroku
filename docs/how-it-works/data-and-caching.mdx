@@ -1,0 +1,226 @@
+---
+title: Where data lives
+description: What Kikkuroku keeps in PostgreSQL, what each instance caches and for how long, and how instances stay in agreement.
+---
+
+import { Aside, Flow, FlowStep, TabItem, Tabs } from '@components';
+
+**In short:** everything that matters is in PostgreSQL. Each instance keeps a cache of
+configuration and users in its own memory, and the instances tell each other through PostgreSQL
+when something they cached has changed. Sessions, codes and login failures are never cached, so
+every instance always sees the same ones.
+
+```mermaid
+flowchart LR
+    clients(["Browsers and<br/>applications"]) --> lb["Load<br/>balancer"]
+    lb --> a["Instance A<br/><small>own cache</small>"]
+    lb --> b["Instance B<br/><small>own cache</small>"]
+    lb --> c["Instance C<br/><small>own cache</small>"]
+    a <--> pg[("PostgreSQL<br/><small>all durable state</small>")]
+    b <--> pg
+    c <--> pg
+```
+
+## What is kept where
+
+| What | Kept in | Cached by instances? |
+|---|---|---|
+| Tenants, their limits and quotas | PostgreSQL | Yes, up to 5 minutes |
+| Realms and their settings (login, tokens, passwords, user profile, e-mail) | PostgreSQL | Yes, up to 5 minutes |
+| Clients, client scopes, roles, groups, identity providers, organizations, flows, keys | PostgreSQL | Yes, up to 5 minutes |
+| Users, their role mappings and memberships | PostgreSQL | Yes, up to 30 seconds |
+| “This token is not revoked” | PostgreSQL | Yes, up to 30 seconds; revoked tokens are always looked up |
+| User sessions, client sessions | PostgreSQL | **Never** |
+| Logins in progress (authentication sessions) | PostgreSQL | **Never** |
+| Authorization codes and other one-time values | PostgreSQL | **Never** |
+| Login failures (brute-force protection) | PostgreSQL | **Never** |
+| Credentials, consents, invitations, events | PostgreSQL | **Never** |
+| Queued e-mails and events | PostgreSQL | **Never** |
+
+The times are upper bounds for the rare case that a change notice is lost (see
+[below](#when-the-notices-stop)). Normally a change reaches every instance within milliseconds.
+
+<Aside type="tip">
+	Because sessions are never cached, a user who signs out on one instance is signed out on all
+	of them at once, and a load balancer needs no sticky sessions.
+</Aside>
+
+## How a change reaches every instance
+
+An administrator renames a client on instance A while instance B has the old client in its cache.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor admin as Administrator
+    participant a as Instance A
+    participant pg as PostgreSQL
+    participant b as Instance B
+    admin->>a: Rename a client
+    a->>pg: UPDATE, COMMIT
+    a->>a: Realm epoch + 1
+    a->>pg: NOTIFY "realm changed"
+    pg-->>b: The notice
+    b->>b: Realm epoch + 1
+    b->>pg: Next request reads<br/>the client again
+```
+
+<Flow>
+	<FlowStep n={1} title="The change arrives" code={['crates/kc-admin-api/src/routes']}>
+		Any write works the same way: a client, a realm setting, a user, a role mapping.
+	</FlowStep>
+	<FlowStep
+		n={2}
+		title="It is committed to PostgreSQL first"
+		writes={['the client row']}
+		code={['crates/kc-cache/src/transaction/mod.rs']}
+	>
+		While the transaction runs, the instance remembers which **scopes** it wrote (here: the
+		realm). Reads in the same transaction skip the cache for those scopes, so a request always
+		sees its own changes.
+	</FlowStep>
+	<FlowStep n={3} title="Instance A forgets its own copies" cached={['epoch of the realm + 1']} code={['crates/kc-cache/src/shared.rs']}>
+		Right after the commit, A raises the realm’s **epoch**, a version number that is part of
+		every cache key. Entries stored under the old number can no longer be found.
+	</FlowStep>
+	<FlowStep
+		n={4}
+		title="Instance A tells the others"
+		writes={['NOTIFY kc_cache_invalidation']}
+		code={['crates/kc-storage-postgres/src/invalidation/mod.rs']}
+	>
+		A sends one PostgreSQL notification naming the scope, after the commit and not inside it.
+		If sending fails, A keeps the scope and tries again every second.
+	</FlowStep>
+	<FlowStep n={5} title="Every instance hears it" code={['crates/kc-storage-postgres/src/invalidation/mod.rs']}>
+		Each instance listens on one extra database connection of its own, outside its pool.
+	</FlowStep>
+	<FlowStep n={6} title="Instance B forgets its copies" cached={['epoch of the realm + 1']}>
+		Nothing is deleted one by one; raising the epoch is enough. The old entries age out of
+		memory on their own.
+	</FlowStep>
+	<FlowStep n={7} title="The next read loads the new client" reads={['the client row']} cached={['stored under the new epoch']}>
+		The first request on B that needs the client misses the cache, reads PostgreSQL and caches
+		the result again.
+	</FlowStep>
+</Flow>
+
+### Scopes and epochs
+
+Changes are announced per scope, not per object. Scopes nest: raising an outer scope’s epoch
+also outdates everything inside it.
+
+```mermaid
+flowchart LR
+    all["All<br/><small>everything</small>"] --> tenant["Tenant<br/><small>the tenant’s realms<br/>and realm list</small>"]
+    all --> tenants["Tenants<br/><small>tenants, limits, quotas</small>"]
+    tenant --> realm["Realm<br/><small>configuration:<br/>clients, roles, keys…</small>"]
+    tenant --> revocations["Revocations<br/><small>“not revoked” answers</small>"]
+    realm --> users["Users<br/><small>users and their<br/>memberships</small>"]
+```
+
+| A write to… | Outdates the cached… |
+|---|---|
+| a user, its roles, groups or organization memberships | users of that realm |
+| a client, role, group, flow, key, identity provider, organization… | configuration and users of that realm |
+| a realm itself (its settings, or creating or deleting it) | configuration and users of **every realm of the tenant** |
+| a tenant, its limits | that tenant’s entries, and the tenant lookups |
+| a token revocation | the “not revoked” answers of that realm |
+
+<Aside>
+	Changing a realm’s settings empties the cache of the whole tenant on every instance. That is
+	cheap — the next requests read from PostgreSQL once — but avoid scripts that update realm
+	settings in a tight loop.
+</Aside>
+
+## When the notices stop
+
+An instance that might have missed a notice stops trusting its cache and reads from PostgreSQL
+until it is sure again.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Bypassing: start
+    Bypassing --> Following: listening,<br/>cache emptied
+    Following --> Bypassing: connection lost<br/>or 35 s of silence
+```
+
+| What happens | What the instance does | How stale can a cache be? |
+|---|---|---|
+| The instance starts | Reads bypass the cache until it listens; then it empties its cache and tells every other instance to empty theirs. | Not at all |
+| Its listening connection breaks | Bypasses the cache and reconnects, waiting 0.1 s, doubling up to 30 s; once back it empties the cache. | Not at all |
+| The connection hangs silently | Every instance sends itself a heartbeat every 10 s. After 35 s without one, it treats the connection as broken. | Up to 35 s |
+| A notice cannot be sent | The sender retries every second. | Seconds |
+| The sender crashes between commit and notice | The notice is lost; the entries expire on their own. | 5 minutes for configuration, 30 seconds for users and revocations (`cache.ttl_secs`, `cache.user_ttl_secs`) |
+| A notice cannot be read (during an upgrade) | Treated as “everything changed”. | Not at all |
+
+While an instance bypasses its cache, its health report shows the `cache` check as degraded. It
+keeps serving and stays ready; it is just slower.
+
+## Other caches in each instance
+
+| Cache | Lifetime | How it stays current |
+|---|---|---|
+| Parsed signing keys of each realm | Until the realm’s keys change | Rebuilt when the realm’s key list (read through the cache above) differs. |
+| Clients’ JWK Sets (`jwks_uri`) and identity providers’ JWK Sets | 10 minutes | A token signed with an unknown key fetches the set again, at most once every 10 seconds. |
+| Identity providers’ discovery documents | 10 minutes | Expiry only. |
+| Access tokens for SMTP servers using OAuth | Until 30 s before they expire | Expiry, or a fresh token when the server refuses one. |
+| LDAP connections | Until evicted | Rebuilt when the provider’s connection settings change. |
+| Compiled WebAssembly components | Until evicted (64 modules) | Keyed by the module’s content, so a new upload is a new entry. |
+| Rate-limit buckets | 10 minutes idle | **Per instance**: three instances allow three times the configured rate. |
+| Tenants’ unwrapped data keys | 5 minutes | Each transaction checks it holds the newest key. |
+| The login theme | Until its files change | Each instance looks at the theme directory every 2 s. |
+
+## Background jobs
+
+Some work runs in the background. The instances share it through PostgreSQL, so you never
+configure a “leader”.
+
+```mermaid
+flowchart TB
+    pg[("PostgreSQL")]
+    purge["Purge expired rows<br/><small>one instance · lease</small>"] --> pg
+    boot["Bootstrap and import<br/><small>one instance · lease</small>"] --> pg
+    mail["Send e-mails, deliver events<br/><small>every instance · claims</small>"] --> pg
+    sync["LDAP synchronization<br/><small>one instance per provider</small>"] --> pg
+```
+
+| Job | Who runs it | If that instance dies |
+|---|---|---|
+| Purge | Whoever holds the `purge` lease, renewed every round | Another instance takes over when the lease runs out (15 minutes with the defaults). |
+| Bootstrap and import | Whoever holds the `startup` lease | The lease runs out after 15 s; the next starting instance takes it. |
+| E-mails and events | Every instance, each taking a different batch | What it took is due again after the backoff (1 minute, doubling up to 1 hour, 8 attempts). Delivery is at least once. |
+| LDAP synchronization | The instance that claimed the provider’s period | Tried again in the next period. |
+
+## Settings
+
+<Tabs>
+	<TabItem label="TOML">
+		```toml
+		[cache]
+		max_entries = 100000   # entries, not bytes
+		ttl_secs = 300         # configuration, if a notice is lost
+		user_ttl_secs = 30     # users and revocations, if a notice is lost
+		# invalidation = "postgres"   # "local" for a single instance
+
+		[jobs]
+		purge_interval_secs = 300
+		federation_sync_interval_secs = 60
+		```
+	</TabItem>
+	<TabItem label="Environment">
+		```sh
+		KC_CACHE__MAX_ENTRIES=100000
+		KC_CACHE__TTL_SECS=300
+		KC_CACHE__USER_TTL_SECS=30
+		KC_JOBS__PURGE_INTERVAL_SECS=300
+		```
+	</TabItem>
+</Tabs>
+
+`cache.invalidation` follows the storage: `postgres` for PostgreSQL, `local` for the in-memory
+storage. Set `local` with PostgreSQL only when exactly one instance uses the database; the server
+logs a warning, because other instances would never hear about changes.
+
+The design and its differences to Keycloak (Infinispan) are in
+[M2 — cache](../migration/m2-cache.md) and [M21 — high availability](../migration/m21-ha.md).

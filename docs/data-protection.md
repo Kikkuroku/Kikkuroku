@@ -1,4 +1,6 @@
-# Data protection
+---
+title: "Data protection"
+---
 
 What the server stores, sends and logs, how sensitive each kind of data is, and what protects it
 (OWASP ASVS 14.1.1, 14.1.2, 14.2.4). Every stored row belongs to one tenant: row-level security

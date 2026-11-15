@@ -1,0 +1,50 @@
+---
+title: Kikkuroku
+description: Identity and access management in Rust — multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy.
+template: splash
+hero:
+  tagline: Sign-in, single sign-on and access control for your applications. Keycloak’s concepts, rewritten in Rust, multi-tenant from the ground up.
+  image:
+    light: ../site/src/assets/brand/mark-light.svg
+    dark: ../site/src/assets/brand/mark-dark.svg
+    alt: The Kikkuroku torii gate with a keyhole
+  actions:
+    - text: Start here
+      link: start/overview/
+      icon: right-arrow
+    - text: How a login works
+      link: how-it-works/browser-login/
+      variant: minimal
+    - text: API reference
+      link: reference/api/
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@components';
+
+<CardGrid stagger>
+	<Card title="Multi-tenant by design" icon="seti:folder">
+		A tenant owns its realms, and every row carries its tenant. PostgreSQL’s row-level security
+		keeps tenants apart, down to their own data keys.
+	</Card>
+	<Card title="OAuth 2.1 and OpenID Connect" icon="approve-check">
+		Authorization code with PKCE, refresh, client credentials, device, CIBA, token exchange,
+		PAR, DPoP and mutual TLS; FAPI 2.0 through client policies.
+	</Card>
+	<Card title="SAML and brokering" icon="random">
+		The realm as a SAML 2.0 identity provider, and sign-in through other OpenID Connect, OAuth
+		2.0 and SAML providers, with first-login linking.
+	</Card>
+	<Card title="Stateless instances" icon="rocket">
+		Instances share one PostgreSQL database and keep only caches. Run as many as the load
+		needs; they agree through the database.
+	</Card>
+	<Card title="Extensions in WebAssembly" icon="puzzle">
+		Mappers, authenticators, event sinks and REST endpoints as sandboxed components, which see
+		only what a call passes in.
+	</Card>
+	<Card title="Keycloak at the edges" icon="setting">
+		Applications keep Keycloak’s endpoints, and an optional profile serves Keycloak’s admin API
+		for tools built against it.
+	</Card>
+</CardGrid>

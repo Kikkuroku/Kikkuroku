@@ -1,4 +1,9 @@
-# M17 — client registration, client policies & FAPI 2.0
+---
+title: "M17 — client registration, client policies & FAPI 2.0"
+sidebar:
+  label: "M17 — Client registration, client policies & FAPI 2.0"
+  order: 17
+---
 
 ## Dynamic client registration (RFC 7591, RFC 7592)
 

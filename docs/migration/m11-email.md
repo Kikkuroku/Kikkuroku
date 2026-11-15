@@ -1,4 +1,9 @@
-# M11 — e-mail, registration and credential recovery
+---
+title: "M11 — e-mail, registration and credential recovery"
+sidebar:
+  label: "M11 — E-mail, registration and credential recovery"
+  order: 11
+---
 
 M11 adds:
 - **Sending e-mails:** the SMTP adapter and the e-mail templates (`kc-email`), with message

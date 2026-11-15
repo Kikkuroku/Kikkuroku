@@ -1,4 +1,6 @@
-# Writing extensions
+---
+title: "Writing extensions"
+---
 
 Kikkuroku runs extensions as WebAssembly components: a component is a `.wasm` file the server
 compiles and calls through the interfaces of the WIT package `kikkuroku:extension` (`wit/`). A

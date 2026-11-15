@@ -1,4 +1,9 @@
-# M5 — sessions, state & events
+---
+title: "M5 — sessions, state & events"
+sidebar:
+  label: "M5 — Sessions, state & events"
+  order: 5
+---
 
 | Keycloak | keycloak-rs |
 |----------|-------------|

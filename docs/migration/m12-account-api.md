@@ -1,4 +1,9 @@
-# M12 — account API (`kc-account-api`)
+---
+title: "M12 — account API (kc-account-api)"
+sidebar:
+  label: "M12 — Account API"
+  order: 12
+---
 
 Users manage their own account through a JSON API. There is no account console: applications
 build their own pages on the API.

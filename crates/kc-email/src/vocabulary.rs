@@ -1,7 +1,7 @@
 //! Template names, message keys, locales and separators of the built-in e-mails.
 
-/// Templates of the built-in e-mails; those ending in [`HTML_EXTENSION`](template::HTML_EXTENSION)
-/// are HTML-escaped.
+/// Templates of the built-in e-mails; those ending in `.html` are
+/// HTML-escaped.
 pub mod template {
     pub const BASE: &str = "base.html";
 

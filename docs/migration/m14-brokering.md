@@ -1,4 +1,9 @@
-# M14 — identity brokering (`kc-broker`)
+---
+title: "M14 — identity brokering (kc-broker)"
+sidebar:
+  label: "M14 — Identity brokering"
+  order: 14
+---
 
 | Keycloak | keycloak-rs |
 |----------|-------------|

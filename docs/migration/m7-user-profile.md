@@ -1,4 +1,9 @@
-# M7 — User profile validation (`kc-core::user_profile`)
+---
+title: "M7 — User profile validation (kc-core::user_profile)"
+sidebar:
+  label: "M7 — User profile validation"
+  order: 7
+---
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
