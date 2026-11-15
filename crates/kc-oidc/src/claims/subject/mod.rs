@@ -1,15 +1,19 @@
+mod memberships;
+mod roles;
+
 use std::collections::{BTreeMap, BTreeSet};
 
-use futures::{StreamExt, TryStreamExt, stream};
-use kc_core::group_roles;
 use kc_model::{
-    Audience, Client, ClientId, ClientIdentifier, GroupId, Mapping, Organization, ProtocolMapper,
-    RealmContext, RoleContainer, RoleId, User, UserSession,
+    Audience, Client, ClientId, ClientIdentifier, Mapping, Organization, ProtocolMapper,
+    RealmContext, RoleId, User, UserSession,
 };
 use kc_storage::{StorageResult, TenantTransaction};
 
 use super::mapper::RoleGrant;
 use crate::organization::OrganizationSelection;
+
+use self::memberships::{Memberships, group_paths, organizations, with_memberships};
+use self::roles::{client_identifiers, granted_roles};
 
 /// Everything mappers read: who a token is about, for which client, with which roles.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -165,171 +169,4 @@ impl TokenSubject {
             })
             .collect()
     }
-}
-
-async fn granted_roles(
-    tx: &dyn TenantTransaction,
-    realm: RealmContext,
-    grant: &RoleGrant,
-) -> StorageResult<Vec<GrantedRole>> {
-    let roles = tx.roles().get_many(realm, &grant.roles).await?;
-    let owners: BTreeSet<ClientId> = roles
-        .iter()
-        .filter_map(|role| match role.container {
-            RoleContainer::Client(client) => Some(client),
-            RoleContainer::Realm => None,
-        })
-        .collect();
-    let identifiers = client_identifiers(tx, realm, owners).await?;
-    Ok(roles
-        .into_iter()
-        .filter_map(|role| {
-            let owner = match role.container {
-                RoleContainer::Realm => Some(RoleOwner::Realm),
-                RoleContainer::Client(id) => {
-                    identifiers.get(&id).map(|client_id| RoleOwner::Client {
-                        id,
-                        client_id: client_id.clone(),
-                    })
-                }
-            }?;
-            let name = grant
-                .renamed
-                .get(&role.id)
-                .map_or_else(|| role.name.to_string(), ToString::to_string);
-            Some(GrantedRole {
-                id: role.id,
-                name,
-                owner,
-            })
-        })
-        .collect())
-}
-
-async fn client_identifiers(
-    tx: &dyn TenantTransaction,
-    realm: RealmContext,
-    clients: BTreeSet<ClientId>,
-) -> StorageResult<BTreeMap<ClientId, ClientIdentifier>> {
-    stream::iter(clients)
-        .then(|id| async move { tx.clients().get(realm, id).await })
-        .try_filter_map(
-            |client| async move { Ok(client.map(|client| (client.id, client.client_id))) },
-        )
-        .try_collect()
-        .await
-}
-
-async fn group_paths(
-    tx: &dyn TenantTransaction,
-    realm: RealmContext,
-    user: &User,
-) -> StorageResult<Vec<String>> {
-    let memberships = tx.users().group_memberships(realm, user.id).await?;
-    let realm_groups = tx
-        .groups()
-        .get_many(realm, &memberships)
-        .await?
-        .into_iter()
-        .filter(|group| group.organization_id.is_none());
-    stream::iter(realm_groups)
-        .then(|group| async move { tx.groups().path(realm, group.id).await })
-        .try_filter_map(|path| async move { Ok(path) })
-        .try_collect()
-        .await
-}
-
-async fn organizations(
-    tx: &dyn TenantTransaction,
-    realm: RealmContext,
-    user: &User,
-    selection: &OrganizationSelection,
-) -> StorageResult<Vec<Organization>> {
-    let memberships = tx.organizations().memberships_of(realm, user.id).await?;
-    stream::iter(memberships)
-        .then(|member| async move { tx.organizations().get(realm, member.organization_id).await })
-        .try_filter_map(|organization| async move {
-            Ok(organization
-                .filter(|organization| organization.enabled && selection.keeps(organization)))
-        })
-        .try_collect()
-        .await
-}
-
-/// What the user has in the organizations of a token: `granted` are the token's roles.
-#[derive(Clone, Copy)]
-struct Memberships<'a> {
-    user: &'a User,
-    granted: &'a [GrantedRole],
-    needs: &'a BTreeSet<SubjectData>,
-}
-
-/// `organizations` with the user's groups in them and the token's roles those groups grant,
-/// as far as the mappers need them.
-async fn with_memberships(
-    tx: &dyn TenantTransaction,
-    realm: RealmContext,
-    organizations: Vec<Organization>,
-    memberships: Memberships<'_>,
-) -> StorageResult<Vec<SubjectOrganization>> {
-    let needs_groups = [
-        SubjectData::OrganizationGroups,
-        SubjectData::OrganizationRoles,
-    ]
-    .iter()
-    .any(|data| memberships.needs.contains(data));
-    let groups = if needs_groups {
-        let ids = tx
-            .users()
-            .group_memberships(realm, memberships.user.id)
-            .await?;
-        tx.groups().get_many(realm, &ids).await?
-    } else {
-        Vec::new()
-    };
-    stream::iter(organizations)
-        .then(|organization| {
-            let own: BTreeSet<GroupId> = groups
-                .iter()
-                .filter(|group| group.organization_id == Some(organization.id))
-                .map(|group| group.id)
-                .collect();
-            membership(tx, realm, organization, own, memberships)
-        })
-        .try_collect()
-        .await
-}
-
-async fn membership(
-    tx: &dyn TenantTransaction,
-    realm: RealmContext,
-    organization: Organization,
-    groups: BTreeSet<GroupId>,
-    memberships: Memberships<'_>,
-) -> StorageResult<SubjectOrganization> {
-    let Memberships { granted, needs, .. } = memberships;
-    let paths = if needs.contains(&SubjectData::OrganizationGroups) {
-        stream::iter(groups.iter().copied())
-            .then(|group| async move { tx.groups().path(realm, group).await })
-            .try_filter_map(|path| async move { Ok(path) })
-            .try_collect()
-            .await?
-    } else {
-        Vec::new()
-    };
-    let roles = if needs.contains(&SubjectData::OrganizationRoles) {
-        let ids = group_roles(tx, realm, groups).await?;
-        granted
-            .iter()
-            .filter(|role| ids.contains(&role.id))
-            .cloned()
-            .collect()
-    } else {
-        Vec::new()
-    };
-    Ok(SubjectOrganization {
-        organization,
-        groups: paths,
-        roles,
-    })
 }
