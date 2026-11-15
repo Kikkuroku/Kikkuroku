@@ -23,6 +23,14 @@ dependencies), enough for backtraces with file and line. With full debug info a 
 binary took about 800 MB and a workspace test run about 55 GB of `target/`; for a debugger
 session, build with `CARGO_PROFILE_DEV_DEBUG=true`.
 
+## Long runs
+
+Authorization codes live a minute and access tokens five, so a machine that sleeps during a run
+fails the tests holding one across the sleep: the wall clock jumps on waking, and the server
+rightly refuses what expired. Keep it awake for the run, e.g.
+`systemd-inhibit --what=sleep:idle cargo test --workspace`; closing a laptop's lid suspends it
+anyway.
+
 ## PostgreSQL
 
 The PostgreSQL tests (`kc-storage-postgres/tests/conformance.rs`) need Docker. The test process
@@ -32,7 +40,8 @@ nothing. Tests that pause or stop their server, and the standby test, start serv
 own, removed when the test ends. Nothing drops a static, so the shared server stops itself after
 20 minutes and Docker removes it then. Every container they start is labelled
 `kikkuroku.tests`, so what a killed run left goes with
-`docker rm -f $(docker ps -aq --filter label=kikkuroku.tests)`.
+`docker rm -f -v $(docker ps -aq --filter label=kikkuroku.tests)` (`-v` takes their data
+volumes along).
 
 ## API contracts
 
