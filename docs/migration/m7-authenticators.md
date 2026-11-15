@@ -9,7 +9,7 @@ How the built-in flow step providers relate to Keycloak's authenticators.
 
 ## Step configuration
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `AuthenticatorConfigModel` (alias + `Map<String,String>`), read with `config.get(...)` wherever needed | the step's `StringMap`, parsed by the provider into a typed config (`StepConfig::parse`) at the start of every call |
 | Missing or malformed values silently fall back (`Boolean.parseBoolean`, `null` checks, logged warnings) | a missing required entry or a malformed value is a `ConfigError` (`Missing`/`Invalid`, naming the key); the run fails with `AuthErrorKind::InvalidConfig` - a misconfigured step never fails open |
@@ -29,7 +29,7 @@ How the built-in flow step providers relate to Keycloak's authenticators.
 
 ## OTP form
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `auth-otp-form` (`OTPFormAuthenticator`): with several OTP credentials the page lists them by label, `selectedCredentialId` picks one, the default credential otherwise; only that credential is checked | `OtpForm`: `Page::Otp { credentials, selected, .. }` lists the user's OTP credentials (oldest first) when they have several; `selected_credential` names the one whose code is checked, else the oldest. A credential the user does not have is a wrong code. Credentials without a label are numbered by the theme. The headless `otp` challenge lists them too and adds `selected_credential` to its fields |
 
@@ -38,7 +38,7 @@ authenticators do not multiply the chance of a guessed code.
 
 ## Try another way
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `tryAnotherWay` form parameter, `AUTHENTICATION_SELECTOR_SCREEN_DISPLAYED`, `select-authenticator.ftl`, `authenticationExecution` | a page whose step is an alternative, or lies in an alternative sub-flow, offers the other alternatives of the outermost such level (`Run::another_way`, a "Try another way" button posting `try_another_way`). The answer lists them (`Page::SelectAuthenticator`, session note `choosing-alternative`); answering with `authenticator={step}` records the choice in `FlowProgress::chosen`, and the chosen alternative runs first, from the start, before the others of its level |
 | `AuthenticationSelectionResolver`: credential-backed executions and the rest, per highest useful flow | an alternative is offered by its own step, or by the first labelled step of its sub-flow, when the step's authenticator has a label (`Authenticator::label`: password, OTP, recovery code, security key, passkey) and the user can use it (`configured_for`). Steps without a label (cookie, identity provider redirector, access checks) are never offered |
@@ -46,7 +46,7 @@ authenticators do not multiply the chance of a guessed code.
 
 ## Identity-first login
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `auth-username-form` (`UsernameForm`) | `UsernameForm`: `Page::Username`, pre-filled with `login_hint`; skipped when an earlier step identified the user |
 | `auth-password-form` (`PasswordForm`) | `PasswordForm`: `Page::Password`, showing the name the user gave |
@@ -62,7 +62,7 @@ remember-me (HTTP layer).
 
 ## Conditions
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `conditional-user-configured` | `UserConfigured`: the user is set up for every other required authenticator of the sub-flow, else, when none is required, for one of its alternatives; a sub-flow with neither matches. Conditions and sub-flows do not count, as in Keycloak |
 | `conditional-user-role` (`condUserRole`, `negate`) | `UserRole`: `role`, `negate`. `name` is a realm role; a name with dots is tried as `client.role` at each dot from the left, and the first existing client decides (as `KeycloakModelUtils.getRoleFromString`), else it is the realm role. The user's effective roles count: direct, through groups, composites and the realm's default role |
@@ -80,7 +80,7 @@ Not ported yet: `include_group_attributes` (attributes inherited from groups).
 
 ## Allow and deny access
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `allow-access-authenticator` | `AllowAccess`: always succeeds without identifying anyone |
 | `deny-access-authenticator` (`denyErrorMessage`: a message key or literal text, default `access-denied`) | `DenyAccess`: fails the flow with `Failure::AccessDenied`; `error_message` is a `MessageKey` (realm localization texts give it a text), `Failure::message_key` yields it or `access-denied` |
@@ -91,7 +91,7 @@ validation belongs to the admin API, M8).
 
 ## User session limits
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `user-session-limits` (`userRealmLimit`, `userClientLimit`, `behavior`: `Deny new session` / `Terminate oldest session`, `errorMessage`) | `UserSessionLimits` (`user-session-limits`): `user_realm_limit`, `user_client_limit` (none or `0`: no limit), `behavior` `deny-new-session` (default) or `terminate-oldest-session`, `error_message` (a message key, default `sessionLimitExceeded`) |
 | Counts the user's sessions, and those the client takes part in, from the session cache | `UserSessionRepository::count` with a `SessionQuery` (user, client, online); live online sessions only. The step first guards the user's sessions (`GuardKey::UserSessions`), so concurrent logins of the user count in turn: the second fails with a retryable conflict (503, `Retry-After`) and its retry sees the first's session. That holds for a login that ends in the request that counted; one that shows a required action or consent page first opens its session later |

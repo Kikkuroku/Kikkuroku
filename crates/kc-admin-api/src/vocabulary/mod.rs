@@ -96,7 +96,7 @@ pub mod field;
 
 /// What the admin API's OpenAPI document says of itself and its operations.
 pub mod openapi {
-    pub const TITLE: &str = "keycloak-rs admin API";
+    pub const TITLE: &str = "Kikkuroku admin API";
     pub const API_VERSION: &str = "v1";
     /// The `realm-management` roles an operation needs.
     pub const REQUIRED_ROLES: &str = "x-required-roles";

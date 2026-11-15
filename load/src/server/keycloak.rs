@@ -101,7 +101,7 @@ impl Server for Keycloak {
         format!("/realms/{tenant}{below}")
     }
 
-    /// An infix search, as keycloak-rs searches: Keycloak's plain search matches prefixes.
+    /// An infix search, as Kikkuroku searches: Keycloak's plain search matches prefixes.
     fn user_search(&self, tenant: &str, search: &str) -> String {
         format!("/admin/realms/{tenant}/users?search={WILDCARD}{search}{WILDCARD}")
     }

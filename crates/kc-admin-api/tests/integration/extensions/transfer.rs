@@ -406,7 +406,7 @@ fn using(realm: &str, provider: &str, config: &Value) -> Value {
                         "protocolMappers": {LABEL: mapper}}],
            "identityProviders": [{"alias": "corp",
                                   "config": {"type": "oidc", "issuer": "https://idp.example.com",
-                                             "clientId": "keycloak-rs",
+                                             "clientId": "kikkuroku",
                                              "clientAuthentication": {"method": "private_key_jwt",
                                                                       "algorithm": "RS256"}},
                                   "mappers": {LABEL: mapper}}]})

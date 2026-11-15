@@ -42,11 +42,11 @@ def token_request(form: dict) -> dict:
 
 
 def page(body: str) -> bytes:
-    return f"""<!doctype html><meta charset="utf-8"><title>keycloak-rs demo app</title>
+    return f"""<!doctype html><meta charset="utf-8"><title>Kikkuroku demo app</title>
 <style>body{{font:15px system-ui;max-width:900px;margin:2rem auto;padding:0 1rem}}
 pre{{background:#f4f4f4;padding:1rem;overflow:auto}}a.b{{display:inline-block;padding:.5rem 1rem;
 margin:.2rem;background:#2563eb;color:#fff;border-radius:6px;text-decoration:none}}</style>
-<h1>keycloak-rs demo app</h1>{body}""".encode()
+<h1>Kikkuroku demo app</h1>{body}""".encode()
 
 
 def show(value) -> str:

@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 const CORP: &str = "corp";
 const ISSUER: &str = "https://idp.example.com";
 const NOT_A_URL: &str = "idp.example.com";
-const CLIENT_ID: &str = "keycloak-rs";
+const CLIENT_ID: &str = "kikkuroku";
 const SECRET: &str = "the-secret-the-provider-issued";
 const OTHER_SECRET: &str = "a-rotated-secret";
 const CLIENT_SECRET_BASIC: &str = "client_secret_basic";

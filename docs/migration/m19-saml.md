@@ -59,7 +59,7 @@ carries the key the realm trusts: its validity period is not checked, as in Keyc
 
 ## XML security (`kc-xmlsec`)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | JAXP DOM (`DocumentUtil`, `disallow-doctype-decl`, no external entities) and StAX (`StaxParserUtil`) | `kc_xmlsec::parse` on `quick-xml`: one strict parser into an immutable tree |
 | Apache Santuario canonicalization (`http://www.w3.org/2001/10/xml-exc-c14n#`) | `kc_xmlsec::canonicalize`: exclusive canonicalization without comments |
@@ -110,7 +110,7 @@ see [testing](../testing.md#fuzzing)).
 
 ### Signatures
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `XMLSignatureUtil.sign` / `validateSingleNode` (Santuario `XMLSignature`) | `kc_xmlsec::sign_enveloped` / `verify_enveloped` → `Verified` |
 | algorithm URIs as strings (`SignatureAlgorithm`) | `SignatureMethod`, `DigestMethod` enums with `uri()` and `parse()` |
@@ -147,7 +147,7 @@ see [testing](../testing.md#fuzzing)).
 
 ### Encryption
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `XMLEncryptionUtil.encryptElement` / `decryptElementInDocument` (Santuario `XMLCipher`) | `kc_xmlsec::encrypt_element` / `decrypt_element` |
 | `DecryptionKeyLocator` (realm keys with use `enc`) | the caller's `kc_crypto::DecryptionKey`s: the realm's RSA-OAEP keys (`KeyRing::decryption`), or RSA keys given as PKCS #8 |
@@ -183,7 +183,7 @@ see [testing](../testing.md#fuzzing)).
 (`from_redirect`) and of the HTTP-POST binding from the form fields (`from_post`); SOAP and the
 artifact binding are not supported.
 
-| Keycloak (`SAMLRequestParser`, `SamlProtocolUtils.verifyRedirectSignature`) | keycloak-rs |
+| Keycloak (`SAMLRequestParser`, `SamlProtocolUtils.verifyRedirectSignature`) | Kikkuroku |
 |----------|-------------|
 | Redirect messages inflated to at most 128 KiB (`DeflateUtil`) | inflated to at most the parse limit the caller passes (`Limits::max_bytes`), then parsed strictly |
 | `SigAlg` any of Keycloak's signature algorithms, SHA-1 and DSA included | one of the `SignatureMethod`s (RSA, RSA-PSS, ECDSA with SHA-2, Ed25519); others are `Unsupported` |
@@ -210,7 +210,7 @@ realm's RSA-OAEP keys, see [M3](m3-crypto.md#realm-encryption-keys-m19).
 
 ### SAML clients
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | client `protocol: saml` with `saml*` attributes (`SamlClient`, `SamlConfigAttributes`) | `ClientProtocol::Saml(SamlSettings)`; admin API `saml` |
 | `saml_assertion_consumer_url_post` / `_redirect`, `saml_single_logout_service_url_post` / `_redirect` | `assertion_consumers` / `logout`: `SamlEndpoints { post, redirect }` |
@@ -250,7 +250,7 @@ realm's RSA-OAEP keys, see [M3](m3-crypto.md#realm-encryption-keys-m19).
 
 ### SAML mappers
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `saml-user-property-mapper`, `saml-user-attribute-mapper` | `SamlValue::User { field }` (admin API `user_property`, `user_attribute`) |
 | `saml-role-list-mapper` (`single`) | `SamlValue::Roles`, `AttributeValues::{OneAttribute, AttributePerValue}` |
@@ -280,7 +280,7 @@ realm's RSA-OAEP keys, see [M3](m3-crypto.md#realm-encryption-keys-m19).
 serves `application/samlmetadata+xml; charset=utf-8`: an `md:EntityDescriptor` with one
 `md:IDPSSODescriptor`.
 
-| Keycloak (`SamlService.getDescriptor`, `IDPMetadataDescriptor`) | keycloak-rs |
+| Keycloak (`SamlService.getDescriptor`, `IDPMetadataDescriptor`) | Kikkuroku |
 |----------|-------------|
 | `entityID`: the realm URL | the realm's issuer, as in OpenID Connect discovery |
 | `KeyDescriptor use="signing"` of RS256 keys, active then passive, with `ds:KeyName` and the certificate | the same for every asymmetric key with a certificate, any algorithm |
@@ -303,7 +303,7 @@ describes, unstored, ready for `POST …/clients`; `clientScopes` is unset, so c
 the realm's default scopes. `kc_saml::ServiceProvider::from_metadata` reads it (Keycloak:
 `POST client-description-converter`, `EntityDescriptorDescriptionConverter`).
 
-| Metadata | Keycloak | keycloak-rs |
+| Metadata | Keycloak | Kikkuroku |
 |----------|----------|-------------|
 | `EntitiesDescriptor` | exactly one entity | the same |
 | `AssertionConsumerService` | the first of each binding (POST, Redirect, artifact; SOAP and PAOS as redirect URIs) | the default one of HTTP-POST and of HTTP-Redirect (`isDefault`, SAML Metadata 2.0 section 2.2.3); others ignored, none of the two refused |
@@ -330,7 +330,7 @@ and gives the `SamlAuthnRequest` the login answers (`kc-model`). Refusals are `S
 (`Malformed`, `Unsupported`, `Signature`), shown to the user rather than sent to the provider,
 as Keycloak does for these.
 
-| Keycloak (`SamlService.loginRequest`) | keycloak-rs |
+| Keycloak (`SamlService.loginRequest`) | Kikkuroku |
 |----------|-------------|
 | signature checked when the client requires signed requests | the same, with the provider's certificates; a signed request of a provider that does not require signatures is not checked |
 | `Destination` checked when present; required when the client requires signatures | checked when present; required when the request is signed (SAML Bindings 3.4.5.2, 3.5.5.2) |
@@ -409,7 +409,7 @@ are not checked for that yet.
 
 `kc_saml::Subject::name_id(format)` names the user of a response.
 
-| Format | Keycloak (`SamlProtocol.getNameId`) | keycloak-rs |
+| Format | Keycloak (`SamlProtocol.getNameId`) | Kikkuroku |
 |--------|----------|-------------|
 | unspecified | the username | the same |
 | e-mail address | the e-mail address, `null` without one | the e-mail address; refused (`Unsupported`) without one |
@@ -451,7 +451,7 @@ Connect side loads (`kc-oidc`): user fields and attributes, role names (each onc
 path or name, hardcoded values, session notes, organization aliases; one attribute with every
 value or one per value; mappers without values add no attribute.
 
-| Keycloak (`SAML2LoginResponseBuilder`, `BaseWriter`) | keycloak-rs |
+| Keycloak (`SAML2LoginResponseBuilder`, `BaseWriter`) | Kikkuroku |
 |----------|-------------|
 | `AttributeValue`s typed `xsi:type="xs:string"`, `xs` and `xsi` declared on each | untyped (`anyType`, SAML Core 2.7.3.1.1): no QName in content for exclusive canonicalization to lose |
 | `KeyInfo` with a `KeyName` from a configurable transformer (the kid by default) | `KeyInfo` with the certificate, no `KeyName` |
@@ -482,7 +482,7 @@ front-channel logout URLs, a signed `LogoutRequest` over HTTP-Redirect for each 
 (`kc_login::saml::logout_urls`) in a hidden iframe: the noted name ID, the session as
 `SessionIndex`, the realm's key of the provider's algorithm.
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | providers told one after the other, the browser redirected through each and back with its `LogoutResponse` | all providers told at once in iframes; their responses are not awaited |
 | HTTP-POST, HTTP-Redirect and SOAP (back-channel) logout endpoints | HTTP-Redirect logout endpoints only; providers with only an HTTP-POST one are not told, SOAP is not supported |
@@ -511,7 +511,7 @@ logged-out page. `LogoutResponse`s providers send back from their iframes get th
 page too, without anything ending: they are not checked, so they leave the browser's identity
 cookie alone (a link with a forged one signed browsers out).
 
-| Keycloak (`SamlService` logout, `SamlProtocol.finishBrowserLogout`) | keycloak-rs |
+| Keycloak (`SamlService` logout, `SamlProtocol.finishBrowserLogout`) | Kikkuroku |
 |----------|-------------|
 | the browser's session when its identity cookie comes along, else the sessions the `SessionIndex`es name, refused when one is another provider's | the sessions the `SessionIndex`es name in signed requests, else the browser's; only those in which the provider has a part under the request's name ID, the others are left alone |
 | `PartialLogout` when a provider did not confirm | Success: the iframes' answers are not awaited |
@@ -524,7 +524,7 @@ cookie alone (a link with a forged one signed browsers out).
 Identity providers speaking SAML 2.0 have `IdentityProviderConfig::Saml(SamlProviderConfig)`
 (admin API `config.type: saml`); the realm is their service provider.
 
-| Keycloak `SAMLIdentityProviderConfig` | keycloak-rs |
+| Keycloak `SAMLIdentityProviderConfig` | Kikkuroku |
 |----------|-------------|
 | `idpEntityId` | `entity_id` (the provider's; answers must name it as `Issuer`) |
 | `singleSignOnServiceUrl` + `postBindingAuthnRequest` | `single_sign_on: SamlService { url, binding }` |
@@ -606,7 +606,7 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
   `encrypted_assertions` the realm's preferred active encryption key with the AES-GCM methods
   it decrypts. Unknown, disabled and non-SAML providers are not found.
 
-| Keycloak (`SAMLIdentityProvider`, `SAMLEndpoint`) | keycloak-rs |
+| Keycloak (`SAMLIdentityProvider`, `SAMLEndpoint`) | Kikkuroku |
 |----------|-------------|
 | the cross-site post is taken directly: the authentication session cookie is `SameSite=None` | the browser posts the response again from the realm's page |
 | encrypted assertions, decrypted with the realm's `ENC` keys; AES-CBC and AES-GCM | decrypted with the realm's RSA-OAEP keys (M3 "Realm encryption keys"); AES-GCM only, AES-CBC refused (padding oracles); a provider with `encrypted_assertions` fails at the start of the login when the realm has no encryption key; encrypted name IDs (`EncryptedID`) are not taken |

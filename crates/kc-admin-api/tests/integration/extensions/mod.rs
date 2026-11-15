@@ -587,7 +587,7 @@ async fn written(
         "/identity-providers",
         json!({"alias": label,
                "config": {"type": "oidc", "issuer": "https://idp.example.com",
-                          "clientId": "keycloak-rs",
+                          "clientId": "kikkuroku",
                           "clientAuthentication": {"method": "private_key_jwt",
                                                    "algorithm": "RS256"}}}),
     )

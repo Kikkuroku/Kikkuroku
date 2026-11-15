@@ -6,9 +6,10 @@ use std::time::Duration;
 use chrono::{TimeZone, Utc};
 use kc_model::{EntityKind, Realm, RealmId, SingleUseEntry, Tenant, TenantId, Timestamp};
 use kc_storage::{Access, StorageError, StorageObserver, Store, Work};
-use tracing::Subscriber;
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id};
+use tracing::subscriber::NoSubscriber;
+use tracing::{Dispatch, Subscriber};
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 
 use crate::support::{MAX_CONNECTIONS, fresh_store};
@@ -16,6 +17,7 @@ use crate::support::{MAX_CONNECTIONS, fresh_store};
 const TENANT: &str = "acme";
 const REALM: &str = "main";
 const CODE: &str = "code";
+const SPANS: [&str; 3] = ["begin", "read realm", "commit"];
 
 fn at() -> Timestamp {
     Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
@@ -127,8 +129,8 @@ async fn conflicts_reach_the_observer() {
 struct Spans(Arc<Mutex<Vec<BTreeMap<String, String>>>>);
 
 impl Spans {
-    fn opened(&self) -> Vec<BTreeMap<String, String>> {
-        self.0.lock().unwrap().clone()
+    fn take(&self) -> Vec<BTreeMap<String, String>> {
+        std::mem::take(&mut *self.0.lock().unwrap())
     }
 }
 
@@ -168,11 +170,12 @@ async fn storage_work_runs_in_spans_named_by_operation_and_entity() {
     sys.commit().await.unwrap();
 
     let spans = Spans::default();
+    // With one dispatcher alive, tracing caches a callsite's interest from the default of
+    // whichever thread registers it, so a concurrent test could cache the storage span as
+    // never enabled; with a second one, every registration asks both.
+    let _neighbour = Dispatch::new(NoSubscriber::default());
     let _traced =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(spans.clone()));
-    // Tests on other threads may have registered the storage span's callsite before this
-    // subscriber existed, leaving it cached as never enabled.
-    tracing::callsite::rebuild_interest_cache();
     let work = || async {
         let tx = store.begin(tenant.context()).await.unwrap();
         tx.realms()
@@ -182,19 +185,22 @@ async fn storage_work_runs_in_spans_named_by_operation_and_entity() {
         tx.commit().await.unwrap();
     };
     work().await;
-    if spans.opened().is_empty() {
-        // A thread that registered the callsite as this subscriber came in may have stored the
-        // interest it computed without it after the rebuild above; another rebuild settles it.
+    let first = spans.take();
+    let opened = if first.len() == SPANS.len() {
+        first
+    } else {
+        // A registration begun before the subscribers came in may have stored its interest
+        // after they rebuilt it; nothing can disable the span once it is rebuilt again.
         tracing::callsite::rebuild_interest_cache();
         work().await;
-    }
+        spans.take()
+    };
 
-    let opened = spans.opened();
     let names: Vec<&str> = opened
         .iter()
         .map(|span| span["otel.name"].as_str())
         .collect();
-    assert_eq!(names, ["begin", "read realm", "commit"]);
+    assert_eq!(names, SPANS);
     assert!(opened.iter().all(|span| {
         span["db.system.name"] == "postgresql" && span["tenant_id"] == tenant.id.to_string()
     }));

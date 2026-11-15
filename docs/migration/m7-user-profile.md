@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `UserProfileContext` (`REGISTRATION`, `UPDATE_PROFILE`, `ACCOUNT`, `USER_API`, `IDP_REVIEW`) | `ProfileContext` (`Registration`, `UpdateProfile`, `Account`, `Admin`, `IdentityProviderFirstLogin`) |
 | `UserProfileProvider.create(...)`, `validate()`, `create()` / `update()` | `UserProfile::validate(target, changes)` → `ProfileUpdate` (the new `User` and the changed attribute names) or every `FieldError`; nothing is stored |
@@ -83,7 +83,7 @@ selectors leave attributes out of the profile outside the admin context.
 
 ## Requested scopes and `verify-profile` (M16)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `AuthenticationManager.getRequestedScopes` + `getRequestedClientScopes`: the client's default scopes and the optional ones the `scope` parameter names | `kc_core::requested_scopes(tx, realm, client, scope)`; the login computes it once per request and hands it to every step and required action (`FlowContext::scopes`, `StepContext::scopes`) |
 | `VerifyUserProfile` (`VERIFY_PROFILE`, enabled by default since Keycloak 24) | `VerifyProfile` (`verify-profile`, enabled in new realms) |
@@ -110,7 +110,7 @@ selectors leave attributes out of the profile outside the admin context.
 
 ## Groups and input hints (M16)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | annotation `inputType` (`text`, `textarea`, `select`, `select-radiobuttons`, `html5-*`) | `AttributeDefinition::input.kind`, an `InputKind` (`text`, `textarea`, `select`, `select_radio_buttons`, `email`, `tel`, `url`, `number`, `range`, `date_time_local`, `date`, `month`, `week`, `time`) |
 | `inputTypePlaceholder`, `inputHelperTextBefore`, `inputHelperTextAfter` | `input.placeholder`, `input.helper_text_before`, `input.helper_text_after` |

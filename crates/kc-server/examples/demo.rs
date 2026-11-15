@@ -44,8 +44,8 @@ const EMAIL: &str = "jane@example.com";
 const PASSWORD: &str = "Demo-Password-1";
 const SMTP_HOST: &str = "localhost";
 const SMTP_PORT: u16 = 1025;
-const SENDER: &str = "noreply@keycloak-rs.local";
-const SENDER_NAME: &str = "keycloak-rs demo";
+const SENDER: &str = "noreply@kikkuroku.local";
+const SENDER_NAME: &str = "Kikkuroku demo";
 
 #[tokio::main]
 async fn main() -> Result<(), BoxError> {

@@ -16,7 +16,7 @@ pub mod setting {
 
 /// Server settings of every session (`PoolSettings`).
 pub(crate) mod session {
-    pub(crate) const APPLICATION_NAME: &str = "keycloak-rs";
+    pub(crate) const APPLICATION_NAME: &str = "kikkuroku";
     pub(crate) const STATEMENT_TIMEOUT: &str = "statement_timeout";
     pub(crate) const LOCK_TIMEOUT: &str = "lock_timeout";
     pub(crate) const IDLE_IN_TRANSACTION_TIMEOUT: &str = "idle_in_transaction_session_timeout";

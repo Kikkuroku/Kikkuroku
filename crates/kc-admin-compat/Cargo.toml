@@ -4,6 +4,7 @@ description = "Keycloak's admin REST API on top of the native admin API, for exi
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

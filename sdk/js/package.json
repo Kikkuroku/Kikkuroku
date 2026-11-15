@@ -1,6 +1,7 @@
 {
   "name": "kikkuroku-extension-examples",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "description": "Extensions of Kikkuroku as WebAssembly components, written in JavaScript",
   "devDependencies": {

@@ -1,9 +1,10 @@
 [package]
 name = "kc-fuzz"
-description = "cargo-fuzz targets for the keycloak-rs parsers"
+description = "cargo-fuzz targets for the Kikkuroku parsers"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.97"
+license = "Apache-2.0"
 publish = false
 
 [package.metadata]

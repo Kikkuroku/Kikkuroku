@@ -1,4 +1,4 @@
-//! keycloak-rs: one tenant per seeded document, each with the realm `main`; users sign in
+//! Kikkuroku: one tenant per seeded document, each with the realm `main`; users sign in
 //! through the headless login API.
 
 use async_trait::async_trait;

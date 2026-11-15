@@ -49,11 +49,11 @@ KC_LOAD_TENANTS=40 KC_LOAD_USERS=25 \
 | `KC_LOAD_KEYCLOAK_DB`, `_USER`, `_PASSWORD` | - | Keycloak's database (JDBC URL) |
 | `KC_LOAD_PORT`, `KC_LOAD_MANAGEMENT_PORT` | 18180, 19180 | ports Keycloak binds on 127.0.0.1 |
 
-What differs between the two: keycloak-rs signs users in through its headless login API,
+What differs between the two: Kikkuroku signs users in through its headless login API,
 Keycloak through the login form of its browser flow (the page, then the credentials posted with
 the login session's cookies; the code comes from the redirect). The load test client keeps no
 cookies, so every Keycloak login presents its credentials instead of reusing the SSO session.
-User searches ask Keycloak for an infix match (`*user-00001*`), as keycloak-rs matches.
+User searches ask Keycloak for an infix match (`*user-00001*`), as Kikkuroku matches.
 
 `kc-load` exits with 1 and names the requests when a threshold is broken. `--scenarios` runs a
 subset by goose's machine names: `clientcredentials`, `introspection`, `login`, `refresh`,

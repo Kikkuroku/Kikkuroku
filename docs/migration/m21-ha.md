@@ -7,13 +7,13 @@ sidebar:
 
 Keycloak clusters its instances: Infinispan holds sessions, caches and work items, replicated
 or distributed between the nodes (JGroups discovery), and multi-site setups add an external
-Infinispan per site. keycloak-rs instances are stateless: everything durable lives in the
+Infinispan per site. Kikkuroku instances are stateless: everything durable lives in the
 storage (PostgreSQL), every instance answers every request, and the instances only tell each
 other which cached data (configuration, users, revocations) is outdated. Scaling out is adding instances behind a load
 balancer; there is no cluster membership, no session affinity and no data held by an
 instance alone.
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | Infinispan `realms`, `users`, `authorization`, `keys` caches, invalidated through the `work` cache | `CachedStore` in each instance, invalidated over PostgreSQL `LISTEN/NOTIFY` ([m2-cache.md](m2-cache.md)); the default with the PostgreSQL storage |
 | `sessions`, `clientSessions`, `offlineSessions`, `loginFailures`, `authenticationSessions`, `actionTokens` distributed caches (persistent sessions since 26 in the database) | rows in PostgreSQL, read and written in the request's transaction |
@@ -87,7 +87,7 @@ with any backend, is covered by the storage contract and is visible in the datab
 
 ## Database outages
 
-Keycloak relies on its JDBC pool (Agroal) and Infinispan here. In keycloak-rs every layer
+Keycloak relies on its JDBC pool (Agroal) and Infinispan here. In Kikkuroku every layer
 answers a database that cannot do the work now the same way: the work fails as `ErrorKind::Unavailable`, which is retryable, and nothing in
 the instance needs a restart afterwards.
 
@@ -124,7 +124,7 @@ pooling for it, or point the instances at PostgreSQL directly.
 
 ## Client addresses behind proxies
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `proxy-headers=forwarded\|xforwarded`, `proxy-trusted-addresses` (IPs and CIDRs) | `http.proxies.header = "x_forwarded_for" \| "forwarded"` (default `x_forwarded_for`, what load balancers and ingress controllers send) and `http.proxies.trusted` (CIDR networks, e.g. `["10.0.0.0/8"]`); `KC_HTTP__PROXIES__TRUSTED='["10.0.0.0/8"]'` |
 | `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Port` shaping the request URL | not read: issuers come from `http.public_url` and the tenant's domains, and the proxy passes the `Host` header on unchanged (the default of nginx, HAProxy, Envoy, cloud load balancers) |
@@ -235,7 +235,7 @@ sites that asks `/lb-check` whether a site is available:
   that lost its database connection clears its caches, and cached realm data expires after an
   hour. It requires a commit latency below 10 ms (5 ms suggested) and clocks within 10 s.
 
-keycloak-rs instances keep nothing a site would have to replicate, so several sites are one
+Kikkuroku instances keep nothing a site would have to replicate, so several sites are one
 deployment spread over them: instances in every site, behind a load balancer that routes by
 their readiness, and one PostgreSQL primary with a synchronous standby in another site.
 
@@ -517,13 +517,13 @@ users and revocations were not cached yet, transactions opened on `begin`, and t
 were measured with 26.8.1) in a container: one realm per
 tenant with the same clients, service accounts and users, imported with `--import-realm`, on the
 same PostgreSQL and host, after a 60-second warm-up of the JIT. Keycloak signs users in through
-its login form (the page, the credentials, the redirect with the code), keycloak-rs through the
+its login form (the page, the credentials, the redirect with the code), Kikkuroku through the
 headless API; the client keeps no cookies, so every Keycloak login checks the password.
 
-Each scenario alone, 50 users, requests per second (keycloak-rs with its default pool of 10
+Each scenario alone, 50 users, requests per second (Kikkuroku with its default pool of 10
 connections and with 50; Keycloak's default is 100):
 
-| scenario | Keycloak | keycloak-rs, pool 10 | keycloak-rs, pool 50 | statements per request, Keycloak / keycloak-rs |
+| scenario | Keycloak | Kikkuroku, pool 10 | Kikkuroku, pool 50 | statements per request, Keycloak / Kikkuroku |
 |---|---|---|---|---|
 | client credentials | 3,170 | 2,306 | 2,677 | 2.1 / 11.5 |
 | introspection | 6,985 | 2,746 | 3,279 | 2.1 / 12.5 |
@@ -532,14 +532,14 @@ connections and with 50; Keycloak's default is 100):
 | admin user search | 4,861 | 1,742 | 2,205 | 3.1 / 20.8 |
 | login (3 requests) | 461 | 477 | 508 | 3.2 / 26.0 |
 
-The mixed workload: Keycloak about 2,900-3,000 requests per second, keycloak-rs 2,200 with 50
+The mixed workload: Keycloak about 2,900-3,000 requests per second, Kikkuroku 2,200 with 50
 connections and 1,700 with 10, with either tenant mix and no failures.
 
 - Keycloak caches users, their role and group mappings and revoked tokens in Infinispan besides
   the configuration, and goes to the database only for what it misses there: PostgreSQL spends
-  0.03-0.6 ms of CPU per request for it, 1-3.5 ms for keycloak-rs, which reads users, mappings
+  0.03-0.6 ms of CPU per request for it, 1-3.5 ms for Kikkuroku, which reads users, mappings
   and revocations on every request and binds each transaction to its tenant.
-- keycloak-rs spends less CPU of its own: client credentials 2.2 against 3.3 ms, UMA decisions
+- Kikkuroku spends less CPU of its own: client credentials 2.2 against 3.3 ms, UMA decisions
   1.4 against 3.7 ms, refresh 4.0 against 5.9 ms, a login request 18 against 25 ms; the p95 of
   the password step under the mixed workload is 87 against 167 ms.
 - A request holds its transaction from the first to the last step, so the pool bounds the
@@ -548,7 +548,7 @@ connections and 1,700 with 10, with either tenant mix and no failures.
 
 ### Closing the gap
 
-What Keycloak skipped and keycloak-rs did on every request:
+What Keycloak skipped and Kikkuroku did on every request:
 
 - **Transactions open on their first miss.** `Store::begin` and `begin_system` take no connection;
   the PostgreSQL backend opens the transaction (and binds it to its tenant) when the first
@@ -574,7 +574,7 @@ What Keycloak skipped and keycloak-rs did on every request:
 
 Each scenario alone, 50 users, defaults of both servers, requests per second:
 
-| scenario | Keycloak 26.8.1 | keycloak-rs | statements per request, Keycloak / keycloak-rs |
+| scenario | Keycloak 26.8.1 | Kikkuroku | statements per request, Keycloak / Kikkuroku |
 |---|---|---|---|
 | client credentials | 3,170 | 7,773 | 2.1 / 0 |
 | introspection | 6,985 | 29,615 | 2.1 / 0 |

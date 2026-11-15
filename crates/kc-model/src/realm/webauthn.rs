@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::names::DomainName;
 use crate::serde_util;
 
-const DEFAULT_RELYING_PARTY_NAME: &str = "keycloak-rs";
+const DEFAULT_RELYING_PARTY_NAME: &str = "Kikkuroku";
 
 /// WebAuthn registration policy. `None` values mean "let the browser decide".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

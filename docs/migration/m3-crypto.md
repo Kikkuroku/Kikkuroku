@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | Key providers as components (`rsa-generated`, `hmac-generated-hs512`, ...) with PEM in component config | typed `RealmKey` aggregate with its own repository (`kid` unique per realm) |
 | `active` / `enabled` flags | `KeyStatus::{Active, Passive, Disabled}` |
@@ -44,7 +44,7 @@ asymmetric realm key now has one: `RealmKey::certificate`, the standard base64 o
 immutable once stored like the material (Keycloak: the `certificate` entry of the key
 provider's component config).
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `CertificateUtils.generateV1SelfSignedCertificate`: v1, `CN=<realm name>`, serial from the clock, valid from 100 s before now for 10 years, signed with SHA-256 | v3 (rcgen), `CN=<kid>`, serial derived from the public key, valid from the key's `created_at` for 10 years, signed with SHA-256 (RSA, P-256), SHA-384 (P-384), SHA-512 (P-521) or Ed25519, key usage `digitalSignature` |
 | RSA keys always, ECDSA keys with `ecGenerateCertificate`, EdDSA keys never | every generated asymmetric key; HMAC keys never |
@@ -65,7 +65,7 @@ Decisions:
 Keys made elsewhere (by an HSM ceremony, another installation, an earlier system) are imported
 with `POST /keys/imports`, `kc_crypto::import_key`:
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `rsa` and `rsa-enc` key providers with `privateKey` (PEM) and `certificate` (PEM) in the component config; `java-keystore` reading a keystore file | `{"algorithm", "material": {"privateKey": {"pem", "certificate"?}}, "priority"?, "status"?}` for every asymmetric algorithm (RSA, RSA-PSS, ECDSA P-256/384/521, Ed25519, RSA-OAEP); keystores are not read |
 | `hmac-generated` given a `secret` in its config | `{"algorithm": "HS256"…, "material": {"secret": {"base64"}}}` |
@@ -88,7 +88,7 @@ with `RsaOaep` (`"RSA-OAEP"`). Both serialize as the plain JOSE name, so stored 
 their values. New realms get an RSA-OAEP key besides RS256 and HS512 (Keycloak:
 `rsa-enc-generated`, use `ENC`).
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `rsa-enc-generated` key provider, `KeyUse.ENC`, algorithm `RSA-OAEP` (or `RSA-OAEP-256`) | `EncryptionAlgorithm::RsaOaep`: an RSA key of 3072 bits (Keycloak: 2048); the OAEP digest is the encrypting party's to name |
 | encryption keys in the JWKS with `use: enc` | in the JWKS with `use: enc` since request objects may be encrypted for the realm (JWE, see below) |
@@ -113,7 +113,7 @@ Decisions:
 
 `kc_crypto::jwe` writes and reads JSON Web Encryption in compact serialization (RFC 7516):
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `alg`: `RSA-OAEP`, `RSA-OAEP-256`, `RSA1_5`, `ECDH-ES` (also with `A128KW`, `A192KW`, `A256KW`), `A128KW`, `dir` | `RSA-OAEP`, `RSA-OAEP-256` (`KeyManagementAlgorithm`) |
 | `enc`: `A128CBC-HS256`, `A192CBC-HS384`, `A256CBC-HS512`, `A128GCM`, `A192GCM`, `A256GCM` | `A128CBC-HS256`, `A256CBC-HS512`, `A128GCM`, `A256GCM` (`ContentEncryptionAlgorithm`) |
@@ -195,7 +195,7 @@ checks the static rules only, so it cannot be used to test guesses against previ
 `kc_crypto::x509` reads certificates and validates chains, the groundwork for mutual TLS
 (RFC 8705) and the X.509 user authenticator.
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `X509Certificate` from `CertificateFactory`, `PemUtils.decodeCertificate` | `Certificate::from_der` / `from_pem` / `from_base64` (the `x5c` and RFC 9440 `Client-Cert` encoding): parsed once into owned fields, trailing bytes refused; `CertificateChain::from_pem` and `TrustAnchors::from_pem` read bundles, ignoring text around the blocks |
 | `getSubjectX500Principal().getName(RFC2253, CUSTOM_OIDS)`, `CertificateValidator.checkSubjectDNExact` | `DistinguishedName`: `Display` and `FromStr` in RFC 4514 syntax with the keywords `CN`, `L`, `ST`, `O`, `OU`, `C`, `STREET`, `DC`, `UID` and Keycloak's extra ones `SERIALNUMBER`, `BUSINESSCATEGORY`, `JURISDICTIONCOUNTRYNAME`, `EMAILADDRESS` (`E` is accepted when parsing); other types as dotted OIDs. Equality is structural: types by OID, values exactly, multi-valued RDNs as sets. `common_name()`, `email_address()` |
@@ -243,7 +243,7 @@ provider client secrets, realm private keys, OTP seeds, stored brokered tokens);
 only lets some of them be references. Here the PostgreSQL adapter seals every `Secret` it
 writes, transparently to the core and the other backends:
 
-| Aspect | keycloak-rs |
+| Aspect | Kikkuroku |
 |--------|-------------|
 | Sealed | every `kc_model::Secret` a row holds: the realm's SMTP password and `XOAUTH2` client secret, its identifier secret, identity provider client secrets and private keys, LDAP bind passwords, OTP seeds, realm key material, stored brokered tokens, the subject and bodies of queued e-mails (action links, codes), and the secret notes of logins |
 | Cipher | AES-256-GCM-SIV (RFC 8452) with a random 96-bit nonce per value (`kc_crypto::SealingKey`); a repeated nonce reveals no more than that two values were equal |

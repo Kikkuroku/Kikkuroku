@@ -26,7 +26,7 @@ builds the `AdminState` from its store, its cached key rings and a `Tenancy` por
 resolution, issuer URLs, system tenant, admin realm name) and merges the router into its
 tenant routes.
 
-| Keycloak | keycloak-rs (below `/admin/v1/realms/{realm}`) |
+| Keycloak | Kikkuroku (below `/admin/v1/realms/{realm}`) |
 |----------|-----------------------------------------------|
 | `GET /admin/realms`, `POST /admin/realms`, `DELETE /admin/realms/{realm}` | `GET/POST /admin/v1/realms` (paged; a new realm comes from the blueprint with fresh keys), `DELETE /admin/v1/realms/{realm}`; only tokens of the tenant's or the system's admin realm with `view-realms`/`manage-realms`; the admin realm cannot be deleted |
 | No tenants (one installation, realms only) | `GET/POST /admin/v1/tenants`, `GET/PUT/DELETE /admin/v1/tenants/{name}` for operators, through the system tenant (see Tenants); tenant documents with `GET /admin/v1/tenants/{name}/document` and `POST /admin/v1/tenant-imports` (m9-export-import.md) |

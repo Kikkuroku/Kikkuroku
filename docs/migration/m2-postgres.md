@@ -8,7 +8,7 @@ sidebar:
 Replaces Keycloak's JPA/Hibernate storage and Liquibase changelogs. Schema and isolation details:
 [`crates/kc-storage-postgres/README.md`](../../crates/kc-storage-postgres/README.md).
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | JPA entities, one table per attribute bag (`*_ATTRIBUTE`) | aggregate tables with JSONB value groups, join tables only for references |
 | Liquibase changelogs | embedded `sqlx` migrations |
@@ -42,7 +42,7 @@ Operational notes:
   (`PgStore::with_encryption`, [m3-crypto.md](m3-crypto.md#secrets-at-rest-m22)).
 - `PgStore::connect(url, &PoolSettings)`: pool size, acquire, idle and lifetime timeouts, and
   per session `statement_timeout`, `lock_timeout`, `idle_in_transaction_session_timeout`,
-  server-side TCP keepalives and `application_name = keycloak-rs`. A new connection that leads
+  server-side TCP keepalives and `application_name = kikkuroku`. A new connection that leads
   to a standby (`pg_is_in_recovery()`) is closed, and the pool connects again. Connection-level
   failures (I/O, pool timeout, class 08, `57P01`-`57P03`, `25006`, class 53, `57014`) are
   `Unavailable`; see [m21-ha.md](m21-ha.md#database-outages).

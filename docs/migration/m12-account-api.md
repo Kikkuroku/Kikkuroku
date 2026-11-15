@@ -10,7 +10,7 @@ build their own pages on the API.
 
 ## Access
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `/realms/{realm}/account` (`AccountRestService`, versions `v1`…, and the account console) | `/realms/{realm}/account/v1` below the tenant (`/t/{tenant}` in path mode), JSON only |
 | `account` client (confidential, the console's backend) with the roles `manage-account`, `manage-account-links`, `view-profile`, `view-applications`, `view-consent`, `manage-consent`, `view-groups`, `delete-account` | built-in `account` client without grant types, a role container and the API's audience, with typed roles (`AccountRole`): `view-profile` (read), `manage-account` (change, and read), `delete-account`. Every user gets `view-profile` and `manage-account` through the realm's default roles, as in Keycloak |
@@ -31,7 +31,7 @@ build their own pages on the API.
 
 ## Profile
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `GET /` (`UserRepresentation` with `userProfileMetadata`; `view-profile` or `manage-account`) | `GET /realms/{realm}/account/v1`: `{"id", "attributes": {name: [values]}, "emailVerified", "metadata": [{"name", "displayName", "group", "multivalued", "access": "read_only"\|"optional"\|"required"}]}`. Attributes and metadata are those the realm's user profile shows in the account context (`ProfileContext::Account`), in display order; hidden attributes are left out |
 | `POST /` (`manage-account`), attributes not sent are removed | `PUT` with `{"attributes": {…}}`: the profile as it shall be. Editable attributes left out are cleared, read-only ones may be left out or sent unchanged, and attributes outside the profile are refused by the profile. It answers the account as `GET` does |
@@ -41,7 +41,7 @@ build their own pages on the API.
 
 ## Step-up for sensitive operations (RFC 9470)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | Application-initiated actions with a maximum authentication age (`delete_account`, `delete_credential`: 5 minutes) | operations marked sensitive (`StepUp::Required`) need the token's session to have authenticated the user within `reauthentication` (5 minutes by default), and to have reached the level of the realm's `level` within that time when set. Otherwise the answer is 401 with `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age="300"` and, with a level, `acr_values="gold"`; the client logs the user in again with those parameters and retries with the new token |
 | - | per realm through the admin API's `/settings/account`: `{"reauthenticationSeconds", "level"?}`. The level must be an `acr` value the realm maps, or a level as a number (`error-unmapped-acr` otherwise) |
@@ -63,7 +63,7 @@ build their own pages on the API.
 
 ## Credentials
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `GET /credentials` (`view-profile` or `manage-account`): a `CredentialContainer` per credential type of an enabled authenticator in any flow, with `category`, `displayName`, `helptext`, `iconCssClass`, `createAction`, `updateAction`, `removeable` and `userCredentialMetadatas`; `?type=` and `?user-credentials=false` | `GET /realms/{realm}/account/v1/credentials`, optionally `?kind=otp`: per kind, `{"kind", "category": "basic_authentication"\|"two_factor"\|"passwordless", "removable", "createAction"?, "updateAction"?, "credentials": [{"id", "label"?, "createdAt", "deleteAction"?}]}`. Texts and icons are the application's; there is no option to leave the credentials out |
 | Types of authenticators in enabled executions of any flow; credentials of other types are not shown | kinds the enabled steps of any of the realm's flows check, and kinds the user holds credentials of, so that users see everything stored for them. A kind the user holds nothing of and cannot set up is left out, as in Keycloak. The password history is never listed |
@@ -80,7 +80,7 @@ build their own pages on the API.
 
 ## Sessions and devices
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `GET /sessions` (`view-profile` or `manage-account`): `SessionRepresentation` with `ipAddress`, `started`, `lastAccess`, `expires`, `browser`, `current` and `clients` (`clientId`, `clientName`, `userConsentRequired`, `inUse`, `offlineAccess`) | `GET /realms/{realm}/account/v1/sessions`: the user's online sessions, the current one first, then the most recently used: `{"id", "ipAddress"?, "startedAt", "lastAccess", "expiresAt", "current", "device"?, "clients": [{"clientId", "name"?, "startedAt", "lastAccess"}]}`. Consent and offline access belong to the applications. Offline sessions are not listed |
 | `GET /sessions/devices`: sessions grouped by a device id that a cookie keeps (`DeviceActivityManager`), the device as `os`, `osVersion`, `browser` (`Chrome/120.0`), `device`, `mobile` | no grouping and no device cookie: each session carries `device: {"browser"?: {"name", "version"?}, "os"?: {"name", "version"?}, "formFactor": "desktop"\|"mobile"\|"tablet"\|"unknown"}`, detected from the `User-Agent` the browser sent when the user last signed in with the session. Sessions not started in a browser have no device |
@@ -98,7 +98,7 @@ build their own pages on the API.
 
 ## Applications and consents
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `GET /applications?name=` (`manage-account` or `view-applications`): clients of online sessions (`inUse`), offline sessions (`offlineAccess`), consents, and clients marked `alwaysDisplayInConsole`; bearer-only clients left out | `GET /realms/{realm}/account/v1/applications` (`view-profile` or `manage-account`): clients with a part in the user's online or offline sessions or with a consent of the user, by client id: `{"clientId", "name"?, "description"?, "url"?, "consentRequired", "inUse", "offlineAccess", "consent"?: {"grantedScopes": [{"id", "name", "displayText"?}], "grantedAt", "updatedAt"}}`. No name filter, no always-displayed clients |
 | `rootUrl`, `baseUrl`, `effectiveUrl` (base resolved against root); `logoUri`, `policyUri`, `tosUri` with a consent | `url`: the home URL, else the root URL. Clients have no logo, policy or terms URLs yet |
@@ -109,7 +109,7 @@ build their own pages on the API.
 
 ## Linked accounts
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `GET /linked-accounts?linked=&search=&first=&max=` (`LinkedAccountRepresentation`: `connected`, `social`, `providerAlias`, `providerName`, `displayName`, `guiOrder`, `linkedUsername`); providers shown by `showInAccountConsole` (`ALWAYS`, `WHEN_LINKED`, `NEVER`) | `GET /realms/{realm}/account/v1/linked-accounts` (`view-profile` or `manage-account`): `{"provider", "displayName"?, "linked", "username"?, "linkAction"?}`, the enabled providers the user is linked to, then those they may link to, by alias. Without a separate account console setting, the login visibility decides: `shown` and `link_only` providers may be linked, `hidden` ones are listed only when linked. No filters or paging |
 | Unlinked providers bound to an organization, and every unlinked provider for users whose organization signs them in (home broker), are not offered | the same: providers some organization links are not offered, and managed members of an organization with providers are offered none |
@@ -118,7 +118,7 @@ build their own pages on the API.
 
 ## Account deletion
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `delete_account` application-initiated action (with the `delete-account` role of the `account` client, re-authentication, a confirmation page) | `DELETE /realms/{realm}/account/v1` with the `delete-account` role, sensitive: answered 204 once the user, their credentials and sessions are gone. `delete_account` is recorded with the `username`. The required action stays for browser flows |
 

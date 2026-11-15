@@ -1,6 +1,6 @@
 //! What seeded tenants hold and the requests name.
 
-/// The realm of every seeded keycloak-rs tenant.
+/// The realm of every seeded Kikkuroku tenant.
 pub const REALM: &str = "main";
 pub const TENANT_PREFIX: &str = "bench-";
 pub const USER_PREFIX: &str = "user-";

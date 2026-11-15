@@ -4,6 +4,7 @@ description = "Authorization policy core: policies, decision strategies and thei
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]
