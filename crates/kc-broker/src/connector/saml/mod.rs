@@ -1,26 +1,25 @@
+mod brokered;
+mod messages;
+
 use async_trait::async_trait;
 use chrono::TimeDelta;
+use kc_crypto::SigningKey;
 use kc_crypto::x509::Certificate;
-use kc_crypto::{KeyRing, SigningKey};
 use kc_model::realm::SignatureAlgorithm;
-use kc_model::{
-    Email, IdentityProvider, NameIdFormat, Prompt, ProviderSignatures, RequestSigning,
-    SamlPrincipal, SamlProviderConfig, SignedRequests, Timestamp,
-};
+use kc_model::{IdentityProvider, Prompt, SamlProviderConfig, SignedRequests};
+use kc_oidc::Issuer;
 use kc_oidc::authorize::AuthorizationResponse;
-use kc_oidc::{Claims, Issuer};
 use kc_saml::vocabulary::{ID_PREFIX, parameter};
 use kc_saml::{
-    AssertedAttribute, AssertedName, AssertedUser, ExpectedResponse, LogoutNotice, LogoutRequest,
-    Outgoing, RealmServiceProvider, Received, Response, SamlErrorKind, SignOnRequest, Status,
+    AssertedName, ExpectedResponse, LogoutNotice, Outgoing, Received, SamlErrorKind, SignOnRequest,
 };
-use kc_xmlsec::{Element, Limits};
-use serde_json::Value;
+use kc_xmlsec::Limits;
 
 use super::{IdentityProviderConnector, LoginCallback, LoginStart, LogoutStart};
-use crate::broker::endpoint_url;
 use crate::error::{BrokerError, BrokerResult};
 use crate::identity::BrokeredIdentity;
+
+use self::brokered::identity;
 
 /// SAML 2.0 identity providers: Web Browser SSO with the realm as their service provider, the
 /// request by the provider's binding, the response posted back; single logout over the
@@ -164,164 +163,15 @@ impl IdentityProviderConnector for SamlConnector {
     }
 }
 
-impl SamlConnector {
-    /// The metadata of the realm with `issuer` and `keys` as the service provider of the SAML
-    /// `provider`: its broker endpoint, its signing keys, its encryption key when the provider
-    /// encrypts assertions, and the requests and assertions the provider's configuration says.
-    pub fn descriptor(
-        provider: &IdentityProvider,
-        issuer: &str,
-        keys: &KeyRing,
-    ) -> BrokerResult<Element> {
-        let config = config(provider)?;
-        let endpoint = endpoint_url(issuer, &provider.alias)?;
-        Ok(RealmServiceProvider {
-            entity_id: issuer,
-            endpoint: endpoint.as_str(),
-            keys,
-            signs_requests: matches!(config.requests, SignedRequests::Signed { .. }),
-            wants_signed_assertions: config.signatures != ProviderSignatures::ResponseOrAssertion,
-            name_id: config.name_id,
-            encryption: keys.encrypted_for().filter(|_| config.encrypted_assertions),
-        }
-        .descriptor())
-    }
-
-    /// The logout request `received` of the SAML `provider` at the broker `endpoint` at `now`:
-    /// signed with one of the provider's keys, for the endpoint, issued by the provider and
-    /// not expired; refused as an invalid request otherwise.
-    pub fn logout_requested(
-        provider: &IdentityProvider,
-        received: &Received,
-        endpoint: &str,
-        now: Timestamp,
-    ) -> BrokerResult<LogoutRequest> {
-        let config = config(provider)?;
-        let signing = RequestSigning::Required {
-            certificates: config.certificates.clone(),
-        };
-        let request = LogoutRequest::read(received)
-            .and_then(|request| request.validate(received, &signing, endpoint, now))
-            .map_err(BrokerError::invalid_request)?;
-        if request.issuer == config.entity_id {
-            Ok(request)
-        } else {
-            Err(BrokerError::invalid_request(
-                "another provider issued the logout request",
-            ))
-        }
-    }
-
-    /// The `realm`'s answer to the logout `request` of `provider`: a `LogoutResponse`
-    /// (Success) with `relay_state` at the provider's logout service, its `ID` made of
-    /// `nonce`, signed as the realm's requests to the provider are, of the realm's `algorithm`
-    /// unless they name one; none without the service.
-    pub fn logout_answer(
-        provider: &IdentityProvider,
-        request: &LogoutRequest,
-        realm: &Issuer<'_>,
-        algorithm: SignatureAlgorithm,
-        nonce: &str,
-        relay_state: Option<&str>,
-    ) -> BrokerResult<Option<AuthorizationResponse>> {
-        let config = config(provider)?;
-        let Some(service) = &config.single_logout else {
-            return Ok(None);
-        };
-        let id = request_id(nonce);
-        let response = Response {
-            id: &id,
-            issuer: realm.url,
-            destination: &service.url,
-            in_response_to: Some(&request.id),
-            issued_at: realm.now,
-            status: &Status::Success,
-        };
-        response
-            .send_logout(
-                signer(config.requests, realm, algorithm)?,
-                service.binding,
-                relay_state,
-            )
-            .map(|outgoing| Some(going(outgoing)))
-            .map_err(BrokerError::internal)
-    }
-}
-
-/// The identity `user` is at `provider`: the principal the provider's configuration names, the
-/// e-mail address of an e-mail name ID, the attributes as claims by name.
-fn identity(
-    provider: &IdentityProvider,
-    config: &SamlProviderConfig,
-    user: AssertedUser,
-) -> BrokerResult<BrokeredIdentity> {
-    let first = |matches: &dyn Fn(&AssertedAttribute) -> bool| {
-        user.attributes
-            .iter()
-            .find(|attribute| matches(attribute))
-            .and_then(|attribute| attribute.values.first().cloned())
-    };
-    let named = |format: NameIdFormat| {
-        user.name_id
-            .as_ref()
-            .filter(|name_id| name_id.format.as_deref() == Some(format.uri()))
-    };
-    let subject = match &config.principal {
-        SamlPrincipal::NameId => user
-            .name_id
-            .as_ref()
-            .filter(|_| named(NameIdFormat::Transient).is_none())
-            .map(|name_id| name_id.value.clone()),
-        SamlPrincipal::Attribute { name } => first(&|attribute| attribute.name == *name),
-        SamlPrincipal::FriendlyName { name } => {
-            first(&|attribute| attribute.friendly_name.as_deref() == Some(name.as_str()))
-        }
-    }
-    .filter(|subject| !subject.is_empty())
-    .ok_or_else(|| {
-        BrokerError::invalid_response("the assertion names no user the provider keeps")
-    })?;
-    let email =
-        named(NameIdFormat::EmailAddress).and_then(|name_id| Email::parse(&name_id.value).ok());
-    let claims: Claims = user
-        .attributes
-        .iter()
-        .map(|attribute| {
-            (
-                attribute.name.clone(),
-                Value::Array(
-                    attribute
-                        .values
-                        .iter()
-                        .cloned()
-                        .map(Value::String)
-                        .collect(),
-                ),
-            )
-        })
-        .collect();
-    Ok(BrokeredIdentity {
-        provider: provider.alias.clone(),
-        subject: subject.clone(),
-        username: Some(subject),
-        email,
-        email_verified: false,
-        first_name: None,
-        last_name: None,
-        session_id: user.session_index,
-        claims,
-        session_notes: user.name_id.iter().flat_map(AssertedName::notes).collect(),
-        tokens: None,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use kc_model::{
-        IdentityProviderId, RealmId, SamlBinding, SamlService, TenantContext, TenantId,
+        IdentityProviderId, NameIdFormat, ProviderSignatures, RealmId, SamlBinding, SamlPrincipal,
+        SamlService, TenantContext, TenantId,
     };
+    use kc_saml::{AssertedAttribute, AssertedUser};
     use url::Url;
 
     use super::*;
