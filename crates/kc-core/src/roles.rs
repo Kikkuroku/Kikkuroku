@@ -41,7 +41,7 @@ pub fn expand_composites<'a>(
 }
 
 /// Every role the user effectively has: direct mappings, mappings of their groups and the
-/// groups' ancestors, and the realm's default role — expanded through composites.
+/// groups' ancestors, and the realm's default role - expanded through composites.
 pub async fn effective_roles(
     tx: &dyn TenantTransaction,
     realm: RealmContext,

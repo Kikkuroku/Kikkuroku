@@ -1,7 +1,7 @@
 ---
-title: "M1 — realm bootstrap (kc-core)"
+title: "M1 - realm bootstrap (kc-core)"
 sidebar:
-  label: "M1 — Realm bootstrap"
+  label: "M1 - Realm bootstrap"
   order: 1
 ---
 

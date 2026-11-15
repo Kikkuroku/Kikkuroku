@@ -182,7 +182,7 @@ impl InputKind {
     }
 }
 
-/// Required for the given roles, or — when `scopes` is not empty — only when one of the scopes
+/// Required for the given roles, or - when `scopes` is not empty - only when one of the scopes
 /// is requested.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AttributeRequirement {

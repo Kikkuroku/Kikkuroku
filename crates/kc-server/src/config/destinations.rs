@@ -2,27 +2,32 @@ use std::collections::BTreeSet;
 
 use ipnet::IpNet;
 use kc_net::{Destinations, Plaintext};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Where the server connects on realms' behalf: identity providers, clients' JWK Sets,
 /// back-channel logout and notification URLs, SMTP servers and their token endpoints, LDAP
 /// servers. Public addresses always; any other only in the networks listed.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct OutboundConfig {
     /// Networks besides the public internet, e.g. `10.20.0.0/16` for a directory on the
     /// operator's network; `0.0.0.0/0` and `::/0` allow every address.
+    #[schemars(with = "BTreeSet<String>")]
     pub allowed_networks: BTreeSet<IpNet>,
     /// Whether realms' SMTP and LDAP servers are reached without encryption when their
     /// settings say so.
     pub plaintext: PlaintextConnections,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// Whether realms' SMTP and LDAP servers may be reached without TLS.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PlaintextConnections {
+    /// As each realm's settings say.
     #[default]
     Allowed,
+    /// Never: servers are reached over TLS only, whatever the realm's settings say.
     Refused,
 }
 

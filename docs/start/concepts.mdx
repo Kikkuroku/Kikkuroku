@@ -1,6 +1,6 @@
 ---
 title: Concepts
-description: Tenants, realms, clients, users, sessions and tokens — the words the rest of the documentation uses, and how they fit together.
+description: Tenants, realms, clients, users, sessions and tokens - the words the rest of the documentation uses, and how they fit together.
 ---
 
 import { Aside } from '@components';
@@ -11,9 +11,9 @@ other page reads easily.
 
 ```mermaid
 flowchart TB
-    subgraph tenant["Tenant — acme"]
+    subgraph tenant["Tenant - acme"]
         direction TB
-        subgraph realm["Realm — main"]
+        subgraph realm["Realm - main"]
             direction LR
             clients["Clients<br/><small>your applications</small>"]
             users["Users<br/><small>and their credentials</small>"]
@@ -23,9 +23,9 @@ flowchart TB
             flows["Authentication flows<br/><small>and required actions</small>"]
             keys["Realm keys"]
         end
-        realm2["Realm — partners"]
+        realm2["Realm - partners"]
     end
-    tenant2["Tenant — globex"]
+    tenant2["Tenant - globex"]
     users --- access
     users --- orgs
 ```

@@ -1,13 +1,13 @@
 ---
-title: "M6 — OAuth 2.1 / OpenID Connect (kc-oidc)"
+title: "M6 - OAuth 2.1 / OpenID Connect (kc-oidc)"
 sidebar:
-  label: "M6 — OAuth 2.1 / OpenID Connect"
+  label: "M6 - OAuth 2.1 / OpenID Connect"
   order: 6
 ---
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
-| `ProtocolMapperModel` (`protocolMapper` id + `Map<String,String>` config) | `ProtocolMapper { mapping: Mapping, targets }` — a typed enum per built-in mapper, `Mapping::Custom` for registered extensions; keyed by a `MapperName` unique within its client or client scope instead of an id |
+| `ProtocolMapperModel` (`protocolMapper` id + `Map<String,String>` config) | `ProtocolMapper { mapping: Mapping, targets }` - a typed enum per built-in mapper, `Mapping::Custom` for registered extensions; keyed by a `MapperName` unique within its client or client scope instead of an id |
 | `id.token.claim`, `access.token.claim`, `userinfo.token.claim`, `introspection.token.claim`, `lightweight.claim` | `TokenTarget` set on the mapper |
 | Mapper priorities (`PRIORITY_*`) | two phases: role mappings (`HardcodedRole`, `RoleRename`) adjust the granted roles, then claim mappings run in a fixed order (scopes by name, then the client's own mappers) |
 | `oidc-usermodel-attribute-mapper` / `oidc-usermodel-property-mapper` | `Mapping::User(UserClaim { field: UserField, .. })` |

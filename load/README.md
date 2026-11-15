@@ -23,7 +23,7 @@ the server's log.
 | `KC_LOAD_USERS` | 50 | users per tenant |
 | `KC_LOAD_P95_MS` | 250 | the most a request's p95 may reach |
 | `KC_LOAD_ERROR_RATE` | 0.01 | the most failures a request may have, as a ratio |
-| `KC_LOAD_RESULTS` | — | directory for `summary.json` and `requests.csv` |
+| `KC_LOAD_RESULTS` | - | directory for `summary.json` and `requests.csv` |
 | `KC_SERVER` | `target/parent/release/kc-server` | the server binary |
 | `KC_LOAD_PORT`, `KC_LOAD_MANAGEMENT_PORT` | 18080, 19000 | ports the server binds |
 
@@ -46,7 +46,7 @@ KC_LOAD_TENANTS=40 KC_LOAD_USERS=25 \
 | `KC_LOAD_SERVER` | `kikkuroku` | the server `kc-load-seed` and `kc-load` work with: `kikkuroku` or `keycloak` |
 | `KC_LOAD_KEYCLOAK_IMAGE` | `quay.io/keycloak/keycloak:26.8.2` | the Keycloak image |
 | `KC_LOAD_KEYCLOAK_CONTAINER` | `kc-load-keycloak` | the container's name |
-| `KC_LOAD_KEYCLOAK_DB`, `_USER`, `_PASSWORD` | — | Keycloak's database (JDBC URL) |
+| `KC_LOAD_KEYCLOAK_DB`, `_USER`, `_PASSWORD` | - | Keycloak's database (JDBC URL) |
 | `KC_LOAD_PORT`, `KC_LOAD_MANAGEMENT_PORT` | 18180, 19180 | ports Keycloak binds on 127.0.0.1 |
 
 What differs between the two: keycloak-rs signs users in through its headless login API,

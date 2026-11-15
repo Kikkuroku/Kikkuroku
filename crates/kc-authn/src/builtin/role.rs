@@ -12,8 +12,8 @@ use crate::config::{ConfigEntries, ConfigError, StepConfig, check_config};
 use crate::error::AuthResult;
 use crate::provider::{Condition, StepContext};
 
-/// Matches when the user has the role — directly, through a group, a composite or the realm's
-/// default role — or, with `negate`, when they do not. A role that does not exist is a role
+/// Matches when the user has the role - directly, through a group, a composite or the realm's
+/// default role - or, with `negate`, when they do not. A role that does not exist is a role
 /// nobody has.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UserRole;

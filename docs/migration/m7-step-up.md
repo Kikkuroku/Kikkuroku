@@ -1,7 +1,7 @@
 ---
-title: "M7 — Step-up and levels of authentication (kc-model, kc-authn, kc-login, kc-oidc)"
+title: "M7 - Step-up and levels of authentication (kc-model, kc-authn, kc-login, kc-oidc)"
 sidebar:
-  label: "M7 — Step-up and levels of authentication"
+  label: "M7 - Step-up and levels of authentication"
   order: 7
 ---
 

@@ -1,7 +1,7 @@
 ---
-title: "M15 — organizations"
+title: "M15 - organizations"
 sidebar:
-  label: "M15 — Organizations"
+  label: "M15 - Organizations"
   order: 15
 ---
 

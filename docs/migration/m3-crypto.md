@@ -1,7 +1,7 @@
 ---
-title: "M3 — crypto & keys (kc-crypto)"
+title: "M3 - crypto & keys (kc-crypto)"
 sidebar:
-  label: "M3 — Crypto & keys"
+  label: "M3 - Crypto & keys"
   order: 3
 ---
 
@@ -20,7 +20,7 @@ Decisions:
 - **`aws-lc-rs`** (with `argon2` for passwords): ring-compatible API, FIPS-capable build, one
   dependency for RSA, ECDSA, Ed25519, HMAC, digests and randomness.
 - Verification always requires the token's `alg` to match the key (own keys and JWKs), rejects
-  `none` and `crit` headers — no algorithm confusion.
+  `none` and `crit` headers - no algorithm confusion.
 - `KeyRing` loads a realm's keys once: the highest-priority active key per algorithm signs,
   active and passive keys verify, the JWKS lists active and passive asymmetric keys, so a
   rotated-out key stays published while its tokens live (tested after a rotation).

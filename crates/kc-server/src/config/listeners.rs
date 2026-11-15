@@ -7,13 +7,17 @@ use super::{defaults, reference};
 use crate::tenancy::TenantResolution;
 use ipnet::IpNet;
 use kc_model::{Secret, TenantName};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The public listener: login pages, the protocols' endpoints and the APIs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HttpConfig {
+    /// The address and port to listen on.
     pub bind: SocketAddr,
     /// The URL clients use to reach the server; issuers are derived from it.
     pub public_url: PublicUrl,
+    /// The proxies in front of the server.
     #[serde(default)]
     pub proxies: ProxyConfig,
     /// `Strict-Transport-Security` on answers that set none, when `public_url` is https;
@@ -34,10 +38,12 @@ impl Default for HttpConfig {
 
 /// What `Strict-Transport-Security` asks of browsers: to reach the host, and with
 /// `include_subdomains` its subdomains, over https only for `max_age_secs`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct StrictTransportConfig {
+    /// How long browsers keep to https, in seconds.
     pub max_age_secs: u64,
+    /// Whether the host's subdomains are covered too.
     pub include_subdomains: bool,
 }
 
@@ -52,18 +58,19 @@ impl Default for StrictTransportConfig {
 
 /// The proxies in front of the server (load balancers, ingress controllers, TLS terminators):
 /// what they forward about the client is believed from them only.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct ProxyConfig {
     /// Their networks, e.g. `10.0.0.0/8` or `192.0.2.7/32`; none trusts no peer, and every
     /// request's client is its peer.
+    #[schemars(with = "BTreeSet<String>")]
     pub trusted: BTreeSet<IpNet>,
     /// The header they name the client in.
     pub header: ForwardedHeader,
 }
 
 /// The header proxies forward the client's address in.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ForwardedHeader {
     /// `X-Forwarded-For`, a comma-separated list of addresses.
@@ -74,19 +81,21 @@ pub enum ForwardedHeader {
 }
 
 /// The management listener: metrics and health, kept off the public port.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ManagementConfig {
+    /// The address and port to listen on.
     pub bind: SocketAddr,
     /// Also serves the health endpoints on the public port.
     pub health_on_public_port: bool,
-    /// The bearer token `/metrics` asks for; `None` serves metrics to anyone reaching the
+    /// The bearer token `/metrics` asks for; unset, metrics are served to anyone reaching the
     /// listener. Health stays open for the platform's probes.
     #[serde(default, deserialize_with = "reference::optional_secret")]
+    #[schemars(extend("x-secret" = true))]
     pub metrics_token: Option<Secret>,
 }
 
 /// How the server stops on `SIGTERM` or Ctrl-C.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct ShutdownConfig {
     /// How long readiness fails while requests are still served, so that load balancers stop
@@ -115,8 +124,10 @@ impl Default for ManagementConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// How requests name their tenant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TenancyConfig {
+    /// By a path segment (`/t/{tenant}/…`) or by the host (`{tenant}.{domain}`).
     pub resolution: TenantResolution,
     /// Tenant hosting the operators' `master` realm.
     pub system_tenant: TenantName,
@@ -133,8 +144,9 @@ impl Default for TenancyConfig {
 
 /// Where TLS client certificates come from: a header set by a TLS-terminating proxy, believed
 /// on requests from the trusted proxies (`http.proxies.trusted`) only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ClientCertificateConfig {
+    /// How the proxy passes the certificate.
     pub header: CertificateHeader,
     /// A PEM file of the authorities `tls_client_auth` certificates must chain to, read at
     /// startup; without it the proxy's verification is relied on.
@@ -143,7 +155,7 @@ pub struct ClientCertificateConfig {
 }
 
 /// How the proxy passes the certificate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CertificateHeader {
     /// `Client-Cert` and `Client-Cert-Chain` (RFC 9440).

@@ -1,7 +1,7 @@
 ---
-title: "M10 — observability & operations (kc-server::telemetry)"
+title: "M10 - observability & operations (kc-server::telemetry)"
 sidebar:
-  label: "M10 — Observability & operations"
+  label: "M10 - Observability & operations"
   order: 10
 ---
 
@@ -62,32 +62,32 @@ drained by an upkeep job every 5 s. Duration histograms (`*_seconds`) use the bu
 |-------------|--------|----------|
 | `http_server_requests_total` | `method`, `route`, `status` | `http_server_requests_seconds_count` (`method`, `uri`, `status`, `outcome`) |
 | `http_server_request_duration_seconds` (histogram) | `method`, `route`, `status` | `http_server_requests_seconds_sum`/`_bucket` (buckets only with `http-metrics-histograms-enabled`) |
-| `kc_tokens_issued_total` | `grant_type` | — |
+| `kc_tokens_issued_total` | `grant_type` | - |
 | `kc_login_events_total` | `event`, `error` (+ `tenant_id`, `realm_id`) | `keycloak_user_events_total` (`realm`, `client_id`, `idp`, `event`, `error`) |
-| `kc_event_deliveries_total` | `sink`, `outcome` = `delivered`/`retried`/`given_up` | — (listeners run once, in process) |
-| `kc_event_outbox_lag_seconds` (gauge) | — | — |
-| `kc_admin_events_total` | `operation`, `resource`, `error` (+ `tenant_id`, `realm_id`) | — (admin events are not counted) |
-| `kc_purge_runs_total` | `outcome` = `success`/`failure` | — (scheduled tasks are not measured) |
-| `kc_purge_removed_entries_total` | — | — |
-| `kc_purge_duration_seconds` (histogram) | — | — |
-| `kc_outbox_emails_total` | `outcome` = `sent`/`retried`/`given_up` | — (e-mails are sent inside requests) |
-| `kc_cache_hits_total`, `kc_cache_misses_total` | — | `vendor_statistics_hit_times_seconds_count`, `vendor_statistics_miss_times_seconds_count` (per Infinispan cache) |
+| `kc_event_deliveries_total` | `sink`, `outcome` = `delivered`/`retried`/`given_up` | - (listeners run once, in process) |
+| `kc_event_outbox_lag_seconds` (gauge) | - | - |
+| `kc_admin_events_total` | `operation`, `resource`, `error` (+ `tenant_id`, `realm_id`) | - (admin events are not counted) |
+| `kc_purge_runs_total` | `outcome` = `success`/`failure` | - (scheduled tasks are not measured) |
+| `kc_purge_removed_entries_total` | - | - |
+| `kc_purge_duration_seconds` (histogram) | - | - |
+| `kc_outbox_emails_total` | `outcome` = `sent`/`retried`/`given_up` | - (e-mails are sent inside requests) |
+| `kc_cache_hits_total`, `kc_cache_misses_total` | - | `vendor_statistics_hit_times_seconds_count`, `vendor_statistics_miss_times_seconds_count` (per Infinispan cache) |
 | `kc_cache_evictions_total` | `cause` = `size`/`expired` | `vendor_statistics_evictions` (size only) |
-| `kc_cache_entries` (gauge) | — | `vendor_statistics_approximate_entries` |
-| `kc_storage_begin_duration_seconds` (histogram) | — | `agroal_awaiting_count` shows waiting threads instead of the wait |
-| `kc_storage_operation_duration_seconds` (histogram) | `entity`, `operation` = `read`/`write`/`delete` | — (Hibernate statistics are off) |
-| `kc_storage_commit_duration_seconds` (histogram) | — | — |
-| `kc_storage_conflicts_total` | `operation` = `begin`/`read`/`write`/`delete`/`commit` | — |
-| `kc_password_verifications_total` | `algorithm` (the stored hash's PHC id, e.g. `argon2id`, `pbkdf2-sha512`) | — (see m3-crypto.md) |
+| `kc_cache_entries` (gauge) | - | `vendor_statistics_approximate_entries` |
+| `kc_storage_begin_duration_seconds` (histogram) | - | `agroal_awaiting_count` shows waiting threads instead of the wait |
+| `kc_storage_operation_duration_seconds` (histogram) | `entity`, `operation` = `read`/`write`/`delete` | - (Hibernate statistics are off) |
+| `kc_storage_commit_duration_seconds` (histogram) | - | - |
+| `kc_storage_conflicts_total` | `operation` = `begin`/`read`/`write`/`delete`/`commit` | - |
+| `kc_password_verifications_total` | `algorithm` (the stored hash's PHC id, e.g. `argon2id`, `pbkdf2-sha512`) | - (see m3-crypto.md) |
 | `kc_storage_pool_connections` (gauge) | `state` = `idle`/`in_use` | `agroal_available_count`, `agroal_active_count` |
-| `kc_storage_pool_max_connections` (gauge) | — | — (`db-pool-max-size` is configuration) |
-| `kc_password_hashes` (gauge) | `state` = `running`/`waiting` | — (the Argon2 provider's `cpuCores` semaphore is not measured, see m3-crypto.md) |
-| `kc_password_hashes_max` (gauge) | — | — |
-| `kc_requests_limited_total` | `class` = `realm`/`admin` | — (no rate limits, see m21-ha.md) |
-| `kc_component_calls_total` | `point`, `origin` = `operator`/`realm`, `outcome`, `component` (realms' only with `realm_labels`), realm labels | — (no WebAssembly components, see m24-wasm-extensions.md) |
-| `kc_component_call_duration_seconds` | `point`, `origin` | — |
+| `kc_storage_pool_max_connections` (gauge) | - | - (`db-pool-max-size` is configuration) |
+| `kc_password_hashes` (gauge) | `state` = `running`/`waiting` | - (the Argon2 provider's `cpuCores` semaphore is not measured, see m3-crypto.md) |
+| `kc_password_hashes_max` (gauge) | - | - |
+| `kc_requests_limited_total` | `class` = `realm`/`admin` | - (no rate limits, see m21-ha.md) |
+| `kc_component_calls_total` | `point`, `origin` = `operator`/`realm`, `outcome`, `component` (realms' only with `realm_labels`), realm labels | - (no WebAssembly components, see m24-wasm-extensions.md) |
+| `kc_component_call_duration_seconds` | `point`, `origin` | - |
 
-Label rules — bounded cardinality, no identifiers:
+Label rules - bounded cardinality, no identifiers:
 
 - `route` is the matched route template (`/t/{tenant}/realms/{realm}/protocol/openid-connect/token`),
   never the requested path; requests no route matches share `route="unmatched"`. Keycloak's
@@ -98,7 +98,7 @@ Label rules — bounded cardinality, no identifiers:
 - Tenant, realm, client and user identifiers are never labels. Per-tenant breakdowns are an
   opt-in for later (decision 17); traces carry the tenant and realm instead.
 - `error` is an OAuth error code (`invalid_client`, `invalid_grant`, …) or the server's own
-  (`not_found`, `server_error`, `temporarily_unavailable`), empty on success — the empty value
+  (`not_found`, `server_error`, `temporarily_unavailable`), empty on success - the empty value
   follows Keycloak.
 
 Every login and admin event a realm publishes is counted, whether or not the realm stores
@@ -265,9 +265,9 @@ them while it quiets the rest. The `kind` field names the event:
 | `kind` | When | Fields besides the span's |
 |---|---|---|
 | `refused` | any answer of the public listener with 401, 403 or 429: tokens missing or refused, roles lacking, the realm's TLS requirement, rate limits | `status`, `path` (no query), `client` (the resolved address), `reason` (the admin API's problem code, e.g. `forbidden` or `error-realm-admin-only`) |
-| `foreign_origin` | a login page answer, logout or action link confirmation posted from another origin | — |
-| `forged_form` | a login page answer whose form token its session did not issue | — |
-| `foreign_browser` | a login session continued by a browser it is not bound to | — |
+| `foreign_origin` | a login page answer, logout or action link confirmation posted from another origin | - |
+| `forged_form` | a login page answer whose form token its session did not issue | - |
+| `foreign_browser` | a login session continued by a browser it is not bound to | - |
 
 The request span adds the method, route, request id, tenant and realm. Once the admin or account
 API authenticated the request, it also adds `actor`, the user's id (a service account's for

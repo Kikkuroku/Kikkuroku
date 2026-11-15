@@ -1,7 +1,7 @@
 ---
-title: "M7 — User profile validation (kc-core::user_profile)"
+title: "M7 - User profile validation (kc-core::user_profile)"
 sidebar:
-  label: "M7 — User profile validation"
+  label: "M7 - User profile validation"
   order: 7
 ---
 
@@ -37,7 +37,7 @@ follow Keycloak's built-in conditions on top of that:
 
 The identifying attribute of a new user (the username, or the e-mail when it is the username)
 stays editable whatever the permissions say, so registration always works. An attribute is
-required only where it is editable: by roles, or — when the requirement has scopes — only
+required only where it is editable: by roles, or - when the requirement has scopes - only
 outside the admin context and when one of its scopes was requested
 (`UserProfile::with_requested_scopes`). Service accounts need nothing but a username. Scope
 selectors leave attributes out of the profile outside the admin context.

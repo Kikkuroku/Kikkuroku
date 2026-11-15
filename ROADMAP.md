@@ -1,4 +1,4 @@
-# keycloak-rs — roadmap
+# keycloak-rs - roadmap
 
 A rewrite of [Keycloak](https://github.com/keycloak/keycloak) in Rust on `tokio`, multi-tenant
 from day one: a *tenant* sits above realms and every entity carries a `tenant_id`. We keep
@@ -51,7 +51,7 @@ server-rendered pages in M7.
 
 ## Milestones
 
-### M1 — Domain model & storage SPI
+### M1 - Domain model & storage SPI
 - [x] Tenant/realm contexts, typed ids, validated names, opaque validation errors
 - [x] Realm split into setting groups; Client with typed authentication and OIDC settings;
       ClientScope, Role, Group, User, Credential (typed data), FederatedIdentity, UserConsent,
@@ -67,7 +67,7 @@ server-rendered pages in M7.
 - [x] Remaining model: organization invitations, client initial access, revoked tokens, realm
       localization texts, typed user profile configuration (22 conformance scenarios)
 
-### M2 — PostgreSQL & caching
+### M2 - PostgreSQL & caching
 - [x] `kc-storage-postgres`: schema with `tenant_id` on every row, composite FKs including
       tenant and realm, cascades via FKs, JSONB for value groups, embedded migrations
 - [x] RLS (`ENABLE` + `FORCE`) with `kc.tenant_id` set per transaction, REPEATABLE READ,
@@ -77,7 +77,7 @@ server-rendered pages in M7.
       no stale population from old snapshots
 - [x] Cluster invalidation (`LISTEN/NOTIFY`, M21); the TTL bounds staleness of lost messages
 
-### M3 — Crypto & keys
+### M3 - Crypto & keys
 - [x] Typed `RealmKey` aggregate + repository (memory, PostgreSQL, cache); statuses for rotation
 - [x] `kc-crypto` on `aws-lc-rs`: key generation (RSA/EC/Ed25519/HMAC), JWK/JWKS with RFC 7638
       `kid`, JWS sign/verify with algorithm pinning, `KeyRing`
@@ -98,14 +98,14 @@ server-rendered pages in M7.
       metric of credentials per algorithm *(`Extensions::with_password_verifier`;
       `kc_password_verifications_total{algorithm}` counts checks by the stored hash's algorithm)*
 
-### M4 — Runtime & server
+### M4 - Runtime & server
 - [x] `kc-server` on `axum`: layered config (defaults, TOML, `KC_*` env), `tracing` (plain/JSON)
 - [x] Tenant resolution (path or host) and issuer URLs; `RealmRequest` per-request context
 - [x] Health endpoints, JWKS endpoint, OAuth-shaped errors, no tenant enumeration
 - [x] Bootstrap of the system tenant (`master` realm, initial admin), idempotent
 - [x] Purge job over all tenants, graceful shutdown; smoke-tested against PostgreSQL with RLS
 - [x] Metrics (Prometheus), OpenTelemetry, management port (M10)
-- [x] Provider registry — together with the first pluggable providers (M6/M7) *(a typed
+- [x] Provider registry - together with the first pluggable providers (M6/M7) *(a typed
       registry per extension point, built from the built-in providers and `Extensions`;
       `Extensions::catalog()` lists the ids at each point, `GET /v1/server-info` answers it as
       `providers`)*
@@ -113,7 +113,7 @@ server-rendered pages in M7.
       protocol and IdP mappers, authenticators, admin authorizer), extra realm routes with public
       tenant/realm and bearer extractors, one namespaced config section per extension
 
-### M5 — Sessions, state & events
+### M5 - Sessions, state & events
 - [x] User/client/offline sessions with stored expiry, single-use entries, login failures
       (persistent in storage, as Keycloak 26 does by default)
 - [x] Brute-force detection as a pure function
@@ -122,7 +122,7 @@ server-rendered pages in M7.
 - [x] Purge job: sessions, single-use entries, events
 - Authentication sessions moved to M7 (shaped by the flow engine)
 
-### M6 — OAuth 2.1 / OpenID Connect
+### M6 - OAuth 2.1 / OpenID Connect
 - [x] Typed protocol mappers (`Mapping` enum, `TokenTarget`), `ClaimMapper`/`RoleMapper`
       traits, `MapperRegistry` for custom mappers
 - [x] Scope resolution, role scoping, token building: access (RFC 9068), ID, refresh tokens with
@@ -151,20 +151,20 @@ server-rendered pages in M7.
 
 ### Ordering rationale
 
-M7–M10 produce a usable OpenID Provider: nothing is reachable without browser login (M7) and
+M7-M10 produce a usable OpenID Provider: nothing is reachable without browser login (M7) and
 nothing is manageable without the admin API (M8). M8's representations make export/import (M9)
-cheap, and observability (M10) is small and needed before pilots and load tests. M11–M13 finish
+cheap, and observability (M10) is small and needed before pilots and load tests. M11-M13 finish
 the user lifecycle most deployments need on day one (registration, recovery, self-service,
 passkeys) on top of M7's pages and M8's user management. Breadth follows demand and
 dependencies: brokering (M14) before organizations (M15), which route to IdPs; the full user
 profile and LDAP (M16) after both feed users in; client policies and FAPI 2.0 (M17) before the
 extra grants (M18) that hook into them; SAML (M19) reuses the broker framework and M17's X.509
 support; Authorization Services (M20) has the least demand. Performance and HA (M21) are
-measured once the hot paths exist — its cache invalidation item is a prerequisite for any
+measured once the hot paths exist - its cache invalidation item is a prerequisite for any
 multi-instance deployment and may be pulled forward. Hardening (M22) closes 1.0; fuzzing and
 conformance suites run from M7 on.
 
-### M7 — Browser login & SSO
+### M7 - Browser login & SSO
 
 Goal: browsers sign in through the realm's flows and clients get authorization codes; SSO,
 step-up, consent, required actions and logout work end to end.
@@ -306,7 +306,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [x] `docs/migration/m7-browser-login.md` (sessions vs root sessions/tabs, cookies, required
       actions, consent, logout, not ported); README example
 
-### M8 — Admin API
+### M8 - Admin API
 
 Goal: everything configurable through a versioned, documented JSON API, with admin
 authorization, admin events and tenant management for operators.
@@ -317,7 +317,7 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       (`view-*`, `manage-*`, `query-*`, `impersonation`, composite `realm-admin`); tenant and
       operator roles, identity provider roles
 - [x] Admin permissions (FGAP v2 style): resource type (users, groups, clients, roles), optional
-      resource set, scopes, policies — model, contract, testkit, backends (also organizations,
+      resource set, scopes, policies - model, contract, testkit, backends (also organizations,
       explicit effects; admin API at `/policies` and `/permissions`)
 - [x] Keyset pagination for users, events, sessions (contract, testkit, backends) (decision 9)
 - [x] Versions on configuration aggregates for `ETag`/`If-Match`, if decision 9 says so
@@ -326,13 +326,13 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 
 **Core** (`kc-authz`, `kc-admin-api`)
 - [x] `kc-authz` policy core: `Policy` trait, user/role/group/client/aggregate policies,
-      affirmative/unanimous/consensus strategies — built for reuse by M20 (also time policies
+      affirmative/unanimous/consensus strategies - built for reuse by M20 (also time policies
       and negative logic)
 - [x] `AdminAuthorizer` (pure): effective admin roles + permissions, target tenant/realm,
       operation → decision; tenant admins from the admin realm, operators from the system tenant
       (`PermissionAuthorizer`: roles first, then fine-grained permissions on single users,
       groups, clients and organizations; escalation-prone operations stay role-only)
-- [x] Permission-filtered listings (e.g. users visible through managed groups) — user queries
+- [x] Permission-filtered listings (e.g. users visible through managed groups) - user queries
       for `query-users` admins; offset listings of users, groups and clients keep needing view roles
 - [x] Admin events for every mutation (operation, resource path, optional representation,
       caller realm/client/user/IP) in the mutating transaction
@@ -351,8 +351,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] Pagination and filters: opaque cursors for events, sessions and user queries, offsets
       (`first`/`max`, limit 1000, `next`) for configuration listings
 - [x] OpenAPI 3.1 (decision 10) served at `…/admin/v1/openapi.json`, generated from the route
-      table — optional (`admin.openapi`), with Swagger UI behind `admin.swagger_ui`
-- [x] Realms: create (blueprint + default keys), read, update per setting group, delete — on
+      table - optional (`admin.openapi`), with Swagger UI behind `admin.swagger_ui`
+- [x] Realms: create (blueprint + default keys), read, update per setting group, delete - on
       tenant-scoped requests (`Scope` for realms and tenants)
 - [x] Admin events for tenant-level changes (realm creation and deletion)
 - [x] Clients: CRUD, secret rotation (shown once), service account, scope bindings, scope
@@ -414,7 +414,7 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       `oneOf` only for unions (with a `discriminator` when tagged by a member), closed enums,
       explicit absent-vs-null, spec per enabled Cargo features
 
-### M9 — Export / import
+### M9 - Export / import
 
 Goal: realms and tenants move between installations and live in git as declarative files in
 our own format.
@@ -436,9 +436,9 @@ Needs: M8 (representations).
       fuzz target for the importer
 - [x] `docs/migration/m9-export-import.md`
 
-### M10 — Observability & operations
+### M10 - Observability & operations
 
-Goal: operators see what every instance does — metrics, traces, health — on a separate
+Goal: operators see what every instance does - metrics, traces, health - on a separate
 management port (closes the M4 open item).
 Needs: M7; M8 for admin metrics. In progress: management listener, metrics and request traces
 are in place.
@@ -471,14 +471,14 @@ are in place.
       *(outbox, `EventSink`, versioned payload, webhook sink and lag metric done; Kafka as the
       example component `kafka_events`, M24)*
 
-### M11 — E-mail, registration & credential recovery
+### M11 - E-mail, registration & credential recovery
 
 Goal: users self-register, verify their e-mail and recover credentials through signed,
 single-use e-mail links.
 Needs: M7; M8 for admin-triggered e-mails.
 
 **Model / storage**
-- [x] E-mail outbox (decision 11): rendered message, attempts, next attempt — model, contract,
+- [x] E-mail outbox (decision 11): rendered message, attempts, next attempt - model, contract,
       testkit, backends
 - [x] Action tokens: typed claims per kind (verify e-mail, reset credentials, execute actions,
       update e-mail, organization invite, IdP e-mail verification), realm HS512 signature,
@@ -514,11 +514,11 @@ Needs: M7; M8 for admin-triggered e-mails.
 - [x] Tests with a capturing `EmailSender`; SMTP adapter against a Mailpit container
 - [x] `docs/migration/m11-email.md`
 
-### M12 — Account API
+### M12 - Account API
 
 Goal: users manage their own profile, credentials, sessions and consents through a JSON API
 (no account console).
-Needs: M7 (tokens, application-initiated actions), M11 (e-mail change). M13–M15 add their own
+Needs: M7 (tokens, application-initiated actions), M11 (e-mail change). M13-M15 add their own
 account endpoints.
 
 - [x] Blueprint: `account` client, audience and typed roles (`manage-account`, `view-profile`,
@@ -533,7 +533,7 @@ account endpoints.
 - [x] Account deletion (role-gated, step-up)
 - [x] Tests and `docs/migration/m12-account-api.md`
 
-### M13 — WebAuthn, passkeys & recovery codes
+### M13 - WebAuthn, passkeys & recovery codes
 
 Goal: phishing-resistant sign-in with passkeys and security keys, recovery codes as backup.
 Needs: M7; M12 for credential management.
@@ -559,7 +559,7 @@ Needs: M7; M12 for credential management.
 - [x] Tests with a software authenticator (register + login); fuzz CBOR/COSE parsing
 - [x] `docs/migration/m13-webauthn.md`
 
-### M14 — Identity brokering (OIDC & OAuth 2.0)
+### M14 - Identity brokering (OIDC & OAuth 2.0)
 
 Goal: users sign in through external OpenID Providers and OAuth 2.0 social providers, with
 first broker login, account linking and IdP mappers. SAML IdPs follow in M19.
@@ -610,7 +610,7 @@ Needs: M7, M8, M11 (e-mail verification for linking), M12 (linked accounts).
       ownership-scoped revocation (implies sync mode Force), `GroupName` rejects Unicode format
       characters and NBSP, `MappedUser` carries groups, async custom IdP mappers
 
-### M15 — Organizations
+### M15 - Organizations
 
 Goal: B2B realms with members, invitations, domain-based IdP routing and organization claims.
 Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: extras.
@@ -639,7 +639,7 @@ Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: extras.
       organization themes over the realm's with their own images, administered by
       `/organizations/{id}/theme` and shown at logins for the organization)*
 
-### M16 — User profile & LDAP federation
+### M16 - User profile & LDAP federation
 
 Goal: the declarative user profile applies everywhere, and users and groups can come from
 LDAP/AD directories.
@@ -686,7 +686,7 @@ Needs: M8, M11, M12; M7's validation engine.
       client role or group as target *(`LdapMembership`: ordered exact and pattern rules, user
       attributes as a fourth target, all or the first rule's translation)*
 
-### M17 — Client registration, client policies & FAPI 2.0
+### M17 - Client registration, client policies & FAPI 2.0
 
 Goal: clients register themselves (RFC 7591/7592) under realm policies, and FAPI 2.0 clients
 are fully supported (PAR, sender-constrained tokens, signed requests and responses).
@@ -697,7 +697,7 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
       client secret (shown once) and a hashed registration access token
 - [x] RFC 7592 read/update/delete; registration access token rotated on update
 - [x] `RegistrationPolicy` trait: trusted hosts, allowed scopes and mappers, client limit,
-      consent required — separate anonymous and authenticated sets *(mapper policy not
+      consent required - separate anonymous and authenticated sets *(mapper policy not
       needed: registrations create no mappers)*
 
 **Client policies**
@@ -734,7 +734,7 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
 - [ ] OpenID conformance: FAPI 2.0 Security Profile, Message Signing, DCR plans in CI
 - [x] `docs/migration/m17-registration-policies.md`
 
-### M18 — Additional grants
+### M18 - Additional grants
 
 Goal: device, CIBA, token exchange and assertion grants, plus resource indicators.
 Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (external tokens).
@@ -766,7 +766,7 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
       forbidden targets answer alike
 - [x] Impersonation sessions end with the actor's session
 
-### M19 — SAML 2.0
+### M19 - SAML 2.0
 
 Goal: SAML 2.0 identity provider for service providers, and brokering to SAML IdPs.
 Needs: M7, M8, M14 (connector framework), M17 (X.509).
@@ -804,11 +804,11 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
 - [x] Interop tests against a reference SP and IdP container; fuzz every XML entry point;
       signature-wrapping corpus
       *(fuzz harnesses for XML, both bindings, broker responses, provider logout requests and
-      SP metadata; XSW1–XSW8 corpus against the broker's response checks; SimpleSAMLphp as
+      SP metadata; XSW1-XSW8 corpus against the broker's response checks; SimpleSAMLphp as
       identity and service provider: SSO both ways, signed requests, SP-initiated logout)*
 - [x] `docs/migration/m19-saml.md`
 
-### M20 — Authorization Services (reduced)
+### M20 - Authorization Services (reduced)
 
 Decision: in scope, but late and reduced. Policy-based permissions for resource servers are
 ported; UMA 2.0 user-managed access is not (see below). Built on M8's `kc-authz` core.
@@ -816,7 +816,7 @@ Goal: clients act as resource servers and ask for permission decisions over thei
 Needs: M8.
 
 - [x] Model: resource server settings on a client (enforcement mode, decision strategy),
-      resources, scopes, permissions (resource- and scope-based) — contract, testkit, backends
+      resources, scopes, permissions (resource- and scope-based) - contract, testkit, backends
       *(policies owned by the realm or by one resource server; postgres keeps the server's
       policies apart)*
 - [x] Policies: client scope, time, organization, claim pattern, on top of M8's built-ins
@@ -835,11 +835,11 @@ Needs: M8.
       with property tests, grant, registration, admin API and transfer tests, an HTTP journey from
       resource registration to a requesting party token)*
 
-### M21 — Performance & high availability
+### M21 - Performance & high availability
 
 Goal: several stateless instances behind a load balancer share one store with bounded
 staleness, measured capacity and per-tenant fairness.
-Needs: M10; ideally M7–M13 in place.
+Needs: M10; ideally M7-M13 in place.
 
 - [x] Cross-instance cache invalidation (closes the M2 open item, decision 15): `InvalidationBus`
       trait, PostgreSQL `LISTEN/NOTIFY` publishing epochs after commit, full flush on reconnect
@@ -905,7 +905,7 @@ Needs: M10; ideally M7–M13 in place.
       (calls waiting for a slot, failing operator components) are reported as degraded;
       liveness fails only when the monitor stalls; the public port gets no reasons
 
-### M22 — Hardening & release 1.0
+### M22 - Hardening & release 1.0
 
 Goal: a security-reviewed, fuzzed and documented release with supported deployment artifacts.
 Needs: everything planned for 1.0.
@@ -941,8 +941,9 @@ Needs: everything planned for 1.0.
 - [ ] Docs site (Starlight over `docs/`, rustdoc below `/api/`): getting started, generated
       configuration reference, rendered OpenAPI, concepts, operations, Keycloak concept map from
       `docs/migration` *(started in `site/`: overview, concepts, how a login works and where
-      data lives with diagrams traced to the code, the existing pages, the API reference;
-      configuration reference, feature flags, deployment guides and OpenAPI follow)*
+      data lives with diagrams traced to the code, the existing pages, the API reference, the
+      configuration guide, feature flags and the configuration reference generated from
+      `kc-server config-schema`; extension guides, deployment guides and OpenAPI follow)*
 - [x] Stability policy: semver for `/v1` APIs, configuration and the export format
       *(`docs/stability.md`: every surface with what breaks it, rolling and skipping upgrades,
       the WIT package and the compatibility profile)*
@@ -957,7 +958,7 @@ Needs: everything planned for 1.0.
       rotation, locked-down `Client::new` and providers; delegation by the escalation, subtree
       and authorization matrix tests)*
 
-### M23 — Keycloak compatibility profile (optional)
+### M23 - Keycloak compatibility profile (optional)
 
 Goal: existing Keycloak-based applications run against keycloak-rs without code changes, through
 an opt-in profile at the edges; the core and the own APIs stay as they are.
@@ -984,7 +985,7 @@ Needs: M8 (admin services), M9 (import), M18 (impersonation).
 - [ ] Differential tests: the same requests against Keycloak 26 (testcontainers) and keycloak-rs,
       responses compared
 - [x] Import of a Keycloak realm JSON subset (clients with given secrets, scopes and mappers, roles
-      with attributes and composites, groups, service-account role mappings, user profile) —
+      with attributes and composites, groups, service-account role mappings, user profile) -
       `POST /admin/realms` translates scopes, roles, composites, clients (with secrets), groups,
       users (with exported hashes or plain passwords) and service-account mappings into a realm
       document imported in one transaction, with the OpenID Connect protocol mappers of clients and
@@ -993,10 +994,10 @@ Needs: M8 (admin services), M9 (import), M18 (impersonation).
       CIBA/PAR/device, ACR and WebAuthn settings (SMTP, default scopes and groups, identity
       providers and flows stay out, see m23)
 - [x] Migration guide for applications: password grant → headless login or client credentials,
-      wildcard redirect URIs → a fixed callback, polling admin events → event sinks —
+      wildcard redirect URIs → a fixed callback, polling admin events → event sinks -
       [`docs/migrating-applications.md`](docs/migrating-applications.md)
 
-### M24 — Extensions as WebAssembly components
+### M24 - Extensions as WebAssembly components
 
 Goal: the operator and tenants extend the server with WebAssembly components at runtime, without
 a restart, isolated from the server and from each other; compiled-in Rust extensions stay.
@@ -1041,7 +1042,7 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
       provider mappers and profile validations naming an installation, through the admin API)
       and imported (the mappers of realm and tenant documents, dry runs included)
 - [x] Tenants' components: quotas per tenant (installations, stored module bytes)
-- [x] Tenants' components: limits per tenant — `limits.extension_concurrency`,
+- [x] Tenants' components: limits per tenant - `limits.extension_concurrency`,
       `extension_cpu_millis`, `extension_memory_mib` (server defaults and each tenant's own): a
       tenant's calls hold its own slots besides the runtime's and run with its CPU and memory
 - [x] Realm routes as components (world `route-component`, the server's own request and
@@ -1127,14 +1128,14 @@ transient brokered users; LDAP no-import mode; admin and account GUIs.
    `If-Match` (needs versions on configuration aggregates); cursors vs offsets. Proposal: `/v1`,
    PUT plus Merge Patch for setting groups, ETags, opaque cursors (keyset storage) for users,
    events and sessions, offsets elsewhere.
-10. OpenAPI tooling (M8): `utoipa` vs `aide`. Decided: neither — `schemars` schemas (JSON
+10. OpenAPI tooling (M8): `utoipa` vs `aide`. Decided: neither - `schemars` schemas (JSON
     Schema 2020-12 is OpenAPI 3.1's dialect) and a document built from the route table the
     router is built from, so the two cannot drift. The spec is not committed: the server serves
     it, `cargo run -p kc-admin-api --example openapi` prints it, and releases attach it. Unions
     stay `oneOf`, tagged ones with a `discriminator` and named variants, rather than being
     flattened into objects of optional members, so generated clients keep their types.
 11. E-mail delivery (M11): send inside the request vs a transactional outbox drained by a job.
-    Decided: outbox — no mail for rolled-back work, retries, survives restarts; e-mails are
+    Decided: outbox - no mail for rolled-back work, retries, survives restarts; e-mails are
     queued rendered in the request's transaction and sent at least once by a job.
 12. WebAuthn (M13): `webauthn-rs-core` vs own ceremony code on `kc-crypto`. Decided: own
     ceremony code in `kc_crypto::webauthn` on aws-lc-rs and rustls-webpki behind the

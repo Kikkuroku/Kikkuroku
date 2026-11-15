@@ -1,7 +1,7 @@
 ---
-title: "M14 — identity brokering (kc-broker)"
+title: "M14 - identity brokering (kc-broker)"
 sidebar:
-  label: "M14 — Identity brokering"
+  label: "M14 - Identity brokering"
   order: 14
 ---
 
@@ -82,7 +82,7 @@ compatibility API maps the `external.token.*` attributes, m23-keycloak-compat.md
   realm's active key for the configured algorithm (`aud` is the token endpoint; providers read
   the realm's JWKS).
 - Usernames of new accounts: the mapped username, else `preferred_username`, else the e-mail,
-  else the subject — the first that is a valid username.
+  else the subject - the first that is a valid username.
 - First broker login (the built-in flow; realms may bind their own):
   - an existing link signs in without the flow (a disabled account is refused);
   - the user reviews the profile when the user profile finds something missing or invalid
@@ -112,7 +112,7 @@ compatibility API maps the `external.token.*` attributes, m23-keycloak-compat.md
   broker login lives in the authentication session note `broker-first-login`: the identity,
   the reviewed profile, the account found and whether the user asked to review the profile.
 - Synchronization: on first login every mapper runs. On later logins (and when an existing
-  account is linked) only mappers whose sync mode — their own, else the provider's — is `Force`
+  account is linked) only mappers whose sync mode - their own, else the provider's - is `Force`
   run; with `Force` on the provider the profile (e-mail, first and last name, never the
   username) is also taken from the identity. A `Force` claim-to-role mapper takes the role away
   when the claim no longer matches, but only a grant the provider owns: the role grants and group

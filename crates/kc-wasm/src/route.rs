@@ -60,7 +60,7 @@ impl ComponentRoute {
         })
     }
 
-    /// The component's answer to `request` in `realm`; one with a status outside 100–599,
+    /// The component's answer to `request` in `realm`; one with a status outside 100-599,
     /// more than 64 headers or a body larger than the runtime's HTTP answers is refused.
     pub async fn handle(
         &self,

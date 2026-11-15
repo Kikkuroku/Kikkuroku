@@ -1,4 +1,4 @@
-//! The server's command line: serve, import, export, schema, migrate, rekey. The stock binary
+//! The server's command line: serve, import, export, schema, config-schema, migrate, rekey. The stock binary
 //! runs it without extensions; servers with compiled-in extensions run [`main`] from their own
 //! binary.
 
@@ -53,6 +53,8 @@ enum Command {
     Export(ExportArgs),
     /// Print the JSON Schema of realm documents.
     Schema,
+    /// Print the JSON Schema of this configuration, every setting with its default.
+    ConfigSchema,
     /// Wrap the stored data keys with the current key encryption key and seal every stored
     /// secret with its tenant's newest data key.
     Rekey(RekeyArgs),
@@ -74,6 +76,7 @@ pub fn main(extensions: &[Box<dyn Extension>]) -> ExitCode {
                 Command::Import(_)
                 | Command::Export(_)
                 | Command::Schema
+                | Command::ConfigSchema
                 | Command::Rekey(_)
                 | Command::Migrate
                 | Command::Theme(_) => tracing_appender::non_blocking(io::stderr()),
@@ -168,6 +171,7 @@ async fn run_command(
         }
         Command::Export(args) => Box::pin(export(config, args)).await,
         Command::Schema => print(&document_schema()).await,
+        Command::ConfigSchema => print(&crate::config::schema()?).await,
         Command::Rekey(args) => rekey(config, args).await,
         Command::Migrate => migrate(config).await,
         Command::Theme(args) => theme(&config, args).await,

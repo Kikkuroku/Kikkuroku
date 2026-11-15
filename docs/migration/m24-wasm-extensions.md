@@ -1,7 +1,7 @@
 ---
-title: "M24 — Extensions as WebAssembly components (design)"
+title: "M24 - Extensions as WebAssembly components (design)"
 sidebar:
-  label: "M24 — Extensions as WebAssembly components"
+  label: "M24 - Extensions as WebAssembly components"
   order: 24
 ---
 
@@ -42,8 +42,8 @@ compiled-in and component providers share one registry per point.
 | `RequiredActionProvider` | `ActionComponent` (required actions through `ComponentRequiredAction`), `RealmActions` | `required-action` | 3 | yes |
 | `UserStorageProvider` | `UserFederation` | `user-federation` | 3 | yes |
 | client policy conditions and executors, authorization policies | (M17, M20) | later | later | yes |
-| `PasswordHashProvider` | `HashVerifier` | none | — | — |
-| admin permissions | `AdminAuthorizer` | none | — | — |
+| `PasswordHashProvider` | `HashVerifier` | none | - | - |
+| admin permissions | `AdminAuthorizer` | none | - | - |
 
 Password hashing stays compiled-in: it is the most CPU-heavy path and runs before a user is
 known. Admin authorization stays compiled-in: it decides across tenants.
@@ -306,10 +306,10 @@ are the pool's size: calls beyond them wait.
 | Memory per instance | 16 MiB | 64 MiB |
 | Size of a component | 8 MiB | 64 MiB |
 | Concurrent calls | 8 per instance | 16 per instance |
-| Components per tenant | unlimited (`limits.extensions`) | — |
-| A tenant's calls at once, per instance | unlimited (`limits.extension_concurrency`): any free slot | — |
-| A tenant's CPU per call, memory per instance | the above (`limits.extension_cpu_millis`, `limits.extension_memory_mib`) | — |
-| Module bytes stored per tenant | unlimited (`limits.extension_module_bytes`) | — |
+| Components per tenant | unlimited (`limits.extensions`) | - |
+| A tenant's calls at once, per instance | unlimited (`limits.extension_concurrency`): any free slot | - |
+| A tenant's CPU per call, memory per instance | the above (`limits.extension_cpu_millis`, `limits.extension_memory_mib`) | - |
+| Module bytes stored per tenant | unlimited (`limits.extension_module_bytes`) | - |
 | Outbound requests per call, answer size, time per request | 4, 1 MiB, 5 s | 8, 1 MiB, 10 s |
 
 The operator's are the defaults of `components.cpu_millis` (for every world for now),
@@ -545,7 +545,7 @@ and are not scanned. Keycloak scans nothing.
     subject instead (`userId`, `username`, `clientId`, `scope`, `sessionId`); an invalid one is
     `401` before the component runs; none is anonymous.
   - Answers run in the identity provider's origin, so the server owns their security.
-    - A status outside 200–599 (an informational one cannot end the exchange), a body over
+    - A status outside 200-599 (an informational one cannot end the exchange), a body over
       `components.http_max_bytes`, more than 64 headers or a malformed header fails the answer.
     - Only headers about the body (`Content-Type`, `-Language`, `-Disposition`, `-Encoding`,
       `-Range`, `Accept-Ranges`), caching (`Cache-Control`, `Expires`, `ETag`, `Last-Modified`,

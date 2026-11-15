@@ -1,0 +1,2563 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Server configuration: defaults, then an optional TOML or JSON file (`KC_CONFIG`), then `KC_`\nenvironment variables with `__` as the section separator (`KC_HTTP__BIND=0.0.0.0:80`).\nSecret settings (the database URL, the bootstrap password and client secret, the webhook\nsecret) may instead name a file (`file:/run/secrets/db-url`) or an environment variable\n(`env:DATABASE_URL`) holding the value.",
+  "properties": {
+    "account": {
+      "description": "The account API.",
+      "properties": {
+        "openapi": {
+          "default": false,
+          "description": "Serve the account API's OpenAPI document at `/account/v1/openapi.json`.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "admin": {
+      "description": "The admin API.",
+      "properties": {
+        "document_max_bytes": {
+          "default": 16777216,
+          "description": "The largest realm or tenant document the import endpoints take, in bytes; modules of\nWebAssembly components count in base64.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "openapi": {
+          "default": false,
+          "description": "Serve the admin API's OpenAPI document at `/admin/v1/openapi.json` and the JSON Schema of\nrealm documents at `/admin/v1/realm-document.schema.json`.",
+          "type": "boolean"
+        },
+        "swagger_ui": {
+          "default": false,
+          "description": "Serve Swagger UI for that document at `/admin/v1/swagger-ui`; serves the document too.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "authentication_channel": {
+      "default": null,
+      "description": "Reaching users' authentication devices for backchannel authentication (CIBA); without it,\nsuch requests are refused as unreachable.",
+      "properties": {
+        "allow_http": {
+          "default": false,
+          "description": "Allows an `http` URL besides `https` (for development).",
+          "type": "boolean"
+        },
+        "timeout_secs": {
+          "default": 5,
+          "description": "Seconds the channel has to answer.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "url": {
+          "description": "Where the requests are posted.",
+          "format": "uri",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "backchannel_logout": {
+      "description": "Delivery of logout tokens and backchannel authentication (CIBA) pings to clients;\nwithout it, neither is sent.",
+      "properties": {
+        "allow_http": {
+          "default": false,
+          "description": "Allows `http` logout URLs besides `https` (for development).",
+          "type": "boolean"
+        },
+        "attempts": {
+          "default": 3,
+          "description": "Attempts per logout token, the first included. Only unreachable clients and server\nerrors are retried.",
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "backoff_millis": {
+          "default": 500,
+          "description": "Wait before the first retry; every further retry waits twice as long.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "timeout_secs": {
+          "default": 5,
+          "description": "Seconds a client has to answer one attempt.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "allow_http",
+        "timeout_secs",
+        "attempts",
+        "backoff_millis"
+      ],
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "bootstrap": {
+      "description": "The first administrator and an automation client, created when missing.",
+      "properties": {
+        "admin_client": {
+          "default": null,
+          "description": "A confidential client whose service account holds `realm-admin`, for automation through\nthe client credentials grant.",
+          "properties": {
+            "client_id": {
+              "description": "The client's `client_id`.",
+              "type": "string"
+            },
+            "secret": {
+              "description": "The client's secret, at least 32 characters.",
+              "minLength": 32,
+              "type": "string",
+              "writeOnly": true,
+              "x-secret": true
+            }
+          },
+          "required": [
+            "client_id",
+            "secret"
+          ],
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "admin_password": {
+          "default": null,
+          "description": "The initial administrator's password.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-secret": true
+        },
+        "admin_username": {
+          "default": null,
+          "description": "The initial administrator's username.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "breached_passwords": {
+      "description": "Where realms refusing breached passwords ask about them; without it, such passwords\npass unchecked.",
+      "properties": {
+        "max_bytes": {
+          "default": 262144,
+          "description": "Largest answer read.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "range_url": {
+          "default": null,
+          "description": "The range endpoint the prefix is appended to, e.g. a mirror's. Unset: the public API,\n`https://api.pwnedpasswords.com/range/`.",
+          "format": "uri",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timeout_secs": {
+          "default": 3,
+          "description": "Per request; a password is accepted when no answer comes in time.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "brokering": {
+      "description": "Talking to identity providers; without it, brokering is off.",
+      "properties": {
+        "allow_http": {
+          "default": false,
+          "description": "Allows `http` URLs of providers besides `https` (for development).",
+          "type": "boolean"
+        },
+        "max_bytes": {
+          "default": 262144,
+          "description": "Largest answer read from a provider.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "timeout_secs": {
+          "default": 10,
+          "description": "Per request to a provider.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "cache": {
+      "description": "The cache each instance keeps of configuration and users.",
+      "properties": {
+        "invalidation": {
+          "anyOf": [
+            {
+              "description": "How the instances sharing a storage tell each other about committed configuration changes.",
+              "oneOf": [
+                {
+                  "const": "local",
+                  "description": "Within this process only: a single instance.",
+                  "type": "string"
+                },
+                {
+                  "const": "postgres",
+                  "description": "PostgreSQL `LISTEN/NOTIFY` on the storage database; needs the `postgres` storage.",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Unset: `postgres` with the PostgreSQL storage, `local` with the memory storage."
+        },
+        "max_entries": {
+          "default": 100000,
+          "description": "Entries kept, not bytes; the least recently used go first.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ttl_secs": {
+          "default": 300,
+          "description": "Upper bound for staleness when an invalidation from another instance is lost.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "user_ttl_secs": {
+          "default": 30,
+          "description": "The same bound for users, their memberships and revocations.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "client_certificates": {
+      "default": null,
+      "description": "TLS client certificates passed on by a TLS-terminating proxy (RFC 8705 mutual TLS);\nwithout it, none are taken.",
+      "properties": {
+        "header": {
+          "description": "How the proxy passes the certificate.",
+          "oneOf": [
+            {
+              "const": "rfc9440",
+              "description": "`Client-Cert` and `Client-Cert-Chain` (RFC 9440).",
+              "type": "string"
+            },
+            {
+              "const": "nginx",
+              "description": "`ssl-client-cert` with nginx's `$ssl_client_escaped_cert` (URL-encoded PEM).",
+              "type": "string"
+            }
+          ]
+        },
+        "trust_anchors": {
+          "default": null,
+          "description": "A PEM file of the authorities `tls_client_auth` certificates must chain to, read at\nstartup; without it the proxy's verification is relied on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "header"
+      ],
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "client_jwks": {
+      "description": "Fetching of clients' `jwks_uri`; without it, only JWK Sets given inline are accepted.",
+      "properties": {
+        "allow_http": {
+          "default": false,
+          "description": "Allows `http` URLs besides `https` (for development).",
+          "type": "boolean"
+        },
+        "cache_entries": {
+          "default": 10000,
+          "description": "JWK Sets kept, by URL.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cache_ttl_secs": {
+          "default": 600,
+          "description": "Seconds a fetched JWK Set is used before it is fetched again.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_bytes": {
+          "default": 65536,
+          "description": "Largest answer read.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "min_refresh_interval_secs": {
+          "default": 10,
+          "description": "Minimum time between refetches for unknown key ids.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "timeout_secs": {
+          "default": 5,
+          "description": "Per request.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "allow_http",
+        "timeout_secs",
+        "max_bytes",
+        "cache_entries",
+        "cache_ttl_secs",
+        "min_refresh_interval_secs"
+      ],
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "components": {
+      "description": "The operator's WebAssembly components.",
+      "properties": {
+        "allow_http": {
+          "default": false,
+          "description": "Allows `http` URLs besides `https`, for development.",
+          "type": "boolean"
+        },
+        "concurrency": {
+          "default": 16,
+          "description": "Calls running at once on an instance; more wait.",
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "cpu_millis": {
+          "default": 50,
+          "description": "Time a call may run.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "directory": {
+          "default": null,
+          "description": "The directory holding the `<name>.wasm` files; unset, none are loaded.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "http_max_bytes": {
+          "default": 1048576,
+          "description": "The largest answer to such a request read, in bytes.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "http_requests": {
+          "default": 8,
+          "description": "HTTP requests one call of an event sink may send.",
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "http_timeout_secs": {
+          "default": 10,
+          "description": "How long such a request may take.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "install": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Components pulled from OCI registries at startup, by the extension each is (`_` standing\nfor `-`): references pinned by the digest of their manifest, e.g.\n`ghcr.io/acme/kafka-events:1.0.0@sha256:…`.",
+          "type": "object"
+        },
+        "memory_mib": {
+          "default": 64,
+          "description": "Linear memory of each instance; `concurrency` times this is what calls may hold at once.",
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "private_networks": {
+          "default": false,
+          "description": "Allows requests to loopback, private, link-local and other addresses that are not\npublic, e.g. services of the operator's own network.",
+          "type": "boolean"
+        },
+        "realms": {
+          "description": "The components realms install through the admin API.",
+          "properties": {
+            "compiled_modules": {
+              "default": 64,
+              "description": "Compiled modules an instance keeps, the least recently used dropped first.",
+              "format": "uint64",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "concurrency": {
+              "default": 8,
+              "description": "Calls of realms' components, and compilations of their modules, running at once on an\ninstance; more wait.",
+              "format": "uint32",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "cpu_millis": {
+              "default": 10,
+              "description": "Time a call may run.",
+              "format": "uint64",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "enabled": {
+              "default": false,
+              "description": "Lets realm administrators upload and install components through the admin API.",
+              "type": "boolean"
+            },
+            "memory_mib": {
+              "default": 16,
+              "description": "Linear memory of each instance.",
+              "format": "uint32",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "module_max_bytes": {
+              "default": 8388608,
+              "description": "The largest module a realm may upload, in bytes.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "wall_millis": {
+              "default": 5000,
+              "description": "Time a call may take in all.",
+              "format": "uint64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "registries": {
+          "additionalProperties": {
+            "description": "A registry components are pulled from.",
+            "properties": {
+              "host": {
+                "description": "The host references name, with its port if it has one.",
+                "type": "string"
+              },
+              "insecure": {
+                "default": false,
+                "description": "Reached over `http`, e.g. a registry for development.",
+                "type": "boolean"
+              },
+              "password": {
+                "default": null,
+                "description": "That user's password or token.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-secret": true
+              },
+              "username": {
+                "description": "Who the server signs in as; anonymous when unset.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "host"
+            ],
+            "type": "object"
+          },
+          "description": "How registries are reached, under names of the operator's choosing.",
+          "type": "object"
+        },
+        "request_max_bytes": {
+          "default": 1048576,
+          "description": "The largest request body a component's route is given, in bytes; read only once the\ncomponent is known.",
+          "format": "uint",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "wall_millis": {
+          "default": 30000,
+          "description": "Time a call may take in all, waiting for a free slot included.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "event_webhook": {
+      "default": null,
+      "description": "Posting the events of realms that name the `webhook` sink; without it, that sink is\nunknown.",
+      "properties": {
+        "delivery": {
+          "default": {
+            "allow_http": false,
+            "timeout_secs": 5
+          },
+          "description": "How each attempt is made.",
+          "properties": {
+            "allow_http": {
+              "default": false,
+              "description": "Allows an `http` URL besides `https` (for development).",
+              "type": "boolean"
+            },
+            "timeout_secs": {
+              "default": 5,
+              "description": "Seconds the receiver has to answer one attempt.",
+              "format": "uint64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "secret": {
+          "description": "The key events are signed with.",
+          "type": "string",
+          "x-secret": true
+        },
+        "url": {
+          "description": "Where events are posted.",
+          "format": "uri",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "secret"
+      ],
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "extensions": {
+      "additionalProperties": true,
+      "description": "The sections of extensions, compiled-in ones and components, by extension name.",
+      "type": "object"
+    },
+    "health": {
+      "description": "How the instance watches its own health.",
+      "properties": {
+        "component_failure_percent": {
+          "default": 50,
+          "description": "Share of the calls of the operator's components between two rounds that failed before\nthey count as degraded.",
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "interval_secs": {
+          "default": 5,
+          "description": "Seconds between rounds of the health monitor.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_clock_skew_millis": {
+          "default": 2000,
+          "description": "Largest difference to the database's clock before readiness fails.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "outbox_lag_secs": {
+          "default": 300,
+          "description": "Seconds the event outbox may lag behind before it counts as degraded.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "pool_saturation_percent": {
+          "default": 90,
+          "description": "Share of the storage pool's connections in use that counts as saturated.",
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "http": {
+      "description": "The public listener: login pages, the protocols' endpoints and the APIs.",
+      "properties": {
+        "bind": {
+          "default": "0.0.0.0:8080",
+          "description": "The address and port to listen on.",
+          "type": "string"
+        },
+        "proxies": {
+          "description": "The proxies in front of the server.",
+          "properties": {
+            "header": {
+              "default": "x_forwarded_for",
+              "description": "The header they name the client in.",
+              "oneOf": [
+                {
+                  "const": "x_forwarded_for",
+                  "description": "`X-Forwarded-For`, a comma-separated list of addresses.",
+                  "type": "string"
+                },
+                {
+                  "const": "forwarded",
+                  "description": "`Forwarded` (RFC 7239), its `for` parameters.",
+                  "type": "string"
+                }
+              ]
+            },
+            "trusted": {
+              "default": [],
+              "description": "Their networks, e.g. `10.0.0.0/8` or `192.0.2.7/32`; none trusts no peer, and every\nrequest's client is its peer.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          "type": "object"
+        },
+        "public_url": {
+          "default": "http://localhost:8080/",
+          "description": "The URL clients use to reach the server; issuers are derived from it.",
+          "type": "string"
+        },
+        "strict_transport_security": {
+          "description": "`Strict-Transport-Security` on answers that set none, when `public_url` is https;\n`null` leaves it to the proxy in front.",
+          "properties": {
+            "include_subdomains": {
+              "default": true,
+              "description": "Whether the host's subdomains are covered too.",
+              "type": "boolean"
+            },
+            "max_age_secs": {
+              "default": 31536000,
+              "description": "How long browsers keep to https, in seconds.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "bind",
+        "public_url"
+      ],
+      "type": "object"
+    },
+    "impersonation": {
+      "description": "Impersonating users.",
+      "properties": {
+        "endpoint": {
+          "default": false,
+          "description": "Serve `POST /realms/{realm}/protocol/openid-connect/impersonate`: a token exchange that\nimpersonates the user `target` names.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "import": {
+      "description": "Realm documents imported at startup.",
+      "properties": {
+        "directory": {
+          "default": null,
+          "description": "One directory per tenant, named like the tenant, holding realm documents (`*.json`,\n`*.yaml`, `*.yml`); unset, nothing is imported.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "existing": {
+          "default": "skip",
+          "description": "What happens to the realms of the documents that exist already.",
+          "oneOf": [
+            {
+              "const": "skip",
+              "description": "Leaves them as they are, so restarts change nothing.",
+              "type": "string"
+            },
+            {
+              "const": "converge",
+              "description": "Converges them to the document: its entities overwrite theirs, and what earlier imports\ncreated and the document leaves out is deleted.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "jobs": {
+      "description": "The background jobs.",
+      "properties": {
+        "events": {
+          "description": "The job that delivers queued events to their sinks.",
+          "properties": {
+            "attempts": {
+              "default": 8,
+              "description": "Attempts per entry, the first included. Only failures that may pass are retried.",
+              "format": "uint32",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "backoff_secs": {
+              "default": 60,
+              "description": "Wait before the first retry; every further retry waits twice as long. An entry still\nbeing delivered is due again after it, so it exceeds the time a delivery may take.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "batch": {
+              "default": 100,
+              "description": "Entries taken per tenant and round.",
+              "format": "uint",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "concurrency": {
+              "default": 4,
+              "description": "Entries of one tenant delivered at the same time.",
+              "format": "uint",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "interval_secs": {
+              "default": 30,
+              "description": "Seconds between rounds when no request wakes the job earlier.",
+              "format": "uint64",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "max_backoff_secs": {
+              "default": 3600,
+              "description": "The longest wait between two attempts.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "federation_sync_interval_secs": {
+          "default": 60,
+          "description": "Seconds between looks for user federation providers due for a sync.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "outbox": {
+          "description": "The job that sends queued e-mails.",
+          "properties": {
+            "attempts": {
+              "default": 8,
+              "description": "Attempts per entry, the first included. Only failures that may pass are retried.",
+              "format": "uint32",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "backoff_secs": {
+              "default": 60,
+              "description": "Wait before the first retry; every further retry waits twice as long. An entry still\nbeing delivered is due again after it, so it exceeds the time a delivery may take.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "batch": {
+              "default": 100,
+              "description": "Entries taken per tenant and round.",
+              "format": "uint",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "concurrency": {
+              "default": 4,
+              "description": "Entries of one tenant delivered at the same time.",
+              "format": "uint",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "interval_secs": {
+              "default": 30,
+              "description": "Seconds between rounds when no request wakes the job earlier.",
+              "format": "uint64",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "max_backoff_secs": {
+              "default": 3600,
+              "description": "The longest wait between two attempts.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "purge_interval_secs": {
+          "default": 300,
+          "description": "Seconds between purges of what has expired: sessions, codes, login failures, and events\npast their realm's retention.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "limits": {
+      "additionalProperties": false,
+      "description": "What every tenant may use unless its own limits, set through the admin API and applied\nat once on every instance, say otherwise; unset limits are unlimited.",
+      "properties": {
+        "admin_requests": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "description": "A sustained rate of requests with a burst on top: up to `burst` at once, refilled at\n`per_second`.",
+                  "properties": {
+                    "burst": {
+                      "description": "Requests at once on top.",
+                      "format": "uint32",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "per_second": {
+                      "description": "Requests per second, sustained.",
+                      "format": "uint32",
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "per_second",
+                    "burst"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "const": "unlimited",
+                  "description": "No limit."
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Requests to its admin API on each instance."
+        },
+        "clients": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "const": "unlimited",
+                  "description": "No limit."
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Clients it may hold across its realms, the realms' built-in clients included."
+        },
+        "extension_concurrency": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "format": "uint64",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "const": "unlimited",
+                  "description": "No limit."
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Calls of its components running at once on each instance."
+        },
+        "extension_cpu_millis": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "format": "uint64",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "const": "unlimited",
+                  "description": "No limit."
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "CPU time of each call of its components, in milliseconds."
+        },
+        "extension_memory_mib": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "format": "uint64",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "const": "unlimited",
+                  "description": "No limit."
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Memory of each instance of its components, in MiB."
+        },
+        "extension_module_bytes": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "const": "unlimited",
+                  "description": "No limit."
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Bytes of the component modules stored across its realms."
+        },
+        "extensions": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "const": "unlimited",
+                  "description": "No limit."
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Components installed across its realms."
+        },
+        "realm_requests": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "description": "A sustained rate of requests with a burst on top: up to `burst` at once, refilled at\n`per_second`.",
+                  "properties": {
+                    "burst": {
+                      "description": "Requests at once on top.",
+                      "format": "uint32",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "per_second": {
+                      "description": "Requests per second, sustained.",
+                      "format": "uint32",
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "per_second",
+                    "burst"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "const": "unlimited",
+                  "description": "No limit."
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Requests to its realms (protocol endpoints, logins, the account API) on each instance."
+        },
+        "realms": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "const": "unlimited",
+                  "description": "No limit."
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Realms it may hold."
+        },
+        "users": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "const": "unlimited",
+                  "description": "No limit."
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Users it may hold across its realms, service accounts not counted."
+        }
+      },
+      "type": "object"
+    },
+    "log": {
+      "description": "What is logged, and how.",
+      "properties": {
+        "filter": {
+          "default": "info",
+          "description": "`tracing` filter directives, e.g. `info,kc_server=debug`.",
+          "type": "string"
+        },
+        "format": {
+          "default": "plain",
+          "description": "The format of log lines.",
+          "oneOf": [
+            {
+              "const": "plain",
+              "description": "Lines for people to read.",
+              "type": "string"
+            },
+            {
+              "const": "json",
+              "description": "One JSON object per line, for log collectors.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": [
+        "format",
+        "filter"
+      ],
+      "type": "object"
+    },
+    "malware_scanning": {
+      "default": null,
+      "description": "What uploaded images and modules are scanned with; without it, they are stored\nunscanned.",
+      "properties": {
+        "clamd": {
+          "description": "`clamd`'s address, `host:port`. Its `StreamMaxLength` has to take the largest upload:\ncomponent modules of up to 64 MiB.",
+          "type": "string"
+        },
+        "timeout_secs": {
+          "default": 30,
+          "description": "Per scan, connecting included.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "clamd"
+      ],
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "management": {
+      "description": "The management listener: health probes and metrics, kept off the public port.",
+      "properties": {
+        "bind": {
+          "default": "0.0.0.0:9000",
+          "description": "The address and port to listen on.",
+          "type": "string"
+        },
+        "health_on_public_port": {
+          "default": false,
+          "description": "Also serves the health endpoints on the public port.",
+          "type": "boolean"
+        },
+        "metrics_token": {
+          "default": null,
+          "description": "The bearer token `/metrics` asks for; unset, metrics are served to anyone reaching the\nlistener. Health stays open for the platform's probes.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-secret": true
+        }
+      },
+      "required": [
+        "bind",
+        "health_on_public_port"
+      ],
+      "type": "object"
+    },
+    "outbound": {
+      "description": "The addresses requests on realms' behalf may go to.",
+      "properties": {
+        "allowed_networks": {
+          "default": [],
+          "description": "Networks besides the public internet, e.g. `10.20.0.0/16` for a directory on the\noperator's network; `0.0.0.0/0` and `::/0` allow every address.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "plaintext": {
+          "default": "allowed",
+          "description": "Whether realms' SMTP and LDAP servers are reached without encryption when their\nsettings say so.",
+          "oneOf": [
+            {
+              "const": "allowed",
+              "description": "As each realm's settings say.",
+              "type": "string"
+            },
+            {
+              "const": "refused",
+              "description": "Never: servers are reached over TLS only, whatever the realm's settings say.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "password_hashing": {
+      "description": "Hashing passwords.",
+      "properties": {
+        "concurrency": {
+          "default": null,
+          "description": "How many passwords are hashed or verified at once, each holding about 19 MiB while it\nruns; further logins wait for their turn. Unset: as many as the process may use CPUs.",
+          "format": "uint",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "shutdown": {
+      "description": "How the server stops on `SIGTERM` or Ctrl-C.",
+      "properties": {
+        "delay_secs": {
+          "default": 1,
+          "description": "How long readiness fails while requests are still served, so that load balancers stop\nsending new ones.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "timeout_secs": {
+          "default": 10,
+          "description": "How long requests in flight may take to finish once the listeners stop accepting.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "smtp_tokens": {
+      "description": "Obtaining access tokens for SMTP's `XOAUTH2`; without it, such mail settings cannot be\nused.",
+      "properties": {
+        "allow_http": {
+          "default": false,
+          "description": "Allows `http` token URLs besides `https` (for development).",
+          "type": "boolean"
+        },
+        "cache_entries": {
+          "default": 10000,
+          "description": "Grants whose tokens are kept until shortly before they expire.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_bytes": {
+          "default": 65536,
+          "description": "Largest answer read from a token endpoint.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "timeout_secs": {
+          "default": 10,
+          "description": "Per request to a token endpoint.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "smtp_trust_anchors": {
+      "default": null,
+      "description": "A PEM file of certificate authorities SMTP servers are verified against besides the\nMozilla root store, read at startup.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "storage": {
+      "description": "Where data is kept: `memory` (development) or `postgres`.",
+      "oneOf": [
+        {
+          "description": "In this process's memory, lost when it stops: for development and tests. Needs the\n`memory` feature.",
+          "properties": {
+            "kind": {
+              "const": "memory",
+              "default": "memory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "PostgreSQL, which any number of instances share. Needs the `postgres` feature.",
+          "properties": {
+            "encryption": {
+              "description": "Sealing the secrets rows hold; without it, they are stored as they are.",
+              "properties": {
+                "key": {
+                  "anyOf": [
+                    {
+                      "description": "A file holding the base64 of the key's 32 bytes, read at startup.",
+                      "properties": {
+                        "file": {
+                          "description": "The file's path.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "file"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "description": "A key of the Transit secrets engine of `OpenBao` or Vault, which wraps and unwraps data\nkeys itself: the key never leaves the engine.",
+                      "properties": {
+                        "transit": {
+                          "description": "The engine, the key and how to reach them.",
+                          "properties": {
+                            "address": {
+                              "description": "The server, e.g. `https://openbao.example.com:8200`.",
+                              "format": "uri",
+                              "type": "string"
+                            },
+                            "auth": {
+                              "description": "How the server signs in to the engine.",
+                              "oneOf": [
+                                {
+                                  "description": "The token in `token_file`, read for every request, so that an agent may renew it.",
+                                  "properties": {
+                                    "method": {
+                                      "const": "token",
+                                      "type": "string"
+                                    },
+                                    "token_file": {
+                                      "description": "The file holding the token.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "method",
+                                    "token_file"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "description": "Logs in as `role` with the JWT in `jwt_file` (e.g. a projected service account token),\nread at every login, at the `jwt` or `kubernetes` auth method mounted at `mount`; logs in\nagain before the token it got expires.",
+                                  "properties": {
+                                    "jwt_file": {
+                                      "description": "The file holding the JWT, e.g.\n`/var/run/secrets/kubernetes.io/serviceaccount/token`.",
+                                      "type": "string"
+                                    },
+                                    "method": {
+                                      "const": "jwt",
+                                      "type": "string"
+                                    },
+                                    "mount": {
+                                      "description": "Where the auth method is mounted, e.g. `kubernetes`.",
+                                      "type": "string"
+                                    },
+                                    "role": {
+                                      "description": "The role to log in as.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "method",
+                                    "mount",
+                                    "role",
+                                    "jwt_file"
+                                  ],
+                                  "type": "object"
+                                }
+                              ]
+                            },
+                            "ca_file": {
+                              "description": "A PEM file of the authorities trusted for the server's certificate besides the system's.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "key": {
+                              "description": "The key's name in the engine.",
+                              "type": "string"
+                            },
+                            "mount": {
+                              "default": "transit",
+                              "description": "Where the engine is mounted.",
+                              "type": "string"
+                            },
+                            "namespace": {
+                              "description": "The namespace of the engine (`X-Vault-Namespace`), on servers that have namespaces.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "timeout_secs": {
+                              "default": 5,
+                              "description": "Seconds a request to the server may take.",
+                              "format": "uint64",
+                              "minimum": 1,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "address",
+                            "key",
+                            "auth"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "transit"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "description": "A key of AWS KMS, which wraps and unwraps data keys itself: the key never leaves KMS.",
+                      "properties": {
+                        "aws_kms": {
+                          "description": "The key and how to reach KMS.",
+                          "properties": {
+                            "ca_file": {
+                              "description": "A PEM file of the authorities trusted for the endpoints' certificates besides the\nsystem's.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "credentials": {
+                              "description": "How the server signs in to AWS.",
+                              "oneOf": [
+                                {
+                                  "description": "An access key, e.g. `env:AWS_SECRET_ACCESS_KEY` or `file:/run/secrets/aws-secret`.",
+                                  "properties": {
+                                    "access_key_id": {
+                                      "description": "The access key's id.",
+                                      "type": "string",
+                                      "x-secret": true
+                                    },
+                                    "method": {
+                                      "const": "keys",
+                                      "type": "string"
+                                    },
+                                    "secret_access_key": {
+                                      "description": "The access key's secret.",
+                                      "type": "string",
+                                      "x-secret": true
+                                    },
+                                    "session_token": {
+                                      "description": "The token of temporary keys.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "x-secret": true
+                                    }
+                                  },
+                                  "required": [
+                                    "method",
+                                    "access_key_id",
+                                    "secret_access_key"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "description": "Assumes `role_arn` with the web identity token in `token_file` (STS\n`AssumeRoleWithWebIdentity`), as service accounts of EKS do: the file is read at every\nrenewal, and the temporary keys are renewed once two thirds of their life passed.",
+                                  "properties": {
+                                    "method": {
+                                      "const": "web_identity",
+                                      "type": "string"
+                                    },
+                                    "role_arn": {
+                                      "description": "The ARN of the role to assume.",
+                                      "type": "string"
+                                    },
+                                    "session_name": {
+                                      "default": "kikkuroku",
+                                      "description": "The name AWS records the session under.",
+                                      "type": "string"
+                                    },
+                                    "sts_endpoint": {
+                                      "description": "The STS endpoint; `https://sts.<region>.amazonaws.com` by default.",
+                                      "format": "uri",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "token_file": {
+                                      "description": "The file holding the web identity token, e.g.\n`/var/run/secrets/eks.amazonaws.com/serviceaccount/token`.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "method",
+                                    "role_arn",
+                                    "token_file"
+                                  ],
+                                  "type": "object"
+                                }
+                              ]
+                            },
+                            "endpoint": {
+                              "description": "The KMS endpoint, e.g. a VPC endpoint; `https://kms.<region>.amazonaws.com` by default.",
+                              "format": "uri",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "key": {
+                              "description": "The key: its id or ARN, an alias (`alias/kikkuroku`) or the alias's ARN.",
+                              "type": "string"
+                            },
+                            "region": {
+                              "description": "The key's region.",
+                              "type": "string"
+                            },
+                            "timeout_secs": {
+                              "default": 5,
+                              "description": "Seconds a request to KMS or STS may take.",
+                              "format": "uint64",
+                              "minimum": 1,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "region",
+                            "credentials"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "aws_kms"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "description": "A key of Google Cloud KMS, which wraps and unwraps data keys itself: the key never leaves\nKMS.",
+                      "properties": {
+                        "gcp_kms": {
+                          "description": "The key and how to reach KMS.",
+                          "properties": {
+                            "ca_file": {
+                              "description": "A PEM file of the authorities trusted for the endpoints' certificates besides the\nsystem's.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "credentials": {
+                              "description": "How the server gets access tokens.",
+                              "oneOf": [
+                                {
+                                  "description": "The JSON key file of a service account: the server signs its requests for access tokens\nwith the key and sends them to the file's `token_uri`.",
+                                  "properties": {
+                                    "key_file": {
+                                      "description": "The key file's path.",
+                                      "type": "string"
+                                    },
+                                    "method": {
+                                      "const": "service_account",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "method",
+                                    "key_file"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "description": "Access tokens of the metadata server of the instance or pod, as Compute Engine and GKE\nWorkload Identity give them.",
+                                  "properties": {
+                                    "endpoint": {
+                                      "description": "`http://metadata.google.internal` by default.",
+                                      "format": "uri",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "method": {
+                                      "const": "metadata",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "method"
+                                  ],
+                                  "type": "object"
+                                }
+                              ]
+                            },
+                            "endpoint": {
+                              "description": "The KMS endpoint, e.g. a Private Service Connect one; `https://cloudkms.googleapis.com`\nby default.",
+                              "format": "uri",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "key": {
+                              "description": "`projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>`.",
+                              "type": "string"
+                            },
+                            "timeout_secs": {
+                              "default": 5,
+                              "description": "Seconds a request to KMS or for an access token may take.",
+                              "format": "uint64",
+                              "minimum": 1,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "credentials"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "gcp_kms"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "description": "An RSA key of an Azure key vault or managed HSM, which wraps and unwraps data keys\nitself: the key never leaves the vault.",
+                      "properties": {
+                        "azure_key_vault": {
+                          "description": "The key and how to reach the vault.",
+                          "properties": {
+                            "authority": {
+                              "description": "Microsoft Entra ID; `https://login.microsoftonline.com` by default, another for a\nnational cloud.",
+                              "format": "uri",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "ca_file": {
+                              "description": "A PEM file of the authorities trusted for the endpoints' certificates besides the\nsystem's.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "credentials": {
+                              "description": "How the server signs in to Microsoft Entra ID.",
+                              "oneOf": [
+                                {
+                                  "description": "An application's client secret, e.g. `file:/run/secrets/kek-client-secret`.",
+                                  "properties": {
+                                    "client_id": {
+                                      "description": "The application (client) id.",
+                                      "type": "string"
+                                    },
+                                    "client_secret": {
+                                      "description": "The application's client secret.",
+                                      "type": "string",
+                                      "x-secret": true
+                                    },
+                                    "method": {
+                                      "const": "client_secret",
+                                      "type": "string"
+                                    },
+                                    "tenant_id": {
+                                      "description": "The directory (tenant) id.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "method",
+                                    "tenant_id",
+                                    "client_id",
+                                    "client_secret"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "description": "The federated token in `token_file` as the application's client assertion, as workload\nidentities of AKS present it; the file is read at every renewal.",
+                                  "properties": {
+                                    "client_id": {
+                                      "description": "The application (client) id.",
+                                      "type": "string"
+                                    },
+                                    "method": {
+                                      "const": "workload_identity",
+                                      "type": "string"
+                                    },
+                                    "tenant_id": {
+                                      "description": "The directory (tenant) id.",
+                                      "type": "string"
+                                    },
+                                    "token_file": {
+                                      "description": "The file holding the federated token, `AZURE_FEDERATED_TOKEN_FILE` on AKS.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "method",
+                                    "tenant_id",
+                                    "client_id",
+                                    "token_file"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "description": "Tokens of the instance metadata service for a managed identity: the system-assigned one,\nor the user-assigned one of `client_id`.",
+                                  "properties": {
+                                    "client_id": {
+                                      "description": "The client id of a user-assigned identity; the system-assigned one when unset.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "endpoint": {
+                                      "description": "`http://169.254.169.254` by default.",
+                                      "format": "uri",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "method": {
+                                      "const": "managed_identity",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "method"
+                                  ],
+                                  "type": "object"
+                                }
+                              ]
+                            },
+                            "key": {
+                              "description": "The key's name in the vault.",
+                              "type": "string"
+                            },
+                            "resource": {
+                              "description": "The resource the vault's tokens are for; by default the vault's host without its name\n(`https://vault.azure.net`), which a private endpoint's host does not tell.",
+                              "format": "uri",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "timeout_secs": {
+                              "default": 5,
+                              "description": "Seconds a request to the vault or for an access token may take.",
+                              "format": "uint64",
+                              "minimum": 1,
+                              "type": "integer"
+                            },
+                            "vault": {
+                              "description": "The vault, e.g. `https://acme-iam.vault.azure.net`, or a managed HSM.",
+                              "format": "uri",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "vault",
+                            "key",
+                            "credentials"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "azure_key_vault"
+                      ],
+                      "type": "object"
+                    }
+                  ],
+                  "description": "Wraps new data keys.",
+                  "properties": {
+                    "id": {
+                      "description": "Stored next to every data key this key wraps: a new key needs a new id.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object"
+                },
+                "previous": {
+                  "default": [],
+                  "description": "Keys that wrapped data keys before `key`, unwrapping those still.",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "description": "A file holding the base64 of the key's 32 bytes, read at startup.",
+                        "properties": {
+                          "file": {
+                            "description": "The file's path.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "description": "A key of the Transit secrets engine of `OpenBao` or Vault, which wraps and unwraps data\nkeys itself: the key never leaves the engine.",
+                        "properties": {
+                          "transit": {
+                            "description": "The engine, the key and how to reach them.",
+                            "properties": {
+                              "address": {
+                                "description": "The server, e.g. `https://openbao.example.com:8200`.",
+                                "format": "uri",
+                                "type": "string"
+                              },
+                              "auth": {
+                                "description": "How the server signs in to the engine.",
+                                "oneOf": [
+                                  {
+                                    "description": "The token in `token_file`, read for every request, so that an agent may renew it.",
+                                    "properties": {
+                                      "method": {
+                                        "const": "token",
+                                        "type": "string"
+                                      },
+                                      "token_file": {
+                                        "description": "The file holding the token.",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "method",
+                                      "token_file"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "description": "Logs in as `role` with the JWT in `jwt_file` (e.g. a projected service account token),\nread at every login, at the `jwt` or `kubernetes` auth method mounted at `mount`; logs in\nagain before the token it got expires.",
+                                    "properties": {
+                                      "jwt_file": {
+                                        "description": "The file holding the JWT, e.g.\n`/var/run/secrets/kubernetes.io/serviceaccount/token`.",
+                                        "type": "string"
+                                      },
+                                      "method": {
+                                        "const": "jwt",
+                                        "type": "string"
+                                      },
+                                      "mount": {
+                                        "description": "Where the auth method is mounted, e.g. `kubernetes`.",
+                                        "type": "string"
+                                      },
+                                      "role": {
+                                        "description": "The role to log in as.",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "method",
+                                      "mount",
+                                      "role",
+                                      "jwt_file"
+                                    ],
+                                    "type": "object"
+                                  }
+                                ]
+                              },
+                              "ca_file": {
+                                "description": "A PEM file of the authorities trusted for the server's certificate besides the system's.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "key": {
+                                "description": "The key's name in the engine.",
+                                "type": "string"
+                              },
+                              "mount": {
+                                "default": "transit",
+                                "description": "Where the engine is mounted.",
+                                "type": "string"
+                              },
+                              "namespace": {
+                                "description": "The namespace of the engine (`X-Vault-Namespace`), on servers that have namespaces.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "timeout_secs": {
+                                "default": 5,
+                                "description": "Seconds a request to the server may take.",
+                                "format": "uint64",
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "address",
+                              "key",
+                              "auth"
+                            ],
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "transit"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "description": "A key of AWS KMS, which wraps and unwraps data keys itself: the key never leaves KMS.",
+                        "properties": {
+                          "aws_kms": {
+                            "description": "The key and how to reach KMS.",
+                            "properties": {
+                              "ca_file": {
+                                "description": "A PEM file of the authorities trusted for the endpoints' certificates besides the\nsystem's.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "credentials": {
+                                "description": "How the server signs in to AWS.",
+                                "oneOf": [
+                                  {
+                                    "description": "An access key, e.g. `env:AWS_SECRET_ACCESS_KEY` or `file:/run/secrets/aws-secret`.",
+                                    "properties": {
+                                      "access_key_id": {
+                                        "description": "The access key's id.",
+                                        "type": "string",
+                                        "x-secret": true
+                                      },
+                                      "method": {
+                                        "const": "keys",
+                                        "type": "string"
+                                      },
+                                      "secret_access_key": {
+                                        "description": "The access key's secret.",
+                                        "type": "string",
+                                        "x-secret": true
+                                      },
+                                      "session_token": {
+                                        "description": "The token of temporary keys.",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "x-secret": true
+                                      }
+                                    },
+                                    "required": [
+                                      "method",
+                                      "access_key_id",
+                                      "secret_access_key"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "description": "Assumes `role_arn` with the web identity token in `token_file` (STS\n`AssumeRoleWithWebIdentity`), as service accounts of EKS do: the file is read at every\nrenewal, and the temporary keys are renewed once two thirds of their life passed.",
+                                    "properties": {
+                                      "method": {
+                                        "const": "web_identity",
+                                        "type": "string"
+                                      },
+                                      "role_arn": {
+                                        "description": "The ARN of the role to assume.",
+                                        "type": "string"
+                                      },
+                                      "session_name": {
+                                        "default": "kikkuroku",
+                                        "description": "The name AWS records the session under.",
+                                        "type": "string"
+                                      },
+                                      "sts_endpoint": {
+                                        "description": "The STS endpoint; `https://sts.<region>.amazonaws.com` by default.",
+                                        "format": "uri",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "token_file": {
+                                        "description": "The file holding the web identity token, e.g.\n`/var/run/secrets/eks.amazonaws.com/serviceaccount/token`.",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "method",
+                                      "role_arn",
+                                      "token_file"
+                                    ],
+                                    "type": "object"
+                                  }
+                                ]
+                              },
+                              "endpoint": {
+                                "description": "The KMS endpoint, e.g. a VPC endpoint; `https://kms.<region>.amazonaws.com` by default.",
+                                "format": "uri",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "key": {
+                                "description": "The key: its id or ARN, an alias (`alias/kikkuroku`) or the alias's ARN.",
+                                "type": "string"
+                              },
+                              "region": {
+                                "description": "The key's region.",
+                                "type": "string"
+                              },
+                              "timeout_secs": {
+                                "default": 5,
+                                "description": "Seconds a request to KMS or STS may take.",
+                                "format": "uint64",
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "region",
+                              "credentials"
+                            ],
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "aws_kms"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "description": "A key of Google Cloud KMS, which wraps and unwraps data keys itself: the key never leaves\nKMS.",
+                        "properties": {
+                          "gcp_kms": {
+                            "description": "The key and how to reach KMS.",
+                            "properties": {
+                              "ca_file": {
+                                "description": "A PEM file of the authorities trusted for the endpoints' certificates besides the\nsystem's.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "credentials": {
+                                "description": "How the server gets access tokens.",
+                                "oneOf": [
+                                  {
+                                    "description": "The JSON key file of a service account: the server signs its requests for access tokens\nwith the key and sends them to the file's `token_uri`.",
+                                    "properties": {
+                                      "key_file": {
+                                        "description": "The key file's path.",
+                                        "type": "string"
+                                      },
+                                      "method": {
+                                        "const": "service_account",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "method",
+                                      "key_file"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "description": "Access tokens of the metadata server of the instance or pod, as Compute Engine and GKE\nWorkload Identity give them.",
+                                    "properties": {
+                                      "endpoint": {
+                                        "description": "`http://metadata.google.internal` by default.",
+                                        "format": "uri",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "method": {
+                                        "const": "metadata",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "method"
+                                    ],
+                                    "type": "object"
+                                  }
+                                ]
+                              },
+                              "endpoint": {
+                                "description": "The KMS endpoint, e.g. a Private Service Connect one; `https://cloudkms.googleapis.com`\nby default.",
+                                "format": "uri",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "key": {
+                                "description": "`projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>`.",
+                                "type": "string"
+                              },
+                              "timeout_secs": {
+                                "default": 5,
+                                "description": "Seconds a request to KMS or for an access token may take.",
+                                "format": "uint64",
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "credentials"
+                            ],
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "gcp_kms"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "description": "An RSA key of an Azure key vault or managed HSM, which wraps and unwraps data keys\nitself: the key never leaves the vault.",
+                        "properties": {
+                          "azure_key_vault": {
+                            "description": "The key and how to reach the vault.",
+                            "properties": {
+                              "authority": {
+                                "description": "Microsoft Entra ID; `https://login.microsoftonline.com` by default, another for a\nnational cloud.",
+                                "format": "uri",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "ca_file": {
+                                "description": "A PEM file of the authorities trusted for the endpoints' certificates besides the\nsystem's.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "credentials": {
+                                "description": "How the server signs in to Microsoft Entra ID.",
+                                "oneOf": [
+                                  {
+                                    "description": "An application's client secret, e.g. `file:/run/secrets/kek-client-secret`.",
+                                    "properties": {
+                                      "client_id": {
+                                        "description": "The application (client) id.",
+                                        "type": "string"
+                                      },
+                                      "client_secret": {
+                                        "description": "The application's client secret.",
+                                        "type": "string",
+                                        "x-secret": true
+                                      },
+                                      "method": {
+                                        "const": "client_secret",
+                                        "type": "string"
+                                      },
+                                      "tenant_id": {
+                                        "description": "The directory (tenant) id.",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "method",
+                                      "tenant_id",
+                                      "client_id",
+                                      "client_secret"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "description": "The federated token in `token_file` as the application's client assertion, as workload\nidentities of AKS present it; the file is read at every renewal.",
+                                    "properties": {
+                                      "client_id": {
+                                        "description": "The application (client) id.",
+                                        "type": "string"
+                                      },
+                                      "method": {
+                                        "const": "workload_identity",
+                                        "type": "string"
+                                      },
+                                      "tenant_id": {
+                                        "description": "The directory (tenant) id.",
+                                        "type": "string"
+                                      },
+                                      "token_file": {
+                                        "description": "The file holding the federated token, `AZURE_FEDERATED_TOKEN_FILE` on AKS.",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "method",
+                                      "tenant_id",
+                                      "client_id",
+                                      "token_file"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "description": "Tokens of the instance metadata service for a managed identity: the system-assigned one,\nor the user-assigned one of `client_id`.",
+                                    "properties": {
+                                      "client_id": {
+                                        "description": "The client id of a user-assigned identity; the system-assigned one when unset.",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "endpoint": {
+                                        "description": "`http://169.254.169.254` by default.",
+                                        "format": "uri",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "method": {
+                                        "const": "managed_identity",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "method"
+                                    ],
+                                    "type": "object"
+                                  }
+                                ]
+                              },
+                              "key": {
+                                "description": "The key's name in the vault.",
+                                "type": "string"
+                              },
+                              "resource": {
+                                "description": "The resource the vault's tokens are for; by default the vault's host without its name\n(`https://vault.azure.net`), which a private endpoint's host does not tell.",
+                                "format": "uri",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "timeout_secs": {
+                                "default": 5,
+                                "description": "Seconds a request to the vault or for an access token may take.",
+                                "format": "uint64",
+                                "minimum": 1,
+                                "type": "integer"
+                              },
+                              "vault": {
+                                "description": "The vault, e.g. `https://acme-iam.vault.azure.net`, or a managed HSM.",
+                                "format": "uri",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "vault",
+                              "key",
+                              "credentials"
+                            ],
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "azure_key_vault"
+                        ],
+                        "type": "object"
+                      }
+                    ],
+                    "description": "A key encryption key: the id stored next to every data key it wraps, and where it is.",
+                    "properties": {
+                      "id": {
+                        "description": "Stored next to every data key this key wraps: a new key needs a new id.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "key"
+              ],
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "postgres",
+              "type": "string"
+            },
+            "migrations": {
+              "default": "apply",
+              "description": "What startup does with the database schema.",
+              "oneOf": [
+                {
+                  "const": "apply",
+                  "description": "Applies the migrations of this build that are missing, one instance at a time.",
+                  "type": "string"
+                },
+                {
+                  "const": "verify",
+                  "description": "Waits, up to `pool.startup_timeout_secs`, until every migration of this build is applied\nby `kc-server migrate` (e.g. a Kubernetes job of the same rollout), and refuses to start\non one applied with other contents; changes nothing.",
+                  "type": "string"
+                }
+              ]
+            },
+            "pool": {
+              "default": {
+                "acquire_timeout_secs": 5,
+                "idle_in_transaction_timeout_secs": 60,
+                "idle_timeout_secs": 600,
+                "lock_timeout_secs": 10,
+                "max_connections": 40,
+                "max_lifetime_secs": 1800,
+                "min_connections": 0,
+                "startup_timeout_secs": 300,
+                "statement_timeout_secs": 60
+              },
+              "description": "The connections to the database.",
+              "properties": {
+                "acquire_timeout_secs": {
+                  "default": 5,
+                  "description": "Seconds a request waits for a connection before it is answered as unavailable (503).",
+                  "format": "uint64",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "idle_in_transaction_timeout_secs": {
+                  "default": 60,
+                  "description": "Seconds a transaction may wait between statements before the database ends its session.",
+                  "format": "uint64",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "idle_timeout_secs": {
+                  "default": 600,
+                  "description": "Seconds an idle connection is kept open.",
+                  "format": "uint64",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "lock_timeout_secs": {
+                  "default": 10,
+                  "description": "Seconds a statement waits for a lock before it fails as a conflict.",
+                  "format": "uint64",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "max_connections": {
+                  "default": 40,
+                  "description": "Connections at most. Keep instances × (this + 1) below the database's\n`max_connections`: each instance also holds one to hear cache invalidations.",
+                  "format": "uint32",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "max_lifetime_secs": {
+                  "default": 1800,
+                  "description": "Seconds a connection lives at most, so the pool follows a failover.",
+                  "format": "uint64",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "min_connections": {
+                  "default": 0,
+                  "description": "Connections kept open while idle.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "startup_timeout_secs": {
+                  "default": 300,
+                  "description": "Seconds startup waits for the database to answer; 0 tries once.",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "statement_timeout_secs": {
+                  "default": 60,
+                  "description": "Seconds a statement may run before the database cancels it.",
+                  "format": "uint64",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "url": {
+              "description": "The connection URL, e.g.\n`postgres://kikkuroku@db.example.com/kikkuroku?sslmode=verify-full`.",
+              "type": "string",
+              "x-secret": true
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "telemetry": {
+      "description": "Traces and the labels of metrics.",
+      "properties": {
+        "otlp_endpoint": {
+          "default": null,
+          "description": "OTLP/gRPC collector receiving spans; requires the `otel` feature. An `https` endpoint is\nreached over TLS.",
+          "format": "uri",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "otlp_trust_anchors": {
+          "default": null,
+          "description": "A PEM file of certificate authorities an `https` collector is verified against besides\nthe Mozilla root store, read at startup.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "realm_labels": {
+          "default": false,
+          "description": "Label event counters with the tenant and realm id.",
+          "type": "boolean"
+        },
+        "sample_ratio": {
+          "default": 1.0,
+          "description": "The share of traces kept that no sampled caller started; a caller's decision is kept.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "tenancy": {
+      "description": "How requests name their tenant.",
+      "properties": {
+        "resolution": {
+          "description": "By a path segment (`/t/{tenant}/…`) or by the host (`{tenant}.{domain}`).",
+          "oneOf": [
+            {
+              "description": "`/t/{tenant}/realms/{realm}/...`",
+              "properties": {
+                "mode": {
+                  "const": "path",
+                  "default": "path",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "mode"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "`{tenant}.{domain}/realms/{realm}/...`",
+              "properties": {
+                "domain": {
+                  "description": "The domain tenants are subdomains of, e.g. `id.example.com`.",
+                  "type": "string"
+                },
+                "mode": {
+                  "const": "host",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "mode",
+                "domain"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "system_tenant": {
+          "default": "system",
+          "description": "Tenant hosting the operators' `master` realm.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "resolution",
+        "system_tenant"
+      ],
+      "type": "object"
+    },
+    "theme": {
+      "description": "The login pages' theme.",
+      "properties": {
+        "directory": {
+          "default": null,
+          "description": "The operator's theme directory: `templates/` and `static/` files replacing the built-in\nones of the same name (`kc-server theme list`). Unset: the built-in theme alone.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reload_interval_secs": {
+          "default": 2,
+          "description": "How often the directory is read again; changed files take effect without a restart.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "title": "ServerConfig",
+  "type": "object"
+}

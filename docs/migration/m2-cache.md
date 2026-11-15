@@ -1,7 +1,7 @@
 ---
-title: "M2 — cache (kc-cache)"
+title: "M2 - cache (kc-cache)"
 sidebar:
-  label: "M2 — Cache"
+  label: "M2 - Cache"
   order: 2
 ---
 

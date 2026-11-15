@@ -36,14 +36,14 @@ for (const { page, href } of links) {
 	if (!url.pathname.startsWith(base)) continue;
 	const target = '/' + decodeURI(url.pathname.slice(base.length));
 	if (/^\/api\/.+\.html$/.test(target)) {
-		if (!existsSync(path.join(dist, target))) problems.push(`${page}: ${href} — not built`);
+		if (!existsSync(path.join(dist, target))) problems.push(`${page}: ${href} - not built`);
 		continue;
 	}
 	if (skipped.some((pattern) => pattern.test(target.slice(1))) || path.extname(target)) continue;
 	const known = ids.get(target.endsWith('/') ? target : `${target}/`);
-	if (!known) problems.push(`${page}: ${href} — no such page`);
+	if (!known) problems.push(`${page}: ${href} - no such page`);
 	else if (url.hash && !known.has(decodeURIComponent(url.hash.slice(1))))
-		problems.push(`${page}: ${href} — no such heading`);
+		problems.push(`${page}: ${href} - no such heading`);
 }
 
 if (problems.length > 0) {

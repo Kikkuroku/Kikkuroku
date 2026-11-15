@@ -1,7 +1,7 @@
 ---
-title: "M7 — browser login (kc-authn, kc-login, kc-theme)"
+title: "M7 - browser login (kc-authn, kc-login, kc-theme)"
 sidebar:
-  label: "M7 — Browser login"
+  label: "M7 - Browser login"
   order: 7
 ---
 
@@ -240,7 +240,7 @@ sidebar:
 ## Headless login (not in Keycloak)
 
 First-party apps can sign users in without a browser through a JSON API over the same login
-service — same flows, brute-force protection, required actions and consent:
+service - same flows, brute-force protection, required actions and consent:
 
 1. `POST …/protocol/openid-connect/headless/start` with the authorization request as a JSON
    object (`client_id`, `response_type=code`, `redirect_uri`, `scope`, PKCE `S256` mandatory).

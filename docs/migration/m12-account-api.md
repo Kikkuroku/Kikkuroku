@@ -1,7 +1,7 @@
 ---
-title: "M12 — account API (kc-account-api)"
+title: "M12 - account API (kc-account-api)"
 sidebar:
-  label: "M12 — Account API"
+  label: "M12 - Account API"
   order: 12
 ---
 
@@ -44,7 +44,7 @@ build their own pages on the API.
 | Keycloak | keycloak-rs |
 |----------|-------------|
 | Application-initiated actions with a maximum authentication age (`delete_account`, `delete_credential`: 5 minutes) | operations marked sensitive (`StepUp::Required`) need the token's session to have authenticated the user within `reauthentication` (5 minutes by default), and to have reached the level of the realm's `level` within that time when set. Otherwise the answer is 401 with `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age="300"` and, with a level, `acr_values="gold"`; the client logs the user in again with those parameters and retries with the new token |
-| — | per realm through the admin API's `/settings/account`: `{"reauthenticationSeconds", "level"?}`. The level must be an `acr` value the realm maps, or a level as a number (`error-unmapped-acr` otherwise) |
+| - | per realm through the admin API's `/settings/account`: `{"reauthenticationSeconds", "level"?}`. The level must be an `acr` value the realm maps, or a level as a number (`error-unmapped-acr` otherwise) |
 
 - The check reads the session the token belongs to (`authenticated_at`, the levels reached),
   not claims in the token, so a token whose session stepped up later counts.
@@ -68,7 +68,7 @@ build their own pages on the API.
 | `GET /credentials` (`view-profile` or `manage-account`): a `CredentialContainer` per credential type of an enabled authenticator in any flow, with `category`, `displayName`, `helptext`, `iconCssClass`, `createAction`, `updateAction`, `removeable` and `userCredentialMetadatas`; `?type=` and `?user-credentials=false` | `GET /realms/{realm}/account/v1/credentials`, optionally `?kind=otp`: per kind, `{"kind", "category": "basic_authentication"\|"two_factor"\|"passwordless", "removable", "createAction"?, "updateAction"?, "credentials": [{"id", "label"?, "createdAt", "deleteAction"?}]}`. Texts and icons are the application's; there is no option to leave the credentials out |
 | Types of authenticators in enabled executions of any flow; credentials of other types are not shown | kinds the enabled steps of any of the realm's flows check, and kinds the user holds credentials of, so that users see everything stored for them. A kind the user holds nothing of and cannot set up is left out, as in Keycloak. The password history is never listed |
 | `createAction`/`updateAction`: required action aliases from the credential provider (`CONFIGURE_TOTP`, `UPDATE_PASSWORD`, …) | the `kc_action` values, from the realm's enabled required actions whose provider says what it does to credentials (`RequiredActionProvider::credential_action`: `SetsUp(kind)` or `Removes`) and that clients may ask for. Kinds users hold one of (password, recovery codes) get `updateAction` once the user has one, else `createAction`; the others always get `createAction` |
-| — (clients build `kc_action=delete_credential:{id}` themselves) | each removable credential carries its `deleteAction` (`delete-credential:{id}`), when the realm offers that action |
+| - (clients build `kc_action=delete_credential:{id}` themselves) | each removable credential carries its `deleteAction` (`delete-credential:{id}`), when the realm offers that action |
 | `DELETE /credentials/{id}` (deprecated in favour of `delete_credential`; `manage-account`; the token's `acr` must reach the level the credential's type is checked at, else 403) | `DELETE /credentials/{id}` (`manage-account`, sensitive): kinds users may remove only (403 for the password). Besides the step-up, the token's session must have reached, within `reauthentication`, the level the browser flow of the token's client checks that kind at; otherwise the step-up challenge asks for that level (the realm's when higher) by its `acr` value. Records `remove_credential` with `credential_type`, `credential_id` and `credential_user_label`, as the action does |
 | `userCredentialMetadatas[].infoMessage` / `warningMessageTitle` (e.g. recovery codes used, few left) | per credential `details` by kind: `{"authenticator": {"aaguid"?, "transports", "backup"}}` for passkeys and security keys, `{"recoveryCodes": {"remaining", "runningLow"}}` for recovery codes, below the `warning_threshold` of `configure-recovery-codes` (default 4); none for passwords and OTP |
 | `PUT /credentials/{id}/label` with a JSON string | `PUT /credentials/{id}/label` with `{"label"}` (`manage-account`): trimmed, not blank, at most 255 characters, as in the admin API; answers the credential. No event, as in Keycloak |

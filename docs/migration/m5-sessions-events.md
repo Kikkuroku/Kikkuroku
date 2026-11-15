@@ -1,7 +1,7 @@
 ---
-title: "M5 — sessions, state & events"
+title: "M5 - sessions, state & events"
 sidebar:
-  label: "M5 — Sessions, state & events"
+  label: "M5 - Sessions, state & events"
   order: 5
 ---
 
@@ -12,7 +12,7 @@ sidebar:
 | Persistent user sessions (`persistent-user-sessions`, default since 26.0) | sessions always live in storage; there is no separate in-memory session store |
 | `SingleUseObjectProvider` (codes, PAR, device codes, action tokens) | `SingleUseEntry` + `put_if_absent` / `take` |
 | `UserLoginFailureModel` | `LoginFailures` |
-| `BruteForceProtector` | `kc_core::record_failure` — pure: (record, policy, factor, ip, now) → (record, `Verdict`) |
+| `BruteForceProtector` | `kc_core::record_failure` - pure: (record, policy, factor, ip, now) → (record, `Verdict`) |
 | `Event` / `EventType` | `LoginEvent` / `EventKind` (no `*_ERROR` twins; the error is `LoginEvent::error`) |
 | `AdminEvent` / `OperationType` / `ResourceType` | `AdminEvent` / `AdminOperation` / `AdminResource` |
 | `EventListenerProvider` | `kc_core::EventListener` (async), selected per realm by `EventSettings::listeners`; `within(tx, realm, event)` runs in the transaction that records a login event (default: nothing), e.g. to queue e-mails that go out only with it |
@@ -37,7 +37,7 @@ sidebar:
 
 - `put_if_absent` returns `false` while an unexpired entry with the key exists.
 - `take` removes and returns the entry; two transactions taking the same entry cannot both
-  commit — the second fails with a retryable `ErrorKind::Conflict` (memory: commit-time check;
+  commit - the second fails with a retryable `ErrorKind::Conflict` (memory: commit-time check;
   Postgres: `FOR UPDATE NOWAIT` while the first is open, a serialization failure after it
   committed). Callers treat a conflict as "already used".
 

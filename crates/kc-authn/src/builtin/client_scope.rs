@@ -7,8 +7,8 @@ use crate::config::{ConfigEntries, ConfigError, StepConfig, check_config};
 use crate::error::AuthResult;
 use crate::provider::{Condition, StepContext};
 
-/// Matches when the client requests the client scope — one of its default scopes, or an
-/// optional one named in the request's `scope` — or, with `negate`, when it does not.
+/// Matches when the client requests the client scope - one of its default scopes, or an
+/// optional one named in the request's `scope` - or, with `negate`, when it does not.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ClientScopeRequested;
 

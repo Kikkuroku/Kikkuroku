@@ -94,8 +94,8 @@ Not applicable: 1.2.5, 1.2.7, 1.2.8, 1.3.1, 1.3.8, 1.3.9.
 
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
-| 2.1.1–2.1.3 | Met | Field rules, cross-field rules and limits are documented per surface (m7-user-profile, m8-admin-api, m21-ha, m24). | |
-| 2.2.1–2.2.3 | Met | Every check is on the server: typed, strict bodies, field errors, cross-field checks. | `realm::bodies_are_checked_strictly`; `identity_providers::unknown_members_of_provider_configs_are_refused`; `email_settings::secrets_are_kept_only_for_the_same_destination` |
+| 2.1.1-2.1.3 | Met | Field rules, cross-field rules and limits are documented per surface (m7-user-profile, m8-admin-api, m21-ha, m24). | |
+| 2.2.1-2.2.3 | Met | Every check is on the server: typed, strict bodies, field errors, cross-field checks. | `realm::bodies_are_checked_strictly`; `identity_providers::unknown_members_of_provider_configs_are_refused`; `email_settings::secrets_are_kept_only_for_the_same_destination` |
 | 2.3.1 | Met | Steps run in the flow's order; forms carry a token of the page shown. | `step::forms_of_earlier_pages_are_stale`; `another_way::only_listed_ways_can_be_chosen` |
 | 2.3.2 | Met | Quotas and request rates. | `quotas::creations_stop_at_the_tenant_s_quotas`; `limits::unauthenticated_requests_do_not_use_up_the_admins_rate` |
 | 2.3.3 | Met | Every change commits in one transaction, deleting a federation provider with the users it imported included. Bulk work over a directory's users (syncs, removing or unlinking imported users) commits a hundred users per transaction, each user whole; an interrupted run leaves no user half-changed, and running it again completes it. | `realm::changes_are_recorded_as_admin_events_when_the_realm_stores_them` |
@@ -130,14 +130,14 @@ Not applicable: 3.5.5.
 | 4.1.3 | Met | Forwarded headers count from trusted proxies only; `X-Forwarded-Host` is not read. | `proxies::tests::untrusted_peers_are_the_client_whatever_they_forward` |
 | 4.2.1 | Met | Message framing by hyper. | |
 
-Not applicable: 4.3.1, 4.3.2, 4.4.1–4.4.4 (no GraphQL, no WebSocket).
+Not applicable: 4.3.1, 4.3.2, 4.4.1-4.4.4 (no GraphQL, no WebSocket).
 
 ### V5 File Handling
 
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
 | 5.1.1 | Met | Upload kinds and sizes are documented (m7-browser-login, m15-organizations, m24). | |
-| 5.2.1–5.2.3 | Met | Images 2 MiB, modules 8 MiB, documents 16 MiB; an image's type must match its first bytes; SAML messages inflate within a limit. | `images_must_be_what_their_content_type_says_and_small_enough`; `uploads_must_be_components_within_the_limit`; `extensions::transfer::documents_beyond_the_server_s_limit_are_refused`; `binding::malformed_redirect_queries_are_refused` |
+| 5.2.1-5.2.3 | Met | Images 2 MiB, modules 8 MiB, documents 16 MiB; an image's type must match its first bytes; SAML messages inflate within a limit. | `images_must_be_what_their_content_type_says_and_small_enough`; `uploads_must_be_components_within_the_limit`; `extensions::transfer::documents_beyond_the_server_s_limit_are_refused`; `binding::malformed_redirect_queries_are_refused` |
 | 5.3.1, 5.3.2 | Met | Uploads live in the database and are served as data, by name from a map; no user file names. | |
 | 5.4.1 | Met | No user file name is used: uploads are stored under their digest and served under the server's names (a theme's asset names, the image slots). Nothing is offered as a download: images are shown inline with their media type, `nosniff` and a sandboxing policy, and realm documents are API answers. | `login_pages_show_the_realm_s_logo_and_panel_picture_from_its_resources` |
 | 5.4.3 | Met by configuration | With `malware_scanning.clamd` set, ClamAV's `clamd` scans uploaded theme images, uploaded modules and the modules imported documents write before they are stored; malicious content is refused (`error-malware`) and logged as a `malware` security event, and content that cannot be scanned is not taken (503). Off by default. Components the operator installs by digest are not scanned. | `malware::tests::clamd_finds_malware_in_chunked_content`; `extensions::malware::uploaded_images_and_modules_are_scanned_before_they_are_stored`, `modules_of_imported_documents_are_scanned` |
@@ -155,7 +155,7 @@ Not applicable: 5.4.2.
 | 6.2.1, 6.2.5, 6.2.9, 6.2.10 | Met by configuration | `min_length`, character rules, `max_length` and expiry in the realm's password policy; none by default. | `password_policy::every_broken_rule_is_reported`; `expired_passwords_must_be_changed_after_the_login` |
 | 6.2.2 | Met | Users change their password through `UPDATE_PASSWORD`. | `update_password_enforces_confirmation_and_policy` |
 | 6.2.3 | Met | A password change the user starts through a client (`kc_action=update-password`) needs the current password, unless the same login just verified it; wrong ones count towards brute-force protection and are recorded. After a reset link or when required by an administrator, none is asked. | `password_change::password_changes_an_application_asks_for_need_the_current_password`; `actions_need_a_recent_authentication` |
-| 6.2.6–6.2.8 | Met | Password fields, `autocomplete`, no paste blocking, passwords used as typed. | |
+| 6.2.6-6.2.8 | Met | Password fields, `autocomplete`, no paste blocking, passwords used as typed. | |
 | 6.3.1 | Met by configuration | Brute-force protection (off by default) with lockouts at every credential step. | `browser_flow::brute_force_locks_out_even_correct_passwords`; `lockouts::locked_out_users_are_refused_even_the_right_code` |
 | 6.3.2 | Met | No built-in accounts; the first administrator comes from configuration. | `http::bootstrap_gives_administrators_a_way_in` |
 | 6.3.3 | Met by configuration | Second factors through flows and required actions. | `otp_users_need_a_second_factor` |
@@ -168,7 +168,7 @@ Not applicable: 5.4.2.
 | 6.5.3 | Met | The operating system's random generator (aws-lc-rs). | |
 | 6.5.5 | Met by configuration | A TOTP code is accepted in its 30-second step and one step either side (`look_ahead_window`, 1 by default), so at most 90 seconds, and once only unless the realm allows reuse; realms set the period and the window (0 leaves the code its own step). | `otp::totp_codes_are_single_use_unless_reusable` |
 | 6.6.2 | Met | Backchannel decisions are bound to their request. | `backchannel_requests_poll_until_the_device_decides` |
-| 6.8.1–6.8.3 | Met | Links keyed by provider and subject; provider tokens and assertions verified, signed, bound to the login's request. | `first_login::accounts_linked_to_another_identity_of_the_provider_are_refused`; `signed::tests::symmetric_and_unsigned_tokens_are_refused`; `sign_on::assertions_naming_no_request_are_refused_whatever_wraps_them` |
+| 6.8.1-6.8.3 | Met | Links keyed by provider and subject; provider tokens and assertions verified, signed, bound to the login's request. | `first_login::accounts_linked_to_another_identity_of_the_provider_are_refused`; `signed::tests::symmetric_and_unsigned_tokens_are_refused`; `sign_on::assertions_naming_no_request_are_refused_whatever_wraps_them` |
 | 6.8.4 | Met | Recentness comes from the provider: `max_age` goes on to it, and a login only it authenticated takes its `auth_time`. Strength falls back to the least: a brokered login is level 1 whatever the provider's `acr` and `amr` say, and higher levels need the realm's own steps (documented in authentication.md). | `logins_through_the_provider_pass_max_age_on_and_take_its_authentication_time` |
 
 Not applicable: 6.6.1, 6.6.3.
@@ -177,8 +177,8 @@ Not applicable: 6.6.1, 6.6.3.
 
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
-| 7.1.1–7.1.3 | Met | Timeouts per session and token, justified against NIST SP 800-63B-4 with their deviations; concurrent sessions unlimited by default, limited per realm or client with denial or the end of the oldest; the federated systems and how their sessions end together ([sessions.md](sessions.md)). | `online_sessions_stop_at_idle_or_max_lifespan`; `logins_beyond_the_realm_limit_are_denied` |
-| 7.2.1–7.2.3 | Met | Sessions are checked on the server; the single sign-on secret has 256 bits, stored hashed. | `browser_login::single_sign_on_cookies_open_only_the_session_holding_their_secret` |
+| 7.1.1-7.1.3 | Met | Timeouts per session and token, justified against NIST SP 800-63B-4 with their deviations; concurrent sessions unlimited by default, limited per realm or client with denial or the end of the oldest; the federated systems and how their sessions end together ([sessions.md](sessions.md)). | `online_sessions_stop_at_idle_or_max_lifespan`; `logins_beyond_the_realm_limit_are_denied` |
+| 7.2.1-7.2.3 | Met | Sessions are checked on the server; the single sign-on secret has 256 bits, stored hashed. | `browser_login::single_sign_on_cookies_open_only_the_session_holding_their_secret` |
 | 7.2.4 | Met | Authenticating again in a single sign-on session gives it a new secret and the browser a new cookie; the old cookie signs nobody in. | `journeys::authenticating_again_replaces_the_single_sign_on_cookie` |
 | 7.3.1, 7.3.2 | Met by configuration | Idle (30 minutes) and absolute (10 hours) session timeouts. | `online_sessions_stop_at_idle_or_max_lifespan`; `new_realm_has_secure_defaults` |
 | 7.4.1, 7.4.2 | Met | Logout deletes the session; tokens check their session and revoked ids; disabled users are refused. | `logging_out_a_session_ends_it_and_names_the_clients_to_tell`; `disabled_users::disabled_users_are_not_signed_in_whatever_the_flow` |
@@ -205,7 +205,7 @@ Not applicable: 7.4.4.
 
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
-| 9.1.1–9.1.3 | Met | Signatures verified with the realm's or provider's keys by `kid`, each key with its own algorithm, no `none`; `jku`/`x5u` ignored. | `tampered_tokens_are_rejected`; `algorithm_confusion_is_rejected` |
+| 9.1.1-9.1.3 | Met | Signatures verified with the realm's or provider's keys by `kid`, each key with its own algorithm, no `none`; `jku`/`x5u` ignored. | `tampered_tokens_are_rejected`; `algorithm_confusion_is_rejected` |
 | 9.2.1 | Met | Tokens' `exp` and `nbf` are checked. Client assertions need `exp`, honour `nbf`, and are usable a minute after `iat` (or, without one, must expire within a minute), with 15 seconds of skew. | `id_token::tests::every_expectation_is_checked`; `lifetime::tests::assertions_are_usable_for_a_minute_after_they_were_issued` |
 | 9.2.2, 9.2.3 | Met | `typ` per kind of token; the account and admin APIs check `aud`. | `hints_must_be_id_tokens_of_this_issuer`; `authorization::expired_misdirected_or_tampered_tokens_are_unauthenticated` |
 | 9.2.4 | Met by configuration | One key signs tokens for every audience; `aud` names the resource servers a request named (`resource`), and the `resource_indicators` executor requires them. Without it, `aud` may be broad. | `token_requests_narrow_the_resources_of_codes_and_refresh_tokens`; `a_resource_indicators_policy_makes_clients_name_their_resources` |
@@ -216,14 +216,14 @@ The RFC 9700 section above covers most of this chapter.
 
 | Requirement | Status | How | Shown by |
 |---|---|---|---|
-| 10.1.1, 10.4.1, 10.4.2, 10.4.4–10.4.6, 10.6.1 | Met | Code flow only, exact redirect URIs, single-use codes, rotated public refresh tokens, PKCE `S256`. | see RFC 9700 above |
+| 10.1.1, 10.4.1, 10.4.2, 10.4.4-10.4.6, 10.6.1 | Met | Code flow only, exact redirect URIs, single-use codes, rotated public refresh tokens, PKCE `S256`. | see RFC 9700 above |
 | 10.1.2, 10.2.1, 10.2.2 | Met | As a client of other providers: `state` bound to the browser, `nonce`, PKCE, `iss` checked. | `login::tests::the_state_names_the_session_and_is_given_up_once`; `first_login::answers_that_do_not_verify_are_rejected` |
-| 10.3.1–10.3.4 | Met | Resource servers (account, admin APIs) check audience, roles, the session's user, and recent logins for sensitive changes. | `removing_a_credential_needs_the_level_its_kind_is_checked_at` |
+| 10.3.1-10.3.4 | Met | Resource servers (account, admin APIs) check audience, roles, the session's user, and recent logins for sensitive changes. | `removing_a_credential_needs_the_level_its_kind_is_checked_at` |
 | 10.4.3 | Met by configuration | Codes live 60 seconds by default; the realm may set more. | `new_realm_has_secure_defaults` |
 | 10.4.7 | Met | Anonymous registration only from the realm's trusted hosts (none by default), with consent required; the consent page warns that no administrator reviewed such a client. | `disabled_registrations_wait_for_an_administrator`; `consent::tests::clients_that_registered_themselves_without_a_token_come_with_a_warning`; `rendering::consent_pages_warn_about_clients_no_administrator_reviewed` |
 | 10.4.8 | Met by configuration | Offline sessions without an absolute lifetime unless set. | `offline_sessions_only_idle_out_without_max_lifespan` |
-| 10.4.9–10.4.11 | Met | Consents and sessions are revocable; every endpoint authenticates the client; full scope is off by default. | `revoking_consent_ends_the_offline_access_it_allowed`; `new_clients_are_locked_down` |
-| 10.5.1–10.5.4 | Met | `nonce`, `aud`, `azp`, `sub` of provider ID tokens. | `id_token::tests::every_expectation_is_checked`; `identity::tests::identities_need_a_subject` |
+| 10.4.9-10.4.11 | Met | Consents and sessions are revocable; every endpoint authenticates the client; full scope is off by default. | `revoking_consent_ends_the_offline_access_it_allowed`; `new_clients_are_locked_down` |
+| 10.5.1-10.5.4 | Met | `nonce`, `aud`, `azp`, `sub` of provider ID tokens. | `id_token::tests::every_expectation_is_checked`; `identity::tests::identities_need_a_subject` |
 | 10.5.5 | Met | Logout tokens are verified with the provider's asymmetric keys and need its issuer, the client as audience, a recent `iat`, a `jti` taken once, the back-channel logout event and no `nonce`, so neither a replayed token nor an ID token passes; `typ` must be `logout+jwt` when present, since providers often send none. | `logout_token::tests::foreign_old_or_nonced_tokens_are_refused`; `logout_token::tests::tokens_without_the_logout_event_do_not_parse`; `brokering::providers_log_users_out_over_the_back_channel` |
 | 10.6.2 | Met | A logout without a hint asks the signed-in browser. | `logout_without_a_hint_is_confirmed_by_the_signed_in_browser_only` |
 | 10.7.1 | Met by configuration | Consent per client. | `clients_requiring_consent_ask_once` |
@@ -253,7 +253,7 @@ Not applicable: 11.4.4.
 | 12.1.1, 12.1.2 | Met by configuration | Outbound TLS 1.2 and 1.3 with forward-secret AEAD suites (rustls); inbound TLS is the proxy's. | |
 | 12.1.3 | Met by configuration | Client certificates from trusted proxies, against `client_certificates.trust_anchors`. | `oidc::clients_authenticate_with_certificates_from_trusted_proxies` |
 | 12.2.1, 12.2.2 | Met | Realms refuse plain HTTP from external clients (or all); HSTS by default; TLS at the ingress. | `tls_requirement::plain_http_from_external_clients_is_refused` |
-| 12.3.1–12.3.4 | Met by configuration | Outbound HTTP, SMTP and LDAP verify certificates when they use TLS. Realms' HTTP destinations need `https` by default; their SMTP and LDAP servers need TLS with `outbound.plaintext = "refused"` (allowed by default, as in Keycloak). PostgreSQL uses TLS as its URL says (`sslmode`), OTLP for `https` endpoints; the management listener is plain, for the platform's network. | `plain_http_is_refused_unless_allowed`; `starttls_servers_are_verified_against_the_trust_anchors`; `directory::tls_connections_trust_the_given_certificates`; `collector_tls::tests::collectors_are_reached_over_tls_trusting_the_configured_authorities`; `smtp::tests::servers_without_encryption_are_refused_where_the_destinations_refuse_them`; `adapter::tests::directories_without_encryption_are_refused_where_the_destinations_refuse_them` |
+| 12.3.1-12.3.4 | Met by configuration | Outbound HTTP, SMTP and LDAP verify certificates when they use TLS. Realms' HTTP destinations need `https` by default; their SMTP and LDAP servers need TLS with `outbound.plaintext = "refused"` (allowed by default, as in Keycloak). PostgreSQL uses TLS as its URL says (`sslmode`), OTLP for `https` endpoints; the management listener is plain, for the platform's network. | `plain_http_is_refused_unless_allowed`; `starttls_servers_are_verified_against_the_trust_anchors`; `directory::tls_connections_trust_the_given_certificates`; `collector_tls::tests::collectors_are_reached_over_tls_trusting_the_configured_authorities`; `smtp::tests::servers_without_encryption_are_refused_where_the_destinations_refuse_them`; `adapter::tests::directories_without_encryption_are_refused_where_the_destinations_refuse_them` |
 
 ### V13 Configuration
 
@@ -266,7 +266,7 @@ Not applicable: 11.4.4.
 | 13.2.4, 13.2.5 | Met by configuration | Servers realms name are confined to public addresses and `outbound.allowed_networks`; the operator's destinations are those it configures. The chart's `networkPolicy.egress` makes a list of destinations the only way out of the pods. | `addresses_outside_the_allowed_networks_are_unreachable` |
 | 13.3.1 | Met by configuration | Secrets are sealed in PostgreSQL with key encryption keys (on in the chart; without one the binary warns and stores them in the open), components' secret installation settings too; settings per use hold no secrets, and a component marking one secret is refused. | `secrets_are_sealed_in_every_row_and_open_again`; `settings::tests::settings_per_use_hold_no_secrets` |
 | 13.3.2 | Met | Key encryption keys used for wrapping only; key files checked. | `unusable_key_files_and_repeated_ids_are_refused` |
-| 13.4.1–13.4.3 | Met | Only the binary in the image; release builds; no directory listings. | |
+| 13.4.1-13.4.3 | Met | Only the binary in the image; release builds; no directory listings. | |
 | 13.4.4 | Met | `TRACE` and `CONNECT` are refused (405) on component routes; other routes answer their own methods only. | `components::the_operator_s_component_answers_below_its_name_in_every_realm` |
 | 13.4.5 | Met by configuration | Health and metrics on the management listener. | `management_listener_serves_health` |
 
@@ -292,7 +292,7 @@ Not applicable: 11.4.4.
 | 15.1.3 | Met | Resource-heavy work and its limits are documented (password hashing, components, rates, quotas). | |
 | 15.2.2 | Met by configuration | Built-in bounds always on (hash concurrency, body sizes, YAML budget, pool and statement timeouts); rates and quotas unlimited unless set. | `alias_bombs_are_refused_before_they_expand`; `unauthenticated_requests_do_not_use_up_the_admins_rate` |
 | 15.2.3 | Met | The in-memory development storage is a feature (`memory`) that images leave out: they start only with PostgreSQL configured. No test code, examples or development endpoints are in the binary. | `cargo tree -p kc-server -e normal --no-default-features --features "postgres wasm" -i kc-storage-memory` finds nothing |
-| 15.3.1–15.3.5, 15.3.7 | Met | Write-only secrets, no redirects outbound, strict bodies, trusted proxies only, typed parsing, repeated parameters refused. | `rejections_and_redirects_are_final`; `repeated_parameters_are_rejected` |
+| 15.3.1-15.3.5, 15.3.7 | Met | Write-only secrets, no redirects outbound, strict bodies, trusted proxies only, typed parsing, repeated parameters refused. | `rejections_and_redirects_are_final`; `repeated_parameters_are_rejected` |
 
 Not applicable: 15.3.6.
 
@@ -302,13 +302,13 @@ Not applicable: 15.3.6.
 |---|---|---|---|
 | 16.1.1 | Met | One inventory of logs, traces, metrics, stored events and event deliveries: what each records, its format, where it is stored, who reads it and for how long it is kept; the platform's retention and access are the operator's ([logging.md](logging.md)). | |
 | 16.2.1 | Met | Stored events and the `log` listener's lines carry the address, session and actor; security events their address and path, the span the route, tenant, realm and request id. | `tracing::request_spans_carry_their_context_and_refusals_reach_the_security_log` |
-| 16.2.2–16.2.5 | Met | UTC timestamps, documented sinks, JSON format in the chart, redacted `Debug`. | `debug_output_is_redacted` |
+| 16.2.2-16.2.5 | Met | UTC timestamps, documented sinks, JSON format in the chart, redacted `Debug`. | `debug_output_is_redacted` |
 | 16.3.1 | Met by configuration | Login events stored per realm, or logged by the `log` listener (both off by default); metrics always. | |
 | 16.3.2, 16.3.3 | Met | Every 401, 403 and 429 answer is a security event in the log (target `security`), with path, client address and reason; the span names the actor. Login answers from other origins, forged form tokens and sessions continued by other browsers are logged too (m10). | `tracing::request_spans_carry_their_context_and_refusals_reach_the_security_log` |
 | 16.3.4 | Met | Failures of storage, keys, providers and directories are logged. | |
 | 16.4.1 | Met | Both log formats escape control characters in messages and values: JSON by its encoding, the plain format as `\n`-style escapes, so no value starts a line of its own. | `plain::tests::values_and_messages_stay_on_their_line` |
 | 16.4.2, 16.4.3 | Met by configuration | Logs go to the platform's collector and OTLP. | |
-| 16.5.1–16.5.3 | Met | Generic error answers, details in logs only; 503 with `Retry-After`; failed steps fail the login. | `storage_outages_ask_clients_to_come_back_later`; `provider_errors_show_a_page` |
+| 16.5.1-16.5.3 | Met | Generic error answers, details in logs only; 503 with `Retry-After`; failed steps fail the login. | `storage_outages_ask_clients_to_come_back_later`; `provider_errors_show_a_page` |
 
 ### V17 WebRTC
 

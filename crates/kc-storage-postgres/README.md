@@ -7,7 +7,7 @@ let store = PgStore::connect("postgres://kc_app:…@db/keycloak").await?;
 store.migrate().await?;
 ```
 
-Connect as a role that is **neither superuser nor `BYPASSRLS`** — otherwise row-level security
+Connect as a role that is **neither superuser nor `BYPASSRLS`** - otherwise row-level security
 silently does not apply. The role either owns the schema and migrates it, or, for least
 privilege, only reads and writes rows while another role owns the schema and migrates it
 (`PgStore::migrate`, `kc-server migrate`). The owner's default privileges give the server's role
@@ -73,7 +73,7 @@ roles, the per-test databases and the default privileges with raw DDL for the sa
 - Foreign-key checks and cascades run as the table owner without forced RLS (PostgreSQL's
   referential-integrity triggers), so deleting a tenant cascades through all tenant tables;
   `tests/row_level_security` verifies it. Its `seed` writes a row into every tenant table, and the
-  tests fail for any table without rows or without forced RLS — extend `seed` with new tables.
+  tests fail for any table without rows or without forced RLS - extend `seed` with new tables.
   The tests seed through a sealing store, so `data_keys` has rows too.
 - RLS guards against application bugs, not against hostile SQL: any session of the app role can
   set `kc.tenant_id`.
@@ -99,8 +99,8 @@ tokio::spawn(cached.apply_invalidations());
   one notification per invalidated scope; the payload is JSON such as
   `{"scope":"realm","tenant":"…","realm":"…"}` (`all`, `tenants`, `tenant`, `realm`).
 - A subscription holds one connection of the pool. A lost connection is re-established with
-  exponential backoff (100 ms doubling to 30 s); every successful `LISTEN` — the first one
-  included — yields a full flush, since notifications sent while nobody listened are gone.
+  exponential backoff (100 ms doubling to 30 s); every successful `LISTEN` - the first one
+  included - yields a full flush, since notifications sent while nobody listened are gone.
   Unreadable payloads (another version, foreign senders) flush everything as well.
 - The subscription ends when the pool is closed.
 

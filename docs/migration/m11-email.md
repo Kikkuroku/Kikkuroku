@@ -1,7 +1,7 @@
 ---
-title: "M11 — e-mail, registration and credential recovery"
+title: "M11 - e-mail, registration and credential recovery"
 sidebar:
-  label: "M11 — E-mail, registration and credential recovery"
+  label: "M11 - E-mail, registration and credential recovery"
   order: 11
 ---
 

@@ -2,6 +2,7 @@ use std::fmt;
 use std::num::NonZeroU64;
 use std::path::PathBuf;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -11,7 +12,7 @@ use super::defaults;
 use super::gcp_kms::GcpKmsConfig;
 
 /// The key encryption keys wrapping the data keys that seal secrets at rest.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct EncryptionConfig {
     /// Wraps new data keys.
     pub key: KeyConfig,
@@ -21,36 +22,51 @@ pub struct EncryptionConfig {
 }
 
 /// A key encryption key: the id stored next to every data key it wraps, and where it is.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct KeyConfig {
+    /// Stored next to every data key this key wraps: a new key needs a new id.
     pub id: KeyId,
+    /// Where the key is: one of `file`, `transit`, `aws_kms`, `gcp_kms` and `azure_key_vault`.
     #[serde(flatten)]
     pub source: KeySource,
 }
 
 /// Where a key encryption key is.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum KeySource {
     /// A file holding the base64 of the key's 32 bytes, read at startup.
-    File { file: PathBuf },
+    File {
+        /// The file's path.
+        file: PathBuf,
+    },
     /// A key of the Transit secrets engine of `OpenBao` or Vault, which wraps and unwraps data
     /// keys itself: the key never leaves the engine.
-    Transit { transit: Box<TransitConfig> },
+    Transit {
+        /// The engine, the key and how to reach them.
+        transit: Box<TransitConfig>,
+    },
     /// A key of AWS KMS, which wraps and unwraps data keys itself: the key never leaves KMS.
-    AwsKms { aws_kms: Box<AwsKmsConfig> },
+    AwsKms {
+        /// The key and how to reach KMS.
+        aws_kms: Box<AwsKmsConfig>,
+    },
     /// A key of Google Cloud KMS, which wraps and unwraps data keys itself: the key never leaves
     /// KMS.
-    GcpKms { gcp_kms: Box<GcpKmsConfig> },
+    GcpKms {
+        /// The key and how to reach KMS.
+        gcp_kms: Box<GcpKmsConfig>,
+    },
     /// An RSA key of an Azure key vault or managed HSM, which wraps and unwraps data keys
     /// itself: the key never leaves the vault.
     AzureKeyVault {
+        /// The key and how to reach the vault.
         azure_key_vault: Box<AzureKeyVaultConfig>,
     },
 }
 
 /// A key of a Transit secrets engine, and how to reach it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TransitConfig {
     /// The server, e.g. `https://openbao.example.com:8200`.
     pub address: Url,
@@ -62,6 +78,7 @@ pub struct TransitConfig {
     /// The namespace of the engine (`X-Vault-Namespace`), on servers that have namespaces.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub namespace: Option<TransitPath>,
+    /// How the server signs in to the engine.
     pub auth: TransitAuth,
     /// A PEM file of the authorities trusted for the server's certificate besides the system's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -72,17 +89,24 @@ pub struct TransitConfig {
 }
 
 /// How the server learns who calls the engine.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum TransitAuth {
     /// The token in `token_file`, read for every request, so that an agent may renew it.
-    Token { token_file: PathBuf },
+    Token {
+        /// The file holding the token.
+        token_file: PathBuf,
+    },
     /// Logs in as `role` with the JWT in `jwt_file` (e.g. a projected service account token),
     /// read at every login, at the `jwt` or `kubernetes` auth method mounted at `mount`; logs in
     /// again before the token it got expires.
     Jwt {
+        /// Where the auth method is mounted, e.g. `kubernetes`.
         mount: TransitPath,
+        /// The role to log in as.
         role: TransitPath,
+        /// The file holding the JWT, e.g.
+        /// `/var/run/secrets/kubernetes.io/serviceaccount/token`.
         jwt_file: PathBuf,
     },
 }
@@ -97,7 +121,7 @@ const fn transit_timeout_secs() -> NonZeroU64 {
 
 /// A mount, key or role of a Transit server: segments of ASCII letters, digits, `-`, `_` and
 /// `.` separated by `/`, none of them empty, `.` or `..`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub struct TransitPath(String);
 
@@ -157,7 +181,7 @@ const INVALID_TRANSIT_PATH: &str = "a Transit mount, key or role is segments of 
 
 /// Names a key encryption key next to every data key it wraps, so a key keeps its id: up to
 /// [`MAX_KEY_ID_CHARS`] printable ASCII characters other than space.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub struct KeyId(String);
 

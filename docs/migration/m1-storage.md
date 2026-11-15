@@ -1,7 +1,7 @@
 ---
-title: "M1 — storage (kc-storage)"
+title: "M1 - storage (kc-storage)"
 sidebar:
-  label: "M1 — Storage"
+  label: "M1 - Storage"
   order: 1
 ---
 
@@ -26,7 +26,7 @@ and the storage part of `KeycloakSession` / `KeycloakTransactionManager`.
 ## Why tenant-bound transactions
 
 A request resolves its tenant once and opens one transaction for it. Code inside cannot reach
-another tenant — there is no API for it. SQL backends map the binding onto row-level security
+another tenant - there is no API for it. SQL backends map the binding onto row-level security
 (`SET LOCAL kc.tenant_id`), so even a buggy query cannot cross tenants.
 
 ## Contract highlights

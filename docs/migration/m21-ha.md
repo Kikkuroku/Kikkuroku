@@ -1,7 +1,7 @@
 ---
-title: "M21 — several instances (performance and high availability)"
+title: "M21 - several instances (performance and high availability)"
 sidebar:
-  label: "M21 — Several instances"
+  label: "M21 - Several instances"
   order: 21
 ---
 
@@ -425,8 +425,8 @@ operator's guide.
   default) and one more to listen for invalidations, so replicas × (`max_connections` + 1)
   has to stay below the database's `max_connections`. The Helm chart sizes the pool itself
   from `database.maxConnections` (default 100): an equal share for every pod that may run at
-  once — `maxReplicas` (or `replicaCount`), the extra pod of a rolling update and the migration
-  job — 9 connections per pod with the chart's defaults; `config.storage.pool.max_connections`
+  once - `maxReplicas` (or `replicaCount`), the extra pod of a rolling update and the migration
+  job - 9 connections per pod with the chart's defaults; `config.storage.pool.max_connections`
   overrides it. `LISTEN` and the session settings need session pooling: behind
   PgBouncer, use session mode or connect directly.
 - Dependency checks, remediation timeframes and the CycloneDX SBOM per release: `docs/supply-chain.md`. Signed images come with release automation.
@@ -447,7 +447,7 @@ goose and its dependencies stay out of the server's lock file:
   user plays one tenant and user, spread over all of them. Many small tenants and few large ones
   are the same workload with a different spread.
 - **Scenarios** (goose weights in brackets): client credentials (3), introspection (3), UMA
-  decisions (2), refresh (2), browser-less login — headless start, credentials and the code
+  decisions (2), refresh (2), browser-less login - headless start, credentials and the code
   exchange with PKCE (1), and admin user search (1). Requests are named per step, so the report
   separates the login's password check from its code exchange.
 - **Thresholds:** a run fails (exit code 1) when a request's p95 exceeds `KC_LOAD_P95_MS`
@@ -465,17 +465,17 @@ host; the shapes hold:
 - The two mixes (40 tenants × 25 users, 4 × 250) perform alike, per request and in total:
   tenant layout does not change the cost of a request.
 - With 50 users every request kind answers in about the same time, so the closed loop is bound
-  by CPU, not by a slow step. Run alone, a token request costs 2–4 ms of CPU in the server and
-  3–4 ms in PostgreSQL, although every statement averages far below 0.1 ms: the database's
+  by CPU, not by a slow step. Run alone, a token request costs 2-4 ms of CPU in the server and
+  3-4 ms in PostgreSQL, although every statement averages far below 0.1 ms: the database's
   cost is the number of round trips.
-- A request runs 20–30 statements in three transactions. Two of them are system transactions
+- A request runs 20-30 statements in three transactions. Two of them are system transactions
   answered from the cache (`BEGIN`, `set_config`, `ROLLBACK`); tenant resolution opens one. The
   cached role and group lookups query the database for the ids they did not find even when
   they found all of them (an empty `IN` becomes `1 = 2`): 5 of a client credentials request's
   20 statements are such lookups.
 - A login's password check (Argon2id) is most of its CPU: a request of the login scenario
   (start, credentials, code exchange) costs about 15 ms of the server's CPU on average, a token
-  request 2–4 ms.
+  request 2-4 ms.
 - No index is missing: the statements filter by primary keys or index prefixes. The only
   sequential scans read tables of under a hundred rows (role mappings, realms, authentication
   sessions), where PostgreSQL prefers them to the index. One plan was wrong, though: looking up
@@ -501,7 +501,7 @@ host; the shapes hold:
 
 Run alone on the same host, client credentials went from 20 to 12 statements and from 3 to 2
 transactions per request, and PostgreSQL's CPU per token request fell by about two thirds.
-Throughput rose by 67–104 % for client credentials (1,238 → 2,358 requests per second),
+Throughput rose by 67-104 % for client credentials (1,238 → 2,358 requests per second),
 introspection (1,344 → 2,746), UMA decisions and admin search, by 47 % for refresh and by 8 % for
 logins, which Argon2 bounds. The mixed workload went from about 1,090 to 1,700 requests per
 second with either tenant mix. kc-server now spends more CPU per request than the database.
@@ -532,18 +532,18 @@ connections and with 50; Keycloak's default is 100):
 | admin user search | 4,861 | 1,742 | 2,205 | 3.1 / 20.8 |
 | login (3 requests) | 461 | 477 | 508 | 3.2 / 26.0 |
 
-The mixed workload: Keycloak about 2,900–3,000 requests per second, keycloak-rs 2,200 with 50
+The mixed workload: Keycloak about 2,900-3,000 requests per second, keycloak-rs 2,200 with 50
 connections and 1,700 with 10, with either tenant mix and no failures.
 
 - Keycloak caches users, their role and group mappings and revoked tokens in Infinispan besides
   the configuration, and goes to the database only for what it misses there: PostgreSQL spends
-  0.03–0.6 ms of CPU per request for it, 1–3.5 ms for keycloak-rs, which reads users, mappings
+  0.03-0.6 ms of CPU per request for it, 1-3.5 ms for keycloak-rs, which reads users, mappings
   and revocations on every request and binds each transaction to its tenant.
 - keycloak-rs spends less CPU of its own: client credentials 2.2 against 3.3 ms, UMA decisions
   1.4 against 3.7 ms, refresh 4.0 against 5.9 ms, a login request 18 against 25 ms; the p95 of
   the password step under the mixed workload is 87 against 167 ms.
 - A request holds its transaction from the first to the last step, so the pool bounds the
-  requests in flight: with 50 concurrent users, 50 connections serve 6–27 % more per scenario
+  requests in flight: with 50 concurrent users, 50 connections serve 6-27 % more per scenario
   and 30 % more mixed than the default 10.
 
 ### Closing the gap

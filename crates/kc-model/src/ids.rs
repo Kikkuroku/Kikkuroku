@@ -80,7 +80,7 @@ macro_rules! define_ids {
 define_ids! {
     TenantId;
     RealmId;
-    /// Internal id of a client — not the OAuth `client_id`.
+    /// Internal id of a client - not the OAuth `client_id`.
     ClientId;
     ClientScopeId;
     RoleId;

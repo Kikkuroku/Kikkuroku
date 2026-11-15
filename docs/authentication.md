@@ -35,11 +35,11 @@ Refusals answer 429 with `Retry-After` ([m21](migration/m21-ha.md)).
 | Passkeys, security keys | First or second factor | Counted | `amr` `hwk` |
 | X.509 client certificate | Certificate chain and mapping | Not counted: nothing to guess | No `amr` |
 | Step components (WebAssembly) | What the component checks | Wrong answers count as second-factor failures | No `amr` |
-| Single sign-on cookie | An earlier login in this browser | — | That login's levels, while within `max_age` |
+| Single sign-on cookie | An earlier login in this browser | - | That login's levels, while within `max_age` |
 | Identity providers (OIDC, OAuth 2, SAML, social presets) | The provider's login | The provider's; linking an existing account asks for its password (counted) | Level 1; the provider's `acr` and `amr` are not carried, its `auth_time` is, and a client's `max_age` goes on to it |
 | Registration (off by default) | Nothing yet | Optional human check | Starts at level 1 |
 | Credential reset (off by default) | The e-mail link, then the user's second factor if they have one | Second factor counted; optional human check | New password; the login continues |
-| Action links (e-mail) | The signed, single-use link | — | Execute-actions links sign nobody in |
+| Action links (e-mail) | The signed, single-use link | - | Execute-actions links sign nobody in |
 
 **Levels:**
 - **Where they come from:** `conditional-level-of-authentication` sub-flows grant them.
@@ -62,7 +62,7 @@ Refusals answer 429 with `Retry-After` ([m21](migration/m21-ha.md)).
 | JWT bearer (RFC 7523) | A trusted provider's assertion | Single-use unless the provider allows replays; linked, enabled users only | No `acr` |
 | Token exchange | An internal token of the realm | Confidential clients | The subject token's `acr` |
 | Impersonation | An admin with `impersonation` | Off unless the client and the endpoint allow it | No assurance |
-| UMA ticket | A permission ticket and the caller's token | — | The caller's |
+| UMA ticket | A permission ticket and the caller's token | - | The caller's |
 
 Not implemented, so not a way in:
 - the password grant;
