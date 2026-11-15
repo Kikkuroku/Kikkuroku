@@ -1,7 +1,7 @@
 ---
-title: "M23 — Keycloak compatibility profile (kc-admin-compat)"
+title: "M23 - Keycloak compatibility profile (kc-admin-compat)"
 sidebar:
-  label: "M23 — Keycloak compatibility profile"
+  label: "M23 - Keycloak compatibility profile"
   order: 23
 ---
 

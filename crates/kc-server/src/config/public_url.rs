@@ -2,6 +2,7 @@ use std::fmt;
 
 use kc_model::ValidationError;
 use kc_model::vocabulary::url_scheme;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -13,7 +14,7 @@ const ROOT_PATH: &str = "/";
 
 /// The URL clients reach the server at, issuers derive from: `http` or `https`, a host, an
 /// optional port and base path, no credentials, query or fragment. Written as `url` writes it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub struct PublicUrl {
     secure: bool,

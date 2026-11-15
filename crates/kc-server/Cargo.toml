@@ -30,7 +30,7 @@ kc-federation.workspace = true
 kc-federation-ldap.workspace = true
 kc-login.workspace = true
 kc-oidc.workspace = true
-kc-model.workspace = true
+kc-model = { workspace = true, features = ["openapi"] }
 kc-net = { workspace = true, features = ["reqwest"] }
 kc-saml.workspace = true
 kc-storage.workspace = true
@@ -48,6 +48,7 @@ opentelemetry-otlp = { workspace = true, optional = true }
 opentelemetry_sdk = { workspace = true, optional = true }
 reqwest.workspace = true
 serde.workspace = true
+schemars.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["fs", "io-std", "io-util"] }
 tokio-stream = { workspace = true, features = ["fs"] }

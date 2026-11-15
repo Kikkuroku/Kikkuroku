@@ -1,12 +1,13 @@
 use std::num::{NonZeroU64, NonZeroUsize};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::defaults;
 
 /// Password hashing (Argon2) in this process.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct PasswordHashingConfig {
     /// How many passwords are hashed or verified at once, each holding about 19 MiB while it
@@ -17,7 +18,7 @@ pub struct PasswordHashingConfig {
 /// Asking a Pwned Passwords range API whether new passwords appeared in breaches, for realms
 /// whose policy refuses them. Only the first five hexadecimal digits of a password's SHA-1
 /// leave the server (k-anonymity).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct BreachedPasswordsConfig {
     /// The range endpoint the prefix is appended to, e.g. a mirror's. Unset: the public API,

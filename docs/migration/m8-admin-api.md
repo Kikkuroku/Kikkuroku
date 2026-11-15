@@ -1,7 +1,7 @@
 ---
-title: "M8 — Admin API (kc-admin-api)"
+title: "M8 - Admin API (kc-admin-api)"
 sidebar:
-  label: "M8 — Admin API"
+  label: "M8 - Admin API"
   order: 8
 ---
 
@@ -88,8 +88,8 @@ tenant routes.
 | `PUT /users/{id}/execute-actions-email?client_id&redirect_uri&lifespan` (body: actions) | `POST /users/{id}/execute-actions-emails` (`{"actions", "clientId", "redirectUri"}`): the actions must be enabled required actions of the realm (field errors on `actions[i]`), the client's redirect URIs must contain `redirectUri`, and both are required; the link lives as long as `admin_issued` action tokens. The e-mail is queued in the outbox with the request and goes out once it committed (204); an `action` admin event on `users/{id}/execute-actions-emails` is recorded. Keycloak's `lifespan` override is not ported |
 | `PUT /users/{id}/send-verify-email?client_id&redirect_uri` | `POST /users/{id}/verification-emails` (`{"clientId"}`): the link verifies the address and ends on an info page; queued like execute-actions e-mails, with an `action` admin event on `users/{id}/verification-emails`; Keycloak's redirect after verification is not ported |
 | `POST /testSMTPConnection` (settings as a map, sent to the admin's address) | `POST /email-tests` (`{"to"}`): the realm's stored mail settings, sent at once; 204, or 502 (`bad_gateway`) with what the mail server said. A user without an address, or a realm without mail settings, is a 409 conflict (`error-no-email`, `error-undeliverable`) |
-| — | `POST /users/{id}/password/validate` (`{"password"}`): `{"violations": [...], "unchecked": [...]}` with the same field errors, nothing stored; needs `manage-users`. `unchecked` names the rules the check leaves undecided by Keycloak's policy ids: `notEmail` for an account without an address, and `passwordHistory`, which only setting the password checks (comparing the candidate with the stored hashes would tell whether it is one of them) |
-| — | `POST /settings/password-policy/validate` (`{"password", "username"?}`): the same answer for a login no account need have, e.g. before a registration; the login is not looked up, so the rules about it see `username` (blank: none, `notUsername` unchecked) and `notEmail` is unchecked; needs `query-users` |
+| - | `POST /users/{id}/password/validate` (`{"password"}`): `{"violations": [...], "unchecked": [...]}` with the same field errors, nothing stored; needs `manage-users`. `unchecked` names the rules the check leaves undecided by Keycloak's policy ids: `notEmail` for an account without an address, and `passwordHistory`, which only setting the password checks (comparing the candidate with the stored hashes would tell whether it is one of them) |
+| - | `POST /settings/password-policy/validate` (`{"password", "username"?}`): the same answer for a login no account need have, e.g. before a registration; the login is not looked up, so the rules about it see `username` (blank: none, `notUsername` unchecked) and `notEmail` is unchecked; needs `query-users` |
 | `credentials` with `secretData`/`credentialData` on user import | `PUT /users/{id}/password-hash` (`{"hash", "temporary"}`): a PHC hash one of the server's verifiers takes (built in: Argon2 with any parameters, PBKDF2-SHA-256/512; extensions may add others, m3-crypto.md), else `unsupportedPasswordHashMessage` on `hash` |
 
 Collection items, role mappings and memberships are added with `PUT` and removed with
@@ -110,7 +110,7 @@ revocation, enabled client and user, `revoked_before` of realm, client and user)
 
 Requests address a scope (`request::Scope`): one realm, a tenant as a whole for its realms, or
 the installation for its tenants (addressed through the system tenant only). Every scope goes
-through one pipeline — authenticate against the realms allowed to address it, open the
+through one pipeline - authenticate against the realms allowed to address it, open the
 tenant's transaction, load the scope, authorize the action on its target (`AdminTarget::Realm`,
 `AdminTarget::Tenant` or `AdminTarget::Installation`). Realm tokens never reach a tenant
 target, so a realm's own admins cannot create or delete realms, and only operators reach the

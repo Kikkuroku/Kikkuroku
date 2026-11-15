@@ -1,6 +1,6 @@
 ---
 title: How a login works
-description: One browser login with the authorization code flow, from the application’s redirect to the tokens — every step, the code that does it, and what it reads and writes.
+description: One browser login with the authorization code flow, from the application’s redirect to the tokens - every step, the code that does it, and what it reads and writes.
 ---
 
 import { Flow, FlowStep, Legend } from '@components';
@@ -45,8 +45,8 @@ sequenceDiagram
 
 ### Before every request: tenant, realm and keys
 
-Every request first finds its tenant — by the `/t/{tenant}` path segment or the host name, as
-`tenancy.resolution` says — then opens a database transaction bound to that tenant. In
+Every request first finds its tenant - by the `/t/{tenant}` path segment or the host name, as
+`tenancy.resolution` says - then opens a database transaction bound to that tenant. In
 PostgreSQL the transaction sets `kc.tenant_id`, and row-level security hides every other
 tenant’s rows from it. Then it looks up the realm by name and loads the realm’s signing keys.
 All three lookups normally come from the cache.
@@ -71,7 +71,7 @@ All three lookups normally come from the cache.
 	</FlowStep>
 	<FlowStep n={2} title="Your application redirects to Kikkuroku">
 		It sends the browser to the realm’s authorization endpoint with its `client_id`, the
-		`redirect_uri` to come back to, a random `state`, and a PKCE `code_challenge` — the SHA-256
+		`redirect_uri` to come back to, a random `state`, and a PKCE `code_challenge` - the SHA-256
 		of a secret `code_verifier` it keeps for step 11.
 	</FlowStep>
 	<FlowStep
@@ -90,7 +90,7 @@ All three lookups normally come from the cache.
 		n={4}
 		title="It creates an authentication session"
 		writes={['authentication_sessions']}
-		reads={['user_sessions — is the browser signed in already?']}
+		reads={['user_sessions - is the browser signed in already?']}
 		code={['crates/kc-login/src/service/begin.rs', 'crates/kc-login/src/service/browser.rs', 'crates/kc-model/src/authentication_session/mod.rs']}
 	>
 		The authentication session holds the application’s request and how far the login has come.
@@ -124,17 +124,17 @@ All three lookups normally come from the cache.
 		the request came from Kikkuroku’s own pages (`Origin`, or `Sec-Fetch-Site`);
 		the hash of the browser’s `KC_BINDING` matches the session;
 		and the `form_token` is the one issued for this session and this step.
-		A stale token — from the back button or a second tab — shows the current page again.
+		A stale token - from the back button or a second tab - shows the current page again.
 	</FlowStep>
 	<FlowStep
 		n={7}
 		title="The authentication flow checks the password"
 		reads={['login_failures', 'credentials']}
 		cached={['user by username', 'the browser flow']}
-		writes={['login_failures — on a wrong password']}
+		writes={['login_failures - on a wrong password']}
 		code={['crates/kc-authn/src/engine/mod.rs', 'crates/kc-authn/src/builtin/password.rs', 'crates/kc-authn/src/builtin/password_check.rs', 'crates/kc-authn/src/builtin/failures.rs']}
 	>
-		The realm’s browser flow runs its steps in order — see [the flow engine](#inside-the-flow)
+		The realm’s browser flow runs its steps in order - see [the flow engine](#inside-the-flow)
 		below. For a password, Kikkuroku first looks at the user’s login failures: a locked-out user
 		gets the same answer as a wrong password, after the same amount of work, so an attacker
 		cannot tell the two apart. The Argon2 check runs on a separate thread pool, so it never
@@ -143,7 +143,7 @@ All three lookups normally come from the cache.
 	<FlowStep
 		n={8}
 		title="The login succeeds: sessions and a one-time code"
-		writes={['user_sessions', 'client_sessions', 'single_use_entries — the code', 'login_events', 'outgoing_events']}
+		writes={['user_sessions', 'client_sessions', 'single_use_entries - the code', 'login_events', 'outgoing_events']}
 		events={['LOGIN']}
 		code={['crates/kc-login/src/service/finish.rs', 'crates/kc-oidc/src/authorize/complete.rs', 'crates/kc-oidc/src/grant/authorization_code/record.rs', 'crates/kc-core/src/events.rs']}
 	>
@@ -180,13 +180,13 @@ All three lookups normally come from the cache.
 		code={['crates/kc-server/src/routes/oidc/token.rs', 'crates/kc-oidc/src/client_auth/mod.rs']}
 	>
 		A confidential client proves who it is with its secret, a signed JWT or its TLS
-		certificate; a public client only names itself — PKCE protects it instead. It sends the
+		certificate; a public client only names itself - PKCE protects it instead. It sends the
 		`code` and the original `code_verifier`.
 	</FlowStep>
 	<FlowStep
 		n={12}
 		title="Kikkuroku takes the code, once"
-		reads={['single_use_entries — deleted as it is read', 'user_sessions', 'client_sessions']}
+		reads={['single_use_entries - deleted as it is read', 'user_sessions', 'client_sessions']}
 		cached={['user', 'roles and groups']}
 		code={['crates/kc-oidc/src/grant/authorization_code/mod.rs', 'crates/kc-oidc/src/grant/authorization_code/pkce.rs', 'crates/kc-oidc/src/grant/pipeline.rs']}
 	>
@@ -198,7 +198,7 @@ All three lookups normally come from the cache.
 	<FlowStep
 		n={13}
 		title="Tokens are issued"
-		writes={['client_sessions — the refresh token family']}
+		writes={['client_sessions - the refresh token family']}
 		code={['crates/kc-oidc/src/issue/mod.rs', 'crates/kc-oidc/src/issue/tokens.rs']}
 	>
 		The **access token** and **ID token** are signed with the realm’s key for the client’s
@@ -215,7 +215,7 @@ All three lookups normally come from the cache.
 ## Inside the flow
 
 The login form is not hard-wired: the realm’s **browser flow** decides what to ask. The built-in
-flow looks like this; administrators can change it per realm or per client — for example turn on
+flow looks like this; administrators can change it per realm or per client - for example turn on
 WebAuthn security keys or recovery codes as second factors, which are off in the built-in flow.
 
 ```mermaid
@@ -232,7 +232,7 @@ flowchart TB
     broker --> actions["Required actions"]
     actions --> consent{{"Consent needed?"}}
     consent -- "yes" --> ask["Consent page"] --> done
-    consent -- "no" --> done(["Code issued — step 8"])
+    consent -- "no" --> done(["Code issued - step 8"])
 ```
 
 - **Signed in already?** The cookie step: a valid `KC_IDENTITY` ends the flow at once.
@@ -243,7 +243,7 @@ flowchart TB
 - **Required actions** are what the user must do before going on: update a temporary password,
   verify the e-mail address, set up OTP, accept the terms.
 
-Every page the flow shows is one round of steps 5–7: the authentication session is updated (its
+Every page the flow shows is one round of steps 5-7: the authentication session is updated (its
 version goes up by one, which invalidates the previous `form_token`) and the browser gets the
 next page.
 
@@ -265,8 +265,8 @@ sequenceDiagram
     kk-->>user: Redirect with the code
 ```
 
-When the application asks for more — `prompt=login`, a `max_age` that has passed, or a higher
-level of authentication (step-up) — the flow asks again for what is missing, and the session
+When the application asks for more - `prompt=login`, a `max_age` that has passed, or a higher
+level of authentication (step-up) - the flow asks again for what is missing, and the session
 gets a new secret, so `KC_IDENTITY` changes.
 
 ## The cookies
@@ -291,8 +291,8 @@ name they are `__Host-` cookies named after the realm (`__Host-KC_IDENTITY-main`
 | The form comes from another browser | Refused; the server logs `foreign_browser`. |
 | The `form_token` was forged | Refused; the server logs `forged_form`. |
 | The password is wrong | The same page again with “Invalid username or password”. With the realm’s brute-force protection on (it is off in new realms), failures are counted and after the limit the user is locked out for a while, or for good. |
-| The code is used twice | The second request fails, and the refresh tokens issued for the first are revoked — the code may have been stolen. |
-| The `code_verifier` does not match | Refused with `invalid_grant`. Nothing the request did is kept, so the code stays unused until it expires — useless without the right verifier. |
+| The code is used twice | The second request fails, and the refresh tokens issued for the first are revoked - the code may have been stolen. |
+| The `code_verifier` does not match | Refused with `invalid_grant`. Nothing the request did is kept, so the code stays unused until it expires - useless without the right verifier. |
 
 ## What was cached, what was not
 
@@ -302,12 +302,12 @@ name they are `__Host-` cookies named after the realm (`__Host-KC_IDENTITY-main`
 | The user, their roles and groups | Cache (users, up to 30 seconds stale only if a change notice was lost) |
 | Authentication session, user session, client session | PostgreSQL, always |
 | Login failures, credentials, consents | PostgreSQL, always |
-| The authorization code | PostgreSQL, always — taken and deleted in one statement |
+| The authorization code | PostgreSQL, always - taken and deleted in one statement |
 
-A login writes nothing that is cached, unless it changes the user — a lockout, a completed
+A login writes nothing that is cached, unless it changes the user - a lockout, a completed
 required action, a rehashed password. Those raise the epoch of the realm’s users on every
 instance.
 
 The details, and how they differ from Keycloak, are in
-[M7 — browser login](../migration/m7-browser-login.md),
-[M6 — OAuth 2.1 / OpenID Connect](../migration/m6-oidc.md) and [Sessions](../sessions.md).
+[M7 - browser login](../migration/m7-browser-login.md),
+[M6 - OAuth 2.1 / OpenID Connect](../migration/m6-oidc.md) and [Sessions](../sessions.md).

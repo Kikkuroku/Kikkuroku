@@ -1,17 +1,21 @@
 use kc_model::{DomainName, RealmName, Tenant, TenantAddress, TenantName};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::config::PublicUrl;
 use crate::paths::{REALMS_SEGMENT, TENANT_SCOPE, TENANT_SEGMENT, TENANT_VARIABLE, separator};
 
 /// How a request names its tenant.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 pub enum TenantResolution {
     /// `/t/{tenant}/realms/{realm}/...`
     Path,
     /// `{tenant}.{domain}/realms/{realm}/...`
-    Host { domain: DomainName },
+    Host {
+        /// The domain tenants are subdomains of, e.g. `id.example.com`.
+        domain: DomainName,
+    },
 }
 
 impl TenantResolution {

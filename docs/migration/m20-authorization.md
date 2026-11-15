@@ -1,7 +1,7 @@
 ---
-title: "M20 — Authorization Services (reduced)"
+title: "M20 - Authorization Services (reduced)"
 sidebar:
-  label: "M20 — Authorization Services"
+  label: "M20 - Authorization Services"
   order: 20
 ---
 

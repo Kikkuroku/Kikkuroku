@@ -21,7 +21,7 @@ use crate::state::AppState;
 use crate::telemetry;
 
 /// A request addressed to an enabled realm of an enabled tenant, with a transaction bound to
-/// that tenant — the per-request context (Keycloak's `KeycloakSession`).
+/// that tenant - the per-request context (Keycloak's `KeycloakSession`).
 pub struct RealmRequest {
     pub(crate) tenant: Tenant,
     pub(crate) realm: Realm,

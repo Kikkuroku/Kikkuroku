@@ -1,0 +1,85 @@
+---
+// Every setting of the server, generated from the schema `kc-server config-schema` prints, so the
+// reference cannot leave a setting out or show a default the code does not have.
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+import schema from '../../../../docs/reference/configuration.schema.json';
+import ConfigEntry from '../../components/ConfigEntry.astro';
+import { described, sectionsOf, type Schema } from '../../lib/configuration';
+
+// Sections in the order an installation meets them: listening, tenants and storage first.
+const ORDER = [
+	'http', 'management', 'tenancy', 'storage', 'cache', 'bootstrap', 'import', 'log', 'telemetry',
+	'health', 'shutdown', 'jobs', 'limits', 'outbound', 'brokering', 'client_jwks',
+	'backchannel_logout', 'authentication_channel', 'client_certificates', 'smtp_tokens',
+	'event_webhook', 'password_hashing', 'breached_passwords', 'malware_scanning', 'admin',
+	'account', 'impersonation', 'theme', 'components',
+];
+const rank = (path: string[]) => {
+	const index = ORDER.indexOf(path[0] ?? '');
+	return index < 0 ? ORDER.length : index;
+};
+const sections = sectionsOf(schema as Schema).toSorted((a, b) => rank(a.path) - rank(b.path));
+const nameOf = (path: string[]) => path.join('.') || 'Other settings';
+const headings = sections.map((section) => ({
+	depth: 2,
+	slug: `section-${section.path.join('.') || 'other'}`,
+	text: nameOf(section.path),
+}));
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+
+<StarlightPage
+	frontmatter={{
+		title: 'Configuration reference',
+		description: 'Every setting of the server: what it does, its type, its default and its environment variable.',
+	}}
+	headings={headings}
+>
+	<p>
+		Every setting the server reads, generated from the code: a setting cannot be missing here,
+		and every default is the one the server uses. How the configuration is read, and how to
+		write it, is in <a href={`${base}start/configuration/`}>Configuration</a>.
+	</p>
+
+	<Aside type="tip" title="Reading an entry">
+		<code>http.bind</code> is the setting <code>bind</code> in the <code>[http]</code> table of the
+		configuration file, or the environment variable <code>KC_HTTP__BIND</code>. Settings marked
+		<strong>secret</strong> also take <code>file:/path</code> or <code>env:VARIABLE</code> instead of
+		the value. Tables marked <strong>off unless set</strong> turn a feature on by being there.
+	</Aside>
+
+	{
+		sections.map((section, index) => (
+			<section class="config-section">
+				<h2 id={headings[index]?.slug}>
+					{section.path.length > 0 ? <code>{nameOf(section.path)}</code> : nameOf(section.path)}
+				</h2>
+				{section.description && <p class="lead" set:html={described(section.description)} />}
+				{section.offByDefault && (
+					<p class="state">Off unless the configuration has this table.</p>
+				)}
+				<ConfigEntry entry={{ ...section, path: [], description: '' }} />
+			</section>
+		))
+	}
+</StarlightPage>
+
+<style>
+	.config-section h2 code {
+		font-size: inherit;
+		background: none;
+		padding: 0;
+	}
+
+	.lead {
+		color: var(--sl-color-gray-2);
+		font-size: var(--sl-text-lg);
+	}
+
+	.state {
+		color: var(--sl-color-gray-3);
+		font-size: var(--sl-text-sm);
+	}
+</style>

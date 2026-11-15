@@ -11,7 +11,7 @@ use crate::provider::{Condition, StepContext};
 use crate::vocabulary::note;
 
 /// Matches when one of the user's values of the attribute is the expected value, or matches it
-/// as a whole with `regex` — or, with `negate`, when none does.
+/// as a whole with `regex` - or, with `negate`, when none does.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UserAttribute;
 

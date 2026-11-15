@@ -1,11 +1,13 @@
 use std::num::{NonZeroU32, NonZeroU64};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::defaults;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Talking to identity providers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct BrokeringConfig {
     /// Allows `http` URLs of providers besides `https` (for development).
@@ -38,13 +40,18 @@ impl BrokeringConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Fetching the JWK Sets clients publish at their `jwks_uri`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ClientJwksConfig {
     /// Allows `http` URLs besides `https` (for development).
     pub allow_http: bool,
+    /// Per request.
     pub timeout_secs: NonZeroU64,
+    /// Largest answer read.
     pub max_bytes: usize,
+    /// JWK Sets kept, by URL.
     pub cache_entries: u64,
+    /// Seconds a fetched JWK Set is used before it is fetched again.
     pub cache_ttl_secs: u64,
     /// Minimum time between refetches for unknown key ids.
     pub min_refresh_interval_secs: u64,
@@ -63,7 +70,9 @@ impl Default for ClientJwksConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Delivering logout tokens to clients' back-channel logout URIs, and pings to their CIBA
+/// notification endpoints.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BackchannelLogoutConfig {
     /// Allows `http` logout URLs besides `https` (for development).
     pub allow_http: bool,
@@ -87,7 +96,8 @@ impl Default for BackchannelLogoutConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Getting access tokens for mail servers that sign in with OAuth (`XOAUTH2`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct SmtpTokensConfig {
     /// Allows `http` token URLs besides `https` (for development).
@@ -112,8 +122,9 @@ impl Default for SmtpTokensConfig {
 }
 
 /// Where backchannel authentication requests are posted for the users' authentication devices.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AuthenticationChannelConfig {
+    /// Where the requests are posted.
     pub url: Url,
     /// Allows an `http` URL besides `https` (for development).
     #[serde(default)]

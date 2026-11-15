@@ -1,7 +1,7 @@
 ---
-title: "M13 — WebAuthn, passkeys and recovery codes (kc-crypto, kc-authn, kc-theme)"
+title: "M13 - WebAuthn, passkeys and recovery codes (kc-crypto, kc-authn, kc-theme)"
 sidebar:
-  label: "M13 — WebAuthn, passkeys and recovery codes"
+  label: "M13 - WebAuthn, passkeys and recovery codes"
   order: 13
 ---
 

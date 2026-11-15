@@ -1,12 +1,16 @@
 use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::defaults;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The background jobs. Instances share them through the database: none of them is special.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct JobsConfig {
+    /// Seconds between purges of what has expired: sessions, codes, login failures, and events
+    /// past their realm's retention.
     pub purge_interval_secs: NonZeroU64,
     /// Seconds between looks for user federation providers due for a sync.
     pub federation_sync_interval_secs: NonZeroU64,
@@ -28,7 +32,7 @@ impl Default for JobsConfig {
 }
 
 /// How an outbox job delivers what is queued.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct OutboxConfig {
     /// Seconds between rounds when no request wakes the job earlier.
@@ -42,6 +46,7 @@ pub struct OutboxConfig {
     /// Wait before the first retry; every further retry waits twice as long. An entry still
     /// being delivered is due again after it, so it exceeds the time a delivery may take.
     pub backoff_secs: u64,
+    /// The longest wait between two attempts.
     pub max_backoff_secs: u64,
 }
 

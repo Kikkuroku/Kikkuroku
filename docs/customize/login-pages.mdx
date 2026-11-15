@@ -1,0 +1,232 @@
+---
+title: Login pages and themes
+description: How the login pages look, how a realm or an organization gives them its brand without writing code, and how the operator changes any page for every realm.
+---
+
+import { Aside, Gallery, Steps, TabItem, Tabs } from '@components';
+import split from '../images/login/split.webp';
+import centered from '../images/login/centered.webp';
+import minimal from '../images/login/minimal.webp';
+import background from '../images/login/background.webp';
+import mobile from '../images/login/mobile.webp';
+import operator from '../images/login/operator.webp';
+
+The pages users see while signing in (the login form, one-time codes, passkeys, consent,
+password changes, errors) come with Kikkuroku: no theme to install, light and dark, in English
+and Polish. Their look can change at three levels:
+
+| Who | Changes | How |
+|---|---|---|
+| A realm's administrators | Layout, colour, logo and a picture for the panel | The admin API, no code |
+| An organization's administrators | The same, for their own users | The admin API, no code |
+| The server's operator | Any page or the stylesheet, for every realm | Files in a directory |
+
+## Four layouts
+
+Every screenshot below is the same realm, with only `layout` and `seed` changed. The palette of
+every page (buttons, fields, the panel) is computed from that one colour.
+
+<Gallery
+	items={[
+		{ src: split, alt: 'The login form beside a blue panel with the realm name', caption: '<code>split</code> (default): the form beside the panel' },
+		{ src: centered, alt: 'The login form on a card on a teal background', caption: '<code>centered</code>, seed <code>#0f766e</code>: a card on the panel colour' },
+		{ src: background, alt: 'The login form on a card over a violet picture', caption: '<code>background</code>, seed <code>#5b4bc4</code>: a card over the panel picture' },
+		{ src: minimal, alt: 'The login form alone on a pale green page', caption: '<code>minimal</code>, seed <code>#2f7d5b</code>: the form alone' },
+	]}
+/>
+
+On a phone the panel of `split` becomes a band above the form:
+
+<Gallery
+	items={[{ src: mobile, alt: 'The split layout on a phone, the panel as a band above the form', caption: '<code>split</code> on a phone', narrow: true }]}
+/>
+
+## Branding a realm
+
+A realm's look is four settings, nothing that can run code: the operator stays in control of
+what the pages do, and realm administrators cannot break them.
+
+<Steps>
+
+1. Get an admin token (any way you call the admin API), then choose a layout and a colour:
+
+   ```sh
+   curl -X PUT https://id.example.com/t/acme/admin/v1/realms/main/settings/theme \
+     -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+     -d '{"layout": "centered", "seed": "#0f766e"}'
+   ```
+
+   `layout` is `split`, `centered`, `background` or `minimal`; `seed` is `#` and six hexadecimal
+   digits. Leave `seed` out to keep the built-in blue.
+
+2. Upload a logo, shown in place of the realm's name:
+
+   ```sh
+   curl -X PUT https://id.example.com/t/acme/admin/v1/realms/main/settings/theme/logo \
+     -H "Authorization: Bearer $TOKEN" -H 'Content-Type: image/svg+xml' \
+     --data-binary @logo.svg
+   ```
+
+3. Optionally, a picture for the panel, in place of the palette's gradient:
+
+   ```sh
+   curl -X PUT https://id.example.com/t/acme/admin/v1/realms/main/settings/theme/panel \
+     -H "Authorization: Bearer $TOKEN" -H 'Content-Type: image/webp' \
+     --data-binary @panel.webp
+   ```
+
+</Steps>
+
+The next page a user opens shows the change, on every instance. Images are PNG, JPEG, WebP or
+SVG of at most 2 MiB; `DELETE` on the same path removes one.
+
+<Aside type="note" title="What SVG may hold">
+	An SVG logo has to be a drawing: shapes, text, gradients and styles. Scripts, links,
+	embedded images and references to other files are refused, so a logo cannot run code in the
+	login page. With [malware scanning](/reference/configuration/#section-malware_scanning)
+	configured, every upload is scanned before it is stored.
+</Aside>
+
+### Per organization
+
+Organizations (your customers inside one realm) have the same four settings at
+`…/organizations/{id}/theme`. What an organization leaves out is the realm's, so a customer's
+users see its logo and colour while everything else stays the realm's. An organization's own
+administrators may change its theme, and no other organization's.
+
+## Texts and languages
+
+The pages speak English and Polish. A realm overrides any text in any language it supports,
+for example the title of the login form:
+
+```sh
+curl -X PUT https://id.example.com/t/acme/admin/v1/realms/main/localization/en/loginTitle \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"text": "Sign in to Acme"}'
+```
+
+A page picks its language in this order: the language chosen on the page, the user's `locale`
+attribute once the login knows the user, the application's `ui_locales`, the language chosen
+earlier in the browser, then the browser's `Accept-Language`, and finally the realm's default.
+When a realm supports several languages, the pages show a switcher.
+
+## Changing the pages themselves
+
+The operator can change any page, for every realm at once: add a link to the help desk, a
+footer with legal notices, a different font. Pages are [Jinja](https://jinja.palletsprojects.com/)
+templates; the stylesheet is plain CSS.
+
+<Steps>
+
+1. List the files of the built-in theme:
+
+   ```sh
+   kc-server theme list
+   ```
+
+   `templates/` holds one template per page (`login.html`, `otp.html`, `consent.html`…),
+   `base.html` the layout around every page and `macros.html` the pieces pages share;
+   `static/` holds `login.css` and the passkey script.
+
+2. Copy the files you want to change into your theme directory:
+
+   ```sh
+   kc-server theme eject templates/login.html --directory /etc/kikkuroku/theme
+   ```
+
+   Only the files in the directory replace the built-in ones; the others stay as they are, and
+   keep improving with each release.
+
+3. Edit them. Here, a help link under the login form:
+
+   ```diff
+    {{ flow_links(links) }}
+   +<p class="help">Trouble signing in? <a href="https://it.example.com/help">Ask the help desk</a></p>
+    {{ passkey_autofill(page.passkey) }}
+   ```
+
+4. Point the server at the directory:
+
+   ```toml
+   [theme]
+   directory = "/etc/kikkuroku/theme"
+   ```
+
+</Steps>
+
+<Gallery
+	items={[{ src: operator, alt: 'The login form with a help desk link under the sign-in button', caption: 'The edited <code>login.html</code>: every realm shows the help link', wide: true }]}
+/>
+
+The server reads the directory again every two seconds (`theme.reload_interval_secs`), so edits
+show without a restart. A template that does not parse is logged, and the last good theme stays;
+at startup it stops the server, so a broken theme never goes live unnoticed.
+
+<Tabs>
+	<TabItem label="Kubernetes">
+		Mount one ConfigMap per folder, without `subPath`, so changes reach running pods:
+
+		```yaml
+		config:
+		  theme:
+		    directory: /theme
+		extraVolumes:
+		  - name: theme-templates
+		    configMap:
+		      name: kikkuroku-theme-templates
+		  - name: theme-static
+		    configMap:
+		      name: kikkuroku-theme-static
+		extraVolumeMounts:
+		  - name: theme-templates
+		    mountPath: /theme/templates
+		    readOnly: true
+		  - name: theme-static
+		    mountPath: /theme/static
+		    readOnly: true
+		```
+	</TabItem>
+	<TabItem label="Virtual machines">
+		Put the directory on every instance, and the same files on each: instances read their own
+		copy.
+
+		```toml
+		[theme]
+		directory = "/etc/kikkuroku/theme"
+		```
+	</TabItem>
+</Tabs>
+
+### Re-branding with CSS only
+
+The stylesheet keeps every design value in custom properties (`--kc-*`) in cascade layers, so
+yours win without fighting selectors. To change the colour of every realm that sets none, eject
+`static/login.css` and add at its end:
+
+```css
+@layer kc.tokens {
+	:root {
+		--kc-seed: #0f766e;
+	}
+}
+```
+
+In the theme's own layer, the new colour still gives way to a realm's `seed`. Outside any layer
+it would win over every realm's.
+
+## How a page is put together
+
+```mermaid
+flowchart LR
+    request(["A login request"]) --> page["The page to show<br/><small>login, OTP, consent…</small>"]
+    page --> template["Its template<br/><small>the operator's file,<br/>else the built-in one</small>"]
+    realm["Realm and organization<br/>settings<br/><small>layout, seed, images</small>"] --> html
+    texts["Texts<br/><small>the realm's, else the<br/>built-in English or Polish</small>"] --> html
+    template --> html["The HTML page<br/><small>with a fresh nonce<br/>for its scripts</small>"]
+```
+
+The realm's colour becomes a small stylesheet of its own and its images are served by the realm
+itself, so login pages load nothing from other sites and the page's security policy stays
+strict. The details, and how this differs from Keycloak's FreeMarker themes, are in
+[M7 - browser login](../migration/m7-browser-login.md) and
+[M15 - organizations](../migration/m15-organizations.md).

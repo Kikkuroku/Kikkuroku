@@ -1,7 +1,7 @@
 ---
-title: "M17 — client registration, client policies & FAPI 2.0"
+title: "M17 - client registration, client policies & FAPI 2.0"
 sidebar:
-  label: "M17 — Client registration, client policies & FAPI 2.0"
+  label: "M17 - Client registration, client policies & FAPI 2.0"
   order: 17
 ---
 
@@ -321,7 +321,7 @@ sidebar:
 | `X509ClientCertificateLookup` providers (`default`, `haproxy`, `apache`, `nginx`, `envoy`, `rfc9440`) | `[client_certificates]`: `header = "rfc9440"` (`Client-Cert`, `Client-Cert-Chain`) or `"nginx"` (`ssl-client-cert`, URL-encoded PEM), honoured only from the trusted proxies (`http.proxies.trusted`, [m21-ha.md](m21-ha.md#client-addresses-behind-proxies)) |
 | TLS terminated by Keycloak with a truststore | not ported: the server terminates no TLS; a proxy passes the certificate on |
 | `client-x509` authenticator with `x509.subjectdn` (a regular expression) | `tls_client_auth` with one exact `CertificateIdentity`: the subject DN (compared attribute by attribute) or one SAN (DNS, URI, IP, e-mail), as RFC 8705 section 2.1.2 defines |
-| — | `self_signed_tls_client_auth`: the certificate is one in the `x5c` of the client's keys (`jwks` or `jwks_uri`) |
+| - | `self_signed_tls_client_auth`: the certificate is one in the `x5c` of the client's keys (`jwks` or `jwks_uri`) |
 | client attribute `tls.client.certificate.bound.access.tokens` | `OidcSettings::certificate_binding` (`disabled`, `required`); admin API `requireCertificateBinding` |
 
 - **Chain verification:** with `trust_anchors` (a PEM file) a `tls_client_auth` certificate must

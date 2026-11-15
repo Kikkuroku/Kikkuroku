@@ -1,7 +1,7 @@
 ---
-title: "M4 — runtime & server (kc-server)"
+title: "M4 - runtime & server (kc-server)"
 sidebar:
-  label: "M4 — Runtime & server"
+  label: "M4 - Runtime & server"
   order: 4
 ---
 
@@ -21,7 +21,7 @@ sidebar:
 
 Notes:
 
-- Unknown, invalid or disabled tenants and realms all answer `404 not_found` — responses do not
+- Unknown, invalid or disabled tenants and realms all answer `404 not_found` - responses do not
   reveal whether a tenant exists.
 - Issuer URLs follow the resolution mode (`TenantResolution::issuer`), unless the tenant has a
   canonical domain: then every issuer of the tenant is `{scheme}://{canonical}{port}/realms/{realm}`

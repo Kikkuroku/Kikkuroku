@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,6 +11,15 @@ import { repository } from './src/site.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const base = process.env.SITE_BASE ?? '/';
+
+// The notes on Keycloak by milestone, M1 to M24: Starlight's `autogenerate` only looks inside
+// src/content/docs, and the pages live in the repository's docs/.
+const milestone = (name) => Number(/^m(\d+)-/.exec(name)?.[1] ?? 0);
+const keycloakNotes = readdirSync(path.join(root, 'docs', 'migration'))
+	.filter((file) => /^m\d+-.+\.md$/.test(file))
+	.map((file) => file.replace(/\.md$/, ''))
+	.sort((a, b) => milestone(a) - milestone(b) || a.localeCompare(b))
+	.map((name) => `migration/${name}`);
 
 export default defineConfig({
 	site: process.env.SITE_URL,
@@ -51,6 +61,14 @@ export default defineConfig({
 			sidebar: [
 				{ label: 'Start here', items: ['start/overview', 'start/concepts'] },
 				{
+					label: 'Set up',
+					items: [
+						'start/configuration',
+						'start/features',
+						{ label: 'Configuration reference', link: '/reference/configuration/' },
+					],
+				},
+				{
 					label: 'How it works',
 					items: ['how-it-works/browser-login', 'how-it-works/data-and-caching'],
 				},
@@ -65,7 +83,7 @@ export default defineConfig({
 						'data-protection',
 					],
 				},
-				{ label: 'Extending', items: ['extensions'] },
+				{ label: 'Customize', items: ['customize/login-pages', 'extensions'] },
 				{ label: 'Applications', items: ['migrating-applications'] },
 				{
 					label: 'Security',
@@ -74,9 +92,15 @@ export default defineConfig({
 				{
 					label: 'Differences to Keycloak',
 					collapsed: true,
-					items: [{ autogenerate: { directory: 'migration' } }],
+					items: ['migration', ...keycloakNotes],
 				},
-				{ label: 'Reference', items: ['reference/api'] },
+				{
+					label: 'Reference',
+					items: [
+						{ label: 'Configuration', link: '/reference/configuration/' },
+						'reference/api',
+					],
+				},
 			],
 		}),
 	],

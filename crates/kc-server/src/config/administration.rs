@@ -1,13 +1,14 @@
 use std::path::PathBuf;
 
 use kc_model::{ClientIdentifier, ProvidedSecret, Secret, Username};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{defaults, reference};
 
 /// What the server publishes about its admin API, nothing by default, and how large the
 /// documents it imports may be.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct AdminConfig {
     /// Serve the admin API's OpenAPI document at `/admin/v1/openapi.json` and the JSON Schema of
@@ -30,7 +31,8 @@ impl Default for AdminConfig {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// The account API, where users manage their own account.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct AccountConfig {
     /// Serve the account API's OpenAPI document at `/account/v1/openapi.json`.
@@ -38,10 +40,13 @@ pub struct AccountConfig {
 }
 
 /// An initial administrator, created in the system tenant's `master` realm when missing.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BootstrapConfig {
+    /// The initial administrator's username.
     pub admin_username: Option<Username>,
+    /// The initial administrator's password.
     #[serde(default, deserialize_with = "reference::optional_secret")]
+    #[schemars(extend("x-secret" = true))]
     pub admin_password: Option<Secret>,
     /// A confidential client whose service account holds `realm-admin`, for automation through
     /// the client credentials grant.
@@ -49,25 +54,29 @@ pub struct BootstrapConfig {
 }
 
 /// The bootstrap admin client.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AdminClientConfig {
+    /// The client's `client_id`.
     pub client_id: ClientIdentifier,
+    /// The client's secret, at least 32 characters.
     #[serde(deserialize_with = "reference::secret")]
+    #[schemars(extend("x-secret" = true))]
     pub secret: ProvidedSecret,
 }
 
 /// Realm documents imported at startup, before serving.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct ImportConfig {
     /// One directory per tenant, named like the tenant, holding realm documents (`*.json`,
-    /// `*.yaml`, `*.yml`); `None` imports nothing.
+    /// `*.yaml`, `*.yml`); unset, nothing is imported.
     pub directory: Option<PathBuf>,
+    /// What happens to the realms of the documents that exist already.
     pub existing: ExistingRealms,
 }
 
 /// What a startup import does with the realms of its documents that exist already.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ExistingRealms {
     /// Leaves them as they are, so restarts change nothing.

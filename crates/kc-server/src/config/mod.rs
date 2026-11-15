@@ -15,6 +15,7 @@ mod outbound;
 mod passwords;
 mod public_url;
 mod reference;
+mod schema;
 mod storage;
 mod telemetry;
 #[cfg(test)]
@@ -31,6 +32,7 @@ use std::path::{Path, PathBuf};
 use figment::Figment;
 use figment::providers::{Env, Format, Json, Serialized, Toml};
 use kc_model::TenantLimits;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub use self::administration::{
@@ -61,6 +63,7 @@ pub use self::passwords::{BreachedPasswordsConfig, PasswordHashingConfig};
 pub use self::public_url::PublicUrl;
 #[cfg(feature = "wasm")]
 pub(crate) use self::reference::resolve as resolve_reference;
+pub use self::schema::schema;
 pub use self::storage::{CacheConfig, CacheInvalidation, Migrations, PoolConfig, StorageConfig};
 pub use self::telemetry::{LogConfig, LogFormat, SampleRatio, TelemetryConfig};
 pub use self::theme::ThemeConfig;
@@ -87,57 +90,77 @@ mod source {
 /// Secret settings (the database URL, the bootstrap password and client secret, the webhook
 /// secret) may instead name a file (`file:/run/secrets/db-url`) or an environment variable
 /// (`env:DATABASE_URL`) holding the value.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct ServerConfig {
+    /// The public listener: login pages, the protocols' endpoints and the APIs.
     pub http: HttpConfig,
+    /// The management listener: health probes and metrics, kept off the public port.
     pub management: ManagementConfig,
+    /// How the server stops on `SIGTERM` or Ctrl-C.
     pub shutdown: ShutdownConfig,
+    /// How requests name their tenant.
     pub tenancy: TenancyConfig,
+    /// Where data is kept: `memory` (development) or `postgres`.
     pub storage: StorageConfig,
+    /// The cache each instance keeps of configuration and users.
     pub cache: Option<CacheConfig>,
+    /// The first administrator and an automation client, created when missing.
     pub bootstrap: BootstrapConfig,
+    /// The background jobs.
     pub jobs: JobsConfig,
+    /// How the instance watches its own health.
     pub health: HealthConfig,
+    /// What is logged, and how.
     pub log: LogConfig,
+    /// Traces and the labels of metrics.
     pub telemetry: TelemetryConfig,
-    /// Fetching of clients' `jwks_uri`; `None` accepts inline JWK Sets only.
+    /// Fetching of clients' `jwks_uri`; without it, only JWK Sets given inline are accepted.
     pub client_jwks: Option<ClientJwksConfig>,
     /// Delivery of logout tokens and backchannel authentication (CIBA) pings to clients;
-    /// `None` sends neither.
+    /// without it, neither is sent.
     pub backchannel_logout: Option<BackchannelLogoutConfig>,
-    /// Posting the events of realms that name the `webhook` sink; `None` leaves that
-    /// sink unknown.
+    /// Posting the events of realms that name the `webhook` sink; without it, that sink is
+    /// unknown.
     pub event_webhook: Option<WebhookConfig>,
-    /// Talking to identity providers; `None` turns brokering off.
+    /// Talking to identity providers; without it, brokering is off.
     pub brokering: Option<BrokeringConfig>,
-    /// Reaching users' authentication devices for backchannel authentication (CIBA); `None`
-    /// refuses such requests as unreachable.
+    /// Reaching users' authentication devices for backchannel authentication (CIBA); without it,
+    /// such requests are refused as unreachable.
     pub authentication_channel: Option<AuthenticationChannelConfig>,
-    /// Obtaining access tokens for SMTP's `XOAUTH2`; `None` leaves such mail settings unusable.
+    /// Obtaining access tokens for SMTP's `XOAUTH2`; without it, such mail settings cannot be
+    /// used.
     pub smtp_tokens: Option<SmtpTokensConfig>,
     /// A PEM file of certificate authorities SMTP servers are verified against besides the
     /// Mozilla root store, read at startup.
     pub smtp_trust_anchors: Option<PathBuf>,
     /// TLS client certificates passed on by a TLS-terminating proxy (RFC 8705 mutual TLS);
-    /// `None` takes none.
+    /// without it, none are taken.
     pub client_certificates: Option<ClientCertificateConfig>,
     /// The addresses requests on realms' behalf may go to.
     pub outbound: OutboundConfig,
+    /// The admin API.
     pub admin: AdminConfig,
+    /// The account API.
     pub account: AccountConfig,
+    /// Impersonating users.
     pub impersonation: ImpersonationConfig,
+    /// The login pages' theme.
     pub theme: ThemeConfig,
+    /// Hashing passwords.
     pub password_hashing: PasswordHashingConfig,
-    /// Where realms refusing breached passwords ask about them; `None` lets such passwords
-    /// through unchecked.
+    /// Where realms refusing breached passwords ask about them; without it, such passwords
+    /// pass unchecked.
     pub breached_passwords: Option<BreachedPasswordsConfig>,
-    /// What uploaded images and modules are scanned with; `None` stores them unscanned.
+    /// What uploaded images and modules are scanned with; without it, they are stored
+    /// unscanned.
     pub malware_scanning: Option<MalwareScanningConfig>,
     /// What every tenant may use unless its own limits, set through the admin API and applied
     /// at once on every instance, say otherwise; unset limits are unlimited.
     pub limits: TenantLimits,
+    /// Realm documents imported at startup.
     pub import: ImportConfig,
+    /// The operator's WebAssembly components.
     pub components: ComponentsConfig,
     /// The sections of extensions, compiled-in ones and components, by extension name.
     pub extensions: BTreeMap<String, serde_json::Value>,

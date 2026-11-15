@@ -3,6 +3,7 @@ use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::path::PathBuf;
 
 use kc_model::Secret;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{defaults, reference};
@@ -10,10 +11,10 @@ use super::{defaults, reference};
 /// The operator's WebAssembly components (server feature `wasm`): `<name>.wasm` files, each an
 /// extension named like its file, and components pulled by reference, each an extension named
 /// like its entry; configured in `[extensions.<name>]`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct ComponentsConfig {
-    /// `None` loads none.
+    /// The directory holding the `<name>.wasm` files; unset, none are loaded.
     pub directory: Option<PathBuf>,
     /// Components pulled from OCI registries at startup, by the extension each is (`_` standing
     /// for `-`): references pinned by the digest of their manifest, e.g.
@@ -48,12 +49,15 @@ pub struct ComponentsConfig {
 }
 
 /// A registry components are pulled from.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RegistryConfig {
     /// The host references name, with its port if it has one.
     pub host: String,
+    /// Who the server signs in as; anonymous when unset.
     pub username: Option<String>,
+    /// That user's password or token.
     #[serde(default, deserialize_with = "reference::optional_secret")]
+    #[schemars(extend("x-secret" = true))]
     pub password: Option<Secret>,
     /// Reached over `http`, e.g. a registry for development.
     #[serde(default)]
@@ -62,9 +66,10 @@ pub struct RegistryConfig {
 
 /// The components realms install: off unless enabled, run with tighter limits than the
 /// operator's.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct RealmComponentsConfig {
+    /// Lets realm administrators upload and install components through the admin API.
     pub enabled: bool,
     /// The largest module a realm may upload, in bytes.
     pub module_max_bytes: usize,

@@ -2,13 +2,14 @@ use std::fmt;
 use std::num::NonZeroU64;
 use std::path::PathBuf;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::defaults;
 
 /// A key of Google Cloud KMS, and how to reach it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct GcpKmsConfig {
     /// `projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>`.
     pub key: GcpKeyName,
@@ -16,6 +17,7 @@ pub struct GcpKmsConfig {
     /// by default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub endpoint: Option<Url>,
+    /// How the server gets access tokens.
     pub credentials: GcpCredentialsConfig,
     /// A PEM file of the authorities trusted for the endpoints' certificates besides the
     /// system's.
@@ -27,12 +29,15 @@ pub struct GcpKmsConfig {
 }
 
 /// Who calls KMS.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum GcpCredentialsConfig {
     /// The JSON key file of a service account: the server signs its requests for access tokens
     /// with the key and sends them to the file's `token_uri`.
-    ServiceAccount { key_file: PathBuf },
+    ServiceAccount {
+        /// The key file's path.
+        key_file: PathBuf,
+    },
     /// Access tokens of the metadata server of the instance or pod, as Compute Engine and GKE
     /// Workload Identity give them.
     Metadata {
@@ -48,7 +53,7 @@ const fn timeout_secs() -> NonZeroU64 {
 
 /// The resource name of a key of Cloud KMS: `projects/<project>/locations/<location>/
 /// keyRings/<ring>/cryptoKeys/<key>`, the names of ASCII letters, digits, `-` and `_`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub struct GcpKeyName(String);
 

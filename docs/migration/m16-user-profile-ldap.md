@@ -1,7 +1,7 @@
 ---
-title: "M16 — user profile & LDAP federation"
+title: "M16 - user profile & LDAP federation"
 sidebar:
-  label: "M16 — User profile & LDAP federation"
+  label: "M16 - User profile & LDAP federation"
   order: 16
 ---
 

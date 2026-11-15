@@ -1,7 +1,7 @@
 ---
-title: "M19 — SAML 2.0"
+title: "M19 - SAML 2.0"
 sidebar:
-  label: "M19 — SAML 2.0"
+  label: "M19 - SAML 2.0"
   order: 19
 ---
 

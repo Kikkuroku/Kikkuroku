@@ -2,30 +2,40 @@ use std::num::{NonZeroU32, NonZeroU64};
 use std::time::Duration;
 
 use kc_model::Secret;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::encryption::EncryptionConfig;
 use super::{defaults, reference};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Where the server keeps its data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StorageConfig {
+    /// In this process's memory, lost when it stops: for development and tests. Needs the
+    /// `memory` feature.
     Memory,
+    /// PostgreSQL, which any number of instances share. Needs the `postgres` feature.
     Postgres {
+        /// The connection URL, e.g.
+        /// `postgres://kikkuroku@db.example.com/kikkuroku?sslmode=verify-full`.
         #[serde(deserialize_with = "reference::secret")]
+        #[schemars(extend("x-secret" = true))]
         url: Secret,
-        /// Sealing the secrets rows hold; `None` stores them as they are.
+        /// Sealing the secrets rows hold; without it, they are stored as they are.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         encryption: Option<EncryptionConfig>,
+        /// The connections to the database.
         #[serde(default)]
         pool: PoolConfig,
+        /// What startup does with the database schema.
         #[serde(default)]
         migrations: Migrations,
     },
 }
 
 /// What startup does with the database schema.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Migrations {
     /// Applies the migrations of this build that are missing, one instance at a time.
@@ -38,14 +48,17 @@ pub enum Migrations {
 }
 
 /// The connections to PostgreSQL and the limits of their sessions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct PoolConfig {
+    /// Connections at most. Keep instances × (this + 1) below the database's
+    /// `max_connections`: each instance also holds one to hear cache invalidations.
     pub max_connections: NonZeroU32,
     /// Connections kept open while idle.
     pub min_connections: u32,
     /// Seconds a request waits for a connection before it is answered as unavailable (503).
     pub acquire_timeout_secs: NonZeroU64,
+    /// Seconds an idle connection is kept open.
     pub idle_timeout_secs: NonZeroU64,
     /// Seconds a connection lives at most, so the pool follows a failover.
     pub max_lifetime_secs: NonZeroU64,
@@ -94,15 +107,18 @@ impl PoolConfig {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// The cache each instance keeps of configuration and users, emptied wherever another
+/// instance changed them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct CacheConfig {
+    /// Entries kept, not bytes; the least recently used go first.
     pub max_entries: u64,
     /// Upper bound for staleness when an invalidation from another instance is lost.
     pub ttl_secs: u64,
     /// The same bound for users, their memberships and revocations.
     pub user_ttl_secs: u64,
-    /// Unset: the storage's own (see [`StorageConfig::invalidation`]).
+    /// Unset: `postgres` with the PostgreSQL storage, `local` with the memory storage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invalidation: Option<CacheInvalidation>,
 }
@@ -119,7 +135,7 @@ impl Default for CacheConfig {
 }
 
 /// How the instances sharing a storage tell each other about committed configuration changes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CacheInvalidation {
     /// Within this process only: a single instance.

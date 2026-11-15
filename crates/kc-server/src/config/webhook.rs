@@ -2,23 +2,28 @@ use std::fmt;
 use std::num::NonZeroU64;
 
 use kc_model::Secret;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::{defaults, reference};
 
 /// Where the `webhook` sink posts events, signed as Standard Webhooks.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WebhookConfig {
+    /// Where events are posted.
     pub url: Url,
+    /// The key events are signed with.
     #[serde(deserialize_with = "reference::secret")]
+    #[schemars(extend("x-secret" = true))]
     pub secret: WebhookSecret,
+    /// How each attempt is made.
     #[serde(default)]
     pub delivery: WebhookDeliveryConfig,
 }
 
 /// How one attempt posts an event; the event outbox job (`jobs.events`) retries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct WebhookDeliveryConfig {
     /// Allows an `http` URL besides `https` (for development).
@@ -38,7 +43,7 @@ impl Default for WebhookDeliveryConfig {
 
 /// The key events are signed with: `whsec_` and base64, as Standard Webhooks generate secrets,
 /// or any other text, whose bytes are the key. `Debug` is redacted.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub struct WebhookSecret {
     text: Secret,

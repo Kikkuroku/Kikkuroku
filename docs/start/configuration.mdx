@@ -1,0 +1,230 @@
+---
+title: Configuration
+description: Where the server reads its settings from, how to write them in a file or in environment variables, how to pass secrets, and ready-made setups.
+---
+
+import { Aside, Steps, TabItem, Tabs } from '@components';
+
+The server needs no configuration to start: every setting has a default, enough to try it on
+your machine. For anything else you set a handful of settings, in a file, in environment
+variables, or both. Every setting is listed in the
+[configuration reference](/reference/configuration/), with its type, its default and its
+environment variable.
+
+## Where settings come from
+
+```mermaid
+flowchart LR
+    defaults["Built-in defaults"] --> file["The file named by<br/><code>KC_CONFIG</code>"]
+    file --> env["<code>KC_</code> environment<br/>variables"]
+    env --> config(["The configuration<br/>the server runs with"])
+```
+
+Each source overrides the one before it, setting by setting:
+
+1. **Built-in defaults.** What the reference lists as *Default*.
+2. **A file**, if the environment variable `KC_CONFIG` names one. It is TOML, or JSON when its
+   name ends in `.json`.
+3. **Environment variables** starting with `KC_`. They win over the file, which makes them the
+   place for what differs between environments.
+
+The server reads its configuration once, at startup. A setting that does not fit its type
+stops the start with a message naming it:
+
+```text
+invalid configuration: invalid socket address syntax for key "default.http.bind" in /etc/kikkuroku/kikkuroku.toml TOML file
+```
+
+## Writing the file
+
+Tables in the file are the sections of the reference: `http.public_url` is `public_url` in the
+`[http]` table.
+
+<Tabs>
+	<TabItem label="TOML">
+		```toml
+		# /etc/kikkuroku/kikkuroku.toml
+		[http]
+		public_url = "https://id.example.com"
+
+		[http.proxies]
+		trusted = ["10.0.0.0/8"]
+
+		[storage]
+		kind = "postgres"
+		url = "env:DATABASE_URL"
+
+		[bootstrap]
+		admin_username = "admin"
+		admin_password = "file:/run/secrets/admin-password"
+		```
+	</TabItem>
+	<TabItem label="JSON">
+		```json
+		{
+		  "http": {
+		    "public_url": "https://id.example.com",
+		    "proxies": { "trusted": ["10.0.0.0/8"] }
+		  },
+		  "storage": { "kind": "postgres", "url": "env:DATABASE_URL" },
+		  "bootstrap": {
+		    "admin_username": "admin",
+		    "admin_password": "file:/run/secrets/admin-password"
+		  }
+		}
+		```
+	</TabItem>
+</Tabs>
+
+Start the server with it:
+
+```sh
+KC_CONFIG=/etc/kikkuroku/kikkuroku.toml kc-server
+```
+
+## Environment variables
+
+Any setting can be given as an environment variable: `KC_`, then the setting's path in capitals,
+with a double underscore `__` between the levels.
+
+| Setting | Environment variable |
+|---|---|
+| `http.public_url` | `KC_HTTP__PUBLIC_URL` |
+| `storage.pool.max_connections` | `KC_STORAGE__POOL__MAX_CONNECTIONS` |
+| `outbound.allowed_networks` | `KC_OUTBOUND__ALLOWED_NETWORKS` |
+
+Values are read like TOML values: numbers and `true`/`false` as they are, lists in brackets.
+
+```sh
+KC_HTTP__PUBLIC_URL=https://id.example.com
+KC_STORAGE__POOL__MAX_CONNECTIONS=20
+KC_OUTBOUND__ALLOWED_NETWORKS='["10.20.0.0/16", "fd00:20::/48"]'
+```
+
+The reference shows each setting's variable next to it, so there is nothing to work out.
+
+## Secrets
+
+Settings marked **secret** in the reference (the database URL, the bootstrap password, the
+admin client's secret, the webhook's signing key, keys for KMS and registries) take their value
+in one of three ways:
+
+| Written as | The value is |
+|---|---|
+| `s3cr3t` | the text itself; avoid this outside development |
+| `file:/run/secrets/db-url` | the content of the file, without the line break at its end |
+| `env:DATABASE_URL` | the value of that environment variable |
+
+`file:` suits Kubernetes and Docker secrets mounted as files; `env:` suits platforms that inject
+secrets as variables. The server never logs a secret's value, and an error names the reference,
+never the value.
+
+## Checking a file in your editor
+
+The server prints the JSON Schema of its configuration, with every setting's description and
+default:
+
+```sh
+kc-server config-schema > kikkuroku.schema.json
+```
+
+Editors use it to complete settings, show their descriptions on hover, and underline mistakes
+as you type.
+
+<Tabs>
+	<TabItem label="TOML">
+		With a TOML extension built on Taplo (in VS Code: *Even Better TOML*), point the file at
+		the schema in its first line:
+
+		```toml
+		#:schema ./kikkuroku.schema.json
+		[http]
+		public_url = "https://id.example.com"
+		```
+	</TabItem>
+	<TabItem label="JSON">
+		Name the schema in the file; the server ignores the key:
+
+		```json
+		{
+		  "$schema": "./kikkuroku.schema.json",
+		  "http": { "public_url": "https://id.example.com" }
+		}
+		```
+	</TabItem>
+</Tabs>
+
+## Ready-made setups
+
+### Trying it on your machine
+
+Nothing to configure: the server listens on port 8080, keeps everything in memory and forgets
+it when it stops (this needs the `memory` feature, which `cargo run -p kc-server` has and the
+container image leaves out; see [Feature flags](./features.md)). Give it an administrator to
+sign in with:
+
+```sh
+KC_BOOTSTRAP__ADMIN_USERNAME=admin \
+KC_BOOTSTRAP__ADMIN_PASSWORD=change-me \
+  kc-server
+```
+
+### Behind a load balancer or an ingress
+
+TLS ends at the proxy; the server listens on plain HTTP behind it.
+
+<Steps>
+
+1. Set the address users reach it at. Issuers, redirects and cookies are derived from it.
+
+   ```toml
+   [http]
+   public_url = "https://id.example.com"
+   ```
+
+2. Trust your proxies' addresses, so the server believes the client address they forward.
+   Without this, every request seems to come from the proxy, and rate limits and audit logs
+   see one client.
+
+   ```toml
+   [http.proxies]
+   trusted = ["10.0.0.0/8"]
+   header = "x_forwarded_for"   # or "forwarded" (RFC 7239)
+   ```
+
+3. Keep the management port (9000: health and metrics) off the internet, and give the
+   platform's probes `/health/live` and `/health/ready` on it.
+
+</Steps>
+
+### Several instances on PostgreSQL
+
+```toml
+[storage]
+kind = "postgres"
+url = "env:DATABASE_URL"
+
+[storage.pool]
+max_connections = 20
+```
+
+Every instance opens up to `max_connections` connections, plus one to hear when another
+instance changed something: keep *instances × (max_connections + 1)* below the database's own
+`max_connections`. [Where data lives](../how-it-works/data-and-caching.mdx) explains what the
+instances share.
+
+### One host name per tenant
+
+```toml
+[tenancy.resolution]
+mode = "host"
+domain = "id.example.com"
+```
+
+Tenant `acme` is then served at `https://acme.id.example.com/realms/…` instead of
+`https://id.example.com/t/acme/realms/…`.
+
+<Aside type="tip">
+	Unsure what a setting does? Every entry of the [configuration reference](/reference/configuration/)
+	links to itself: search the page for its name, or share the link.
+</Aside>

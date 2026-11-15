@@ -122,7 +122,7 @@ impl UnverifiedJws {
         &self.header
     }
 
-    /// The payload before verification — only for finding the key to verify with (e.g. the
+    /// The payload before verification - only for finding the key to verify with (e.g. the
     /// issuer of a client assertion), never for decisions.
     pub fn untrusted_payload(&self) -> &[u8] {
         &self.payload

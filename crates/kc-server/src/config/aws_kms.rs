@@ -3,20 +3,23 @@ use std::num::NonZeroU64;
 use std::path::PathBuf;
 
 use kc_model::Secret;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::{defaults, reference};
 
 /// A key of AWS KMS, and how to reach it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AwsKmsConfig {
     /// The key: its id or ARN, an alias (`alias/kikkuroku`) or the alias's ARN.
     pub key: AwsName,
+    /// The key's region.
     pub region: AwsRegion,
     /// The KMS endpoint, e.g. a VPC endpoint; `https://kms.<region>.amazonaws.com` by default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub endpoint: Option<Url>,
+    /// How the server signs in to AWS.
     pub credentials: AwsCredentialsConfig,
     /// A PEM file of the authorities trusted for the endpoints' certificates besides the
     /// system's.
@@ -28,14 +31,18 @@ pub struct AwsKmsConfig {
 }
 
 /// Who calls KMS.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum AwsCredentialsConfig {
     /// An access key, e.g. `env:AWS_SECRET_ACCESS_KEY` or `file:/run/secrets/aws-secret`.
     Keys {
+        /// The access key's id.
         #[serde(deserialize_with = "reference::secret")]
+        #[schemars(extend("x-secret" = true))]
         access_key_id: Secret,
+        /// The access key's secret.
         #[serde(deserialize_with = "reference::secret")]
+        #[schemars(extend("x-secret" = true))]
         secret_access_key: Secret,
         /// The token of temporary keys.
         #[serde(
@@ -43,14 +50,19 @@ pub enum AwsCredentialsConfig {
             deserialize_with = "reference::optional_secret",
             skip_serializing_if = "Option::is_none"
         )]
+        #[schemars(extend("x-secret" = true))]
         session_token: Option<Secret>,
     },
     /// Assumes `role_arn` with the web identity token in `token_file` (STS
     /// `AssumeRoleWithWebIdentity`), as service accounts of EKS do: the file is read at every
     /// renewal, and the temporary keys are renewed once two thirds of their life passed.
     WebIdentity {
+        /// The ARN of the role to assume.
         role_arn: AwsName,
+        /// The file holding the web identity token, e.g.
+        /// `/var/run/secrets/eks.amazonaws.com/serviceaccount/token`.
         token_file: PathBuf,
+        /// The name AWS records the session under.
         #[serde(default = "session_name")]
         session_name: AwsName,
         /// The STS endpoint; `https://sts.<region>.amazonaws.com` by default.
@@ -68,7 +80,7 @@ fn session_name() -> AwsName {
 }
 
 /// A region of AWS, e.g. `eu-central-1`: lowercase ASCII letters, digits and `-`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub struct AwsRegion(String);
 
@@ -107,7 +119,7 @@ impl fmt::Display for AwsRegion {
 }
 
 /// A key, role or session name of AWS: printable ASCII characters other than space.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub struct AwsName(String);
 

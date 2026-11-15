@@ -129,7 +129,7 @@ flowchart LR
 
 <Aside>
 	Changing a realm’s settings empties the cache of the whole tenant on every instance. That is
-	cheap — the next requests read from PostgreSQL once — but avoid scripts that update realm
+	cheap - the next requests read from PostgreSQL once - but avoid scripts that update realm
 	settings in a tight loop.
 </Aside>
 
@@ -223,4 +223,4 @@ storage. Set `local` with PostgreSQL only when exactly one instance uses the dat
 logs a warning, because other instances would never hear about changes.
 
 The design and its differences to Keycloak (Infinispan) are in
-[M2 — cache](../migration/m2-cache.md) and [M21 — high availability](../migration/m21-ha.md).
+[M2 - cache](../migration/m2-cache.md) and [M21 - high availability](../migration/m21-ha.md).

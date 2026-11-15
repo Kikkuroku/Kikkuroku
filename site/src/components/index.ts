@@ -14,5 +14,6 @@ export {
 } from '@astrojs/starlight/components';
 export { default as Crates } from './Crates.astro';
 export { default as Flow } from './Flow.astro';
+export { default as Gallery } from './Gallery.astro';
 export { default as FlowStep } from './FlowStep.astro';
 export { default as Legend } from './Legend.astro';

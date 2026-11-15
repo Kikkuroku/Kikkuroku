@@ -3,18 +3,20 @@ use std::num::NonZeroU64;
 use std::path::PathBuf;
 
 use kc_model::Secret;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::{defaults, reference};
 
 /// An RSA key of an Azure key vault or managed HSM, and how to reach it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AzureKeyVaultConfig {
     /// The vault, e.g. `https://acme-iam.vault.azure.net`, or a managed HSM.
     pub vault: Url,
     /// The key's name in the vault.
     pub key: AzureName,
+    /// How the server signs in to Microsoft Entra ID.
     pub credentials: AzureCredentialsConfig,
     /// The resource the vault's tokens are for; by default the vault's host without its name
     /// (`https://vault.azure.net`), which a private endpoint's host does not tell.
@@ -34,26 +36,34 @@ pub struct AzureKeyVaultConfig {
 }
 
 /// Who calls the vault.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum AzureCredentialsConfig {
     /// An application's client secret, e.g. `file:/run/secrets/kek-client-secret`.
     ClientSecret {
+        /// The directory (tenant) id.
         tenant_id: AzureName,
+        /// The application (client) id.
         client_id: AzureName,
+        /// The application's client secret.
         #[serde(deserialize_with = "reference::secret")]
+        #[schemars(extend("x-secret" = true))]
         client_secret: Secret,
     },
     /// The federated token in `token_file` as the application's client assertion, as workload
     /// identities of AKS present it; the file is read at every renewal.
     WorkloadIdentity {
+        /// The directory (tenant) id.
         tenant_id: AzureName,
+        /// The application (client) id.
         client_id: AzureName,
+        /// The file holding the federated token, `AZURE_FEDERATED_TOKEN_FILE` on AKS.
         token_file: PathBuf,
     },
     /// Tokens of the instance metadata service for a managed identity: the system-assigned one,
     /// or the user-assigned one of `client_id`.
     ManagedIdentity {
+        /// The client id of a user-assigned identity; the system-assigned one when unset.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         client_id: Option<AzureName>,
         /// `http://169.254.169.254` by default.
@@ -67,7 +77,7 @@ const fn timeout_secs() -> NonZeroU64 {
 }
 
 /// A key, tenant or client name of Azure: ASCII letters, digits, `-` and `.`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub struct AzureName(String);
 

@@ -1,0 +1,268 @@
+---
+// One entry of the configuration reference: a setting, or a group of settings with the
+// choices it offers, nested as the configuration nests them.
+import { described, written, type Group, type Setting } from '../lib/configuration';
+
+interface Props {
+	entry: Setting | Group;
+}
+
+const { entry } = Astro.props;
+const key = entry.path.join('.');
+const parent = entry.path.slice(0, -1).map((part) => `${part}.`).join('');
+const name = entry.path.at(-1) ?? '';
+const shown = written(entry.kind === 'setting' ? entry.default : undefined);
+---
+
+{
+	entry.kind === 'setting' ? (
+		<div class="setting" id={key}>
+			<div class="head">
+				<a class="key" href={`#${key}`}>
+					<code>
+						<span class="parent">{parent}</span>
+						{name}
+					</code>
+				</a>
+				<span class="type">{entry.type}</span>
+				{entry.required && <span class="badge required">required</span>}
+				{entry.secret && <span class="badge secret">secret</span>}
+			</div>
+			<p class="description" set:html={described(entry.description)} />
+			{entry.values.length > 0 && (
+				<ul class="values">
+					{entry.values.map((value) => (
+						<li>
+							<code>"{value.value}"</code>
+							<span set:html={described(value.description)} />
+						</li>
+					))}
+				</ul>
+			)}
+			<dl class="facts">
+				{shown !== undefined && (
+					<div>
+						<dt>Default</dt>
+						<dd>
+							<code>{shown}</code>
+						</dd>
+					</div>
+				)}
+				{entry.env && (
+					<div>
+						<dt>Environment</dt>
+						<dd>
+							<code>{entry.env}</code>
+						</dd>
+					</div>
+				)}
+			</dl>
+		</div>
+	) : (
+		<section class="group" id={key}>
+			{key && (
+				<div class="head">
+					<a class="key" href={`#${key}`}>
+						<code>
+							<span class="parent">{parent}</span>
+							{name}
+						</code>
+					</a>
+					<span class="type">table</span>
+					{entry.offByDefault ? (
+						<span class="badge off">off unless set</span>
+					) : (
+						entry.optional && <span class="badge optional">optional</span>
+					)}
+				</div>
+			)}
+			{key && entry.description && <p class="description" set:html={described(entry.description)} />}
+			<div class:list={['entries', { nested: key }]}>
+				{entry.entries.map((inner) => (
+					<Astro.self entry={inner} />
+				))}
+				{entry.choices.length > 0 && (
+					<div class="choices">
+						<p class="choices-title">One of these:</p>
+						{entry.choices.map((choice) => (
+							<details class="choice" open>
+								<summary>
+									<code>{choice.label}</code>
+									<span set:html={described(choice.description)} />
+								</summary>
+								<div class="entries">
+									{choice.group.entries.map((inner) => (
+										<Astro.self entry={inner} />
+									))}
+								</div>
+							</details>
+						))}
+					</div>
+				)}
+			</div>
+		</section>
+	)
+}
+
+<style>
+	.setting,
+	.group > .head {
+		padding-block: 1rem 0.9rem;
+		border-top: 1px solid var(--sl-color-gray-5);
+	}
+
+	.setting:target,
+	.group:target > .head {
+		background: color-mix(in srgb, var(--sl-color-accent) 8%, transparent);
+	}
+
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.4rem 0.75rem;
+	}
+
+	.key {
+		text-decoration: none;
+	}
+
+	.key code {
+		overflow-wrap: anywhere;
+		font-size: var(--sl-text-base);
+		font-weight: 650;
+		background: none;
+		padding: 0;
+		color: var(--sl-color-white);
+	}
+
+	.key .parent {
+		font-weight: 400;
+		color: var(--sl-color-gray-3);
+	}
+
+	.key:hover code {
+		color: var(--sl-color-accent);
+	}
+
+	.type {
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-3);
+	}
+
+	.badge {
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		padding: 0.1rem 0.45rem;
+		border-radius: 999px;
+		border: 1px solid currentColor;
+	}
+
+	.required {
+		color: var(--kk-writes);
+	}
+
+	.secret {
+		color: var(--kk-cookie);
+	}
+
+	.optional,
+	.off {
+		color: var(--sl-color-gray-3);
+	}
+
+	.description {
+		margin: 0.35rem 0 0;
+		color: var(--sl-color-gray-2);
+	}
+
+	.values {
+		margin: 0.5rem 0 0;
+		padding-left: 1.1rem;
+		font-size: var(--sl-text-sm);
+	}
+
+	.values li {
+		margin-top: 0.2rem;
+	}
+
+	.values code {
+		margin-right: 0.5rem;
+	}
+
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1.5rem;
+		margin: 0.55rem 0 0;
+		font-size: var(--sl-text-sm);
+	}
+
+	.facts div {
+		display: flex;
+		gap: 0.5rem;
+		align-items: baseline;
+		margin: 0;
+	}
+
+	.facts dt {
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		color: var(--sl-color-gray-3);
+	}
+
+	.facts dd {
+		margin: 0;
+	}
+
+	.group > .entries.nested {
+		margin-left: 1.25rem;
+		padding-left: 1rem;
+		border-left: 2px solid var(--sl-color-gray-6);
+	}
+
+	.choices {
+		padding-block: 0.75rem;
+		border-top: 1px solid var(--sl-color-gray-5);
+	}
+
+	.choices-title {
+		margin: 0 0 0.5rem;
+		font-weight: 600;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+
+	.choice {
+		margin: 0.4rem 0;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.6rem;
+		padding: 0.6rem 0.9rem;
+		background: var(--sl-color-bg-nav);
+	}
+
+	.choice summary {
+		cursor: pointer;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 0.75rem;
+		align-items: baseline;
+	}
+
+	.choice summary code {
+		font-weight: 650;
+	}
+
+	.choice summary span {
+		color: var(--sl-color-gray-2);
+		font-size: var(--sl-text-sm);
+	}
+
+	.choice .entries {
+		margin-top: 0.5rem;
+	}
+</style>

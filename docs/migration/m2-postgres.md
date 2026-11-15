@@ -1,7 +1,7 @@
 ---
-title: "M2 — PostgreSQL (kc-storage-postgres)"
+title: "M2 - PostgreSQL (kc-storage-postgres)"
 sidebar:
-  label: "M2 — PostgreSQL"
+  label: "M2 - PostgreSQL"
   order: 2
 ---
 
@@ -44,7 +44,7 @@ Operational notes:
   per session `statement_timeout`, `lock_timeout`, `idle_in_transaction_session_timeout`,
   server-side TCP keepalives and `application_name = keycloak-rs`. A new connection that leads
   to a standby (`pg_is_in_recovery()`) is closed, and the pool connects again. Connection-level
-  failures (I/O, pool timeout, class 08, `57P01`–`57P03`, `25006`, class 53, `57014`) are
+  failures (I/O, pool timeout, class 08, `57P01`-`57P03`, `25006`, class 53, `57014`) are
   `Unavailable`; see [m21-ha.md](m21-ha.md#database-outages).
 - Migrations: `PgStore::migrate` applies those of this build under `sqlx`'s advisory lock and
   tolerates migrations of newer builds; `PgStore::verify_schema` checks that every migration of

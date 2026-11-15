@@ -13,10 +13,13 @@ pub use self::share::ComponentShare;
 
 /// A sustained rate of requests with a burst on top: up to `burst` at once, refilled at
 /// `per_second`.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RequestRate {
+    /// Requests per second, sustained.
     pub per_second: NonZeroU32,
+    /// Requests at once on top.
     pub burst: NonZeroU32,
 }
 
@@ -51,6 +54,30 @@ enum Word {
     Unlimited,
 }
 
+/// [`Word::Unlimited`] as it is written.
+#[cfg(feature = "openapi")]
+const UNLIMITED: &str = "unlimited";
+
+#[cfg(feature = "openapi")]
+impl<T: schemars::JsonSchema> schemars::JsonSchema for Limit<T> {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        format!("Limit_{}", T::schema_name()).into()
+    }
+
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "anyOf": [
+                generator.subschema_for::<T>(),
+                { "const": UNLIMITED, "description": "No limit." },
+            ],
+        })
+    }
+}
+
 impl<T: Serialize> Serialize for Limit<T> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
@@ -70,6 +97,7 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Limit<T> {
 }
 
 /// What a tenant may use, where it differs from the server's defaults (`None`).
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TenantLimits {
@@ -169,6 +197,17 @@ mod tests {
             serde_json::from_value::<TenantLimits>(serde_json::json!({"realm_requests": "none"}))
                 .is_err()
         );
+    }
+
+    #[cfg(feature = "openapi")]
+    #[test]
+    fn the_schema_of_a_limit_takes_the_limit_or_the_word_written() {
+        assert_eq!(
+            serde_json::to_value(Word::Unlimited).unwrap(),
+            serde_json::json!(UNLIMITED)
+        );
+        let schema = schemars::schema_for!(Limit<u64>).to_value();
+        assert_eq!(schema["anyOf"][1]["const"], serde_json::json!(UNLIMITED));
     }
 
     #[test]

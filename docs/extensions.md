@@ -109,7 +109,7 @@ export!(Mapper);
 Build it with `cargo build --release --target wasm32-wasip2` (`rustup target add
 wasm32-wasip2`); `target/wasm32-wasip2/release/<crate>.wasm` is the component. A release profile
 with `lto = true`, `opt-level = "s"` and `strip = true` keeps it small (the examples are
-110–160 KiB).
+110-160 KiB).
 
 What the crate offers besides the bindings:
 
