@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Challenge","HeadlessStep"],"struct":["AuthenticatorOption","OtpCredential"]};

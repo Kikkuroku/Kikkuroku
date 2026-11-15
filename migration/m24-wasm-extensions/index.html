@@ -1,0 +1,1015 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>M24 - Extensions as WebAssembly components (design) | Kikkuroku</title><link rel="canonical" href="https://andrzej-swietek.github.io/Kikkuroku/migration/m24-wasm-extensions/"/><link rel="sitemap" href="/Kikkuroku/sitemap-index.xml"/><link rel="shortcut icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.8"/><meta property="og:title" content="M24 - Extensions as WebAssembly components (design)"/><meta property="og:type" content="article"/><meta property="og:url" content="https://andrzej-swietek.github.io/Kikkuroku/migration/m24-wasm-extensions/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><meta property="og:site_name" content="Kikkuroku"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><script type="module" src="/Kikkuroku/_astro/Head.astro_astro_type_script_index_0_lang.DqhUTllb.js"></script><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/Kikkuroku/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/Kikkuroku/_astro/middleware.DwfTgfJl.css"><style>@layer starlight.components{svg:where(.astro-hkc32dio){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/Kikkuroku/_astro/page.cNngjUgL.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/Kikkuroku/" class="site-title sl-flex astro-6rvad3va"><img class="light:sl-hidden print:hidden astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-dark.jMjs3qNj.svg" width="112" height="100"><img class="dark:sl-hidden print:block astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-light.MaDf4CJy.svg" width="112" height="100"><span class="astro-6rvad3va" translate="no">Kikkuroku</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none;"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/Kikkuroku/_astro/Search.astro_astro_type_script_index_0_lang.Dphmlcis.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="0uil6w8" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start here</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/overview/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/concepts/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Concepts</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Set up</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/features/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Feature flags</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration reference</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">How it works</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">How a login works</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/data-and-caching/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Where data lives</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Running Kikkuroku</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/authentication/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/sessions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sessions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/connections/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connections</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/logging/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Logging</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/cryptography/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Cryptography</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/data-protection/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data protection</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Customize</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/login-pages/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Login pages and themes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extensions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extension-examples/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extension examples</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Writing extensions</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Applications</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migrating-applications/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moving applications from Keycloak</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Project</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Stability policy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Differences to Keycloak</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-domain-model/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Domain model</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-realm-bootstrap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Realm bootstrap</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-storage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Storage</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-cache/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - Cache</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-postgres/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - PostgreSQL</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m3-crypto/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M3 - Crypto &amp; keys</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m4-server/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M4 - Runtime &amp; server</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m5-sessions-events/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M5 - Sessions, state &amp; events</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m6-oidc/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M6 - OAuth 2.1 / OpenID Connect</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-authenticators/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Authenticators and conditions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Browser login</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-logout/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Logout</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-step-up/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Step-up and levels of authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-user-profile/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - User profile validation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m8-admin-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M8 - Admin API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m9-export-import/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M9 - Export / import</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m10-observability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M10 - Observability &amp; operations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m11-email/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M11 - E-mail, registration and credential recovery</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m12-account-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M12 - Account API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m13-webauthn/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M13 - WebAuthn, passkeys and recovery codes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m14-brokering/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M14 - Identity brokering</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m15-organizations/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M15 - Organizations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m16-user-profile-ldap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M16 - User profile &amp; LDAP federation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m17-registration-policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M17 - Client registration, client policies &amp; FAPI 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m18-grants/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M18 - Additional grants</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m19-saml/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M19 - SAML 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m20-authorization/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M20 - Authorization Services</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m21-ha/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M21 - Several instances</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m23-keycloak-compat/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M23 - Keycloak compatibility profile</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m24-wasm-extensions/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M24 - Extensions as WebAssembly components</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Reference</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API reference</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#keycloak" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Keycloak</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#extension-points" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Extension points</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#components-and-their-worlds" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Components and their worlds</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#authenticators" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Authenticators</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#required-actions" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Required actions</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#configuration" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Configuration</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#isolation-and-limits" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Isolation and limits</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#storage-instances-and-ha" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Storage, instances and HA</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#admin-api" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Admin API</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#running-them" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Running them</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#export-and-import" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Export and import</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#toolchain" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Toolchain</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#installing-by-reference" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Installing by reference</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#kafka" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Kafka</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#measured" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Measured</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-decided-yet" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not decided yet</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#keycloak" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Keycloak</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#extension-points" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Extension points</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#components-and-their-worlds" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Components and their worlds</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#authenticators" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Authenticators</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#required-actions" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Required actions</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#configuration" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Configuration</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#isolation-and-limits" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Isolation and limits</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#storage-instances-and-ha" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Storage, instances and HA</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#admin-api" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Admin API</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#running-them" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Running them</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#export-and-import" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Export and import</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#toolchain" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Toolchain</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#installing-by-reference" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Installing by reference</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#kafka" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Kafka</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#measured" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Measured</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-decided-yet" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not decided yet</span></a></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">M24 - Extensions as WebAssembly components (design)</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><p>Keycloak is extended with Java providers that run inside its JVM. keycloak-rs has compiled-in
+Rust extensions (m4-server.md), which need a binary of their own. This stage adds a second kind:
+WebAssembly components that the operator installs for the whole installation and that tenants
+install for themselves, at runtime, without a restart. Both kinds implement the same traits, so
+the core does not tell them apart. Decision 16 of the roadmap.</p>
+<p>Status: protocol mappers, identity provider mappers, profile validators and event sinks as
+components of the operator work (crate <code dir="auto">kc-wasm</code>, server feature <code dir="auto">wasm</code>); the other worlds and
+tenants’ components are design.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="keycloak">Keycloak</h2><a class="sl-anchor-link" href="#keycloak"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Keycloak”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Providers: <code dir="auto">ProviderFactory</code> classes of an SPI in JARs under <code dir="auto">providers/</code>, found through <code dir="auto">META-INF/services</code> at <code dir="auto">kc.sh build</code>, running in the server’s JVM with its full rights</td>
+<td>compiled-in <code dir="auto">Extension</code>s (unchanged), and components: <code dir="auto">.wasm</code> files implementing worlds of the WIT package <code dir="auto">kikkuroku:extension</code>, run by wasmtime in a sandbox</td>
+</tr>
+<tr>
+<td>Installed by the operator only; adding or updating one needs a build and a restart of every node</td>
+<td>the operator installs components from <code dir="auto">components.directory</code>, read at startup; tenants install their own through the admin API, active on every instance without a restart</td>
+</tr>
+<tr>
+<td>No isolation: a provider reads every realm, the file system, the network and the process environment</td>
+<td>a component sees what its call passes in and what its world imports: no file system, no environment, no sockets; outbound HTTP only through the host, within limits</td>
+</tr>
+<tr>
+<td>Server-wide settings: <code dir="auto">spi-&lt;spi&gt;--&lt;provider&gt;--&lt;property&gt;</code> options (CLI, <code dir="auto">keycloak.conf</code>, <code dir="auto">KC_SPI_…</code> variables), read in <code dir="auto">ProviderFactory.init(Config.Scope)</code></td>
+<td>installation settings: for the operator’s components <code dir="auto">[extensions.&lt;name&gt;]</code> and <code dir="auto">KC_EXTENSIONS__&lt;NAME&gt;__&lt;KEY&gt;</code>, as for compiled-in extensions, with <code dir="auto">env:</code> and <code dir="auto">file:</code> references; for tenants’ components a document stored with the installation, secrets sealed</td>
+</tr>
+<tr>
+<td>Settings per use: string maps of <code dir="auto">ComponentModel</code>, <code dir="auto">AuthenticatorConfigModel</code>, <code dir="auto">ProtocolMapperModel</code>, described by <code dir="auto">getConfigProperties()</code> (<code dir="auto">ProviderConfigProperty</code>, <code dir="auto">PASSWORD</code> for secrets, vault references <code dir="auto">${vault.key}</code>)</td>
+<td>settings per use: the string maps that mappers, validators and steps already carry, checked against the schema the component declares</td>
+</tr>
+<tr>
+<td>Scripts: JavaScript authenticators, policies, mappers and SAML mappers in JARs with <code dir="auto">META-INF/keycloak-scripts.json</code>, run by a JS engine in the JVM (feature <code dir="auto">scripts</code>)</td>
+<td>not ported; components replace them, in any language that compiles to a component (Rust, JavaScript, Python, Go, C#)</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="extension-points">Extension points</h2><a class="sl-anchor-link" href="#extension-points"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Extension points”</span></a></div>
+<p>A world per extension point. Each implements an existing trait through an adapter, so built-in,
+compiled-in and component providers share one registry per point.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak SPI</th>
+<th>Trait</th>
+<th>World</th>
+<th>Phase</th>
+<th>Tenants</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">ProtocolMapper</code></td>
+<td><code dir="auto">CustomMapper</code></td>
+<td><code dir="auto">protocol-mapper</code></td>
+<td>1</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code dir="auto">IdentityProviderMapper</code></td>
+<td><code dir="auto">CustomIdpMapper</code></td>
+<td><code dir="auto">idp-mapper</code></td>
+<td>1</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>user profile <code dir="auto">Validator</code></td>
+<td><code dir="auto">AsyncValidator</code></td>
+<td><code dir="auto">profile-validator</code></td>
+<td>1</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code dir="auto">EventListenerProvider</code></td>
+<td><code dir="auto">EventSink</code>, <code dir="auto">EventListener</code></td>
+<td><code dir="auto">event-sink</code></td>
+<td>2</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code dir="auto">RealmResourceProvider</code></td>
+<td><code dir="auto">RouteHandler</code></td>
+<td><code dir="auto">route</code> under <code dir="auto">…/realms/{realm}/ext/{name}/</code></td>
+<td>2</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code dir="auto">Authenticator</code></td>
+<td><code dir="auto">StepComponent</code> (flow steps through <code dir="auto">ComponentAuthenticator</code>), <code dir="auto">RealmSteps</code></td>
+<td><code dir="auto">authenticator</code></td>
+<td>3</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code dir="auto">RequiredActionProvider</code></td>
+<td><code dir="auto">ActionComponent</code> (required actions through <code dir="auto">ComponentRequiredAction</code>), <code dir="auto">RealmActions</code></td>
+<td><code dir="auto">required-action</code></td>
+<td>3</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code dir="auto">UserStorageProvider</code></td>
+<td><code dir="auto">UserFederation</code></td>
+<td><code dir="auto">user-federation</code></td>
+<td>3</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>client policy conditions and executors, authorization policies</td>
+<td>(M17, M20)</td>
+<td>later</td>
+<td>later</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code dir="auto">PasswordHashProvider</code></td>
+<td><code dir="auto">HashVerifier</code></td>
+<td>none</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>admin permissions</td>
+<td><code dir="auto">AdminAuthorizer</code></td>
+<td>none</td>
+<td>-</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<p>Password hashing stays compiled-in: it is the most CPU-heavy path and runs before a user is
+known. Admin authorization stays compiled-in: it decides across tenants.</p>
+<p>A component call is asynchronous: it yields to tokio while it runs (see Isolation and limits).
+<code dir="auto">CustomMapper::map</code> is therefore <code dir="auto">async</code> and returns <code dir="auto">Result&lt;MappedToken, MapperError&gt;</code>; the
+issuer awaits it, and a failing mapper fails the token request with <code dir="auto">server_error</code>
+(“a protocol mapper failed”), logging the mapper and the cause. Built-in mappers are unchanged.
+The user profile’s rules stay a pure, synchronous engine (imports plan with it too), so
+validators that are awaited get a check of their own before the rules run:</p>
+<ul>
+<li><code dir="auto">AsyncValidator::check(realm, config, value)</code> beside the synchronous <code dir="auto">CustomValidator</code>;
+<code dir="auto">Extensions::with_awaited_validator</code> and <code dir="auto">ValidatorRegistry::with_awaited</code> register one.</li>
+<li><code dir="auto">UserProfile::checked(target, changes)</code> asks the awaited validators about every value the
+rules could look at: the submitted values (normalized as the rules normalize them), the
+current values of an existing user and the default values of each attribute one of them
+validates. Their verdicts go into a copy of the registry; <code dir="auto">validate_checked</code> validates with
+it. Without awaited validators nothing is asked and nothing copied.</li>
+<li>The <code dir="auto">custom</code> rule of an awaited validator reads the verdict. A value without one is refused
+(<code dir="auto">UnknownValidator</code>), so a path that did not fetch verdicts never lets a value through
+unchecked. A profile without its realm (<code dir="auto">UserProfile::new</code>) asks no awaited validator.</li>
+<li>Every path that validates a profile fetches them: the admin API creating and updating users
+(<code dir="auto">UserRepresentation::checked</code> before <code dir="auto">apply</code>), imports (for every user of the document,
+before planning), the account API, registration, the update profile and verify profile
+required actions (the latter for the stored values at each login), update e-mail, and the
+profile review of first broker logins. Each has a test with an awaited validator.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="components-and-their-worlds">Components and their worlds</h2><a class="sl-anchor-link" href="#components-and-their-worlds"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Components and their worlds”</span></a></div>
+<p>The WIT package <code dir="auto">kikkuroku:extension@0.1.0</code> lives in <code dir="auto">wit/</code> and is versioned with semver. Every
+world exports <code dir="auto">plugin.describe</code>, which answers once, at installation:</p>
+<ul>
+<li>name and version, one line of at most 128 characters each;</li>
+<li>the extension points it implements (<code dir="auto">points</code>: <code dir="auto">protocol-mapper</code>, <code dir="auto">idp-mapper</code>,
+<code dir="auto">profile-validator</code>, <code dir="auto">event-sink</code>, <code dir="auto">route</code>, <code dir="auto">authenticator</code>, <code dir="auto">required-action</code>);</li>
+<li>the JSON Schema of its installation settings, with secret fields marked <code dir="auto">"writeOnly": true</code>,
+and of its settings per use, which hold no secret: they are stored and answered as they are,
+so a component marking one <code dir="auto">writeOnly</code> is refused. A schema is at most 64 KiB. References outside it (<code dir="auto">$ref</code>,
+<code dir="auto">$schema</code>) are not resolved. It holds at most 32 regular expressions (<code dir="auto">pattern</code>,
+<code dir="auto">patternProperties</code>), which use the linear-time <code dir="auto">regex</code> engine: no lookaround or
+backreferences, 64 KiB each compiled;</li>
+<li>the hosts it calls over HTTP, at most 64. <code dir="auto">{url}</code> stands for the host of the URL in the
+installation setting <code dir="auto">url</code>, so whoever installs a component chooses where it sends, as with a
+Grafana data source, and a published component is configured, not rebuilt. Such a setting
+must be a property of the installation schema that is not secret (its host would show in
+descriptions and errors). Set, it must hold a URL with a host, or the installation is refused;
+not set, it grants nothing.</li>
+</ul>
+<p>Calls pass what the trait passes: the tenant, realm and request id, the installation settings,
+the settings of this use, and the subject (a mapper’s token and user, a validator’s value, an
+event). Tokens and events cross as JSON, so the WIT stays stable while the model grows; the rest
+are WIT records. Failures are a WIT variant: <code dir="auto">invalid</code> (the input is wrong), <code dir="auto">unavailable</code> (try
+again later, e.g. a receiver is down) and <code dir="auto">refused</code>.</p>
+<p>Imports: <code dir="auto">kikkuroku:extension/log</code> (into <code dir="auto">tracing</code> with tenant and component, at most 32 lines
+per call, each cut at 1,024 characters with control characters escaped) and WASI 0.2, which compilers for <code dir="auto">wasm32-wasip2</code> link into every component. WASI is
+linked with a context that has no preopened directories, no environment variables or arguments,
+stdin closed, stdout discarded and stderr kept per call (4 KiB, shown with a trap, e.g. a
+panic’s message); every socket address is refused and name lookups are off. A component
+importing anything the server does not link is refused when it is loaded.</p>
+<p>HTTP goes through the host’s own interface, <code dir="auto">kikkuroku:extension/http.send</code> (a method, URL,
+headers and body; the status, headers and body of the answer), not <code dir="auto">wasi:http</code>. The host sends
+it with its own client, whose resolver hands out checked addresses only, so the connection goes
+to the address that was checked; <code dir="auto">wasi:http</code>’s streams would need a connector of the host’s own
+to pin it. Libraries built on <code dir="auto">wasi:http</code> therefore do not work in components for now. Only
+calls of extension points that do I/O may send (event sinks, routes, authenticators and
+required actions; later federation): a protocol mapper or validator that imports <code dir="auto">http</code> is refused with every request.</p>
+<p>A component may implement several extension points: one file can be a protocol mapper and an
+identity provider mapper of the same name. The server asks every component through the world
+<code dir="auto">plugin-component</code> (<code dir="auto">plugin.describe</code> alone) which points it implements, and refuses it unless it
+exports exactly the interfaces of those points: a declared point it does not export (or exports
+with another shape, e.g. built against an older package), an exported one it does not declare,
+or none at all. The error names each mismatch; the points show in the log when the component
+loads.</p>
+<p>The world <code dir="auto">protocol-mapper-component</code> exports <code dir="auto">protocol-mapper.map-claims</code>: it gets the
+call context (tenant and realm ids), the installation settings, the mapper’s settings, the
+subject and the token so far (claims and audiences) and answers the token that replaces it. The
+subject is a JSON object: <code dir="auto">user</code> (<code dir="auto">id</code>, <code dir="auto">username</code>, <code dir="auto">email</code>, <code dir="auto">emailVerified</code>, <code dir="auto">firstName</code>,
+<code dir="auto">lastName</code>, <code dir="auto">attributes</code>), <code dir="auto">clientId</code>, <code dir="auto">roles</code> (<code dir="auto">name</code>, <code dir="auto">client</code> for client roles), <code dir="auto">groups</code>
+(paths), <code dir="auto">organizations</code> (aliases), <code dir="auto">session</code> (<code dir="auto">id</code>, <code dir="auto">notes</code>) and <code dir="auto">acr</code>.</p>
+<p>The world <code dir="auto">idp-mapper-component</code> exports <code dir="auto">idp-mapper.map-identity</code>: it gets the call context,
+the settings, the provider’s identity (<code dir="auto">provider</code>, <code dir="auto">subject</code>, <code dir="auto">username</code>, <code dir="auto">email</code>,
+<code dir="auto">emailVerified</code>, <code dir="auto">firstName</code>, <code dir="auto">lastName</code>, <code dir="auto">claims</code>) and the account as the mappers before it
+shaped it (username, e-mail and whether it is verified, first and last name, attributes), and
+answers the account that replaces it. Roles and groups are left out: the account carries them
+as internal ids that components do not know, and a component naming any role could hand out
+admin roles past the checks that keep built-in mappers from granting them (m14-brokering.md).
+Built-in mappers (<code dir="auto">claim_to_role</code>, <code dir="auto">hardcoded_role</code>, <code dir="auto">hardcoded_group</code>, membership translation)
+map them. <code dir="auto">CustomIdpMapper::map</code> receives the realm of the mapper for the call context. A
+failure fails the login: <code dir="auto">unavailable</code> and timeouts as <code dir="auto">Unavailable</code>, everything else, an
+e-mail that is no address included, as <code dir="auto">Misconfigured</code>.</p>
+<p>The world <code dir="auto">profile-validator-component</code> exports <code dir="auto">profile-validator.check-value</code>: it gets the call
+context, the settings, the validation’s settings and one non-blank value, and answers <code dir="auto">none</code>
+when the value passes or a violation (a message key the realm’s texts translate, and its
+arguments) when it does not. A component that fails, traps or times out refuses the value as
+<code dir="auto">error-invalid-value</code>, logging why.</p>
+<p>The world <code dir="auto">event-sink-component</code> exports <code dir="auto">event-sink.deliver</code> and imports <code dir="auto">http</code>: it gets the
+call context, the installation settings and the event as webhooks receive it (<code dir="auto">version</code>,
+<code dir="auto">tenantId</code>, <code dir="auto">realmId</code>, <code dir="auto">type</code>, <code dir="auto">event</code>). The component is an <code dir="auto">EventSink</code> named like it, which
+realms name like the <code dir="auto">webhook</code> sink; deliveries go through the event outbox, at least once each
+with the same event id, after the transaction that recorded the event committed. <code dir="auto">unavailable</code>
+answers, timeouts and host errors are retried with the outbox’s backoff; every other failure,
+a trap included, gives the event up.</p>
+<p>The worlds <code dir="auto">authenticator-component</code> and <code dir="auto">required-action-component</code> export <code dir="auto">authenticator</code>
+and <code dir="auto">required-action</code> and import <code dir="auto">http</code>; they are described under Authenticators and Required
+actions below. Both describe pages with the types of the interface <code dir="auto">pages</code>, which holds no
+functions.</p>
+<p>Components hold no state between calls: every call gets a fresh instance. What a component has
+to remember lives in its own service, called over HTTP. So every instance of the server answers
+the same, whichever one a request reaches.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="authenticators">Authenticators</h2><a class="sl-anchor-link" href="#authenticators"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Authenticators”</span></a></div>
+<p>Steps of login flows (Keycloak’s <code dir="auto">Authenticator</code>) as components, for the logins the built-in
+steps do not cover: a second factor through a vendor’s API, a push approval, a risk check, a code
+sent through a channel of the tenant’s. The world <code dir="auto">authenticator-component</code> exports
+<code dir="auto">authenticator</code> (<code dir="auto">requires-user</code>, <code dir="auto">authenticate</code>, <code dir="auto">action</code>) and imports <code dir="auto">log</code> and <code dir="auto">http</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>Kikkuroku</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">Authenticator.authenticate(AuthenticationFlowContext)</code>, <code dir="auto">action(...)</code></td>
+<td><code dir="auto">authenticate(step)</code> and <code dir="auto">action(step, form)</code>, each answering a decision</td>
+</tr>
+<tr>
+<td><code dir="auto">context.challenge(form.createForm("my.ftl"))</code> with a FreeMarker template in the theme</td>
+<td>a page described as data, shown by the theme’s generic <code dir="auto">component</code> template</td>
+</tr>
+<tr>
+<td><code dir="auto">context.success()</code>, <code dir="auto">failure(...)</code>, <code dir="auto">attempted()</code>, <code dir="auto">setUser(...)</code>, <code dir="auto">forceChallenge(...)</code></td>
+<td><code dir="auto">success</code>, <code dir="auto">denied</code>, <code dir="auto">attempted</code>, <code dir="auto">identified(username)</code>, <code dir="auto">challenge(page, state)</code>, <code dir="auto">failed(page, state)</code></td>
+</tr>
+<tr>
+<td>auth notes (<code dir="auto">setAuthNote</code>), any number, any size</td>
+<td><code dir="auto">state</code>: a string map the server keeps for the step, at most 32 entries of 1,024 characters</td>
+</tr>
+<tr>
+<td><code dir="auto">requiresUser()</code>, <code dir="auto">configuredFor(...)</code>, <code dir="auto">setRequiredActions(...)</code></td>
+<td><code dir="auto">requires-user</code>, asked once when the component loads; the rest is the component’s own decision (<code dir="auto">attempted</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">AuthenticatorFactory.getConfigProperties()</code></td>
+<td>the usage schema, checked when a flow naming the step is written</td>
+</tr>
+<tr>
+<td>the user model with credentials and the session</td>
+<td>the user as JSON (<code dir="auto">id</code>, <code dir="auto">username</code>, <code dir="auto">email</code>, <code dir="auto">emailVerified</code>, <code dir="auto">firstName</code>, <code dir="auto">lastName</code>, <code dir="auto">attributes</code>), the client id, the locales, the step’s settings and state; never credentials</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Pages.</strong> Tenants never place markup on the shared origin (M7, decision 6), so a component
+brings no template. It describes a page: a title, an optional message (an error or not),
+typed fields (<code dir="auto">text</code>, <code dir="auto">password</code>, <code dir="auto">code</code>, <code dir="auto">email</code>, <code dir="auto">number</code>, <code dir="auto">checkbox</code>, <code dir="auto">select</code> with its
+options), each with a name of 1 to 64 ASCII letters, digits, <code dir="auto">_</code>, <code dir="auto">-</code> or <code dir="auto">.</code>, and the text of
+the submit button; at most 16 fields, 64 options to a select and 1,024 characters to a text.
+The theme’s <code dir="auto">component</code> template shows it with the realm’s look, every text escaped, with the
+page’s form token like every flow page; <code dir="auto">code</code> fields ask for digits the browser may fill in
+(<code dir="auto">inputmode="numeric"</code>, <code dir="auto">autocomplete="one-time-code"</code>). Texts are the component’s own, in the
+locale the call names first: the user’s <code dir="auto">locale</code> attribute, the client’s <code dir="auto">ui_locales</code>, then
+the realm’s default.</li>
+<li><strong>Answers.</strong> <code dir="auto">action</code> gets the submitted fields without the form token, which the server
+checks and drops before any step sees the form.</li>
+<li><strong>State.</strong> What a challenge returns as <code dir="auto">state</code> is kept as one note of the authentication
+session per step (<code dir="auto">component-state.&lt;step&gt;</code>), JSON, until the next answer, and handed back with
+it. The limits keep a component from growing sessions; a larger state fails the login. The
+state travels with the authentication session, which every instance reads, so the answer may
+reach any instance; the component itself keeps nothing between calls.</li>
+<li><strong>Decisions.</strong> <code dir="auto">success</code> passes the step; after an answer it also counts as a successful
+second factor of the identified user, clearing their failures. <code dir="auto">failed</code> shows the page again
+and counts a failed second factor of the user for brute-force detection, so a step guessing
+codes locks like OTP does. <code dir="auto">identified(username)</code> makes the flow’s user the account of that
+username, as the username form does. <code dir="auto">attempted</code> skips the step, <code dir="auto">denied</code> ends the login with
+<code dir="auto">access_denied</code>.</li>
+<li><strong>Failures.</strong> A component that answers a failure, traps, times out or describes a page or
+state beyond the limits fails the login with a server error (<code dir="auto">AuthErrorKind::Component</code>),
+logged with the component; it never lets the user through.</li>
+<li><strong>Calls</strong> run like every component’s: CPU and wall time, memory, slots and the tenant’s share;
+<code dir="auto">http</code> to the declared hosts within the HTTP limits.</li>
+<li><strong>Where they come from.</strong> The operator’s components (<code dir="auto">components.directory</code>, installation by
+reference) that export <code dir="auto">authenticator</code> are registered as flow steps under their name at
+startup, beside the built-in ones; flows name them like any step, and <code dir="auto">providers</code> of
+<code dir="auto">GET /v1/server-info</code> lists them. A realm’s installations are steps of that realm’s flows
+under the installation’s name: before a flow runs, the engine looks up the steps its registry
+lacks among the realm’s enabled installations that implement <code dir="auto">authenticator</code> (<code dir="auto">RealmSteps</code>),
+through the request’s transaction, as realms’ mappers are found; the server’s own steps are
+never looked up, and installations cannot take their names. A step naming no such
+installation (removed, disabled, or not implementing <code dir="auto">authenticator</code>) fails the login with a
+server error.</li>
+<li><strong>Writing flows.</strong> The admin API checks a flow against the server’s steps and the realm’s
+installations together: a step naming an installation must implement <code dir="auto">authenticator</code>, sit
+where steps sit (not as a sub-flow’s <code dir="auto">form</code>), and have settings its usage schema takes; a
+refusal names <code dir="auto">steps[i].config</code> with the schema’s reason (<code dir="auto">ConfigErrorKind::Refused</code>, paths
+only, never values). Steps of names neither offers are refused as unknown providers, unless
+disabled.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="required-actions">Required actions</h2><a class="sl-anchor-link" href="#required-actions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Required actions”</span></a></div>
+<p>Keycloak’s <code dir="auto">RequiredActionProvider</code> as components: the world <code dir="auto">required-action-component</code>
+exports <code dir="auto">required-action</code> and imports <code dir="auto">log</code> and <code dir="auto">http</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>Kikkuroku</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">evaluateTriggers(context)</code> adding the action to the user</td>
+<td><code dir="auto">triggered(action)</code>, asked for each enabled action of the realm at every login: due though neither the user nor the login lists it</td>
+</tr>
+<tr>
+<td><code dir="auto">requiredActionChallenge(context)</code>, <code dir="auto">processAction(context)</code></td>
+<td><code dir="auto">ask(action)</code> and <code dir="auto">process(action, form)</code>, each answering a decision</td>
+</tr>
+<tr>
+<td><code dir="auto">context.success()</code>, <code dir="auto">ignore()</code>, <code dir="auto">failure()</code>, <code dir="auto">challenge(...)</code></td>
+<td><code dir="auto">completed</code>, <code dir="auto">skipped</code> (stays pending), <code dir="auto">refused</code> (the login cannot complete), <code dir="auto">challenge(page, state)</code></td>
+</tr>
+<tr>
+<td><code dir="auto">RequiredActionFactory.isSupported</code>/<code dir="auto">initiatedActionSupport()</code></td>
+<td><code dir="auto">initiated-by-applications</code>, asked once when the component loads; <code dir="auto">kc_action=alias:parameter</code> hands the parameter in</td>
+</tr>
+<tr>
+<td><code dir="auto">getConfigMetadata()</code>, <code dir="auto">RequiredActionConfigModel</code></td>
+<td>the usage schema, checked when the action is registered and when its settings change</td>
+</tr>
+<tr>
+<td>the user model, writable</td>
+<td>the user as JSON, never credentials; components do not change the user</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Pages and state</strong> work as for authenticators: the same page types (interface <code dir="auto">pages</code>),
+the same limits, and the state kept as one note of the authentication session per action
+(<code dir="auto">component-action-state.&lt;alias&gt;</code>) until the answer.</li>
+<li><strong>Users stay as they are.</strong> An action component completes or not; what it records lives in
+its own service, as <code dir="auto">consent_record</code> (<code dir="auto">sdk/rust/examples</code>) keeps consents to the terms’
+versions in a consent service: it is due while the service holds an older consent and
+records the new one once the user accepts. Profile changes stay with the built-in actions.</li>
+<li><strong>Where they come from.</strong> The operator’s components exporting <code dir="auto">required-action</code> are
+required action providers under their name, as compiled-in extensions’ are. A realm’s
+installations are providers of that realm’s actions under the installation’s name, looked
+up before the realm’s actions run (<code dir="auto">RealmActions</code>), only for providers the server lacks;
+installations cannot take the names of the server’s actions.</li>
+<li><strong>Registering.</strong> A realm runs the actions it has registered: the admin API registers one of
+a provider the server offers or of one of the realm’s installations
+(<code dir="auto">POST /authentication/required-actions</code>), checks its settings against the usage schema,
+and removes registered ones that are not built in (m8-admin-api.md).</li>
+<li><strong>Failures</strong> of a component (an answer it refuses to give, a trap, a timeout, a page or
+state beyond the limits) fail the login with a server error, never completing the action.</li>
+</ul>
+<p>The example <code dir="auto">push_approval</code> (<code dir="auto">sdk/rust/examples</code>) asks an approval service at its <code dir="auto">url</code> to send
+the user a request, waits on a page with no fields, and passes the step once the service answers
+<code dir="auto">approved</code>.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="configuration">Configuration</h2><a class="sl-anchor-link" href="#configuration"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Configuration”</span></a></div>
+<p>Two levels, as in Keycloak:</p>
+<ol>
+<li><strong>Installation settings</strong>, once per installed component.
+<ul>
+<li>The operator’s components read them like compiled-in extensions: <code dir="auto">[extensions.&lt;name&gt;]</code> in
+the file, <code dir="auto">KC_EXTENSIONS__&lt;NAME&gt;__&lt;KEY&gt;</code> in the environment, so every deployment way
+(TOML, Helm <code dir="auto">config</code>, systemd credentials, Kubernetes secrets as variables) works
+unchanged. Secret fields (top-level properties marked <code dir="auto">"writeOnly": true</code>) take
+<code dir="auto">env:VARIABLE</code> and <code dir="auto">file:/path</code> references, resolved by the host when the configuration
+loads, like the server’s own secrets. A section that does not match the component’s
+schema stops the server, as for compiled-in extensions; errors name the failing setting,
+never its value. Without a section the settings are <code dir="auto">{}</code>. <code dir="auto">KC_…</code> variables are read in
+lower case and cannot spell <code dir="auto">-</code>, so sections match extension names ignoring case with <code dir="auto">_</code>
+for <code dir="auto">-</code> (<code dir="auto">KC_EXTENSIONS__TEST_MAPPER__…</code> configures <code dir="auto">test-mapper.wasm</code>), and keys are
+matched to the schema’s property names ignoring case, <code dir="auto">_</code> and <code dir="auto">-</code>:
+<code dir="auto">KC_EXTENSIONS__MAPPER__API_KEY</code> sets <code dir="auto">apiKey</code>.</li>
+<li>Tenants’ components get them through the admin API, stored with the installation (see
+<a href="#admin-api">Admin API</a>). Secret fields are sealed with the store’s data keys
+(m3-crypto.md) and never answered back. References are not resolved: a tenant must not
+read the server’s environment or files.</li>
+</ul>
+</li>
+<li><strong>Settings per use</strong>: the string maps a protocol mapper, IdP mapper or validator already
+carries. Each call checks them against the component’s schema; for tenants’ components
+the admin API also checks them when they are written (see <a href="#admin-api">Admin API</a>).</li>
+</ol>
+<p>A component never sees the process environment: its WASI environment is empty. What it may know
+of the server (public URL, tenant, realm) comes with each call.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="isolation-and-limits">Isolation and limits</h2><a class="sl-anchor-link" href="#isolation-and-limits"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Isolation and limits”</span></a></div>
+<p>One wasmtime <code dir="auto">Engine</code> per server, with the pooling allocator and epoch interruption. A thread
+advances the epoch every millisecond while the engine lives. A call’s CPU budget counts the
+ticks that pass while it runs: at each one it yields to tokio, and once the budget is spent it
+traps. Its wall time (waiting for a slot included) is a timeout around the whole call. Slots
+are the pool’s size: calls beyond them wait.</p>
+<p>The engine also runs components compiled to Wasm GC, as scala-wasm compiles Scala: the GC,
+typed function references and exception handling proposals are on, with wasmtime’s copying
+collector. Each slot has one garbage-collected heap (<code dir="auto">total_gc_heaps</code> is the concurrency), which
+the pooling allocator sizes like linear memory, so <code dir="auto">memory_mib</code> bounds it too. The copying
+collector keeps two halves, so live objects get about half of it; a call keeping more alive traps
+with “GC heap out of memory”, and the next call runs (tested with
+<code dir="auto">sdk/scala/fixtures/gc-hog</code>). Keycloak has no counterpart.</p>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Tenants (default)</th>
+<th>Operator (default)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU per call: mappers and validators</td>
+<td>10 ms</td>
+<td>50 ms</td>
+</tr>
+<tr>
+<td>CPU per call: IdP mappers, event sinks, routes</td>
+<td>100 ms</td>
+<td>1 s</td>
+</tr>
+<tr>
+<td>Wall time per call, including outbound HTTP</td>
+<td>5 s</td>
+<td>30 s</td>
+</tr>
+<tr>
+<td>Memory per instance</td>
+<td>16 MiB</td>
+<td>64 MiB</td>
+</tr>
+<tr>
+<td>Size of a component</td>
+<td>8 MiB</td>
+<td>64 MiB</td>
+</tr>
+<tr>
+<td>Concurrent calls</td>
+<td>8 per instance</td>
+<td>16 per instance</td>
+</tr>
+<tr>
+<td>Components per tenant</td>
+<td>unlimited (<code dir="auto">limits.extensions</code>)</td>
+<td>-</td>
+</tr>
+<tr>
+<td>A tenant’s calls at once, per instance</td>
+<td>unlimited (<code dir="auto">limits.extension_concurrency</code>): any free slot</td>
+<td>-</td>
+</tr>
+<tr>
+<td>A tenant’s CPU per call, memory per instance</td>
+<td>the above (<code dir="auto">limits.extension_cpu_millis</code>, <code dir="auto">limits.extension_memory_mib</code>)</td>
+<td>-</td>
+</tr>
+<tr>
+<td>Module bytes stored per tenant</td>
+<td>unlimited (<code dir="auto">limits.extension_module_bytes</code>)</td>
+<td>-</td>
+</tr>
+<tr>
+<td>Outbound requests per call, answer size, time per request</td>
+<td>4, 1 MiB, 5 s</td>
+<td>8, 1 MiB, 10 s</td>
+</tr>
+</tbody>
+</table>
+<p>The operator’s are the defaults of <code dir="auto">components.cpu_millis</code> (for every world for now),
+<code dir="auto">components.wall_millis</code>, <code dir="auto">components.memory_mib</code>, <code dir="auto">components.concurrency</code>,
+<code dir="auto">components.http_requests</code>, <code dir="auto">components.http_max_bytes</code> and <code dir="auto">components.http_timeout_secs</code>;
+<code dir="auto">components.request_max_bytes</code> (1 MiB) bounds the bodies routes are given, for both. Calls hold
+at
+most concurrency × memory (1 GiB by default), which pods are sized for. The tenants’ are the
+defaults of <code dir="auto">components.realms.module_max_bytes</code>, <code dir="auto">components.realms.cpu_millis</code> (for every
+world for now), <code dir="auto">components.realms.wall_millis</code>, <code dir="auto">components.realms.memory_mib</code> and
+<code dir="auto">components.realms.concurrency</code>, which bounds compilations of uploaded modules too; their
+outbound requests take the operator’s limits. The number of components and the bytes of their
+stored modules are tenant quotas (m21-ha.md): like the other quotas they are unlimited unless the
+server’s <code dir="auto">limits</code> or the tenant’s own set them, for instance <code dir="auto">limits.extensions = 20</code> and
+<code dir="auto">limits.extension_module_bytes = 167772160</code> (20 modules of the 8 MiB <code dir="auto">module_max_bytes</code>).
+Installing a component past <code dir="auto">extensions</code>, or uploading a module the realm does not store yet past
+<code dir="auto">extension_module_bytes</code>, answers <code dir="auto">409</code> with <code dir="auto">error-quota-reached</code>; a re-upload of a stored module
+takes no more bytes, and unused modules deleted by the upload no longer count. Every stored
+module counts, installed or waiting for its installation.</p>
+<p>A tenant’s share of the realms’ runtime is a tenant limit too, set like the quotas (the server’s
+<code dir="auto">limits</code>, a tenant’s own <code dir="auto">limits</code> through the tenants API: <code dir="auto">extensionConcurrency</code>,
+<code dir="auto">extensionCpuMillis</code>, <code dir="auto">extensionMemoryMib</code>, positive or <code dir="auto">"unlimited"</code>), so that one tenant’s
+components cannot take every slot:</p>
+<ul>
+<li>
+<p><code dir="auto">extension_concurrency</code> is how many of the tenant’s calls run at once on each instance: a call
+holds one of the tenant’s slots besides one of the runtime’s, and waits for both within its
+wall time. Waiting for the tenant’s own slots does not count as the runtime being busy
+(<code dir="auto">CallObserver::waited</code>, the health report’s <code dir="auto">components</code> check): other tenants are not held
+up.</p>
+</li>
+<li>
+<p><code dir="auto">extension_cpu_millis</code> and <code dir="auto">extension_memory_mib</code> lower the CPU budget of each call and the
+memory of each instance below <code dir="auto">components.realms.cpu_millis</code> and <code dir="auto">memory_mib</code>; they never raise
+them, since the instance pool is sized by the runtime’s. A component that needs more memory to
+start than its tenant’s share fails like any trap.</p>
+</li>
+<li>
+<p>Limits are read from the tenant at each lookup of a component (the store’s tenant cache, which
+every instance drops when the tenant changes), so a changed limit applies to the next call on
+every instance. Slots are kept per instance, tenant and limit, so a changed concurrency takes a
+new set of slots while calls holding the old ones finish. <code dir="auto">kc-server import</code> runs components
+with the server’s default limits.</p>
+</li>
+<li>
+<p>A call that runs past its CPU budget traps; one that waits past its wall time is cancelled.
+Both become the trait’s error, never a panic. Mappers and validators fail closed: the token
+request or the profile update fails with a server error naming the component in the log. An
+event sink’s failure is <code dir="auto">Retryable</code>, so the outbox delivers again.</p>
+</li>
+<li>
+<p>Calls run in wasmtime’s async mode and yield to tokio at every epoch tick, so a busy component
+never holds a worker thread.</p>
+</li>
+<li>
+<p>Outbound HTTP goes through the host’s client: <code dir="auto">https</code> only (<code dir="auto">components.allow_http</code> allows
+<code dir="auto">http</code> for development), the hosts the component declared in <code dir="auto">plugin.describe</code> (<code dir="auto">hosts</code>: names,
+addresses, <code dir="auto">*.example.com</code> for subdomains, or <code dir="auto">{setting}</code> for the host its installation sets),
+no redirects, no proxy, the size and time limits
+above, at most 64 headers. Names resolve to public addresses only: loopback, private,
+link-local (the cloud metadata address among them), shared, reserved, documentation,
+multicast and unspecified addresses are refused, IPv4 addresses mapped into IPv6 too, and a
+URL naming such an address directly is refused before anything is sent. IPv6 addresses must
+be global unicast (<code dir="auto">2000::/3</code>) outside protocol assignments (Teredo included) and
+documentation; NAT64 (<code dir="auto">64:ff9b::/96</code>) and 6to4 (<code dir="auto">2002::/16</code>) addresses count by the IPv4
+address they embed, since DNS64 maps any name into NAT64’s prefix (<code dir="auto">kc_net::public</code>, which
+also confines the servers realms name, <a href="/Kikkuroku/migration/m4-server/#outbound-destinations-m22">m4-server.md</a>).
+<code dir="auto">components.private_networks</code> allows them for
+the operator’s components that call services of its own network; tenants’ components never
+get it. A refused request is <code dir="auto">refused</code> (the component’s failure is permanent); one the
+receiver did not answer is <code dir="auto">unavailable</code>.</p>
+</li>
+<li>
+<p>Guest output (<code dir="auto">log</code>) goes to the server’s log with the component’s name and the tenant.
+Failure messages, trap causes and standard error are cut and escaped like log lines.</p>
+</li>
+<li>
+<p>The threat model of components and the fuzz targets of the host boundary (<code dir="auto">component_schema</code>,
+<code dir="auto">component_calls</code>, <code dir="auto">component_load</code>): threat-model.md.</p>
+</li>
+<li>
+<p>Every call is counted when it ends, the component’s own failures and unusable answers
+included: <code dir="auto">kc_component_calls_total{point, origin, outcome}</code> (<code dir="auto">outcome</code> is <code dir="auto">success</code> or the
+failure: <code dir="auto">declined</code>, <code dir="auto">unavailable</code>, <code dir="auto">trapped</code>, <code dir="auto">timed_out</code>, <code dir="auto">answer</code>, <code dir="auto">host</code>, …) and
+<code dir="auto">kc_component_call_duration_seconds{point, origin}</code>. <code dir="auto">origin</code> is <code dir="auto">operator</code> or <code dir="auto">realm</code>.
+Operator components are labelled with their name. Realms’ components, which tenants name,
+get <code dir="auto">component</code>, <code dir="auto">tenant_id</code> and <code dir="auto">realm_id</code> only with <code dir="auto">telemetry.realm_labels</code>, the switch
+for every per-realm label, so tenants cannot grow the label set on their own. The runtime
+reports calls through <code dir="auto">kc_wasm::CallObserver</code>.</p>
+</li>
+<li>
+<p>The health report has a <code dir="auto">components</code> check whenever the server runs components (a
+<code dir="auto">components.directory</code>, <code dir="auto">components.install</code> or <code dir="auto">components.realms.enabled</code>). It is report-only: <code dir="auto">DEGRADED</code> when
+calls found every slot of a runtime taken since the monitor’s last round
+(<code dir="auto">components.concurrency</code> or <code dir="auto">components.realms.concurrency</code> too low for the load), or when
+at least <code dir="auto">health.component_failure_percent</code> (default 50) of the calls of the operator’s
+components failed. The failures of realms’ components are left out: they are their tenants’
+concern, and one tenant’s broken component would otherwise degrade every instance. The
+runtime tells the observer of every call that has to wait (<code dir="auto">CallObserver::waited</code>); each
+instance counts its own calls, so each reports what it runs (m21-ha.md, Health and probes).</p>
+</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="storage-instances-and-ha">Storage, instances and HA</h2><a class="sl-anchor-link" href="#storage-instances-and-ha"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Storage, instances and HA”</span></a></div>
+<ul>
+<li><strong>Operator’s components</strong>: <code dir="auto">components.directory</code> holds <code dir="auto">&lt;name&gt;.wasm</code> files, read at startup
+(entries starting with <code dir="auto">.</code> are ignored, links followed). Each is an extension named like its
+file, which provides the protocol mapper of that id; a name a compiled-in extension has
+already stops the server. They are deployment artefacts like the binary: every instance has
+the same files and settings, and a rolling update replaces them, so during a rollout old and
+new instances may run different versions of a component, as they run different binaries.
+Every instance compiles them at startup; one that does not load, or whose settings do not
+match, stops the start. Built without the feature <code dir="auto">wasm</code>, a server with
+<code dir="auto">components.directory</code> set refuses to start.</li>
+<li><strong>Tenants’ components</strong> are installed in a realm, not in the whole tenant: the realm’s
+mappers, validators and sinks name them, its administrators manage them, and they reuse what
+every realm entity has (row-level security, the realm’s cache and its invalidations, cascade
+on realm deletion). The tenant’s limits and quotas count all of its realms. A module is
+stored once per realm under its SHA-256 (<code dir="auto">ExtensionModule</code>, table <code dir="auto">extension_modules</code>; the
+hash is base64url like <code dir="auto">fingerprint</code>), and each installation (<code dir="auto">RealmExtension</code>, table
+<code dir="auto">extensions</code>: name unique in the realm, module hash, enabled, settings, created and updated)
+points to one of its realm; a module no installation of its realm runs is deleted in the same
+operation that stops the last one running it. Settings keep plain values and secrets apart,
+the secrets sealed with the tenant’s data keys and resealed when keys rotate. Installing,
+updating, enabling and removing are transactional writes that touch the realm, so the
+invalidation bus drops the installation from every instance’s cache (m2-cache.md); module
+bytes, read only to compile, bypass the cache. An update is one write of the module hash, so
+no instance ever runs half of it.</li>
+<li>Compiling is CPU-heavy and runs in <code dir="auto">spawn_blocking</code>, once per instance and module hash,
+whichever realms install the module. Compiled modules stay in a cache of
+<code dir="auto">components.realms.compiled_modules</code> entries (64), the least recently used dropped first;
+requests needing a module being compiled wait for that compilation instead of starting their
+own. Each installation runs the shared compiled code under its own name, which its guest log
+lines carry. Because the cache is shared by every tenant, the bytes are checked against their
+hash before they compile: a module stored under another hash never runs. A component is
+compiled when it is uploaded, so a broken one is refused then, and again on each instance at
+first use. Modules are compiled from their bytes: wasmtime’s <code dir="auto">Component::deserialize</code> of
+precompiled code is <code dir="auto">unsafe</code>, which the workspace forbids.</li>
+<li>Lookups by provider id are tenant-aware: a realm’s components are found under its own names
+with the request’s transaction, after the server’s providers, so a realm can neither replace
+what others use nor reach another realm’s or tenant’s installations.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="admin-api">Admin API</h2><a class="sl-anchor-link" href="#admin-api"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Admin API”</span></a></div>
+<p>Tenants’ components are off unless <code dir="auto">components.realms.enabled</code>
+(<code dir="auto">KC_COMPONENTS__REALMS__ENABLED=true</code>): the server then creates a second engine with the
+tenants’ limits. Built without the feature <code dir="auto">wasm</code>, a server with it set refuses to start; with
+it unset, uploads are refused.</p>
+<p>With <code dir="auto">malware_scanning.clamd</code> set (<code dir="auto">host:port</code>, <code dir="auto">timeout_secs</code> 30), ClamAV’s <code dir="auto">clamd</code> scans
+every uploaded module, and every module an imported document writes, admin API and <code dir="auto">kc-server import</code> alike, before it is compiled or stored; so are theme images. Content <code dir="auto">clamd</code> finds
+malicious is refused with <code dir="auto">error-malware</code> and the signature’s name, and logged as a <code dir="auto">malware</code>
+security event; content it cannot scan (unreachable, too slow, past its <code dir="auto">StreamMaxLength</code>) is
+not taken (503). Modules pulled by digest from <code dir="auto">components.install</code> are the operator’s choice
+and are not scanned. Keycloak scans nothing.</p>
+<table>
+<thead>
+<tr>
+<th>Operation (under <code dir="auto">/admin/v1/realms/{realm}</code>)</th>
+<th>Role</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">POST extension-modules</code></td>
+<td><code dir="auto">manage-realm</code></td>
+<td>uploads a module (<code dir="auto">application/wasm</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">GET extension-modules/{hash}</code></td>
+<td><code dir="auto">view-realm</code></td>
+<td>describes an uploaded module</td>
+</tr>
+<tr>
+<td><code dir="auto">GET extensions</code></td>
+<td><code dir="auto">view-realm</code></td>
+<td>the realm’s installations, by name</td>
+</tr>
+<tr>
+<td><code dir="auto">POST extensions</code></td>
+<td><code dir="auto">manage-realm</code></td>
+<td>installs an uploaded module</td>
+</tr>
+<tr>
+<td><code dir="auto">GET extensions/{name}</code></td>
+<td><code dir="auto">view-realm</code></td>
+<td>an installation, versioned (<code dir="auto">ETag</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">PUT extensions/{name}</code></td>
+<td><code dir="auto">manage-realm</code></td>
+<td>updates it (<code dir="auto">If-Match</code>); its name cannot change</td>
+</tr>
+<tr>
+<td><code dir="auto">DELETE extensions/{name}</code></td>
+<td><code dir="auto">manage-realm</code></td>
+<td>removes it</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Upload:</strong> the module is compiled and asked to describe itself; one that does not compile,
+declares points it does not export, or exceeds <code dir="auto">components.realms.module_max_bytes</code> is
+refused. The answer names its hash (the SHA-256 of its bytes, base64url), size, name,
+version, extension points, hosts, installation and usage schemas and secret settings. Uploading
+the same bytes again answers the same. Modules uploaded more than an hour before that no
+installation runs are deleted with each upload, so abandoned uploads do not pile up.</li>
+<li><strong>Installation:</strong> it names a module of its realm and a name unique in the realm, which is
+never the id of a provider the server has (the built-in <code dir="auto">email</code>, <code dir="auto">log</code> and <code dir="auto">webhook</code>, and every
+extension’s), so a realm’s mappers and sinks never mean a server provider and a realm’s
+component never stands in for one. Settings are checked against the component’s installation
+schema, keys matched like the operator’s (<code dir="auto">API_KEY</code> sets <code dir="auto">apiKey</code>). Secret settings must be
+text; they are stored sealed and never answered: <code dir="auto">secretSettings</code> names the ones that hold a
+value, a write leaving one out keeps it and <code dir="auto">null</code> removes it. A kept secret goes nowhere
+else: it stays only while the module and the settings the component’s hosts name
+(<code dir="auto">{setting}</code>) stay the same; another module, or another URL it sends to, takes its secrets
+anew. A representation read can be written back unchanged.</li>
+<li><strong>Uses:</strong> a client’s or client scope’s protocol mapper, an identity provider mapper and a
+custom validation of the user profile that name one of the realm’s installations (a name the
+server does not provide) are checked when written: the installation’s component must
+implement the matching point (<code dir="auto">protocol-mapper</code>, <code dir="auto">idp-mapper</code>, <code dir="auto">profile-validator</code>), else the
+write is refused at <code dir="auto">mapping.provider</code> or <code dir="auto">…validations[i].validator</code>, and the use’s settings
+must pass the component’s usage schema, else it is refused at <code dir="auto">mapping.config</code> or
+<code dir="auto">…validations[i].config</code>. The component is compiled once per module, as for an upload. A
+disabled installation is checked too; providers the server has and unknown names are not, as
+before. Realm and tenant imports check the protocol mappers and identity provider mappers
+they write the same way, after installing the document’s components, so a mapper may name a
+component the same document installs; refusals name the mapping in the document
+(<code dir="auto">clients[i].protocolMappers.{name}.mapping.config</code>), on dry runs too, and mappers of
+entities a <code dir="auto">skip</code> import keeps are not checked. Changing an installation does not recheck the
+uses naming it; each call still checks them.</li>
+<li><strong>Admin events</strong> record uploads (<code dir="auto">extension-modules/{hash}</code>) and installations
+(<code dir="auto">extensions/{name}</code>) with their representations, which hold no secret.</li>
+<li><strong>HA:</strong> modules and installations live in the store; every instance compiles what it needs
+from the stored bytes, so a request may reach any instance. A change to an installation
+reaches every instance through the invalidation bus; compiled modules are named by their
+content and never go stale. An installation never names a
+missing module (a foreign key in PostgreSQL, a check in memory): when an install races the
+deletion of an abandoned module, the write that loses is refused and can be retried.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="running-them">Running them</h3><a class="sl-anchor-link" href="#running-them"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Running them”</span></a></div>
+<ul>
+<li><strong>Protocol mappers:</strong> a realm’s mapper whose provider is the name of one of its installations
+runs that installation’s component, with its installation settings (secrets included) and the
+mapper’s settings, like an operator’s component. <code dir="auto">MapperRegistry::map_claims</code> takes the
+request’s transaction and asks <code dir="auto">RealmMappers</code> (implemented by the server’s runtime) for names
+the server does not provide; the installation is read through the realm’s cache. A missing or
+disabled installation, or one whose component maps no claims, maps nothing, as a mapper of an
+unknown provider does. A component that fails, or one whose module cannot be read or
+compiled, fails the token request with <code dir="auto">server_error</code>.</li>
+<li><strong>Identity provider mappers:</strong> the same for a realm’s identity provider mapper:
+<code dir="auto">IdpMappers::map</code> takes the login’s transaction and asks <code dir="auto">RealmIdpMappers</code>. A missing or
+disabled installation, or one that maps no identities, changes nothing; a failure fails the
+login like an operator’s component.</li>
+<li><strong>Profile validators:</strong> <code dir="auto">UserProfile::checked</code> and <code dir="auto">validate_checked</code> take the request’s
+transaction; <code dir="auto">ValidatorRegistry</code> asks <code dir="auto">RealmValidators</code> for the validators it does not have,
+before the profile’s rules run, on every path that validates a profile (registration,
+required actions, brokered first logins, the account and admin APIs, realm imports). A
+missing installation, or one that validates no values, refuses the values like an unknown
+validator; a disabled one accepts every value, as a disabled installation runs nothing; one
+that cannot be had (its module or settings no longer run) refuses them and logs why.</li>
+<li><strong>Event sinks:</strong> a realm names its installation among its event listeners like the
+<code dir="auto">webhook</code> sink. Recording an event queues it for every enabled installation the realm names
+(<code dir="auto">RealmSinks::installed</code>, within the request’s transaction, without compiling anything);
+the event outbox resolves the sink when it delivers, in a read-only transaction of its own
+that ends before the delivery, so no transaction waits on the component’s HTTP. An event of
+an installation since disabled or removed, or one that receives no events, is given up; a
+storage failure while resolving is retried. Its outbound requests never reach private
+networks, whatever <code dir="auto">components.private_networks</code> says.</li>
+<li><strong>Routes:</strong> a component exporting <code dir="auto">route</code> (world <code dir="auto">route-component</code>, <code dir="auto">log</code> and <code dir="auto">http</code>
+imported) answers every method but <code dir="auto">TRACE</code> and <code dir="auto">CONNECT</code> (405) at
+<code dir="auto">…/realms/{realm}/ext/{name}</code> and below: the operator’s
+component of that name in every realm, else the realm’s enabled installation; anything else
+is <code dir="auto">404</code>. Static routes of compiled-in extensions under <code dir="auto">/ext/</code> go first: their first segment
+must be fixed (a parameter there could not be told from a component’s name, and the server
+refuses to start), may not be an operator’s component, and is a name realms’ components
+cannot take. The interface is
+the server’s own, a request record in and a response record out, like <code dir="auto">http.send</code> and for the
+same reasons: bounded bodies and no streams to pin. The component gets the method, the path
+below its prefix, the query, the headers, the body and its installation settings.
+<ul>
+<li>The component is found and the token checked first, and the transaction ends before the
+body is read, at most <code dir="auto">components.request_max_bytes</code> (1 MiB, else <code dir="auto">413</code>): a request to no
+component costs no memory, whatever its body, and no transaction waits on the component.</li>
+<li>Credentials stay with the server: <code dir="auto">Cookie</code>, <code dir="auto">Authorization</code> and the headers of one
+connection are not passed on. A request with a valid access token of the realm passes its
+subject instead (<code dir="auto">userId</code>, <code dir="auto">username</code>, <code dir="auto">clientId</code>, <code dir="auto">scope</code>, <code dir="auto">sessionId</code>); an invalid one is
+<code dir="auto">401</code> before the component runs; none is anonymous.</li>
+<li>Answers run in the identity provider’s origin, so the server owns their security.
+<ul>
+<li>A status outside 200-599 (an informational one cannot end the exchange), a body over
+<code dir="auto">components.http_max_bytes</code>, more than 64 headers or a malformed header fails the answer.</li>
+<li>Only headers about the body (<code dir="auto">Content-Type</code>, <code dir="auto">-Language</code>, <code dir="auto">-Disposition</code>, <code dir="auto">-Encoding</code>,
+<code dir="auto">-Range</code>, <code dir="auto">Accept-Ranges</code>), caching (<code dir="auto">Cache-Control</code>, <code dir="auto">Expires</code>, <code dir="auto">ETag</code>, <code dir="auto">Last-Modified</code>,
+<code dir="auto">Vary</code>, <code dir="auto">Age</code>, <code dir="auto">Pragma</code>), redirects and challenges (<code dir="auto">Location</code>, <code dir="auto">WWW-Authenticate</code>,
+<code dir="auto">Retry-After</code>, <code dir="auto">Allow</code>), CORS without credentials, and <code dir="auto">x-</code> headers are kept. Everything
+else is dropped. That covers <code dir="auto">Set-Cookie</code> (the realm’s session cookies share the path),
+the server’s security headers, and the headers acting on the whole origin: reporting
+(<code dir="auto">NEL</code>, <code dir="auto">Report-To</code>, <code dir="auto">Reporting-Endpoints</code>), <code dir="auto">Clear-Site-Data</code> and <code dir="auto">Alt-Svc</code>.</li>
+<li>Every answer gets <code dir="auto">Content-Security-Policy: sandbox; default-src 'none'</code> (no scripts, a
+unique origin, no subresources) and <code dir="auto">X-Content-Type-Options: nosniff</code>. A component
+serving JavaScript to the realm’s users would otherwise run with the login pages’ origin.</li>
+</ul>
+</li>
+<li>A component that cannot answer is <code dir="auto">503</code> when it said it is unavailable, <code dir="auto">504</code> past its wall
+time, <code dir="auto">502</code> otherwise (<code dir="auto">extension_failed</code>), and logs the reason.</li>
+<li>Routes count as realm requests for the tenant’s rate, and their calls show in
+<code dir="auto">kc_component_calls_total{point="route"}</code>.</li>
+</ul>
+</li>
+</ul>
+<p>Keycloak has no counterpart: providers are jars the operator deploys, and the admin API only
+configures them (<code dir="auto">/admin/realms/{realm}/components</code>).</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="export-and-import">Export and import</h3><a class="sl-anchor-link" href="#export-and-import"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Export and import”</span></a></div>
+<p>Realm and tenant documents carry the installations (<code dir="auto">extensions</code>) and the modules they run
+(<code dir="auto">extensionModules</code>, base64), so a tenant moves between installations with its components; the
+hash of every imported module is computed again from its bytes, and the module is compiled and
+its settings checked as on upload (m9-export-import.md, WebAssembly components).</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="toolchain">Toolchain</h2><a class="sl-anchor-link" href="#toolchain"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Toolchain”</span></a></div>
+<ul>
+<li>wasmtime 46 and later run WASI 0.3 and the component model’s async functions by default
+(WASI 0.3.0 was released on 2026-06-11). <code dir="auto">kc-wasm</code> uses wasmtime 50, which needs Rust 1.97:
+its <code dir="auto">rust-version</code> is 1.97, the other crates keep 1.88, and the server needs 1.97 only with
+the feature <code dir="auto">wasm</code>.</li>
+<li>The host is a crate of its own, <code dir="auto">kc-wasm</code>, behind the server feature <code dir="auto">wasm</code>: off for Cargo
+builds by default, on in the container image (<code dir="auto">FEATURES="postgres wasm"</code>). Without
+<code dir="auto">components.directory</code> the server creates no engine and runs as without the feature.</li>
+<li>The test component (<code dir="auto">crates/kc-wasm/tests/guests/test-mapper</code>, Rust with <code dir="auto">wit-bindgen</code>) is
+built by <code dir="auto">crates/kc-wasm/tests/guests/build.sh</code> into <code dir="auto">tests/fixtures/test-mapper.wasm</code>, which
+the tests load; its <code dir="auto">behaviour</code> setting makes it loop, allocate, panic, answer garbage or
+decline, so the tests see every limit hold.</li>
+<li>The guest crate for Rust, <code dir="auto">kikkuroku-extension</code> (<code dir="auto">sdk/rust</code>, a crate of its own outside the
+workspace, built for <code dir="auto">wasm32-wasip2</code>), embeds the WIT package and generates bindings with
+<code dir="auto">wit-bindgen</code> in the component’s crate: <code dir="auto">bindings!(protocol_mapper, route)</code> builds a world
+including the named points’ worlds. Each point’s world exports <code dir="auto">plugin</code>, whose generated export
+macros share one name, so one crate cannot hold the bindings of every world; the macro’s rules
+are written by the crate’s build script, one per set of points. The shared imports (<code dir="auto">types</code>,
+<code dir="auto">log</code>, <code dir="auto">http</code>) are generated once in the crate, so its helpers (JSON documents as types,
+<code dir="auto">Failure</code> from errors, logging, outbound requests) work with every component’s bindings, and
+a component imports only what it calls. The examples, one per point and <code dir="auto">kafka_events</code>, are built into
+<code dir="auto">crates/kc-wasm/tests/fixtures/examples</code> (<code dir="auto">sdk/rust/build-examples.sh</code>) and run by the host’s
+tests. Writing components: <code dir="auto">docs/extensions.md</code>. Other languages use their own component
+tooling against <code dir="auto">wit/</code>.</li>
+<li>JavaScript goes through jco (<code dir="auto">sdk/js</code>, pinned in <code dir="auto">package.json</code>) with its QuickJS backend: a
+1.4 MiB component that maps a token within realms’ default limits (10 ms of CPU, 16 MiB). The
+default StarlingMonkey backend makes 12 MiB, over <code dir="auto">components.realms.module_max_bytes</code>, and
+imports <code dir="auto">wasi:http</code> unless its HTTP features are disabled; the server links only WASI 0.2’s
+other interfaces, so such a component is refused when it is loaded.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="installing-by-reference">Installing by reference</h2><a class="sl-anchor-link" href="#installing-by-reference"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Installing by reference”</span></a></div>
+<p>The operator installs components as Grafana installs plugins (<code dir="auto">GF_PLUGINS_PREINSTALL</code>): by name
+and reference, without copying files into the image.</p>
+<div class="expressive-code"><link rel="stylesheet" href="/Kikkuroku/_astro/ec.w36nc.css"><script type="module" src="/Kikkuroku/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="toml"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[components.install]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">kafka-events</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">ghcr.io/acme/kafka-events:1.0.0@sha256:5e8d…</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[components.registries.github]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">host</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">ghcr.io</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">username</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">acme-bot</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">password</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">file:/run/secrets/ghcr-token</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="[components.install]kafka-events = &quot;ghcr.io/acme/kafka-events:1.0.0@sha256:5e8d…&quot;[components.registries.github]host = &quot;ghcr.io&quot;username = &quot;acme-bot&quot;password = &quot;file:/run/secrets/ghcr-token&quot;"><div></div></button></div></figure></div>
+<ul>
+<li><strong>References:</strong>
+<ul>
+<li>Each entry is an extension named like its key (<code dir="auto">_</code> standing for <code dir="auto">-</code>, as in
+<code dir="auto">KC_COMPONENTS__INSTALL__KAFKA_EVENTS</code>), configured in <code dir="auto">[extensions.&lt;name&gt;]</code> like a file of
+<code dir="auto">components.directory</code>.</li>
+<li>A reference names its registry and is pinned by the digest of its manifest; one without a
+digest is refused, so every instance runs the same bytes and a moved tag changes nothing.</li>
+</ul>
+</li>
+<li><strong>Pulling,</strong> when the server starts, before it serves, every component at once (a start
+takes as long as the slowest pull, not their sum):
+<ul>
+<li>the manifest is fetched by its digest and checked against it (an index is refused: pin
+the component’s manifest);</li>
+<li>then its one <code dir="auto">application/wasm</code> layer, as <code dir="auto">wkg oci push</code> and <code dir="auto">oras push</code> write Wasm
+artifacts, checked against the layer’s digest, at most 64 MiB;</li>
+<li>registries answer with the distribution specification’s token challenge (the token
+endpoint gets the registry’s credentials) or ask for Basic credentials;</li>
+<li><code dir="auto">https</code> only, unless the registry is <code dir="auto">insecure</code>; redirects to the storage of blobs are
+followed within the scheme.</li>
+</ul>
+</li>
+<li><strong>Registries:</strong> <code dir="auto">[components.registries.&lt;name&gt;]</code> gives a <code dir="auto">host</code> (with its port, as
+references name it, its case aside), <code dir="auto">username</code> and <code dir="auto">password</code> (<code dir="auto">env:</code> and <code dir="auto">file:</code> references), and
+<code dir="auto">insecure</code> for <code dir="auto">http</code>. Names are the operator’s, since hosts cannot be spelt in variable
+names.</li>
+<li><strong>Failures:</strong>
+<ul>
+<li>an unreachable registry, <code dir="auto">429</code> and <code dir="auto">5xx</code> are retried four times, after 1, 2 and 4 s;</li>
+<li>anything else (a refusal, a digest that does not match, no Wasm layer) fails at once;</li>
+<li>a component that cannot be pulled stops the server, as a broken file in
+<code dir="auto">components.directory</code> does, and Kubernetes starts the pod again.</li>
+</ul>
+</li>
+<li><strong>Storage and HA:</strong> the bytes stay in memory, so the image stays read-only and needs no
+volume; every start pulls again. Every instance pulls the same digest.</li>
+<li><strong>Helm:</strong> <code dir="auto">config.components.install</code> and <code dir="auto">config.components.registries</code> in the chart’s
+values, with secrets as references to <code dir="auto">extraEnv</code> or mounted files.</li>
+<li><strong>Later:</strong> realms uploading by reference from registries the operator allows; signatures
+(cosign) with the supply-chain work of M22; publishing the examples once CI exists.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="kafka">Kafka</h2><a class="sl-anchor-link" href="#kafka"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Kafka”</span></a></div>
+<p>Kafka comes as the guest crate’s example <code dir="auto">kafka_events</code>, not as a producer in the server (the
+M10 plan had one behind a Cargo feature). Components have no sockets, so it produces through
+the Kafka REST API v2, which the Strimzi Kafka Bridge, Confluent REST Proxy and Redpanda serve.
+The server then holds no Kafka client and no librdkafka, and installing Kafka is installing a
+component:</p>
+<ul>
+<li><strong>Configuration:</strong> the event outbox, its retries and at-least-once delivery stay the server’s.</li>
+<li><strong>Producer:</strong> acknowledgements, idempotence and TLS to the brokers are the proxy’s
+configuration.</li>
+<li><strong>Records:</strong> keyed <code dir="auto">&lt;tenant&gt;/&lt;realm&gt;</code>, so a realm’s events keep their order, optionally on a
+topic per tenant.</li>
+<li><strong>Not covered:</strong> mTLS from the server to the proxy (the host’s client presents no
+certificate) and sealing records (AES-GCM in the plan), which a component could add.</li>
+</ul>
+<p>How to install it: <code dir="auto">docs/extensions.md</code>, “Kafka”.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="measured">Measured</h2><a class="sl-anchor-link" href="#measured"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Measured”</span></a></div>
+<p><code dir="auto">cargo run --release -p kc-wasm --example overhead</code> with the test component and the default
+limits, on the machine of the M21 load tests:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compiling and describing the component (once per instance, at startup)</td>
+<td>147 ms</td>
+</tr>
+<tr>
+<td>One call at a time (5,000): mean, p50, p99</td>
+<td>40 µs, 38 µs, 52 µs</td>
+</tr>
+<tr>
+<td>16 tasks, 16,000 calls</td>
+<td>107,600 calls/s</td>
+</tr>
+</tbody>
+</table>
+<p>A call includes a fresh instance from the pool, the subject and token as JSON both ways, the
+component’s work and the settings checks. A refresh costs the server 2.97 ms of CPU
+(m21-ha.md), so one component mapper adds about 1.3 % to a token.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="not-decided-yet">Not decided yet</h2><a class="sl-anchor-link" href="#not-decided-yet"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Not decided yet”</span></a></div>
+<ul>
+<li>Whether the token and event payloads stay JSON or become WIT records once the worlds settle.</li>
+<li>Fuel (a deterministic instruction budget, as Shopify Functions use) besides epochs; fuel costs
+CPU on every call.</li>
+</ul>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/Kikkuroku/migration/m23-keycloak-compat/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M23 - Keycloak compatibility profile</span></span></a><a href="/Kikkuroku/reference/configuration/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">Configuration</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

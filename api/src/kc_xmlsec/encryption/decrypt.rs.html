@@ -1,0 +1,161 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/kc-xmlsec/src/encryption/decrypt.rs`."><title>decrypt.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../static.files/rustdoc-0c87338a.css"><meta name="rustdoc-vars" data-root-path="../../../" data-static-root-path="../../../static.files/" data-current-crate="kc_xmlsec" data-themes="" data-resource-suffix="" data-rustdoc-version="1.99.1 (58cf8f9c3 2026-10-13)" data-channel="1.99.1" data-search-js="search-cf4fc35e.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../static.files/src-script-813739b1.js"></script><script defer src="../../../src-files.js"></script><script defer src="../../../static.files/main-417ebf0a.js"></script><noscript><link rel="stylesheet" href="../../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../static.files/favicon-044be391.svg"><link rel="stylesheet" href="/Kikkuroku/api/kikkuroku/theme.css" />
+<link rel="icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml" />
+<script defer src="/Kikkuroku/api/kikkuroku/enhance.js" data-base="/Kikkuroku/"></script>
+
+</head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_xmlsec/encryption/</div>decrypt.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>aws_lc_rs::aead::{Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
+<a href=#2 id=2 data-nosnippet>2</a><span class="kw">use </span>kc_crypto::{DecryptionKey, from_base64};
+<a href=#3 id=3 data-nosnippet>3</a>
+<a href=#4 id=4 data-nosnippet>4</a><span class="kw">use </span><span class="kw">super</span>::algorithm::{DataEncryption, KeyTransport, OaepHash};
+<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span><span class="kw">crate</span>::error::{XmlError, XmlResult};
+<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span><span class="kw">crate</span>::limits::Limits;
+<a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span><span class="kw">crate</span>::parse::parse;
+<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span><span class="kw">crate</span>::tree::{Document, Element};
+<a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span><span class="kw">crate</span>::vocabulary::{DSIG_NAMESPACE, XENC_NAMESPACE, XENC11_NAMESPACE, dsig, xenc};
+<a href=#10 id=10 data-nosnippet>10</a>
+<a href=#11 id=11 data-nosnippet>11</a><span class="doccomment">/// A data key encrypted for one recipient.
+<a href=#12 id=12 data-nosnippet>12</a></span><span class="kw">struct </span>EncryptedKey {
+<a href=#13 id=13 data-nosnippet>13</a>    hash: OaepHash,
+<a href=#14 id=14 data-nosnippet>14</a>    value: Vec&lt;u8&gt;,
+<a href=#15 id=15 data-nosnippet>15</a>}
+<a href=#16 id=16 data-nosnippet>16</a>
+<a href=#17 id=17 data-nosnippet>17</a><span class="doccomment">/// The document the encrypted element in `container` (SAML's `EncryptedAssertion`,
+<a href=#18 id=18 data-nosnippet>18</a>/// `EncryptedID` or `EncryptedAttribute`) decrypts to with one of `keys`, parsed within
+<a href=#19 id=19 data-nosnippet>19</a>/// `limits`. The container holds one `xenc:EncryptedData` of type Element, encrypted with
+<a href=#20 id=20 data-nosnippet>20</a>/// AES-GCM; its key is an `xenc:EncryptedKey` (RSA-OAEP) in the data's `ds:KeyInfo` or beside
+<a href=#21 id=21 data-nosnippet>21</a>/// the data. Every failure to decrypt is one error, whatever failed.
+<a href=#22 id=22 data-nosnippet>22</a></span><span class="kw">pub fn </span>decrypt_element(
+<a href=#23 id=23 data-nosnippet>23</a>    container: <span class="kw-2">&amp;</span>Element,
+<a href=#24 id=24 data-nosnippet>24</a>    keys: <span class="kw-2">&amp;</span>[DecryptionKey],
+<a href=#25 id=25 data-nosnippet>25</a>    limits: <span class="kw-2">&amp;</span>Limits,
+<a href=#26 id=26 data-nosnippet>26</a>) -&gt; XmlResult&lt;Document&gt; {
+<a href=#27 id=27 data-nosnippet>27</a>    <span class="kw">let </span>data: Vec&lt;<span class="kw-2">&amp;</span>Element&gt; = container
+<a href=#28 id=28 data-nosnippet>28</a>        .child_elements()
+<a href=#29 id=29 data-nosnippet>29</a>        .filter(|child| child.name().is(<span class="prelude-val">Some</span>(XENC_NAMESPACE), xenc::ENCRYPTED_DATA))
+<a href=#30 id=30 data-nosnippet>30</a>        .collect();
+<a href=#31 id=31 data-nosnippet>31</a>    <span class="kw">let </span>[data] = data.as_slice() <span class="kw">else </span>{
+<a href=#32 id=32 data-nosnippet>32</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(XmlError::decryption(<span class="string">"not exactly one xenc:EncryptedData"</span>));
+<a href=#33 id=33 data-nosnippet>33</a>    };
+<a href=#34 id=34 data-nosnippet>34</a>    <span class="kw">if </span>data
+<a href=#35 id=35 data-nosnippet>35</a>        .attribute(<span class="prelude-val">None</span>, xenc::TYPE)
+<a href=#36 id=36 data-nosnippet>36</a>        .is_some_and(|kind| kind != xenc::ELEMENT_TYPE)
+<a href=#37 id=37 data-nosnippet>37</a>    {
+<a href=#38 id=38 data-nosnippet>38</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(XmlError::decryption(<span class="string">"the encrypted data is no element"</span>));
+<a href=#39 id=39 data-nosnippet>39</a>    }
+<a href=#40 id=40 data-nosnippet>40</a>    <span class="kw">let </span>method = DataEncryption::from_uri(algorithm(only(
+<a href=#41 id=41 data-nosnippet>41</a>        data,
+<a href=#42 id=42 data-nosnippet>42</a>        XENC_NAMESPACE,
+<a href=#43 id=43 data-nosnippet>43</a>        xenc::ENCRYPTION_METHOD,
+<a href=#44 id=44 data-nosnippet>44</a>    )<span class="question-mark">?</span>)<span class="question-mark">?</span>)<span class="question-mark">?</span>;
+<a href=#45 id=45 data-nosnippet>45</a>    <span class="kw">let </span>sealed = cipher_value(data)<span class="question-mark">?</span>;
+<a href=#46 id=46 data-nosnippet>46</a>    <span class="kw">let </span>inside = data
+<a href=#47 id=47 data-nosnippet>47</a>        .child_elements()
+<a href=#48 id=48 data-nosnippet>48</a>        .filter(|child| child.name().is(<span class="prelude-val">Some</span>(DSIG_NAMESPACE), dsig::KEY_INFO))
+<a href=#49 id=49 data-nosnippet>49</a>        .flat_map(Element::child_elements);
+<a href=#50 id=50 data-nosnippet>50</a>    <span class="kw">let </span>encrypted_keys = inside
+<a href=#51 id=51 data-nosnippet>51</a>        .chain(container.child_elements())
+<a href=#52 id=52 data-nosnippet>52</a>        .filter(|candidate| {
+<a href=#53 id=53 data-nosnippet>53</a>            candidate
+<a href=#54 id=54 data-nosnippet>54</a>                .name()
+<a href=#55 id=55 data-nosnippet>55</a>                .is(<span class="prelude-val">Some</span>(XENC_NAMESPACE), xenc::ENCRYPTED_KEY)
+<a href=#56 id=56 data-nosnippet>56</a>        })
+<a href=#57 id=57 data-nosnippet>57</a>        .map(encrypted_key)
+<a href=#58 id=58 data-nosnippet>58</a>        .collect::&lt;XmlResult&lt;Vec&lt;EncryptedKey&gt;&gt;&gt;()<span class="question-mark">?</span>;
+<a href=#59 id=59 data-nosnippet>59</a>    <span class="kw">let </span>plaintext = encrypted_keys
+<a href=#60 id=60 data-nosnippet>60</a>        .iter()
+<a href=#61 id=61 data-nosnippet>61</a>        .flat_map(|encrypted| keys.iter().map(<span class="kw">move </span>|key| (encrypted, key)))
+<a href=#62 id=62 data-nosnippet>62</a>        .find_map(|(encrypted, key)| opened(method, <span class="kw-2">&amp;</span>sealed, encrypted, key))
+<a href=#63 id=63 data-nosnippet>63</a>        .ok_or_else(|| XmlError::decryption(<span class="string">"none of the keys decrypts the data"</span>))<span class="question-mark">?</span>;
+<a href=#64 id=64 data-nosnippet>64</a>    parse(<span class="kw-2">&amp;</span>plaintext, limits)
+<a href=#65 id=65 data-nosnippet>65</a>}
+<a href=#66 id=66 data-nosnippet>66</a>
+<a href=#67 id=67 data-nosnippet>67</a><span class="doccomment">/// The data `sealed` holds, when `key` decrypts `encrypted` to a data key that opens it.
+<a href=#68 id=68 data-nosnippet>68</a></span><span class="kw">fn </span>opened(
+<a href=#69 id=69 data-nosnippet>69</a>    method: DataEncryption,
+<a href=#70 id=70 data-nosnippet>70</a>    sealed: <span class="kw-2">&amp;</span>[u8],
+<a href=#71 id=71 data-nosnippet>71</a>    encrypted: <span class="kw-2">&amp;</span>EncryptedKey,
+<a href=#72 id=72 data-nosnippet>72</a>    key: <span class="kw-2">&amp;</span>DecryptionKey,
+<a href=#73 id=73 data-nosnippet>73</a>) -&gt; <span class="prelude-ty">Option</span>&lt;Vec&lt;u8&gt;&gt; {
+<a href=#74 id=74 data-nosnippet>74</a>    <span class="kw">let </span>data_key = key.decrypt(encrypted.hash.of_crypto(), <span class="kw-2">&amp;</span>encrypted.value)<span class="question-mark">?</span>;
+<a href=#75 id=75 data-nosnippet>75</a>    <span class="kw">let </span>algorithm = method.algorithm();
+<a href=#76 id=76 data-nosnippet>76</a>    <span class="kw">if </span>data_key.len() != algorithm.key_len() {
+<a href=#77 id=77 data-nosnippet>77</a>        <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#78 id=78 data-nosnippet>78</a>    }
+<a href=#79 id=79 data-nosnippet>79</a>    <span class="kw">let </span>(nonce, ciphertext) = sealed.split_at_checked(NONCE_LEN)<span class="question-mark">?</span>;
+<a href=#80 id=80 data-nosnippet>80</a>    <span class="kw">let </span>opening = LessSafeKey::new(UnboundKey::new(algorithm, <span class="kw-2">&amp;</span>data_key).ok()<span class="question-mark">?</span>);
+<a href=#81 id=81 data-nosnippet>81</a>    <span class="kw">let </span><span class="kw-2">mut </span>in_out = ciphertext.to_vec();
+<a href=#82 id=82 data-nosnippet>82</a>    <span class="kw">let </span>plaintext = opening
+<a href=#83 id=83 data-nosnippet>83</a>        .open_in_place(
+<a href=#84 id=84 data-nosnippet>84</a>            Nonce::try_assume_unique_for_key(nonce).ok()<span class="question-mark">?</span>,
+<a href=#85 id=85 data-nosnippet>85</a>            Aad::empty(),
+<a href=#86 id=86 data-nosnippet>86</a>            <span class="kw-2">&amp;mut </span>in_out,
+<a href=#87 id=87 data-nosnippet>87</a>        )
+<a href=#88 id=88 data-nosnippet>88</a>        .ok()<span class="question-mark">?</span>;
+<a href=#89 id=89 data-nosnippet>89</a>    <span class="prelude-val">Some</span>(plaintext.to_vec())
+<a href=#90 id=90 data-nosnippet>90</a>}
+<a href=#91 id=91 data-nosnippet>91</a>
+<a href=#92 id=92 data-nosnippet>92</a><span class="doccomment">/// An `xenc:EncryptedKey` encrypted with RSA-OAEP of matching digest and mask function.
+<a href=#93 id=93 data-nosnippet>93</a></span><span class="kw">fn </span>encrypted_key(element: <span class="kw-2">&amp;</span>Element) -&gt; XmlResult&lt;EncryptedKey&gt; {
+<a href=#94 id=94 data-nosnippet>94</a>    <span class="kw">let </span>method = only(element, XENC_NAMESPACE, xenc::ENCRYPTION_METHOD)<span class="question-mark">?</span>;
+<a href=#95 id=95 data-nosnippet>95</a>    <span class="kw">let </span>transport = KeyTransport::from_uri(algorithm(method)<span class="question-mark">?</span>)<span class="question-mark">?</span>;
+<a href=#96 id=96 data-nosnippet>96</a>    <span class="kw">let </span>named = |namespace: <span class="kw-2">&amp;</span>str, local: <span class="kw-2">&amp;</span>str| {
+<a href=#97 id=97 data-nosnippet>97</a>        method
+<a href=#98 id=98 data-nosnippet>98</a>            .child_elements()
+<a href=#99 id=99 data-nosnippet>99</a>            .find(|child| child.name().is(<span class="prelude-val">Some</span>(namespace), local))
+<a href=#100 id=100 data-nosnippet>100</a>            .map(algorithm)
+<a href=#101 id=101 data-nosnippet>101</a>            .transpose()
+<a href=#102 id=102 data-nosnippet>102</a>    };
+<a href=#103 id=103 data-nosnippet>103</a>    <span class="kw">let </span>digest = named(DSIG_NAMESPACE, dsig::DIGEST_METHOD)<span class="question-mark">?
+<a href=#104 id=104 data-nosnippet>104</a>        </span>.map(OaepHash::from_digest_uri)
+<a href=#105 id=105 data-nosnippet>105</a>        .transpose()<span class="question-mark">?</span>;
+<a href=#106 id=106 data-nosnippet>106</a>    <span class="kw">let </span>mgf = named(XENC11_NAMESPACE, xenc::MGF)<span class="question-mark">?
+<a href=#107 id=107 data-nosnippet>107</a>        </span>.map(OaepHash::from_mgf_uri)
+<a href=#108 id=108 data-nosnippet>108</a>        .transpose()<span class="question-mark">?</span>;
+<a href=#109 id=109 data-nosnippet>109</a>    <span class="kw">let </span>unknown = method.child_elements().any(|child| {
+<a href=#110 id=110 data-nosnippet>110</a>        !child.name().is(<span class="prelude-val">Some</span>(DSIG_NAMESPACE), dsig::DIGEST_METHOD)
+<a href=#111 id=111 data-nosnippet>111</a>            &amp;&amp; !child.name().is(<span class="prelude-val">Some</span>(XENC11_NAMESPACE), xenc::MGF)
+<a href=#112 id=112 data-nosnippet>112</a>    });
+<a href=#113 id=113 data-nosnippet>113</a>    <span class="kw">if </span>unknown {
+<a href=#114 id=114 data-nosnippet>114</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(XmlError::decryption(
+<a href=#115 id=115 data-nosnippet>115</a>            <span class="string">"the key's encryption method has parameters besides digest and mask function"</span>,
+<a href=#116 id=116 data-nosnippet>116</a>        ));
+<a href=#117 id=117 data-nosnippet>117</a>    }
+<a href=#118 id=118 data-nosnippet>118</a>    <span class="prelude-val">Ok</span>(EncryptedKey {
+<a href=#119 id=119 data-nosnippet>119</a>        hash: transport.hash(digest, mgf)<span class="question-mark">?</span>,
+<a href=#120 id=120 data-nosnippet>120</a>        value: cipher_value(element)<span class="question-mark">?</span>,
+<a href=#121 id=121 data-nosnippet>121</a>    })
+<a href=#122 id=122 data-nosnippet>122</a>}
+<a href=#123 id=123 data-nosnippet>123</a>
+<a href=#124 id=124 data-nosnippet>124</a><span class="doccomment">/// The decoded `xenc:CipherData/xenc:CipherValue` of `element`; cipher references are not
+<a href=#125 id=125 data-nosnippet>125</a>/// followed.
+<a href=#126 id=126 data-nosnippet>126</a></span><span class="kw">fn </span>cipher_value(element: <span class="kw-2">&amp;</span>Element) -&gt; XmlResult&lt;Vec&lt;u8&gt;&gt; {
+<a href=#127 id=127 data-nosnippet>127</a>    <span class="kw">let </span>data = only(element, XENC_NAMESPACE, xenc::CIPHER_DATA)<span class="question-mark">?</span>;
+<a href=#128 id=128 data-nosnippet>128</a>    <span class="kw">let </span>value = only(data, XENC_NAMESPACE, xenc::CIPHER_VALUE)<span class="question-mark">?</span>;
+<a href=#129 id=129 data-nosnippet>129</a>    <span class="kw">let </span>text: String = value
+<a href=#130 id=130 data-nosnippet>130</a>        .text()
+<a href=#131 id=131 data-nosnippet>131</a>        .chars()
+<a href=#132 id=132 data-nosnippet>132</a>        .filter(|character| !character.is_ascii_whitespace())
+<a href=#133 id=133 data-nosnippet>133</a>        .collect();
+<a href=#134 id=134 data-nosnippet>134</a>    from_base64(<span class="kw-2">&amp;</span>text).map_err(|<span class="kw">_</span>| XmlError::decryption(<span class="string">"a cipher value is not base64"</span>))
+<a href=#135 id=135 data-nosnippet>135</a>}
+<a href=#136 id=136 data-nosnippet>136</a>
+<a href=#137 id=137 data-nosnippet>137</a><span class="doccomment">/// The one child `local` in `namespace` of `parent`.
+<a href=#138 id=138 data-nosnippet>138</a></span><span class="kw">fn </span>only&lt;<span class="lifetime">'a</span>&gt;(parent: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>Element, namespace: <span class="kw-2">&amp;</span>str, local: <span class="kw-2">&amp;</span>str) -&gt; XmlResult&lt;<span class="kw-2">&amp;</span><span class="lifetime">'a </span>Element&gt; {
+<a href=#139 id=139 data-nosnippet>139</a>    <span class="kw">let </span>found: Vec&lt;<span class="kw-2">&amp;</span>Element&gt; = parent
+<a href=#140 id=140 data-nosnippet>140</a>        .child_elements()
+<a href=#141 id=141 data-nosnippet>141</a>        .filter(|child| child.name().is(<span class="prelude-val">Some</span>(namespace), local))
+<a href=#142 id=142 data-nosnippet>142</a>        .collect();
+<a href=#143 id=143 data-nosnippet>143</a>    <span class="kw">match </span>found.as_slice() {
+<a href=#144 id=144 data-nosnippet>144</a>        [one] =&gt; <span class="prelude-val">Ok</span>(one),
+<a href=#145 id=145 data-nosnippet>145</a>        <span class="kw">_ </span>=&gt; <span class="prelude-val">Err</span>(XmlError::decryption(<span class="macro">format!</span>(
+<a href=#146 id=146 data-nosnippet>146</a>            <span class="string">"{} needs exactly one {local}"</span>,
+<a href=#147 id=147 data-nosnippet>147</a>            parent.name().local()
+<a href=#148 id=148 data-nosnippet>148</a>        ))),
+<a href=#149 id=149 data-nosnippet>149</a>    }
+<a href=#150 id=150 data-nosnippet>150</a>}
+<a href=#151 id=151 data-nosnippet>151</a>
+<a href=#152 id=152 data-nosnippet>152</a><span class="kw">fn </span>algorithm(element: <span class="kw-2">&amp;</span>Element) -&gt; XmlResult&lt;<span class="kw-2">&amp;</span>str&gt; {
+<a href=#153 id=153 data-nosnippet>153</a>    element.attribute(<span class="prelude-val">None</span>, dsig::ALGORITHM).ok_or_else(|| {
+<a href=#154 id=154 data-nosnippet>154</a>        XmlError::decryption(<span class="macro">format!</span>(<span class="string">"{} names no algorithm"</span>, element.name().local()))
+<a href=#155 id=155 data-nosnippet>155</a>    })
+<a href=#156 id=156 data-nosnippet>156</a>}
+</code></pre></div></section></main></body></html>

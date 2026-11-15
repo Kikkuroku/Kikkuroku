@@ -1,0 +1,663 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>M16 - user profile & LDAP federation | Kikkuroku</title><link rel="canonical" href="https://andrzej-swietek.github.io/Kikkuroku/migration/m16-user-profile-ldap/"/><link rel="sitemap" href="/Kikkuroku/sitemap-index.xml"/><link rel="shortcut icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.8"/><meta property="og:title" content="M16 - user profile &amp; LDAP federation"/><meta property="og:type" content="article"/><meta property="og:url" content="https://andrzej-swietek.github.io/Kikkuroku/migration/m16-user-profile-ldap/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><meta property="og:site_name" content="Kikkuroku"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><script type="module" src="/Kikkuroku/_astro/Head.astro_astro_type_script_index_0_lang.DqhUTllb.js"></script><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/Kikkuroku/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/Kikkuroku/_astro/middleware.DwfTgfJl.css"><style>@layer starlight.components{svg:where(.astro-hkc32dio){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/Kikkuroku/_astro/page.cNngjUgL.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/Kikkuroku/" class="site-title sl-flex astro-6rvad3va"><img class="light:sl-hidden print:hidden astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-dark.jMjs3qNj.svg" width="112" height="100"><img class="dark:sl-hidden print:block astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-light.MaDf4CJy.svg" width="112" height="100"><span class="astro-6rvad3va" translate="no">Kikkuroku</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none;"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/Kikkuroku/_astro/Search.astro_astro_type_script_index_0_lang.Dphmlcis.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="0uil6w8" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start here</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/overview/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/concepts/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Concepts</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Set up</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/features/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Feature flags</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration reference</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">How it works</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">How a login works</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/data-and-caching/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Where data lives</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Running Kikkuroku</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/authentication/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/sessions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sessions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/connections/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connections</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/logging/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Logging</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/cryptography/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Cryptography</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/data-protection/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data protection</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Customize</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/login-pages/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Login pages and themes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extensions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extension-examples/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extension examples</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Writing extensions</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Applications</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migrating-applications/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moving applications from Keycloak</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Project</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Stability policy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Differences to Keycloak</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-domain-model/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Domain model</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-realm-bootstrap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Realm bootstrap</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-storage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Storage</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-cache/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - Cache</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-postgres/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - PostgreSQL</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m3-crypto/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M3 - Crypto &amp; keys</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m4-server/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M4 - Runtime &amp; server</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m5-sessions-events/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M5 - Sessions, state &amp; events</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m6-oidc/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M6 - OAuth 2.1 / OpenID Connect</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-authenticators/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Authenticators and conditions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Browser login</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-logout/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Logout</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-step-up/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Step-up and levels of authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-user-profile/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - User profile validation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m8-admin-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M8 - Admin API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m9-export-import/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M9 - Export / import</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m10-observability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M10 - Observability &amp; operations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m11-email/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M11 - E-mail, registration and credential recovery</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m12-account-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M12 - Account API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m13-webauthn/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M13 - WebAuthn, passkeys and recovery codes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m14-brokering/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M14 - Identity brokering</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m15-organizations/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M15 - Organizations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m16-user-profile-ldap/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M16 - User profile &amp; LDAP federation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m17-registration-policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M17 - Client registration, client policies &amp; FAPI 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m18-grants/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M18 - Additional grants</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m19-saml/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M19 - SAML 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m20-authorization/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M20 - Authorization Services</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m21-ha/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M21 - Several instances</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m23-keycloak-compat/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M23 - Keycloak compatibility profile</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m24-wasm-extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M24 - Extensions as WebAssembly components</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Reference</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API reference</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#directory-connection" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Directory connection</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#provider-configuration" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Provider configuration</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#imported-users" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Imported users</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#import-mode" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Import mode</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#mappers" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Mappers</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#membership-translation" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Membership translation</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#admin-api" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Admin API</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#sync" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Sync</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#edit-modes" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Edit modes</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#directory-connection" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Directory connection</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#provider-configuration" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Provider configuration</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#imported-users" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Imported users</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#import-mode" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Import mode</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#mappers" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Mappers</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#membership-translation" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Membership translation</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#admin-api" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Admin API</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#sync" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Sync</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#edit-modes" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Edit modes</span></a></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">M16 - user profile &amp; LDAP federation</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><p>The user profile parts of M16 (requested scopes and <code dir="auto">verify-profile</code>, groups and input hints,
+configuration checks and unmanaged attributes) are described with the rest of the user profile
+in <a href="/Kikkuroku/migration/m7-user-profile/">m7-user-profile.md</a>. This document covers user federation
+(<code dir="auto">kc-federation</code>) and LDAP (<code dir="auto">kc-federation-ldap</code>).</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="directory-connection">Directory connection</h2><a class="sl-anchor-link" href="#directory-connection"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Directory connection”</span></a></div>
+<p><code dir="auto">kc_model::LdapConnection</code> says where and how the realm reaches a directory;
+<code dir="auto">kc_federation_ldap::LdapDirectory</code> is its adapter on <code dir="auto">ldap3</code> (tokio, rustls with <code dir="auto">aws-lc-rs</code>)
+behind the <code dir="auto">Directory</code> port (search, password check, connection check).</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak (<code dir="auto">LDAPConfig</code>, component config)</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">connectionUrl</code>, several URLs separated by spaces</td>
+<td><code dir="auto">urls: Vec&lt;LdapUrl&gt;</code> (<code dir="auto">ldap://host[:port]</code>, <code dir="auto">ldaps://host[:port]</code>), tried in order until one connects; each at a public address or in <code dir="auto">outbound.allowed_networks</code> (<a href="/Kikkuroku/migration/m4-server/#outbound-destinations-m22">m4-server.md</a>), the first of its allowed addresses that answers, the certificate verified for the URL’s host</td>
+</tr>
+<tr>
+<td><code dir="auto">startTls</code></td>
+<td><code dir="auto">transport: LdapTransport::{Plain, StartTls}</code>; StartTLS with an <code dir="auto">ldaps://</code> URL is refused</td>
+</tr>
+<tr>
+<td><code dir="auto">useTruststoreSpi</code> (<code dir="auto">always</code>, <code dir="auto">ldapsOnly</code>, <code dir="auto">never</code>) and the server’s truststore</td>
+<td><code dir="auto">trusted_certificates</code>: the certificates TLS trusts, the public web’s roots (<code dir="auto">webpki-roots</code>) when empty</td>
+</tr>
+<tr>
+<td><code dir="auto">authType</code> (<code dir="auto">none</code>, <code dir="auto">simple</code>), <code dir="auto">bindDn</code>, <code dir="auto">bindCredential</code></td>
+<td><code dir="auto">bind: LdapBind::{Anonymous, Simple { name, password }}</code> with a <code dir="auto">Secret</code>; the <code dir="auto">LdapBindName</code> is a distinguished name or an Active Directory account (<code dir="auto">DOMAIN\user</code>, <code dir="auto">user@domain</code>), which <code dir="auto">bindDn</code> takes too though named a DN; a simple bind without a password is refused</td>
+</tr>
+<tr>
+<td><code dir="auto">connectionTimeout</code>, <code dir="auto">readTimeout</code> (JNDI defaults: none)</td>
+<td><code dir="auto">connect_timeout</code> (10 s), <code dir="auto">read_timeout</code> per operation (30 s); zero is refused</td>
+</tr>
+<tr>
+<td><code dir="auto">pagination</code>, <code dir="auto">batchSizeForSync</code></td>
+<td><code dir="auto">page_size: Option&lt;NonZeroU32&gt;</code>: searches ask for pages of that size (RFC 2696)</td>
+</tr>
+<tr>
+<td><code dir="auto">connectionPooling</code> and the JNDI pool’s system properties</td>
+<td><code dir="auto">pool_size</code> connections per directory (4)</td>
+</tr>
+<tr>
+<td><code dir="auto">connectionTrace</code>, <code dir="auto">referral</code></td>
+<td>not ported: no BER trace, referrals are not followed; searches pass over the references they meet</td>
+</tr>
+<tr>
+<td>Kerberos and GSSAPI binds (<code dir="auto">allowKerberosAuthentication</code>)</td>
+<td>not ported</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Pool:</strong> searches share the directory’s pooled connections, bound as the realm, taken in
+turn, each made when first needed and made again once the server closed it. A slot is not
+locked while its connection is made. An operation whose connection broke (I/O, a closed
+channel, TLS) is tried once more on a new connection in the same slot, unless another
+operation already put one there; timeouts, refusals and filters that do not parse are not
+retried.</li>
+<li><strong>Password checks</strong> bind as the user on a connection of their own, as Keycloak does to keep
+passwords out of the pool. An empty password binds nobody: LDAP takes it as an
+unauthenticated bind, which succeeds, so it is refused before any request. A refused bind
+answers <code dir="auto">Bind::Refused</code> with the reason Active Directory gives in its diagnostic message
+(<code dir="auto">AcceptSecurityContext error, data …</code>): <code dir="auto">532</code> an expired password, <code dir="auto">773</code> one reset to be
+changed, <code dir="auto">533</code> a disabled account, <code dir="auto">775</code> a locked-out one; any other refusal, and every
+refusal of other directories, is <code dir="auto">BindRefusal::Credentials</code>. Other result codes are errors.</li>
+<li><strong>Writes</strong> (for writable providers) go through the same pool with the realm’s bind: <code dir="auto">add</code>,
+<code dir="auto">modify</code> (<code dir="auto">Change::{Replace, Add, Remove}</code>, all of an entry’s changes or none) and <code dir="auto">delete</code>.
+Passwords are set by the Password Modify extended operation (RFC 3062), the server hashing
+them, or for Active Directory as <code dir="auto">unicodePwd</code> (quoted UTF-16LE, which Active Directory takes
+over TLS only) (<code dir="auto">PasswordWrite</code>); Keycloak’s <code dir="auto">usePasswordModifyExtendedOp</code> writes
+<code dir="auto">userPassword</code> without it, which is not ported. An empty password is refused before any
+request.</li>
+<li><strong>Filters</strong> are typed (<code dir="auto">Filter::{Equals, EqualsBytes, AtLeast, Extensible, Present, And, Or, Not, Raw}</code>) and escape assertion values as RFC 4515 asks (<code dir="auto">*</code>, <code dir="auto">(</code>, <code dir="auto">)</code>, <code dir="auto">\</code>, NUL; every byte
+of binary values), so user input cannot change a filter’s structure; <code dir="auto">Raw</code> is for filters
+administrators configure, written as given.</li>
+<li><strong>Distinguished names</strong> (<code dir="auto">LdapDn</code>) are <code dir="auto">type=value</code> pairs whose escapes RFC 4514 allows: <code dir="auto">\</code>
+before a special character or two hex digits; entries, password checks and writes take them
+typed, so an empty name never reaches a bind.</li>
+<li><strong>Entries</strong> keep attribute names lowercased (LDAP compares them without case) and values that
+are not UTF-8, such as Active Directory’s <code dir="auto">objectGUID</code>, apart as bytes.</li>
+<li><strong>Errors</strong> are <code dir="auto">LdapError</code>s by kind: <code dir="auto">Unavailable</code> (no server answered, TLS failed, a
+timeout), <code dir="auto">Credentials</code> (the realm’s bind was refused), <code dir="auto">Refused</code> (the directory answered an
+operation with an error, or with something unreadable), <code dir="auto">Configuration</code> (a trusted
+certificate that does not parse, settings that do not validate, a filter <code dir="auto">ldap3</code> cannot
+parse).</li>
+<li><strong>Tests</strong> run against an <code dir="auto">osixia/openldap:1.5.0</code> container per test, with StartTLS and LDAPS on
+a certificate of a test CA (<code dir="auto">kc-federation-ldap/tests/integration</code>).</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="provider-configuration">Provider configuration</h2><a class="sl-anchor-link" href="#provider-configuration"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Provider configuration”</span></a></div>
+<p>An LDAP provider is a component whose typed config is <code dir="auto">ComponentConfig::LdapFederation</code>
+(provider type <code dir="auto">user-federation</code>, provider <code dir="auto">ldap</code>). Components of extensions keep their
+settings as a map (<code dir="auto">ComponentConfig::Custom</code>); listings still filter by provider type, which
+storage derives from the config.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak (<code dir="auto">LDAPStorageProviderFactory</code> config)</th>
+<th>keycloak-rs (<code dir="auto">LdapFederation</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">enabled</code>, <code dir="auto">priority</code></td>
+<td><code dir="auto">enabled</code>, <code dir="auto">priority</code> (ascending)</td>
+</tr>
+<tr>
+<td>connection keys (see above)</td>
+<td><code dir="auto">connection: LdapConnection</code></td>
+</tr>
+<tr>
+<td><code dir="auto">usersDn</code>, <code dir="auto">searchScope</code> (<code dir="auto">1</code> one level, <code dir="auto">2</code> subtree; subtree when unset)</td>
+<td><code dir="auto">users.dn</code>, <code dir="auto">users.scope: LdapScope::{OneLevel, Subtree}</code>, subtree by default</td>
+</tr>
+<tr>
+<td><code dir="auto">userObjectClasses</code> (comma-separated)</td>
+<td><code dir="auto">users.object_classes: Vec&lt;LdapAttribute&gt;</code>, at least one</td>
+</tr>
+<tr>
+<td><code dir="auto">customUserSearchFilter</code></td>
+<td><code dir="auto">users.filter</code>, a filter as written</td>
+</tr>
+<tr>
+<td><code dir="auto">usernameLDAPAttribute</code>, <code dir="auto">rdnLDAPAttribute</code>, <code dir="auto">uuidLDAPAttribute</code></td>
+<td><code dir="auto">users.username_attribute</code>, <code dir="auto">users.rdn_attribute</code>, <code dir="auto">users.uuid_attribute</code> (<code dir="auto">LdapAttribute</code>: a descriptor or a numeric OID)</td>
+</tr>
+<tr>
+<td><code dir="auto">editMode</code> (<code dir="auto">READ_ONLY</code>, <code dir="auto">WRITABLE</code>, <code dir="auto">UNSYNCED</code>)</td>
+<td><code dir="auto">edit_mode: FederationEditMode::{ReadOnly, Writable, Unsynced}</code></td>
+</tr>
+<tr>
+<td><code dir="auto">syncRegistrations</code></td>
+<td><code dir="auto">new_users: NewUsers::{Realm, Provider}</code> (default realm): whether users created in the realm get an entry of this provider (see Edit modes)</td>
+</tr>
+<tr>
+<td><code dir="auto">validatePasswordPolicy</code> (default off)</td>
+<td>always: the realm’s password policy checks a password before a writable provider gets it</td>
+</tr>
+<tr>
+<td><code dir="auto">vendor</code> (<code dir="auto">ad</code>, <code dir="auto">rhds</code>, <code dir="auto">tivoli</code>, <code dir="auto">edirectory</code>, <code dir="auto">other</code>)</td>
+<td><code dir="auto">vendor: LdapVendor::{ActiveDirectory, Other}</code>: the others only differ by their UUID attribute, which is configured</td>
+</tr>
+<tr>
+<td><code dir="auto">trustEmail</code></td>
+<td><code dir="auto">trust_email</code></td>
+</tr>
+<tr>
+<td>(none)</td>
+<td><code dir="auto">admin_roles: AdminRoleMapping::{Refused, Allowed}</code> (default refused): whether mappers may grant admin roles (see Mappers)</td>
+</tr>
+<tr>
+<td><code dir="auto">importEnabled</code> (no-import mode)</td>
+<td>not ported: users are always imported (decision 14)</td>
+</tr>
+<tr>
+<td><code dir="auto">cachePolicy</code>, <code dir="auto">evictionDay</code>, …</td>
+<td>not ported: imported users are refreshed from the directory instead</td>
+</tr>
+<tr>
+<td><code dir="auto">fullSyncPeriod</code>, <code dir="auto">changedSyncPeriod</code> (seconds, <code dir="auto">-1</code> off), <code dir="auto">lastSync</code></td>
+<td><code dir="auto">sync: FederationSync { full_every, changed_every }</code> (seconds, absent off); no <code dir="auto">lastSync</code> (see Sync)</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="imported-users">Imported users</h2><a class="sl-anchor-link" href="#imported-users"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Imported users”</span></a></div>
+<p>A user the realm imported from a provider has <code dir="auto">UserOrigin::Federated(FederationLink)</code>: the
+provider’s component and the user’s stable id there (an LDAP entry’s UUID attribute). Keycloak
+keeps the same as the user’s federation link and the <code dir="auto">LDAP_ID</code> attribute, with the entry’s DN
+in <code dir="auto">LDAP_ENTRY_DN</code>; the DN is not kept here, entries are found again by their UUID.</p>
+<ul>
+<li><strong>Storage contract:</strong> a link names one user at most (<code dir="auto">Duplicate</code> otherwise), and
+<code dir="auto">UserRepository::get_federated</code> finds the user of a link. Deleting the provider deletes its
+users. PostgreSQL keeps the id in <code dir="auto">users.federation_external_id</code> next to
+<code dir="auto">federation_component_id</code>, both set or both empty (migration <code dir="auto">0025_federation_links</code>).</li>
+<li><strong>Admin API:</strong> a user’s <code dir="auto">origin</code> is <code dir="auto">{"type": "federated", "component", "externalId"}</code>, and
+user queries and listings tell local and federated users apart by <code dir="auto">origin</code> (<code dir="auto">UserQuery::origin</code>
+in storage: <code dir="auto">Local</code>, <code dir="auto">Federated</code> or <code dir="auto">FederatedBy</code> one provider).</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="import-mode">Import mode</h2><a class="sl-anchor-link" href="#import-mode"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Import mode”</span></a></div>
+<p><code dir="auto">kc-federation</code> holds the <code dir="auto">UserFederation</code> port and <code dir="auto">Federations</code>, the kinds of provider the
+server knows by provider id. The port reads a provider’s settings and users (find one by
+username or e-mail, get one by their external id, list them for syncs), checks passwords and the
+connection, and for writable providers writes profiles, passwords and grants and creates and
+deletes users. The server registers <code dir="auto">kc_federation_ldap::LdapUserFederation</code> as <code dir="auto">ldap</code>; logins
+reach the registry through the flow context (<code dir="auto">LoginService::with_federations</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">UserStorageProvider</code>, <code dir="auto">UserLookupProvider</code>, <code dir="auto">CredentialInputValidator</code></td>
+<td><code dir="auto">UserFederation</code> (<code dir="auto">settings</code>, <code dir="auto">find</code>, <code dir="auto">get</code>, <code dir="auto">authenticate</code>, <code dir="auto">check</code>, <code dir="auto">managed</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">ImportSynchronization</code></td>
+<td><code dir="auto">UserFederation::users</code> (see Sync)</td>
+</tr>
+<tr>
+<td><code dir="auto">UserRegistrationProvider</code>, <code dir="auto">CredentialInputUpdater</code>, the writable user model</td>
+<td><code dir="auto">UserFederation::create</code>, <code dir="auto">delete</code>, <code dir="auto">set_password</code>, <code dir="auto">update</code> with <code dir="auto">written</code>, <code dir="auto">write_grant</code> (see Edit modes)</td>
+</tr>
+<tr>
+<td><code dir="auto">UserStorageManager</code> asking providers by priority</td>
+<td><code dir="auto">Federations::import</code>, enabled providers in ascending priority</td>
+</tr>
+<tr>
+<td><code dir="auto">importValidation</code> / <code dir="auto">LDAPStorageProvider.validate</code> on each lookup</td>
+<td><code dir="auto">Federations::refresh</code> at each login</td>
+</tr>
+<tr>
+<td><code dir="auto">LDAPIdentityStore</code> per component, rebuilt on update</td>
+<td>one pooled <code dir="auto">LdapDirectory</code> per provider, made again when its connection settings change</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Lookup at login:</strong> the username form, identity-first, organization identification and
+reset credentials look a name up locally first. A name the realm does not know is looked up
+at its enabled providers by priority, by username and then by e-mail where the realm allows
+logging in with it; the first match is imported, with <code dir="auto">UserOrigin::Federated</code>, or the copy
+already linked to that entry is refreshed.</li>
+<li><strong>Refresh:</strong> an imported user found locally is read from their provider again: username,
+e-mail and names follow the entry. A user whose entry is gone is deleted, as Keycloak does.
+Users of a disabled provider stay as they are.</li>
+<li><strong>Passwords</strong> of imported users are checked by their provider (LDAP: a bind as the entry,
+found again by its UUID), which answers a <code dir="auto">PasswordCheck</code>. Failures count towards
+brute-force protection like local ones; rehashing is the directory’s. Users of a disabled or
+deleted provider have no valid password, so they get the invalid-credentials answer where
+Keycloak reports a disabled account. Users of an unsynced provider who have a local password
+are checked against it alone; Keycloak tries the provider first, then the local credential.</li>
+<li><strong>Expired passwords</strong> (Active Directory <code dir="auto">532</code> and <code dir="auto">773</code>) sign the user of a writable provider
+in with <code dir="auto">update-password</code> among their required actions, the new password going to the
+directory; for other providers they are invalid, the user having to change them at the
+directory. Keycloak reads the same codes in its account control mapper; here they are read
+whatever the mappers. A disabled account (<code dir="auto">533</code>) gets the disabled-account message, a
+locked-out one (<code dir="auto">775</code>) the invalid-credentials answer.</li>
+<li><strong>Unreachable providers</strong> are passed over with a warning: lookups go on at the next provider,
+an imported user keeps their copy, and their password is refused as invalid without counting
+as a failure. A provider’s user whose username or e-mail clashes with another user of the
+realm is passed over the same way. Keycloak fails the login with an error page in both cases.</li>
+<li><strong>Profile:</strong> the provider’s mappers set the user’s attributes (see Mappers); <code dir="auto">email</code>,
+<code dir="auto">firstName</code> and <code dir="auto">lastName</code> go to the e-mail and names. The e-mail counts as verified when it
+is the address the user had verified, else with <code dir="auto">trust_email</code>, except that a writable
+provider’s address the user has unverified stays unverified: the realm wrote it there when
+the user chose it, so reading it back proves nothing. Keycloak trusts it, letting users of a
+writable directory verify any address by setting it. Attributes no mapper sets stay as they
+are.</li>
+<li><strong>Searches</strong> join the user object classes, the configured filter and the condition with
+AND; several matching entries refuse the lookup, as Keycloak’s <code dir="auto">getFirstResult</code> does.</li>
+<li><strong>Active Directory:</strong> with the <code dir="auto">ActiveDirectory</code> vendor and <code dir="auto">objectGUID</code> as the UUID
+attribute, the GUID is read as bytes and written the way Keycloak and Windows write it (the
+first three groups byte-reversed); entries are found again by those bytes, escaped in the
+filter.</li>
+<li><strong>Other lookups</strong> (admin user searches, CIBA login hints, token exchange subjects, X.509 user
+mapping) see users already imported; Keycloak also asks the providers there. Sync jobs fill
+the realm ahead of logins.</li>
+<li><strong>Tests:</strong> <code dir="auto">Federations</code> against the in-memory store with <code dir="auto">kc_federation::testkit</code>’s
+<code dir="auto">FakeFederation</code> (<code dir="auto">kc-federation/tests/integration</code>); logins of federated users in
+<code dir="auto">kc-authn/tests/integration/federation.rs</code>; <code dir="auto">LdapUserFederation</code> against the OpenLDAP
+container.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="mappers">Mappers</h2><a class="sl-anchor-link" href="#mappers"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Mappers”</span></a></div>
+<p>Mappers are components below their LDAP provider (provider type <code dir="auto">ldap-mapper</code>), read at each
+import and refresh. Built-in ones have typed settings (<code dir="auto">ComponentConfig::LdapMapper</code>), as
+<code dir="auto">LdapMapper</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak (<code dir="auto">*-ldap-mapper</code> provider id, config)</th>
+<th>keycloak-rs (<code dir="auto">LdapMapper</code>, provider id)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">user-attribute-ldap-mapper</code> (<code dir="auto">user.model.attribute</code>, <code dir="auto">ldap.attribute</code>)</td>
+<td><code dir="auto">Attribute { attribute, ldap_attribute }</code>, <code dir="auto">user-attribute</code>: every value of the LDAP attribute, an absent one clearing the user attribute. Not for <code dir="auto">username</code>, which the provider’s <code dir="auto">username_attribute</code> reads (Keycloak keeps a username mapper beside it)</td>
+</tr>
+<tr>
+<td><code dir="auto">full-name-ldap-mapper</code> (<code dir="auto">ldap.full.name.attribute</code>)</td>
+<td><code dir="auto">FullName { ldap_attribute }</code>, <code dir="auto">full-name</code>: split at the last space; a value without one is the last name</td>
+</tr>
+<tr>
+<td><code dir="auto">hardcoded-attribute-mapper</code> (<code dir="auto">user.model.attribute</code>, <code dir="auto">attribute.value</code>)</td>
+<td><code dir="auto">HardcodedAttribute { attribute, value }</code>, <code dir="auto">hardcoded-attribute</code></td>
+</tr>
+<tr>
+<td><code dir="auto">hardcoded-ldap-role-mapper</code> (<code dir="auto">role</code> as <code dir="auto">name</code> or <code dir="auto">clientId.name</code>)</td>
+<td><code dir="auto">HardcodedRole { role }</code> by <code dir="auto">RoleId</code>, <code dir="auto">hardcoded-role</code></td>
+</tr>
+<tr>
+<td><code dir="auto">hardcoded-ldap-group-mapper</code> (<code dir="auto">group</code> as a path)</td>
+<td><code dir="auto">HardcodedGroup { group }</code> by <code dir="auto">GroupId</code>, <code dir="auto">hardcoded-group</code></td>
+</tr>
+<tr>
+<td><code dir="auto">group-ldap-mapper</code>, <code dir="auto">role-ldap-mapper</code> (LDAP groups imported as groups or roles of the same name; <code dir="auto">mode</code> <code dir="auto">READ_ONLY</code>, <code dir="auto">IMPORT</code> or <code dir="auto">LDAP_ONLY</code>)</td>
+<td><code dir="auto">Membership(LdapMembership)</code>, <code dir="auto">membership</code>: the names of the user’s groups translated into existing roles, groups or attribute values, and with <code dir="auto">edits: directory</code> the realm’s grants written back (see below); groups and roles are not created from the directory</td>
+</tr>
+<tr>
+<td><code dir="auto">msad-user-account-control-mapper</code> (<code dir="auto">always.read.enabled.value.from.ldap</code>)</td>
+<td><code dir="auto">AccountControl</code>, <code dir="auto">ad-account-control</code>: a user whose <code dir="auto">userAccountControl</code> has <code dir="auto">ACCOUNTDISABLE</code> is disabled, enabled again once it is cleared; the directory wins over local changes at each login, as with Keycloak’s default <code dir="auto">always.read.enabled.value.from.ldap</code>. Unreadable flags leave the user as they are. Bind errors (532, 773, 533, 775) are read with every password check (see Imported users). For writable providers <code dir="auto">pwdLastSet</code> follows <code dir="auto">update-password</code> both ways (see Edit modes); <code dir="auto">ldap.password.policy.hints.enabled</code> is not ported</td>
+</tr>
+<tr>
+<td><code dir="auto">read.only</code> (user attribute mapper)</td>
+<td>not ported: attribute and full name mappers write their attribute back whenever the provider is writable</td>
+</tr>
+<tr>
+<td><code dir="auto">is.mandatory.in.ldap</code>, <code dir="auto">attribute.default.value</code></td>
+<td>not ported: attributes new entries need come from mappers writing them, a hardcoded LDAP attribute mapper for fixed values</td>
+</tr>
+<tr>
+<td><code dir="auto">always.read.value.from.ldap</code>, <code dir="auto">write.only</code>, <code dir="auto">is.binary.attribute</code></td>
+<td>not ported: the first two concern no-import providers (decision 14); binary attributes are not mapped</td>
+</tr>
+<tr>
+<td><code dir="auto">hardcoded-ldap-attribute-mapper</code> (<code dir="auto">ldap.attribute.name</code>, <code dir="auto">ldap.attribute.value</code>)</td>
+<td><code dir="auto">HardcodedLdapAttribute</code>, <code dir="auto">hardcoded-ldap-attribute</code>: writes the value to new entries and to entries of writable providers holding none in the attribute, where Keycloak writes it when it registers a user; a value the directory has is kept. <code dir="auto">${RANDOM}</code> is not ported</td>
+</tr>
+<tr>
+<td><code dir="auto">certificate-ldap-mapper</code>, <code dir="auto">kerberos-principal-attribute-mapper</code></td>
+<td>not ported yet: X.509 and Kerberos lookups</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Defaults:</strong> <code dir="auto">LdapMapper::defaults(vendor)</code> lists the mappers a new provider starts with: the
+e-mail from <code dir="auto">mail</code>, the first name from <code dir="auto">givenName</code> and the last name from <code dir="auto">sn</code>, and account
+controls for Active Directory. Keycloak’s defaults read the first name from <code dir="auto">cn</code> unless <code dir="auto">cn</code>
+names the entries, and add creation and modification dates.</li>
+<li><strong>Disabled users:</strong> a user a mapper disables (<code dir="auto">FederatedUser::enabled</code>) is refused at login
+with the disabled-account message once their password is right; a wrong password is an
+invalid one, as Active Directory refuses binds of disabled accounts.</li>
+<li><strong>E-mail lookups</strong> search the LDAP attribute the mapper of <code dir="auto">email</code> reads; without one, users
+are found by username only.</li>
+<li><strong>Grants:</strong> the roles and groups mappers give a user are owned by the provider
+(<code dir="auto">GrantOwner::Federation</code>). Each import and refresh replaces them
+(<code dir="auto">UserRepository::replace_owned_roles</code>, <code dir="auto">replace_owned_groups</code>): what the mappers no longer
+give is taken away, grants made otherwise stay, and roles or groups that no longer exist are
+passed over with a warning. Keycloak’s hardcoded mappers add their role or group to the user
+as read, without storing it. Deleting the provider leaves its grants without an owner, as for
+identity providers (m14).</li>
+<li><strong>Admin roles</strong> (not in Keycloak): unless the provider’s <code dir="auto">admin_roles</code> is <code dir="auto">Allowed</code>, its
+mappers do not grant roles of <code dir="auto">realm-management</code> or composites including one, nor groups
+whose roles or ancestors’ roles include one; they are dropped with a warning and the rest
+applies. Translated names are only known at login, so a directory group cannot make anyone an
+administrator unless the provider says so. Identity providers apply the same rule, through
+the same <code dir="auto">kc_core::admin_roles_among</code> and <code dir="auto">admin_groups_among</code>.</li>
+<li><strong>Order:</strong> mappers apply in the order of their names; a later one setting the same attribute
+wins.</li>
+<li><strong>Extensions:</strong> a kind of mapper is a <code dir="auto">MapperKind</code> (<code dir="auto">kc_federation_ldap</code>), making an
+<code dir="auto">EntryMapper</code> from its component: the attributes it reads, the LDAP attribute behind a user
+attribute for lookups, and a pure <code dir="auto">map</code> from the entry to the user’s attributes, roles and
+groups. <code dir="auto">LdapMappers</code> registers the kinds by provider id, the built-in ones the same way; an
+extension adds one with <code dir="auto">Extensions::with_ldap_mapper</code>, its components being
+<code dir="auto">ComponentConfig::Custom</code> with provider type <code dir="auto">ldap-mapper</code>. A mapper whose kind is not
+installed fails the lookup as misconfigured, so no grants are taken away unseen. Kinds of
+federation provider come from extensions the same way (<code dir="auto">Extensions::with_user_federation</code>),
+each reading its providers’ settings (<code dir="auto">UserFederation::settings</code>).</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="membership-translation">Membership translation</h3><a class="sl-anchor-link" href="#membership-translation"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Membership translation”</span></a></div>
+<p><code dir="auto">LdapMembership</code> takes the names of the groups a user is in from its <code dir="auto">source</code>:</p>
+<ul>
+<li><code dir="auto">UserAttribute { attribute, name_attribute }</code>: an attribute of the user’s entry listing the
+groups’ distinguished names (<code dir="auto">memberOf</code>), each group named by <code dir="auto">name_attribute</code> of the first
+relative name (escapes resolved; a value that is no distinguished name is the name itself).
+Keycloak’s <code dir="auto">GET_GROUPS_FROM_USER_MEMBEROF_ATTRIBUTE</code>.</li>
+<li><code dir="auto">GroupEntries { dn, scope, object_classes, member_attribute, member, name_attribute, nesting }</code>: a search below <code dir="auto">dn</code> for the group entries whose <code dir="auto">member_attribute</code> names the user,
+by distinguished name (<code dir="auto">member</code>, <code dir="auto">uniqueMember</code>) or by an attribute of the user’s entry
+(<code dir="auto">memberUid</code> with <code dir="auto">uid</code>), each named by its <code dir="auto">name_attribute</code>. Keycloak’s
+<code dir="auto">LOAD_GROUPS_BY_MEMBER_ATTRIBUTE</code>. With <code dir="auto">nesting: Transitive</code> the search uses Active
+Directory’s <code dir="auto">LDAP_MATCHING_RULE_IN_CHAIN</code>, which also finds the groups containing those
+groups (Keycloak’s <code dir="auto">LOAD_GROUPS_BY_MEMBER_ATTRIBUTE_RECURSIVELY</code> walks them instead); it needs
+members by distinguished name.</li>
+</ul>
+<p>Each name is translated by the first of its <code dir="auto">rules</code> that
+matches:</p>
+<ul>
+<li><code dir="auto">Exact { name, target }</code>: the group called exactly <code dir="auto">name</code>;</li>
+<li><code dir="auto">Pattern { pattern, template }</code>: a name the whole pattern matches (it is anchored at both
+ends), translated to <code dir="auto">template</code> with <code dir="auto">$1</code>, <code dir="auto">${1}</code>, <code dir="auto">$name</code> or <code dir="auto">${name}</code> filled from the
+captures (<code dir="auto">$$</code> is a <code dir="auto">$</code>; write <code dir="auto">${1}</code> when letters, digits or <code dir="auto">_</code> follow, since <code dir="auto">$1_x</code> names
+the capture <code dir="auto">1_x</code>). A capture that matched nothing fills in empty, and an empty translation
+is none. Patterns use the <code dir="auto">regex</code> crate, which runs in linear time.</li>
+</ul>
+<p>The <code dir="auto">target</code> says what the translations name: <code dir="auto">RealmRole</code> and <code dir="auto">ClientRole { client }</code> by role
+name, <code dir="auto">Group</code> by path (<code dir="auto">/parent/child</code>), or <code dir="auto">Attribute { attribute }</code> values. With the
+<code dir="auto">selection</code> <code dir="auto">All</code> the user gets every translation; with <code dir="auto">First</code> only that of the earliest
+rule matching one of their groups (among the names that rule matches, the first by name).
+Roles and groups that do not exist are passed over with a warning; the grants are the
+provider’s, so a user leaving a directory group loses what it gave them at their next login.</p>
+<p>Keycloak’s group and role mappers import directory groups under their own names (creating them),
+and translating names takes one provider per group with a filter and hardcoded mappers each,
+the provider’s priority deciding between them. Here one provider does it: its filter admits the
+members of the groups the realm knows (<code dir="auto">(|(memberOf=…)(memberOf=…))</code>), one membership mapper
+grants the translated roles (<code dir="auto">All</code>), others put the user in the group and set the attribute of
+the earliest rule (<code dir="auto">First</code>, the rules’ order standing in for the providers’ priority).</p>
+<ul>
+<li><strong>Ranges:</strong> Active Directory sends large multi-valued attributes in ranges
+(<code dir="auto">memberOf;range=0-1499</code>); the mapper reads the first range and warns. Values whose first
+relative name lacks <code dir="auto">name_attribute</code> are passed over with a warning.</li>
+<li><strong>Edits</strong> (<code dir="auto">edits</code>, Keycloak’s group and role mapper <code dir="auto">mode</code>): with <code dir="auto">Realm</code> (the default,
+Keycloak’s <code dir="auto">IMPORT</code> and <code dir="auto">READ_ONLY</code>) the realm’s own grants of a translated role or group
+stay in the realm, and the directory’s come back at the next refresh. With <code dir="auto">Directory</code>
+(Keycloak’s <code dir="auto">LDAP_ONLY</code>), for a writable provider and a <code dir="auto">GroupEntries</code> source, granting a
+role or group an <code dir="auto">Exact</code> rule translates to adds the user to the directory group of the first
+such rule, and revoking it removes them from the groups of every such rule
+(<code dir="auto">Federations::write_grant</code>, <code dir="auto">EntryMapper::grant_writes</code>); the realm keeps such a grant as
+the provider’s, so refreshes keep it while the directory does. The admin API’s role mappings
+and group memberships of users do this. The searches leave out groups that are already as
+the change wants them (<code dir="auto">(!(member=…))</code> when adding), so a repeated change writes nothing.
+Translations by <code dir="auto">Pattern</code> cannot be reversed and stay in the realm, and so do the edits of
+mappers reading <code dir="auto">memberOf</code>, which the directory maintains itself; <code dir="auto">Directory</code> with such a
+source, or with an <code dir="auto">Attribute</code> target, is refused.</li>
+<li><strong>Not ported:</strong> creating groups or roles from the directory, nested groups outside Active
+Directory.</li>
+<li><strong>Extensions:</strong> a mapper reads entries besides the user’s through <code dir="auto">EntryMapper::related</code>
+(a <code dir="auto">RelatedSearch</code> the federation runs) and <code dir="auto">map_related</code>, as the group entries source does.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="admin-api">Admin API</h2><a class="sl-anchor-link" href="#admin-api"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Admin API”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">GET/POST /components?type=org.keycloak.storage.UserStorageProvider</code> with string config lists</td>
+<td><code dir="auto">GET/POST /user-federation</code>: typed <code dir="auto">UserFederationRepresentation</code> (<code dir="auto">connection</code>, <code dir="auto">users</code>, <code dir="auto">editMode</code>, <code dir="auto">newUsers</code>, <code dir="auto">vendor</code>, <code dir="auto">trustEmail</code>, <code dir="auto">adminRoles</code>, <code dir="auto">sync</code> with <code dir="auto">fullEverySeconds</code> and <code dir="auto">changedEverySeconds</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">GET/PUT/DELETE /components/{id}</code></td>
+<td><code dir="auto">GET/PUT/DELETE /user-federation/{federationProvider}</code>, versioned (<code dir="auto">ETag</code>/<code dir="auto">If-Match</code>); deleting removes the mappers and the users imported from the provider</td>
+</tr>
+<tr>
+<td><code dir="auto">GET /components?parent={id}&amp;type=…LDAPStorageMapper</code>, <code dir="auto">POST /components</code></td>
+<td><code dir="auto">GET/POST /user-federation/{federationProvider}/mappers</code>: <code dir="auto">LdapMapperRepresentation</code> with a typed <code dir="auto">mapper</code> (<code dir="auto">attribute</code>, <code dir="auto">full_name</code>, <code dir="auto">hardcoded_attribute</code>, <code dir="auto">hardcoded_role</code>, <code dir="auto">hardcoded_group</code>, <code dir="auto">hardcoded_ldap_attribute</code>, <code dir="auto">membership</code> with <code dir="auto">edits</code>, <code dir="auto">account_control</code>, <code dir="auto">custom</code> for extensions’ kinds)</td>
+</tr>
+<tr>
+<td><code dir="auto">GET/PUT/DELETE /components/{id}</code> (mappers)</td>
+<td><code dir="auto">GET/PUT/DELETE /user-federation/{federationProvider}/mappers/{federationMapper}</code></td>
+</tr>
+<tr>
+<td><code dir="auto">POST /user-storage/{id}/sync?action=triggerFullSync|triggerChangedUsersSync</code></td>
+<td><code dir="auto">POST /user-federation/{federationProvider}/syncs</code> with <code dir="auto">{"mode": "full"}</code> or <code dir="auto">{"mode": "changed", "since"?}</code> (by default the last day); answers <code dir="auto">{"added", "refreshed", "removed", "failed"}</code>, 502 when the directory cannot be reached, 400 for a disabled provider</td>
+</tr>
+<tr>
+<td><code dir="auto">POST /user-storage/{id}/remove-imported-users</code></td>
+<td><code dir="auto">DELETE /user-federation/{federationProvider}/users</code>: <code dir="auto">{"count"}</code> deleted</td>
+</tr>
+<tr>
+<td><code dir="auto">POST /user-storage/{id}/unlink-users</code></td>
+<td><code dir="auto">POST /user-federation/{federationProvider}/unlinks</code>: the imported users become local users, keeping profile, grants (still owned by the provider) and local credentials; <code dir="auto">{"count"}</code></td>
+</tr>
+<tr>
+<td><code dir="auto">POST /testLDAPConnection</code> (<code dir="auto">testConnection</code>, <code dir="auto">testAuthentication</code>), with unsaved settings and <code dir="auto">componentId</code> for the stored bind credential</td>
+<td><code dir="auto">POST /user-federation/checks</code> with a provider’s settings not saved yet (as for <code dir="auto">POST /user-federation</code>; with the <code dir="auto">id</code> of a provider, its bind password stays while the bind name does), or <code dir="auto">POST /user-federation/{federationProvider}/checks</code> on the saved provider: connects and binds as the realm, on a connection of the check’s own; <code dir="auto">{"outcome": "reachable" | "unavailable" | "misconfigured" | "refused", "message"?}</code>. One check covers both of Keycloak’s actions</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Permissions:</strong> <code dir="auto">view-realm</code> reads, <code dir="auto">manage-realm</code> writes and checks, as in Keycloak. Writes to
+a provider whose <code dir="auto">adminRoles</code> is (or becomes) <code dir="auto">allowed</code>, and to its mappers, take a realm
+admin, since they decide who gets admin roles; so do deleting it, which deletes the admins
+it imported, and removing or unlinking its users. Hardcoded role and group mappers need roles and
+groups the acting admin may hand out, as identity provider mappers do.</li>
+<li><strong>Secrets:</strong> the bind password is write-only; an update or a check without one keeps the
+stored password only while the bind name, the URLs, the transport and the trusted
+certificates stay the same, and needs a new one otherwise, so a stored password goes to no
+other server.</li>
+<li><strong>Defaults:</strong> a new provider gets the default mappers of its vendor (see Mappers).</li>
+<li><strong>Validation:</strong> field errors at <code dir="auto">name</code>, <code dir="auto">users.objectClasses</code>, <code dir="auto">connection</code> (no URL, StartTLS
+with <code dir="auto">ldaps://</code>, a simple bind without a password, a zero timeout), <code dir="auto">connection.bind.password</code>,
+<code dir="auto">mapper</code> (a mapper setting the username, empty rules or translations, <code dir="auto">edits: directory</code> for a
+<code dir="auto">memberOf</code> source or an attribute target, a hardcoded LDAP attribute without a value) and
+<code dir="auto">mapper.role</code> / <code dir="auto">mapper.group</code> (unknown); patterns that do not compile are refused with the
+body.</li>
+<li><strong>Users’ grants:</strong> granting a role or a group to a writable provider’s user, or revoking it,
+goes to the directory first where a membership mapper translates it back (see Membership
+translation); a refusal is a 400, an unreachable directory a 502.</li>
+<li><strong>Events:</strong> admin events record providers and mappers as <code dir="auto">COMPONENT</code> resources under
+<code dir="auto">user-federation/{id}</code> and <code dir="auto">user-federation/{id}/mappers/{id}</code>.</li>
+<li><strong>Removing and unlinking</strong> go a page of users per transaction after the request’s own one
+closed; for a provider that may grant admin roles they take a realm admin.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="sync">Sync</h2><a class="sl-anchor-link" href="#sync"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Sync”</span></a></div>
+<p><code dir="auto">Federations::sync</code> reads a provider’s users ahead of their logins, through
+<code dir="auto">UserFederation::users</code>: every user (<code dir="auto">SyncMode::Full</code>), or those changed since a time
+(<code dir="auto">SyncMode::Changed</code>; LDAP: <code dir="auto">modifyTimestamp&gt;=…</code>, <code dir="auto">whenChanged</code> for Active Directory). Each user
+is imported or refreshed as at login (profile, grants), a hundred per transaction; users clashing
+with another user of the realm count as failed and the sync goes on. A full sync then deletes
+the copies of the provider’s users it no longer has, users created locally untouched. Disabled
+providers are not synced.</p>
+<ul>
+<li><strong>Schedule:</strong> the server’s <code dir="auto">FederationSyncJob</code> looks every <code dir="auto">jobs.federation_sync_interval_secs</code>
+(60) for providers with a <code dir="auto">sync</code> period. A due sync is claimed by a single-use entry
+(<code dir="auto">federation-sync:&lt;provider&gt;:&lt;full|changed&gt;</code>) expiring after the period: the instance that
+stores it runs the sync, the others pass, and the sync is due again once the entry expired.
+A round claims its due syncs first and runs four at a time, each until its claim expires: a
+directory that stalls (a slow or hostile server answering one entry at a time) fails its own
+sync after a period and holds up no other realm’s.
+Keycloak’s timer tasks and cluster-wide locks do the same, and record <code dir="auto">lastSync</code> in the
+provider’s config; here nothing is recorded. A changed-users sync reads the changes of the
+last two periods, so a late or missed round loses none.</li>
+<li><strong>Cancelling:</strong> stopping the server stops a sync between its transactions; the transaction in
+progress rolls back, and the next sync redoes its users.</li>
+<li><strong>Group memberships:</strong> Active Directory changes the group, not the user, when a user joins or
+leaves it, so changed-users syncs do not see membership changes; full syncs and logins do.</li>
+<li><strong>Directory size:</strong> the users of one sync are read into memory at once (paged by the
+directory when <code dir="auto">page_size</code> is set).</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="edit-modes">Edit modes</h2><a class="sl-anchor-link" href="#edit-modes"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Edit modes”</span></a></div>
+<p><code dir="auto">Federations::locked</code> says what the realm leaves to a user’s provider (<code dir="auto">Locked</code>): the username,
+the user attributes the provider’s mappers set (<code dir="auto">UserFederation::managed</code>, LDAP mappers’
+<code dir="auto">EntryMapper::sets</code>) and the password.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak <code dir="auto">editMode</code></th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">READ_ONLY</code>: the user model is read-only where mappers map it; password updates fail</td>
+<td><code dir="auto">ReadOnly</code>: the locked attributes are read-only wherever the user profile applies (admin API, account API, <code dir="auto">update-profile</code>, <code dir="auto">verify-profile</code>, <code dir="auto">update-email</code> and its link), whatever the profile’s permissions say; the password is not changed</td>
+</tr>
+<tr>
+<td><code dir="auto">WRITABLE</code>: changes go to the directory</td>
+<td><code dir="auto">Writable</code>: the attributes the mappers write back (<code dir="auto">EntryMapper::writes</code>: user attribute and full name mappers) are edited in the realm and written to the entry before the realm stores them (<code dir="auto">Federations::write_profile</code>); the username and the attributes no mapper writes back (hardcoded, membership) stay locked. Passwords go to the directory (<code dir="auto">Federations::write_password</code>): Password Modify, or <code dir="auto">unicodePwd</code> for Active Directory, after the realm’s policy accepted them; the realm keeps no hash. Role and group memberships go to group entries where a membership mapper’s <code dir="auto">edits</code> say so (see Membership translation); users are created and deleted there (below)</td>
+</tr>
+<tr>
+<td><code dir="auto">UNSYNCED</code>: changes stay local</td>
+<td><code dir="auto">Unsynced</code>: nothing is locked; the realm keeps its own copy after the import: refreshes leave the profile alone, grants and the enabled state still follow the directory, and a local password is checked instead of the directory’s</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Profile:</strong> <code dir="auto">UserProfile::with_locked</code> makes attributes read-only (<code dir="auto">ReadOnly</code> access, a
+<code dir="auto">readOnly</code> field error when an admin or account request submits other values, ignored in
+login forms). Profile metadata (admin <code dir="auto">GET /users/{id}/profile</code>, account <code dir="auto">GET /account</code>)
+shows them read-only. An empty locked attribute the profile requires does not block
+<code dir="auto">verify-profile</code>.</li>
+<li><strong>Writes:</strong> a mapper writes back only what changed (<code dir="auto">EntryMapper::written</code>), the account
+controls mapper the disabled flag; all changes of one save go in one modify. A write the
+directory refuses is a 400 in the admin and account APIs and the policy message on the
+password page; an unreachable directory is a 502 or an error page, and nothing is stored.
+<code dir="auto">write_profile</code> runs on every save of a writable provider’s user: admin and account profile
+updates, <code dir="auto">update-profile</code>, <code dir="auto">verify-profile</code> and <code dir="auto">update-email</code>.</li>
+<li><strong>New users:</strong> a user created in the realm (registration, admin <code dir="auto">POST /users</code>, a broker’s
+first login) gets an entry in the first enabled writable provider with <code dir="auto">newUsers: provider</code>,
+by priority (<code dir="auto">Federations::adopt</code>), and is stored as that provider’s user; without one they
+stay local, as Keycloak does when no provider has <code dir="auto">syncRegistrations</code>. The entry is named by
+its RDN
+attribute (value escaped as RFC 4514 asks) under the users’ DN, with the user object classes,
+the username and what the mappers write; object classes that need more attributes
+(<code dir="auto">inetOrgPerson</code> needs <code dir="auto">cn</code> and <code dir="auto">sn</code>) need mappers writing them, such as a full name mapper.
+With Active Directory, which adds accounts disabled, the account controls mapper enables the
+new account right after the add. Registration then writes the password to the provider.
+A brokered user’s entry has no password, the user signing in at their identity provider, as
+with Keycloak’s <code dir="auto">addUser</code> from a first broker login.</li>
+<li><strong>Deleted users:</strong> deleting a writable provider’s user (admin <code dir="auto">DELETE /users/{id}</code>, account
+deletion) deletes the entry first (<code dir="auto">Federations::delete_user</code>); an entry already gone is no
+error. For read-only and unsynced providers only the realm’s copy is deleted, as in Keycloak,
+and the next login or sync imports the user again.</li>
+<li><strong>Passwords to change</strong> (Active Directory, with the account controls mapper): a <code dir="auto">pwdLastSet</code>
+of <code dir="auto">0</code> or an expired password puts <code dir="auto">update-password</code> among the required actions of a
+writable provider’s user at each refresh, and takes it away once the directory no longer
+asks; other providers’ users are left alone. The other way, saving a user with
+<code dir="auto">update-password</code> writes <code dir="auto">pwdLastSet</code> <code dir="auto">0</code>, and saving one without it writes <code dir="auto">-1</code> (now), unless
+the account may have no password (<code dir="auto">PASSWD_NOTREQD</code>), as for an account the realm created and
+has not set a password for yet. A new password clears <code dir="auto">PASSWD_NOTREQD</code> and <code dir="auto">PASSWORD_EXPIRED</code>
+and sets <code dir="auto">pwdLastSet</code> to now (<code dir="auto">EntryMapper::password_set</code>), as Keycloak’s <code dir="auto">passwordUpdated</code>
+does. <code dir="auto">Federations::write_password</code> takes the user as the realm stores them afterwards: a
+temporary password set by an admin keeps <code dir="auto">update-password</code> and so writes <code dir="auto">pwdLastSet</code> <code dir="auto">0</code>;
+the <code dir="auto">update-password</code> action drops it first.</li>
+<li><strong>Read-only passwords</strong> (read-only providers): the admin API refuses
+<code dir="auto">PUT /users/{id}/password</code> with 409 (<code dir="auto">error-federated-password</code>), and <code dir="auto">password-hash</code> for every
+federated user whose password the realm does not keep; <code dir="auto">update-password</code> shows
+<code dir="auto">readOnlyPasswordMessage</code> and stays pending, also at the end of a reset-credentials flow, so
+an e-mailed link does not sign in a directory user who did not change their directory
+password. Keycloak fails the same way with a model exception.</li>
+</ul>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/Kikkuroku/migration/m15-organizations/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M15 - Organizations</span></span></a><a href="/Kikkuroku/migration/m17-registration-policies/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M17 - Client registration, client policies &amp; FAPI 2.0</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["NAME_ID","NAME_ID_FORMAT"]};

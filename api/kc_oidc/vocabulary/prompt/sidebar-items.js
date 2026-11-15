@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["CONSENT","CREATE","LOGIN","NONE","SELECT_ACCOUNT"]};

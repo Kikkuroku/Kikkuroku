@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["ClientAccess","DecisionStrategy","Effect","Grant","GroupAccess","GroupReach","GroupTargets","Logic","OrganizationAccess","PolicyOwner","PolicyRule","RoleAccess","RoleRequirement","ScopeRequirement","Targets","UserAccess"],"struct":["AdminPermission","ClaimMatch","Interval","Policy","TimeWindow"]};

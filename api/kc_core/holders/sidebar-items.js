@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["ExpansionError","GroupMembers","Holders","RoleHolding"],"fn":["group_subtree","member_groups","role_holders"],"struct":["Breadth"]};

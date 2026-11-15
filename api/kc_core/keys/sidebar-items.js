@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["active_keys_lost","imported_key","new_key","priority_above","rotation"],"struct":["Rotation"]};

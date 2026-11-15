@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["BASE"],"mod":["event","execute_actions","link_account","organization_invitation","password_reset","test_connection","update_email","verify_email"]};

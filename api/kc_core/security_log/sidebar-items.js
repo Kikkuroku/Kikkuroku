@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["ACTOR","TARGET"],"fn":["record","record_actor","record_malware"],"mod":["kind"],"struct":["Refusal"]};

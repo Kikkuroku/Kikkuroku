@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"mod":["openapi","path","schema_keyword"]};

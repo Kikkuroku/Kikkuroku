@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["PolicyEvent"],"fn":["configured","enforce"],"struct":["Setup"]};

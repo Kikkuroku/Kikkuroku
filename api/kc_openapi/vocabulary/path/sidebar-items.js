@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["CLOSE","OPEN","REST_OPEN","SEPARATOR"]};

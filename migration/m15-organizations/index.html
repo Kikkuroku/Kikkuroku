@@ -1,0 +1,585 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>M15 - organizations | Kikkuroku</title><link rel="canonical" href="https://andrzej-swietek.github.io/Kikkuroku/migration/m15-organizations/"/><link rel="sitemap" href="/Kikkuroku/sitemap-index.xml"/><link rel="shortcut icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.8"/><meta property="og:title" content="M15 - organizations"/><meta property="og:type" content="article"/><meta property="og:url" content="https://andrzej-swietek.github.io/Kikkuroku/migration/m15-organizations/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><meta property="og:site_name" content="Kikkuroku"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><script type="module" src="/Kikkuroku/_astro/Head.astro_astro_type_script_index_0_lang.DqhUTllb.js"></script><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/Kikkuroku/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/Kikkuroku/_astro/middleware.DwfTgfJl.css"><style>@layer starlight.components{svg:where(.astro-hkc32dio){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/Kikkuroku/_astro/page.cNngjUgL.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/Kikkuroku/" class="site-title sl-flex astro-6rvad3va"><img class="light:sl-hidden print:hidden astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-dark.jMjs3qNj.svg" width="112" height="100"><img class="dark:sl-hidden print:block astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-light.MaDf4CJy.svg" width="112" height="100"><span class="astro-6rvad3va" translate="no">Kikkuroku</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none;"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/Kikkuroku/_astro/Search.astro_astro_type_script_index_0_lang.Dphmlcis.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="0uil6w8" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start here</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/overview/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/concepts/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Concepts</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Set up</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/features/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Feature flags</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration reference</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">How it works</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">How a login works</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/data-and-caching/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Where data lives</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Running Kikkuroku</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/authentication/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/sessions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sessions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/connections/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connections</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/logging/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Logging</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/cryptography/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Cryptography</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/data-protection/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data protection</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Customize</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/login-pages/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Login pages and themes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extensions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extension-examples/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extension examples</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Writing extensions</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Applications</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migrating-applications/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moving applications from Keycloak</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Project</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Stability policy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Differences to Keycloak</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-domain-model/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Domain model</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-realm-bootstrap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Realm bootstrap</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-storage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Storage</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-cache/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - Cache</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-postgres/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - PostgreSQL</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m3-crypto/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M3 - Crypto &amp; keys</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m4-server/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M4 - Runtime &amp; server</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m5-sessions-events/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M5 - Sessions, state &amp; events</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m6-oidc/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M6 - OAuth 2.1 / OpenID Connect</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-authenticators/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Authenticators and conditions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Browser login</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-logout/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Logout</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-step-up/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Step-up and levels of authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-user-profile/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - User profile validation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m8-admin-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M8 - Admin API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m9-export-import/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M9 - Export / import</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m10-observability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M10 - Observability &amp; operations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m11-email/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M11 - E-mail, registration and credential recovery</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m12-account-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M12 - Account API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m13-webauthn/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M13 - WebAuthn, passkeys and recovery codes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m14-brokering/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M14 - Identity brokering</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m15-organizations/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M15 - Organizations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m16-user-profile-ldap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M16 - User profile &amp; LDAP federation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m17-registration-policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M17 - Client registration, client policies &amp; FAPI 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m18-grants/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M18 - Additional grants</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m19-saml/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M19 - SAML 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m20-authorization/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M20 - Authorization Services</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m21-ha/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M21 - Several instances</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m23-keycloak-compat/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M23 - Keycloak compatibility profile</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m24-wasm-extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M24 - Extensions as WebAssembly components</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Reference</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API reference</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#admin-api" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Admin API</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#organization-groups" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Organization groups</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#permissions" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Permissions</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#organization-admins" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Organization admins</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#organization-themes" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Organization themes</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#invitations" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Invitations</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#organization-scope" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Organization scope</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#identity-first-login" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Identity-first login</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#semantics" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Semantics</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#membership-events-and-the-account-api" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Membership events and the account API</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#realm-documents" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Realm documents</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#member-e-mail-domains" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Member e-mail domains</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#tests" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Tests</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-done-yet" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not done yet</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#admin-api" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Admin API</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#organization-groups" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Organization groups</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#permissions" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Permissions</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#organization-admins" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Organization admins</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#organization-themes" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Organization themes</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#invitations" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Invitations</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#organization-scope" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Organization scope</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#identity-first-login" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Identity-first login</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#semantics" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Semantics</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#membership-events-and-the-account-api" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Membership events and the account API</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#realm-documents" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Realm documents</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#member-e-mail-domains" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Member e-mail domains</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#tests" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Tests</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-done-yet" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not done yet</span></a></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">M15 - organizations</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><p>Organizations are the customers of a realm: they share its clients, roles, flows and settings,
+and bring their own members, e-mail domains and identity providers. Platform tenants stay the
+hard isolation layer; a tenant owns realms, a realm holds organizations.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="admin-api">Admin API</h2><a class="sl-anchor-link" href="#admin-api"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Admin API”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs (below <code dir="auto">/admin/v1/realms/{realm}</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">GET /organizations</code> (<code dir="auto">search</code>, <code dir="auto">exact</code>, <code dir="auto">q</code>, <code dir="auto">first</code>, <code dir="auto">max</code>, <code dir="auto">briefRepresentation</code>), <code dir="auto">GET /organizations/count</code></td>
+<td><code dir="auto">GET /organizations</code> (<code dir="auto">search</code>: substring of name or alias), sorted by name, paged with <code dir="auto">next</code>; no count, no attribute query</td>
+</tr>
+<tr>
+<td><code dir="auto">POST /organizations</code>, <code dir="auto">GET/PUT/DELETE /organizations/{id}</code></td>
+<td>same; see <a href="#permissions">Permissions</a></td>
+</tr>
+<tr>
+<td><code dir="auto">OrganizationRepresentation</code> with <code dir="auto">domains</code> as a list of <code dir="auto">{name, verified}</code> and <code dir="auto">identityProviders</code> as full IdP representations</td>
+<td><code dir="auto">domains</code> keyed by domain name (<code dir="auto">{"verified", "identityProvider", "autoRedirect"}</code>) and <code dir="auto">identityProviders</code> keyed by IdP id (<code dir="auto">{"autoMembership", "membershipType"}</code>); <code dir="auto">attributes</code> as everywhere else</td>
+</tr>
+<tr>
+<td>IdP linking: <code dir="auto">POST/GET/DELETE /organizations/{id}/identity-providers[/{alias}]</code>; the domain and the redirect on e-mail match are settings of the IdP</td>
+<td>part of the organization document: an IdP is linked by listing it in <code dir="auto">identityProviders</code>; the IdP for a domain and the redirect switch live on the domain</td>
+</tr>
+<tr>
+<td><code dir="auto">POST /organizations/{id}/members</code> (the user id as body), <code dir="auto">PUT /organizations/{id}/members/{member}/membership-type</code></td>
+<td><code dir="auto">PUT /organizations/{id}/members/{user}?membershipType=unmanaged|managed</code> adds the user or changes the type; idempotent</td>
+</tr>
+<tr>
+<td><code dir="auto">GET /organizations/{id}/members</code> (<code dir="auto">search</code>, <code dir="auto">exact</code>, <code dir="auto">membershipType</code>, <code dir="auto">first</code>, <code dir="auto">max</code>)</td>
+<td><code dir="auto">GET /organizations/{id}/members</code>: <code dir="auto">{"user", "membershipType", "admin"?}</code>, sorted by user id, paged; no filters yet</td>
+</tr>
+<tr>
+<td><code dir="auto">DELETE /organizations/{id}/members/{member}</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td><code dir="auto">GET /organizations/members/{member}/organizations</code></td>
+<td><code dir="auto">GET /users/{id}/organizations</code>, sorted by name; <code dir="auto">view-users</code></td>
+</tr>
+<tr>
+<td>FGAP v2 permissions on single organizations</td>
+<td><code dir="auto">PUT /organizations/{id}/members/{user}/administration</code> (<code dir="auto">{"access": "view"|"manage"}</code>) makes a member an admin of its organization, <code dir="auto">DELETE</code> ends it; see <a href="#organization-admins">Organization admins</a></td>
+</tr>
+<tr>
+<td><code dir="auto">POST /organizations/{id}/members/invite-user</code> (form: <code dir="auto">email</code>, <code dir="auto">firstName</code>, <code dir="auto">lastName</code>, <code dir="auto">clientId</code>), <code dir="auto">invite-existing-user</code> (form: user id)</td>
+<td><code dir="auto">POST /organizations/{id}/invitations</code> (<code dir="auto">{"email", "firstName"?, "lastName"?, "clientId", "redirectUri"?}</code>) for new and existing users alike; see <a href="#invitations">Invitations</a></td>
+</tr>
+<tr>
+<td><code dir="auto">GET /organizations/{id}/invitations</code> (<code dir="auto">status</code>, <code dir="auto">email</code>, <code dir="auto">search</code>, <code dir="auto">firstName</code>, <code dir="auto">lastName</code>, <code dir="auto">first</code>, <code dir="auto">max</code>)</td>
+<td>same with <code dir="auto">status</code> (<code dir="auto">pending</code>, <code dir="auto">expired</code>), by e-mail, paged</td>
+</tr>
+<tr>
+<td><code dir="auto">GET/DELETE /organizations/{id}/invitations/{invitation}</code>, <code dir="auto">POST .../resend</code></td>
+<td><code dir="auto">GET/DELETE /organizations/{id}/invitations/{invitation}</code>, <code dir="auto">POST .../resends</code></td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="organization-groups">Organization groups</h2><a class="sl-anchor-link" href="#organization-groups"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Organization groups”</span></a></div>
+<p>Groups of an organization use the same handlers as realm groups, below
+<code dir="auto">/organizations/{id}</code>; an owner (the realm or one organization) decides which groups a route
+sees and which users may join them.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs (below <code dir="auto">/admin/v1/realms/{realm}/organizations/{id}</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">GET /groups</code> (<code dir="auto">search</code>, <code dir="auto">q</code>, <code dir="auto">exact</code>, <code dir="auto">populateHierarchy</code>, <code dir="auto">subGroupsCount</code>, <code dir="auto">briefRepresentation</code>)</td>
+<td><code dir="auto">GET /groups</code> (<code dir="auto">search</code>, paged): top-level groups</td>
+</tr>
+<tr>
+<td><code dir="auto">POST /groups</code> (with an <code dir="auto">id</code>: moves the group to the top level), <code dir="auto">POST /groups/{group}/children</code></td>
+<td><code dir="auto">POST /groups</code>, with <code dir="auto">parentId</code> for subgroups; moving is a <code dir="auto">PUT</code> with another <code dir="auto">parentId</code>, as for realm groups</td>
+</tr>
+<tr>
+<td><code dir="auto">GET/PUT/DELETE /groups/{group}</code>, <code dir="auto">GET /groups/{group}/children</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td><code dir="auto">GET /groups/group-by-path/{path}</code></td>
+<td><code dir="auto">GET /group-by-path/{path}</code></td>
+</tr>
+<tr>
+<td><code dir="auto">/groups/{group}/role-mappings/realm</code>, <code dir="auto">.../clients/{client}</code></td>
+<td><code dir="auto">GET /groups/{group}/role-mappings</code>, <code dir="auto">PUT/DELETE .../role-mappings/{role}</code>, realm and client roles alike</td>
+</tr>
+<tr>
+<td><code dir="auto">GET /groups/{group}/members</code></td>
+<td>same, by username, paged</td>
+</tr>
+<tr>
+<td><code dir="auto">PUT/DELETE /groups/{group}/members/{user}</code> (400 for non-members, 409 when already in the group)</td>
+<td><code dir="auto">PUT/DELETE /members/{user}/groups/{group}</code>, as <code dir="auto">/users/{id}/groups/{group}</code> for realm groups; 404 for users who are not members, joining is idempotent</td>
+</tr>
+<tr>
+<td><code dir="auto">GET /members/{member}/groups</code></td>
+<td>same, with paths</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Realm group routes never show organization groups, and an organization’s routes show only
+its own groups. A group, parent or member of another owner is a 404 (a foreign <code dir="auto">parentId</code> a
+field error), so the same names may exist in the realm and in every organization.</li>
+<li>Organization groups take shared realm and client roles; their members hold them like the
+roles of realm groups (<code dir="auto">/users/{id}/role-mappings/effective</code>, tokens).</li>
+<li>Admin events use <code dir="auto">Group</code>, <code dir="auto">GroupMembership</code> and <code dir="auto">RoleMapping</code> with paths below
+<code dir="auto">organizations/{id}/</code>, where Keycloak has <code dir="auto">ORGANIZATION_GROUP</code> and
+<code dir="auto">ORGANIZATION_GROUP_MEMBERSHIP</code>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="permissions">Permissions</h2><a class="sl-anchor-link" href="#permissions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Permissions”</span></a></div>
+<p><code dir="auto">realm-management</code> gains <code dir="auto">view-organizations</code> and <code dir="auto">manage-organizations</code> (Keycloak 26 also has
+them; <code dir="auto">query-organizations</code> is left out like the other <code dir="auto">query-*</code> roles). They cover the
+organizations area only: unlike Keycloak, <code dir="auto">manage-realm</code> does not grant them, and they grant
+nothing outside organizations. <code dir="auto">realm-admin</code> includes both.</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Needs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>List, create, update, delete organizations</td>
+<td><code dir="auto">view-organizations</code> / <code dir="auto">manage-organizations</code></td>
+</tr>
+<tr>
+<td>Read one organization; its members; its groups, their members and role mappings</td>
+<td><code dir="auto">view-organizations</code>, or administering that organization</td>
+</tr>
+<tr>
+<td>Organization groups and their members; removing members (managed ones are deleted); appointing and dismissing admins</td>
+<td><code dir="auto">manage-organizations</code>, or administering that organization with <code dir="auto">manage</code></td>
+</tr>
+<tr>
+<td>Adding an existing user, changing a membership type, granting roles to organization groups</td>
+<td><code dir="auto">manage-organizations</code> and <code dir="auto">manage-users</code></td>
+</tr>
+<tr>
+<td>A user’s organizations (<code dir="auto">/users/{id}/organizations</code>)</td>
+<td><code dir="auto">view-users</code></td>
+</tr>
+</tbody>
+</table>
+<p>Adding existing users, changing membership types and granting roles also need <code dir="auto">manage-users</code>
+because they reach beyond the organization: a user pulled into an organization is exposed to
+its admins, a managed member is deleted with its membership, and a role granted to a group is
+held by every member.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="organization-admins">Organization admins</h2><a class="sl-anchor-link" href="#organization-admins"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Organization admins”</span></a></div>
+<p>Keycloak delegates single organizations through fine-grained admin permissions (FGAP v2). Here
+a member can be made an admin of its own organization, so a customer’s administrators manage
+their organization from their application, with tokens of the realm itself:</p>
+<ul>
+<li><code dir="auto">view</code> reads the organization, its members, its groups and its theme; <code dir="auto">manage</code> also manages
+the groups and their members, removes members, appoints or dismisses admins of the
+organization and changes its theme.
+Neither can change the organization (domains, identity providers), delete it, add existing
+users, change membership types or grant roles.</li>
+<li>Admins act through tokens of the administered realm whose client has full scope; the
+administration cannot be narrowed by a client’s role scope like admin roles can, so clients
+without full scope do not carry it. Tokens of the admin realms never do.</li>
+<li>The administration ends with the membership. Admin events record the admin as the actor.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="organization-themes">Organization themes</h2><a class="sl-anchor-link" href="#organization-themes"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Organization themes”</span></a></div>
+<p>Keycloak picks a theme per organization only through extensions. Here an organization has typed
+theme settings over its realm’s (m7-browser-login.md, decision 6), so a customer’s logins show
+its brand:</p>
+<ul>
+<li><code dir="auto">Organization::theme</code> (<code dir="auto">OrganizationTheme</code>): <code dir="auto">layout</code>, <code dir="auto">seed</code>, <code dir="auto">logo</code> and <code dir="auto">panel</code>, each optional.
+What it leaves unset is the realm’s (<code dir="auto">OrganizationTheme::over</code>).</li>
+<li><code dir="auto">GET/PUT /organizations/{organization}/theme</code> reads and replaces the layout and colour. The
+images show read-only and a <code dir="auto">PUT</code> keeps them; a <code dir="auto">PUT</code> with nothing returns everything to the
+realm.</li>
+<li><code dir="auto">PUT/DELETE …/theme/{logo,panel}</code> upload and remove images, with the realm’s checks (format by
+<code dir="auto">Content-Type</code> and first bytes, at most 2 MiB).
+<ul>
+<li>Images are stored for their owner (<code dir="auto">ImageOwner::Organization</code>, the column
+<code dir="auto">theme_images.organization_id</code>) and deleted with the organization.</li>
+<li>Changing one deletes the organization’s images its theme shows no more; the realm’s images
+are untouched.</li>
+</ul>
+</li>
+<li>Reading needs <code dir="auto">view-organizations</code> or the organization’s <code dir="auto">view</code>; changing needs
+<code dir="auto">manage-organizations</code> or its <code dir="auto">manage</code>, so organization admins brand their own organization
+and no other.</li>
+<li>Pages of a login for an organization show its theme. The login is for one when its
+authorization request names it (<code dir="auto">organization:&lt;alias&gt;</code> scope) or identity-first login found
+it by the user’s domain (<code dir="auto">Login::organization</code>). This applies only while the realm has
+organizations on, the organization is enabled and its theme sets anything.
+<ul>
+<li>The page shows the settings over the realm’s, and the organization’s name in place of the
+realm’s (the logo’s <code dir="auto">alt</code> when it has one).</li>
+<li>It loads its files below the organization (<code dir="auto">…/resources/organizations/{id}/{digest}/…</code>):
+the theme’s assets, the stylesheet of the shown settings, and the shown logo and panel,
+each the organization’s own or else the realm’s.</li>
+<li>An organization deleted or disabled since the page was shown makes those paths answer
+with the realm’s files, so open pages never break.</li>
+</ul>
+</li>
+<li>Realm documents do not carry themes.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="invitations">Invitations</h2><a class="sl-anchor-link" href="#invitations"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Invitations”</span></a></div>
+<p>An invitation names an e-mail address, optionally a name, and its target: a client of the
+realm and one of that client’s redirect URIs, where the invitee lands after joining (the given
+<code dir="auto">redirectUri</code>, else the organization’s <code dir="auto">redirectUrl</code> when the client has it, else the client’s
+only redirect URI; anything else is a field error). Keycloak defaults to the <code dir="auto">account</code> console
+and resolves the target from the client’s base URL; there is no account console yet, and only
+registered redirect URIs are trusted.</p>
+<ul>
+<li>Making an invitation needs <code dir="auto">manage-organizations</code> or a <code dir="auto">manage</code> admin of the organization:
+inviting is how organization admins bring people in, since they cannot add existing users.
+The invitee decides by accepting.</li>
+<li>It is refused (409) while the realm has organizations off, the organization is disabled,
+the address belongs to a member already, or the address has a pending invitation (resend it
+instead). An expired invitation for the address is replaced.</li>
+<li>Invitations last as long as action links an administrator sends
+(<code dir="auto">tokens.actionTokens.adminIssuedSeconds</code>); resending renews pending and expired ones alike.
+Revoking deletes the invitation, which makes its links useless. The purge job deletes expired
+invitations: an expired one is listed until the next run, and inviting the address again
+after it makes a new invitation.</li>
+<li>The admin API queues invitations through the <code dir="auto">InvitationDelivery</code> port in the request’s
+transaction and flushes it after the commit. The server renders them into the e-mail outbox
+(see <a href="/Kikkuroku/migration/m11-email/">m11-email.md</a>), sent through the realm’s mail settings, in the invitee’s language when they have an
+account, with the template <code dir="auto">organization-invitation</code>; a realm without mail settings refuses
+invitations (409), as does an admin API without a delivery.</li>
+<li>The mailed link carries an <code dir="auto">org-invite+jwt</code> token (HS512, like action tokens): the issuer,
+the client (<code dir="auto">azp</code>), the organization (<code dir="auto">org</code>) and the invitation (<code dir="auto">inv</code>), expiring with the
+invitation. It holds no user and no address: the stored invitation is the authority, so
+revoking or accepting it ends every link. Keycloak’s token names the user or the address.</li>
+<li>Admin events use the resource <code dir="auto">OrganizationInvitation</code>: <code dir="auto">create</code>, <code dir="auto">delete</code>, and <code dir="auto">action</code> on
+<code dir="auto">.../invitations/{id}/resends</code>. Keycloak records <code dir="auto">ORGANIZATION_MEMBERSHIP</code> actions.</li>
+</ul>
+<p>Accepting (Keycloak’s <code dir="auto">InviteOrgActionTokenHandler</code> and its registration link):</p>
+<ul>
+<li>Opening the link starts a login for the invitation’s client with the invited address as
+<code dir="auto">login_hint</code>: the registration form, its address filled in, when no account has the address
+(also when the realm does not offer registration otherwise: the invitation is the permission),
+else the sign-in. Switching between the two keeps the invitation; a browser that is signed in
+already goes straight to the question below.</li>
+<li>Once the flow and the required actions are done, the user must have the invited address;
+anyone else gets <code dir="auto">invitationForAnotherAddressMessage</code> and the invitation stays. A page asks
+whether to join the organization, also after a fresh login (Keycloak asks only when the
+browser was signed in already).</li>
+<li>Joining adds an unmanaged membership, verifies the invited address (the invitation reached
+the user there), deletes the invitation, signs the browser in and redirects to the
+invitation’s redirect URI without an authorization code: the application signs the user in
+as usual, through the new single sign-on session. Declining ends the login and keeps the
+invitation.</li>
+<li>Login events <code dir="auto">JOIN_ORGANIZATION</code> (with <code dir="auto">org_id</code>) and <code dir="auto">LOGIN</code> are recorded (Keycloak:
+<code dir="auto">INVITE_ORG</code>).</li>
+<li>Links of revoked, expired or accepted invitations, of disabled organizations or clients, and
+of realms with organizations off show the expired-link page.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="organization-scope">Organization scope</h2><a class="sl-anchor-link" href="#organization-scope"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Organization scope”</span></a></div>
+<p>The built-in client scope <code dir="auto">organization</code> carries the <code dir="auto">organization</code> claim (aliases by default,
+or objects with ids and attributes). Client scopes have a typed <code dir="auto">parameter</code>: <code dir="auto">organization</code>
+lets the scope be requested as <code dir="auto">organization:&lt;argument&gt;</code>; scopes without one refuse arguments
+(<code dir="auto">profile:x</code> stays <code dir="auto">invalid_scope</code>). Keycloak recognises its organization scope by name and
+handles dynamic scopes separately.</p>
+<table>
+<thead>
+<tr>
+<th>Requested</th>
+<th>Token is about</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">organization</code> (or the scope as a default scope)</td>
+<td>the user’s only organization; with several, the one the user chooses on a page asking for it (<code dir="auto">interaction_required</code> with <code dir="auto">prompt=none</code>); none without memberships</td>
+</tr>
+<tr>
+<td><code dir="auto">organization:&lt;alias&gt;</code> (repeatable)</td>
+<td>those organizations; a user who is no member of one gets <code dir="auto">access_denied</code></td>
+</tr>
+<tr>
+<td><code dir="auto">organization:*</code></td>
+<td>every organization of the user</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The choice is made once the user is known and the required actions are done, before consent,
+and kept as a note of the client session, so refresh tokens and userinfo keep it. Tokens of
+logins that did not ask the scope (client credentials, token exchange) name every
+organization of the user.</li>
+<li>The <code dir="auto">scope</code> of issued tokens names <code dir="auto">organization</code> without the argument (Keycloak repeats the
+requested form).</li>
+<li>Realms with organizations off put no organization into tokens.</li>
+</ul>
+<p>The claim’s format is <code dir="auto">{"style": "aliases"}</code> (an array of aliases) or
+<code dir="auto">{"style": "detailed", "details": [...]}</code>: an object keyed by alias whose entries hold the
+chosen details:</p>
+<table>
+<thead>
+<tr>
+<th>Detail</th>
+<th>Member of the entry</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">id</code></td>
+<td><code dir="auto">id</code></td>
+</tr>
+<tr>
+<td><code dir="auto">attributes</code></td>
+<td>each attribute of the organization</td>
+</tr>
+<tr>
+<td><code dir="auto">groups</code></td>
+<td><code dir="auto">groups</code>: paths of the organization’s groups the user is a direct member of</td>
+</tr>
+<tr>
+<td><code dir="auto">roles</code></td>
+<td><code dir="auto">realm_access.roles</code> and <code dir="auto">resource_access.&lt;client&gt;.roles</code>: the roles the organization’s groups (and their ancestors) grant, expanded through composites, as far as the token carries them</td>
+</tr>
+</tbody>
+</table>
+<p>Keycloak adds groups and their role mappings through a separate mapper (“Organization Group
+Membership”, <code dir="auto">addGroupRoleMappings</code>) that writes into the organization claim and does not limit
+the roles to what the client may carry; here they are details of the same mapper and roles
+outside the token’s grant (a client without full scope) stay out.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="identity-first-login">Identity-first login</h2><a class="sl-anchor-link" href="#identity-first-login"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Identity-first login”</span></a></div>
+<p>The browser flow’s <code dir="auto">organization</code> sub-flow holds the <code dir="auto">organization</code> authenticator directly;
+Keycloak wraps it in a conditional sub-flow with “user configured”, which here would never run
+before the user is known. The step is skipped in realms with organizations off or without any
+organization, and when the user is known already (single sign-on).</p>
+<ul>
+<li>It asks who is signing in (a <code dir="auto">login_hint</code>, e.g. an invitation’s address, answers for them).</li>
+<li>The organization is the one the request names (<code dir="auto">organization:&lt;alias&gt;</code>), else the one owning
+the domain of the address given (or of the user’s address), else the user’s only
+organization.</li>
+<li>The user goes to an identity provider of that organization when they have no password or
+passkey and exactly one of their linked providers belongs to the organization (their home
+provider), or when the domain is verified and redirects (<code dir="auto">autoRedirect</code>) to a provider.
+Unverified domains never redirect, since they could send anybody’s logins to a provider of
+the organization’s choosing.</li>
+<li>Anyone else goes on to the password form with their name filled in. Unknown names take the
+same path, so the step does not tell them apart from known ones. When the step found an
+organization, the following pages are for it (session note <code dir="auto">organization</code>).</li>
+</ul>
+<p>The step’s configuration widens or narrows the routing (none of it exists in Keycloak, whose
+<code dir="auto">organization</code> authenticator only has <code dir="auto">requiresUserMembership</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">route_local_users</code></td>
+<td>users with a password or passkey also go to their home provider</td>
+</tr>
+<tr>
+<td><code dir="auto">home_provider_attribute</code></td>
+<td>a user attribute holding the alias of the user’s home provider; it comes first, when the organization links that provider</td>
+</tr>
+<tr>
+<td><code dir="auto">route_single_provider</code></td>
+<td>without another destination, the organization’s only provider that allows logging in (for unknown names too)</td>
+</tr>
+<tr>
+<td><code dir="auto">excluded_users</code></td>
+<td>usernames and e-mail addresses (<code dir="auto">##</code>-separated, any case) that are never routed and get no organization, e.g. break-glass accounts</td>
+</tr>
+<tr>
+<td><code dir="auto">verified_domains_only</code></td>
+<td>the organization of an address is found only through a verified domain</td>
+</tr>
+</tbody>
+</table>
+<p>The destination is, in order: the provider the attribute names, the user’s only home provider
+the organization links, the provider a verified domain redirects to, the single provider.</p>
+<p>While the realm has organizations on, login pages offer buttons for the identity providers
+linked to no organization, and for those of the organization the login is for: the one
+identity-first login found, else the one the request names. Providers of other organizations
+never show. Keycloak shows every organization’s public providers until an organization is
+known, unless each one is configured to hide (<code dir="auto">kc.org.broker.public</code> off or “hide on login page
+when organization unknown”), and on the identity-first page of an unknown user in an
+organization with public providers only those, without the registration link; here neither
+applies.</p>
+<p>Flows can depend on organizations through the <code dir="auto">conditional-organization-attribute</code> condition
+(m7-authenticators.md): e.g. a sub-flow asking for a second factor when the login’s
+organization, or one of the user’s, has <code dir="auto">mfa</code> set to <code dir="auto">required</code>. Keycloak has no such
+condition.</p>
+<p>Signing in through an identity provider that organizations link with <code dir="auto">autoMembership</code> makes
+the user a member of each of them (enabled ones), with the link’s membership type, both for new
+accounts and after linking an existing one; existing memberships stay as they are. Keycloak
+does this in the first broker login flow (<code dir="auto">idp-add-organization-member</code>).</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="semantics">Semantics</h2><a class="sl-anchor-link" href="#semantics"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Semantics”</span></a></div>
+<ul>
+<li>Creating an organization is refused (409) while the realm has <code dir="auto">organizationsEnabled</code> off.
+Existing organizations stay readable and their members manageable, so switching the feature
+off loses nothing.</li>
+<li>Names, aliases and domains are unique within the realm (409). Domain names are normalized
+(lowercase, no trailing dot) as everywhere else.</li>
+<li>The alias cannot change after creation (field error on <code dir="auto">alias</code>): tokens and login hints name
+organizations by it.</li>
+<li>A domain’s <code dir="auto">identityProvider</code> must be one of the organization’s linked IdPs, and
+<code dir="auto">autoRedirect</code> needs one; linked IdPs must exist. Violations are field errors on
+<code dir="auto">domains.{domain}.identityProvider</code>, <code dir="auto">domains.{domain}.autoRedirect</code> and
+<code dir="auto">identityProviders.{id}</code>. <code dir="auto">PUT</code> replaces domains and links as a whole.</li>
+<li>Administrators may add members as <code dir="auto">managed</code>, binding the user’s lifecycle to the
+organization; Keycloak creates managed members only through the organization’s IdPs. Adding
+an existing member again with the same type changes nothing; another type changes it.
+Service accounts cannot be members (409).</li>
+<li>Removing an unmanaged member also takes the user out of the organization’s groups. Removing
+a managed member deletes the user, and deleting an organization deletes its managed members,
+as in Keycloak.</li>
+<li>Organizations are flat, as in Keycloak: no organization has a parent. Structure within an
+organization comes from its groups.</li>
+<li>Admin events: <code dir="auto">Organization</code> (<code dir="auto">organizations/{id}</code>) and <code dir="auto">OrganizationMembership</code>
+(<code dir="auto">organizations/{id}/members/{user}</code>, appointments below <code dir="auto">.../administration</code>); users deleted
+with a managed membership or with their organization are recorded as <code dir="auto">User</code> deletions in the
+same transaction.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="membership-events-and-the-account-api">Membership events and the account API</h2><a class="sl-anchor-link" href="#membership-events-and-the-account-api"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Membership events and the account API”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">OrganizationMemberJoinEvent</code> / <code dir="auto">OrganizationMemberLeaveEvent</code>, provider events for extensions fired whenever a membership is added or removed</td>
+<td>login events <code dir="auto">join_organization</code> and <code dir="auto">leave_organization</code> with <code dir="auto">org_id</code>, so listeners and the event store see every membership change: joining through an invitation, a brokered login with automatic membership or an administrator adding the user; leaving when an administrator or organization admin removes the member (also a managed one, who is deleted) or deletes the organization (every member leaves). Changing the membership type records none, nor do realm imports or deleting a user. The admin API records its admin events (<code dir="auto">OrganizationMembership</code>) as well</td>
+</tr>
+<tr>
+<td><code dir="auto">GET /account/organizations</code> (<code dir="auto">manage-account</code> or <code dir="auto">view-profile</code>): <code dir="auto">id</code>, <code dir="auto">name</code>, <code dir="auto">alias</code>, <code dir="auto">description</code>, <code dir="auto">enabled</code>, <code dir="auto">domains</code></td>
+<td><code dir="auto">GET /realms/{realm}/account/v1/organizations</code>: the same, by alias, plus the user’s <code dir="auto">membershipType</code> and <code dir="auto">admin</code> (<code dir="auto">view</code>/<code dir="auto">manage</code>); empty while the realm has organizations off</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="realm-documents">Realm documents</h2><a class="sl-anchor-link" href="#realm-documents"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Realm documents”</span></a></div>
+<p>Organizations are part of realm documents (m9-export-import.md): <code dir="auto">organizations</code> with their
+domains, linked identity providers by alias and groups, and memberships on the users
+(<code dir="auto">users[].organizations</code>), so users import in batches after their organizations. Keycloak lists
+members on the organization and the linked providers as full provider representations.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="member-e-mail-domains">Member e-mail domains</h2><a class="sl-anchor-link" href="#member-e-mail-domains"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Member e-mail domains”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">OrganizationMemberValidator</code> on <code dir="auto">email</code> in every user profile context</td>
+<td>checked where profiles are stored: <code dir="auto">PUT /account/v1</code> (400), the update-profile and update-email required actions, admin <code dir="auto">PUT /users/{id}</code> (400 on <code dir="auto">email</code>) and the profile review of the first broker login. Registration has no membership yet and is not checked, as in Keycloak</td>
+</tr>
+<tr>
+<td>managed members: the address must be in a domain the organization binds to one of the user’s home brokers (its providers the user is linked to); one organization, resolved from the session, the membership or the domain</td>
+<td>the address must be in a domain that an enabled organization managing the user binds to a provider the user is linked to; every managed membership counts, so no organization has to be resolved</td>
+</tr>
+<tr>
+<td>profile review (<code dir="auto">IDP_REVIEW</code>): the resolved organization’s domains bound to the provider in use</td>
+<td>the domains enabled organizations linking the provider bind to it. With <code dir="auto">update_profile</code> <code dir="auto">missing</code> the page shows when the address is outside them; with <code dir="auto">never</code> nothing is checked, as the create step validates no profile</td>
+</tr>
+<tr>
+<td>wildcard domains, most specific match</td>
+<td>exact domains</td>
+</tr>
+<tr>
+<td>raw message <code dir="auto">Email domain does not match any domain from the organization</code>; <code dir="auto">Email not set</code> for a blank value</td>
+<td>message key <code dir="auto">error-organization-email-domain</code>; a missing address passes, the profile decides whether one is required</td>
+</tr>
+</tbody>
+</table>
+<p>No domains bound to the relevant providers means any address. Unmanaged members are not
+checked.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="tests">Tests</h2><a class="sl-anchor-link" href="#tests"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Tests”</span></a></div>
+<ul>
+<li>Storage contract: <code dir="auto">kc-storage/src/testkit/organizations.rs</code> (organizations, domains and
+links, memberships, invitations) and <code dir="auto">groups.rs</code> (organization groups) run against both
+backends.</li>
+<li>Admin API (<code dir="auto">kc-admin-api/tests/integration/</code>): <code dir="auto">organizations</code> (CRUD, domains and providers,
+members, managed lifecycle, member e-mail domains), <code dir="auto">organization_groups</code>,
+<code dir="auto">organization_admins</code>, <code dir="auto">invitations</code>; <code dir="auto">transfers</code> round-trips an organization and a member
+through realm documents.</li>
+<li>Login (<code dir="auto">kc-login/tests/integration/</code>): <code dir="auto">organization_login</code> (identity-first routing, the
+organization the pages are for, automatic membership, the domain check of the profile
+review), <code dir="auto">invitations</code> (registering or signing in to join, only the invited address,
+declining, links that no longer open).</li>
+<li>Server (<code dir="auto">kc-server/tests/integration/</code>): <code dir="auto">organization_scope</code> (the scope’s forms, the
+selection page, claim details, refreshes), <code dir="auto">invitations</code> (e-mail to joining),
+<code dir="auto">account_api/organizations</code> (the list, the domain check), <code dir="auto">brokering</code> (provider buttons per
+organization), and end to end in <code dir="auto">upstream_tenant</code>: a second tenant of the server is the
+identity provider of an organization of the first, whose user is routed there by the domain
+they typed, joins as a managed member and gets the <code dir="auto">organization</code> claim.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="not-done-yet">Not done yet</h2><a class="sl-anchor-link" href="#not-done-yet"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Not done yet”</span></a></div>
+<ul>
+<li>Organization-owned roles.</li>
+<li>An IdP linked to at most one organization is not enforced yet.</li>
+<li>Wildcard organization domains (<code dir="auto">*.example.com</code>).</li>
+</ul>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/Kikkuroku/migration/m14-brokering/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M14 - Identity brokering</span></span></a><a href="/Kikkuroku/migration/m16-user-profile-ldap/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M16 - User profile &amp; LDAP federation</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

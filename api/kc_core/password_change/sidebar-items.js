@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["ChosenBy","PasswordChangeError"],"fn":["change_password","hash_password","import_password_hash","password_expired"],"struct":["PasswordChange"]};

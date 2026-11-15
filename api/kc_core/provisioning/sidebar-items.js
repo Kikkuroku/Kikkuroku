@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["appoint_admin","create_realm","default_keys","provision","provision_tenant"],"struct":["FirstAdmin","TenantProvisioning"]};

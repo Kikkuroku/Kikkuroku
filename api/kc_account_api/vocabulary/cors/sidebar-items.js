@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["ALLOWED_HEADERS","ALLOWED_METHODS","MAX_AGE"]};

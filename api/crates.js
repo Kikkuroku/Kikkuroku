@@ -1,0 +1,2 @@
+window.ALL_CRATES = ["kc_account_api","kc_admin_api","kc_admin_compat","kc_authn","kc_authz","kc_broker","kc_cache","kc_core","kc_crypto","kc_email","kc_federation","kc_federation_ldap","kc_i18n","kc_login","kc_media","kc_model","kc_net","kc_oidc","kc_openapi","kc_saml","kc_server","kc_storage","kc_storage_memory","kc_storage_postgres","kc_theme","kc_wasm","kc_xmlsec"];
+//{"start":21,"fragment_lengths":[16,15,18,11,11,12,11,10,12,11,16,21,10,11,11,11,9,10,13,10,12,13,20,22,11,10,12]}

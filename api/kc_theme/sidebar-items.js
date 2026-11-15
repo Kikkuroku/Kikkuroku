@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["FORM_POST_SCRIPT","FRONTCHANNEL_LOGOUT_FORM_SCRIPT","FRONTCHANNEL_LOGOUT_SCRIPT"],"enum":["Ignored","Next","View"],"fn":["built_in_files","image_path"],"mod":["vocabulary"],"struct":["Asset","Assets","Audience","Links","LocaleLink","ProviderLink","RealmStyle","Theme","ThemeError","ThemeFiles","UnavailableTheme"],"trait":["PageRenderer"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["ON","SYSTEM","TENANT_ID","TRANSACTION_LOCAL"]};

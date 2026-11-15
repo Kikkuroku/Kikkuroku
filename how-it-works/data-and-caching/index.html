@@ -1,0 +1,378 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Where data lives | Kikkuroku</title><link rel="canonical" href="https://andrzej-swietek.github.io/Kikkuroku/how-it-works/data-and-caching/"/><link rel="sitemap" href="/Kikkuroku/sitemap-index.xml"/><link rel="shortcut icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.8"/><meta property="og:title" content="Where data lives"/><meta property="og:type" content="article"/><meta property="og:url" content="https://andrzej-swietek.github.io/Kikkuroku/how-it-works/data-and-caching/"/><meta property="og:locale" content="en"/><meta property="og:description" content="What Kikkuroku keeps in PostgreSQL, what each instance caches and for how long, and how instances stay in agreement."/><meta property="og:site_name" content="Kikkuroku"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="What Kikkuroku keeps in PostgreSQL, what each instance caches and for how long, and how instances stay in agreement."/><script type="module" src="/Kikkuroku/_astro/Head.astro_astro_type_script_index_0_lang.DqhUTllb.js"></script><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/Kikkuroku/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/Kikkuroku/_astro/middleware.DwfTgfJl.css"><style>@layer starlight.components{svg:where(.astro-hkc32dio){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/Kikkuroku/_astro/page.cNngjUgL.js"></script><style>@layer starlight.components{.sl-steps{--bullet-size:calc(var(--sl-line-height) * 1rem);--bullet-margin:.375rem;counter-reset:steps-counter var(--sl-steps-start,0);padding-inline-start:0;list-style:none}.sl-steps>li{counter-increment:steps-counter;padding-inline-start:calc(var(--bullet-size) + 1rem);min-height:calc(var(--bullet-size) + var(--bullet-margin));padding-bottom:1px;position:relative}.sl-steps>li+li{margin-top:0}.sl-steps>li:before{content:counter(steps-counter);top:0;width:var(--bullet-size);height:var(--bullet-size);line-height:var(--bullet-size);font-size:var(--sl-text-xs);text-align:center;color:var(--sl-color-white);background-color:var(--sl-color-gray-6);box-shadow:inset 0 0 0 1px var(--sl-color-gray-5);border-radius:99rem;font-weight:600;position:absolute;inset-inline-start:0}.sl-steps>li:after{--guide-width:1px;content:"";top:calc(var(--bullet-size) + var(--bullet-margin));bottom:var(--bullet-margin);width:var(--guide-width);background-color:var(--sl-color-hairline-light);position:absolute;inset-inline-start:calc((var(--bullet-size) - var(--guide-width)) / 2)}}@layer starlight.content{.sl-steps>li>:first-child{--lh:calc(1em * var(--sl-line-height));--shift-y:calc(.5 * (var(--bullet-size) - var(--lh)));transform:translateY(var(--shift-y));margin-bottom:var(--shift-y)}.sl-steps>li>:first-child:where(h1,h2,h3,h4,h5,h6){--lh:calc(1em * var(--sl-line-height-headings))}@supports (--prop:1lh){.sl-steps>li>:first-child{--lh:1lh}}}
+</style><style>@layer starlight.components{starlight-tabs:where(.astro-scn3uvmv){display:block}.tablist-wrapper:where(.astro-scn3uvmv){overflow-x:auto}:where(.astro-scn3uvmv)[role=tablist]{border-bottom:2px solid var(--sl-color-gray-5);padding:0;list-style:none;display:flex}.tab:where(.astro-scn3uvmv){display:flex}.tab:where(.astro-scn3uvmv)>:where(.astro-scn3uvmv)[role=tab]{--sl-tab-color-border:var(--sl-color-gray-5);line-height:var(--sl-line-height-headings);box-shadow:0 2px 0 var(--sl-tab-color-border);color:var(--sl-color-gray-3);outline-offset:var(--sl-outline-offset-inside);overflow-wrap:initial;align-items:center;gap:.5rem;padding:.275rem 1.25rem;text-decoration:none;display:flex}.tab:where(.astro-scn3uvmv) :where(.astro-scn3uvmv)[role=tab][aria-selected=true]{--sl-tab-color-border:var(--sl-color-text-accent);color:var(--sl-color-white);font-weight:600}.tablist-wrapper:where(.astro-scn3uvmv)~[role=tabpanel]{margin-top:1rem}}
+</style><link rel="stylesheet" href="/Kikkuroku/_astro/components.BcBtyuo4.css"></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/Kikkuroku/" class="site-title sl-flex astro-6rvad3va"><img class="light:sl-hidden print:hidden astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-dark.jMjs3qNj.svg" width="112" height="100"><img class="dark:sl-hidden print:block astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-light.MaDf4CJy.svg" width="112" height="100"><span class="astro-6rvad3va" translate="no">Kikkuroku</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none;"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/Kikkuroku/_astro/Search.astro_astro_type_script_index_0_lang.Dphmlcis.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="0uil6w8" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start here</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/overview/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/concepts/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Concepts</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Set up</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/features/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Feature flags</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration reference</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">How it works</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">How a login works</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/data-and-caching/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Where data lives</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Running Kikkuroku</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/authentication/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/sessions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sessions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/connections/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connections</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/logging/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Logging</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/cryptography/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Cryptography</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/data-protection/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data protection</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Customize</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/login-pages/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Login pages and themes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extensions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extension-examples/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extension examples</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Writing extensions</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Applications</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migrating-applications/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moving applications from Keycloak</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Project</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Stability policy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Differences to Keycloak</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-domain-model/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Domain model</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-realm-bootstrap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Realm bootstrap</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-storage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Storage</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-cache/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - Cache</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-postgres/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - PostgreSQL</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m3-crypto/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M3 - Crypto &amp; keys</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m4-server/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M4 - Runtime &amp; server</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m5-sessions-events/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M5 - Sessions, state &amp; events</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m6-oidc/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M6 - OAuth 2.1 / OpenID Connect</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-authenticators/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Authenticators and conditions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Browser login</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-logout/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Logout</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-step-up/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Step-up and levels of authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-user-profile/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - User profile validation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m8-admin-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M8 - Admin API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m9-export-import/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M9 - Export / import</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m10-observability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M10 - Observability &amp; operations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m11-email/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M11 - E-mail, registration and credential recovery</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m12-account-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M12 - Account API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m13-webauthn/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M13 - WebAuthn, passkeys and recovery codes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m14-brokering/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M14 - Identity brokering</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m15-organizations/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M15 - Organizations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m16-user-profile-ldap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M16 - User profile &amp; LDAP federation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m17-registration-policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M17 - Client registration, client policies &amp; FAPI 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m18-grants/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M18 - Additional grants</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m19-saml/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M19 - SAML 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m20-authorization/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M20 - Authorization Services</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m21-ha/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M21 - Several instances</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m23-keycloak-compat/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M23 - Keycloak compatibility profile</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m24-wasm-extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M24 - Extensions as WebAssembly components</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Reference</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API reference</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-is-kept-where" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What is kept where</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#how-a-change-reaches-every-instance" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">How a change reaches every instance</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#scopes-and-epochs" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Scopes and epochs</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#when-the-notices-stop" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">When the notices stop</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#other-caches-in-each-instance" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Other caches in each instance</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#background-jobs" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Background jobs</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#settings" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Settings</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-is-kept-where" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What is kept where</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#how-a-change-reaches-every-instance" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">How a change reaches every instance</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#scopes-and-epochs" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Scopes and epochs</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#when-the-notices-stop" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">When the notices stop</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#other-caches-in-each-instance" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Other caches in each instance</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#background-jobs" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Background jobs</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#settings" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Settings</span></a></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">Where data lives</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content">
+<p><strong>In short:</strong> everything that matters is in PostgreSQL. Each instance keeps a cache of
+configuration and users in its own memory, and the instances tell each other through PostgreSQL
+when something they cached has changed. Sessions, codes and login failures are never cached, so
+every instance always sees the same ones.</p>
+<pre class="mermaid">flowchart LR
+    clients(["Browsers and&lt;br/&gt;applications"]) --&gt; lb["Load&lt;br/&gt;balancer"]
+    lb --&gt; a["Instance A&lt;br/&gt;&lt;small&gt;own cache&lt;/small&gt;"]
+    lb --&gt; b["Instance B&lt;br/&gt;&lt;small&gt;own cache&lt;/small&gt;"]
+    lb --&gt; c["Instance C&lt;br/&gt;&lt;small&gt;own cache&lt;/small&gt;"]
+    a &lt;--&gt; pg[("PostgreSQL&lt;br/&gt;&lt;small&gt;all durable state&lt;/small&gt;")]
+    b &lt;--&gt; pg
+    c &lt;--&gt; pg</pre>
+<div class="sl-heading-wrapper level-h2"><h2 id="what-is-kept-where">What is kept where</h2><a class="sl-anchor-link" href="#what-is-kept-where"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What is kept where”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Kept in</th>
+<th>Cached by instances?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tenants, their limits and quotas</td>
+<td>PostgreSQL</td>
+<td>Yes, up to 5 minutes</td>
+</tr>
+<tr>
+<td>Realms and their settings (login, tokens, passwords, user profile, e-mail)</td>
+<td>PostgreSQL</td>
+<td>Yes, up to 5 minutes</td>
+</tr>
+<tr>
+<td>Clients, client scopes, roles, groups, identity providers, organizations, flows, keys</td>
+<td>PostgreSQL</td>
+<td>Yes, up to 5 minutes</td>
+</tr>
+<tr>
+<td>Users, their role mappings and memberships</td>
+<td>PostgreSQL</td>
+<td>Yes, up to 30 seconds</td>
+</tr>
+<tr>
+<td>“This token is not revoked”</td>
+<td>PostgreSQL</td>
+<td>Yes, up to 30 seconds; revoked tokens are always looked up</td>
+</tr>
+<tr>
+<td>User sessions, client sessions</td>
+<td>PostgreSQL</td>
+<td><strong>Never</strong></td>
+</tr>
+<tr>
+<td>Logins in progress (authentication sessions)</td>
+<td>PostgreSQL</td>
+<td><strong>Never</strong></td>
+</tr>
+<tr>
+<td>Authorization codes and other one-time values</td>
+<td>PostgreSQL</td>
+<td><strong>Never</strong></td>
+</tr>
+<tr>
+<td>Login failures (brute-force protection)</td>
+<td>PostgreSQL</td>
+<td><strong>Never</strong></td>
+</tr>
+<tr>
+<td>Credentials, consents, invitations, events</td>
+<td>PostgreSQL</td>
+<td><strong>Never</strong></td>
+</tr>
+<tr>
+<td>Queued e-mails and events</td>
+<td>PostgreSQL</td>
+<td><strong>Never</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The times are upper bounds for the rare case that a change notice is lost (see
+<a href="#when-the-notices-stop">below</a>). Normally a change reaches every instance within milliseconds.</p>
+<aside aria-label="Tip" class="starlight-aside starlight-aside--tip"><p class="starlight-aside__title" aria-hidden="true"><svg aria-hidden="true" class="starlight-aside__icon astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path fill-rule="evenodd" d="M1.44 8.855v-.001l3.527-3.516c.34-.344.802-.541 1.285-.548h6.649l.947-.947c3.07-3.07 6.207-3.072 7.62-2.868a1.821 1.821 0 0 1 1.557 1.557c.204 1.413.203 4.55-2.868 7.62l-.946.946v6.649a1.845 1.845 0 0 1-.549 1.286l-3.516 3.528a1.844 1.844 0 0 1-3.11-.944l-.858-4.275-4.52-4.52-2.31-.463-1.964-.394A1.847 1.847 0 0 1 .98 10.693a1.843 1.843 0 0 1 .46-1.838Zm5.379 2.017-3.873-.776L6.32 6.733h4.638l-4.14 4.14Zm8.403-5.655c2.459-2.46 4.856-2.463 5.89-2.33.134 1.035.13 3.432-2.329 5.891l-6.71 6.71-3.561-3.56 6.71-6.711Zm-1.318 15.837-.776-3.873 4.14-4.14v4.639l-3.364 3.374Z" clip-rule="evenodd"/><path d="M9.318 18.345a.972.972 0 0 0-1.86-.561c-.482 1.435-1.687 2.204-2.934 2.619a8.22 8.22 0 0 1-1.23.302c.062-.365.157-.79.303-1.229.415-1.247 1.184-2.452 2.62-2.935a.971.971 0 1 0-.62-1.842c-.12.04-.236.084-.35.13-2.02.828-3.012 2.588-3.493 4.033a10.383 10.383 0 0 0-.51 2.845l-.001.016v.063c0 .536.434.972.97.972H2.24a7.21 7.21 0 0 0 .878-.065c.527-.063 1.248-.19 2.02-.447 1.445-.48 3.205-1.472 4.033-3.494a5.828 5.828 0 0 0 .147-.407Z"/></svg>Tip</p><div class="starlight-aside__content"><p>Because sessions are never cached, a user who signs out on one instance is signed out on all
+of them at once, and a load balancer needs no sticky sessions.</p></div></aside>
+<div class="sl-heading-wrapper level-h2"><h2 id="how-a-change-reaches-every-instance">How a change reaches every instance</h2><a class="sl-anchor-link" href="#how-a-change-reaches-every-instance"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “How a change reaches every instance”</span></a></div>
+<p>An administrator renames a client on instance A while instance B has the old client in its cache.</p>
+<pre class="mermaid">sequenceDiagram
+    autonumber
+    actor admin as Administrator
+    participant a as Instance A
+    participant pg as PostgreSQL
+    participant b as Instance B
+    admin-&gt;&gt;a: Rename a client
+    a-&gt;&gt;pg: UPDATE, COMMIT
+    a-&gt;&gt;a: Realm epoch + 1
+    a-&gt;&gt;pg: NOTIFY "realm changed"
+    pg--&gt;&gt;b: The notice
+    b-&gt;&gt;b: Realm epoch + 1
+    b-&gt;&gt;pg: Next request reads&lt;br/&gt;the client again</pre>
+<ol class="flow astro-gemfbn6y"><li class="step astro-hjjsnvhh" id="step-1"><a class="number astro-hjjsnvhh" href="#step-1" aria-label="Step 1">1</a><div class="body astro-hjjsnvhh"><p class="title astro-hjjsnvhh">The change arrives</p><div class="text astro-hjjsnvhh"><p>Any write works the same way: a client, a realm setting, a user, a role mapping.</p></div><dl class="facts astro-hjjsnvhh"><div class="fact code astro-hjjsnvhh"><dt class="astro-hjjsnvhh">Code</dt><dd class="astro-hjjsnvhh"><code class="astro-hjjsnvhh">kc-admin-api/src/routes</code></dd></div></dl></div></li><li class="step astro-hjjsnvhh" id="step-2"><a class="number astro-hjjsnvhh" href="#step-2" aria-label="Step 2">2</a><div class="body astro-hjjsnvhh"><p class="title astro-hjjsnvhh">It is committed to PostgreSQL first</p><div class="text astro-hjjsnvhh"><p>While the transaction runs, the instance remembers which <strong>scopes</strong> it wrote (here: the
+realm). Reads in the same transaction skip the cache for those scopes, so a request always
+sees its own changes.</p></div><dl class="facts astro-hjjsnvhh"><div class="fact writes astro-hjjsnvhh"><dt class="astro-hjjsnvhh">Writes</dt><dd class="astro-hjjsnvhh">the client row</dd></div><div class="fact code astro-hjjsnvhh"><dt class="astro-hjjsnvhh">Code</dt><dd class="astro-hjjsnvhh"><code class="astro-hjjsnvhh">kc-cache/src/transaction/mod.rs</code></dd></div></dl></div></li><li class="step astro-hjjsnvhh" id="step-3"><a class="number astro-hjjsnvhh" href="#step-3" aria-label="Step 3">3</a><div class="body astro-hjjsnvhh"><p class="title astro-hjjsnvhh">Instance A forgets its own copies</p><div class="text astro-hjjsnvhh"><p>Right after the commit, A raises the realm’s <strong>epoch</strong>, a version number that is part of
+every cache key. Entries stored under the old number can no longer be found.</p></div><dl class="facts astro-hjjsnvhh"><div class="fact cache astro-hjjsnvhh"><dt class="astro-hjjsnvhh">Cache</dt><dd class="astro-hjjsnvhh">epoch of the realm + 1</dd></div><div class="fact code astro-hjjsnvhh"><dt class="astro-hjjsnvhh">Code</dt><dd class="astro-hjjsnvhh"><code class="astro-hjjsnvhh">kc-cache/src/shared.rs</code></dd></div></dl></div></li><li class="step astro-hjjsnvhh" id="step-4"><a class="number astro-hjjsnvhh" href="#step-4" aria-label="Step 4">4</a><div class="body astro-hjjsnvhh"><p class="title astro-hjjsnvhh">Instance A tells the others</p><div class="text astro-hjjsnvhh"><p>A sends one PostgreSQL notification naming the scope, after the commit and not inside it.
+If sending fails, A keeps the scope and tries again every second.</p></div><dl class="facts astro-hjjsnvhh"><div class="fact writes astro-hjjsnvhh"><dt class="astro-hjjsnvhh">Writes</dt><dd class="astro-hjjsnvhh">NOTIFY kc_cache_invalidation</dd></div><div class="fact code astro-hjjsnvhh"><dt class="astro-hjjsnvhh">Code</dt><dd class="astro-hjjsnvhh"><code class="astro-hjjsnvhh">kc-storage-postgres/src/invalidation/mod.rs</code></dd></div></dl></div></li><li class="step astro-hjjsnvhh" id="step-5"><a class="number astro-hjjsnvhh" href="#step-5" aria-label="Step 5">5</a><div class="body astro-hjjsnvhh"><p class="title astro-hjjsnvhh">Every instance hears it</p><div class="text astro-hjjsnvhh"><p>Each instance listens on one extra database connection of its own, outside its pool.</p></div><dl class="facts astro-hjjsnvhh"><div class="fact code astro-hjjsnvhh"><dt class="astro-hjjsnvhh">Code</dt><dd class="astro-hjjsnvhh"><code class="astro-hjjsnvhh">kc-storage-postgres/src/invalidation/mod.rs</code></dd></div></dl></div></li><li class="step astro-hjjsnvhh" id="step-6"><a class="number astro-hjjsnvhh" href="#step-6" aria-label="Step 6">6</a><div class="body astro-hjjsnvhh"><p class="title astro-hjjsnvhh">Instance B forgets its copies</p><div class="text astro-hjjsnvhh"><p>Nothing is deleted one by one; raising the epoch is enough. The old entries age out of
+memory on their own.</p></div><dl class="facts astro-hjjsnvhh"><div class="fact cache astro-hjjsnvhh"><dt class="astro-hjjsnvhh">Cache</dt><dd class="astro-hjjsnvhh">epoch of the realm + 1</dd></div></dl></div></li><li class="step astro-hjjsnvhh" id="step-7"><a class="number astro-hjjsnvhh" href="#step-7" aria-label="Step 7">7</a><div class="body astro-hjjsnvhh"><p class="title astro-hjjsnvhh">The next read loads the new client</p><div class="text astro-hjjsnvhh"><p>The first request on B that needs the client misses the cache, reads PostgreSQL and caches
+the result again.</p></div><dl class="facts astro-hjjsnvhh"><div class="fact reads astro-hjjsnvhh"><dt class="astro-hjjsnvhh">Reads</dt><dd class="astro-hjjsnvhh">the client row</dd></div><div class="fact cache astro-hjjsnvhh"><dt class="astro-hjjsnvhh">Cache</dt><dd class="astro-hjjsnvhh">stored under the new epoch</dd></div></dl></div></li></ol>
+<div class="sl-heading-wrapper level-h3"><h3 id="scopes-and-epochs">Scopes and epochs</h3><a class="sl-anchor-link" href="#scopes-and-epochs"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Scopes and epochs”</span></a></div>
+<p>Changes are announced per scope, not per object. Scopes nest: raising an outer scope’s epoch
+also outdates everything inside it.</p>
+<pre class="mermaid">flowchart LR
+    all["All&lt;br/&gt;&lt;small&gt;everything&lt;/small&gt;"] --&gt; tenant["Tenant&lt;br/&gt;&lt;small&gt;the tenant’s realms&lt;br/&gt;and realm list&lt;/small&gt;"]
+    all --&gt; tenants["Tenants&lt;br/&gt;&lt;small&gt;tenants, limits, quotas&lt;/small&gt;"]
+    tenant --&gt; realm["Realm&lt;br/&gt;&lt;small&gt;configuration:&lt;br/&gt;clients, roles, keys…&lt;/small&gt;"]
+    tenant --&gt; revocations["Revocations&lt;br/&gt;&lt;small&gt;“not revoked” answers&lt;/small&gt;"]
+    realm --&gt; users["Users&lt;br/&gt;&lt;small&gt;users and their&lt;br/&gt;memberships&lt;/small&gt;"]</pre>
+<table>
+<thead>
+<tr>
+<th>A write to…</th>
+<th>Outdates the cached…</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a user, its roles, groups or organization memberships</td>
+<td>users of that realm</td>
+</tr>
+<tr>
+<td>a client, role, group, flow, key, identity provider, organization…</td>
+<td>configuration and users of that realm</td>
+</tr>
+<tr>
+<td>a realm itself (its settings, or creating or deleting it)</td>
+<td>configuration and users of <strong>every realm of the tenant</strong></td>
+</tr>
+<tr>
+<td>a tenant, its limits</td>
+<td>that tenant’s entries, and the tenant lookups</td>
+</tr>
+<tr>
+<td>a token revocation</td>
+<td>the “not revoked” answers of that realm</td>
+</tr>
+</tbody>
+</table>
+<aside aria-label="Note" class="starlight-aside starlight-aside--note"><p class="starlight-aside__title" aria-hidden="true"><svg aria-hidden="true" class="starlight-aside__icon astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 11a1 1 0 0 0-1 1v4a1 1 0 0 0 2 0v-4a1 1 0 0 0-1-1Zm.38-3.92a1 1 0 0 0-.76 0 1 1 0 0 0-.33.21 1.15 1.15 0 0 0-.21.33 1 1 0 0 0 .21 1.09c.097.088.209.16.33.21A1 1 0 0 0 13 8a1.05 1.05 0 0 0-.29-.71 1 1 0 0 0-.33-.21ZM12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16.001A8 8 0 0 1 12 20Z"/></svg>Note</p><div class="starlight-aside__content"><p>Changing a realm’s settings empties the cache of the whole tenant on every instance. That is
+cheap - the next requests read from PostgreSQL once - but avoid scripts that update realm
+settings in a tight loop.</p></div></aside>
+<div class="sl-heading-wrapper level-h2"><h2 id="when-the-notices-stop">When the notices stop</h2><a class="sl-anchor-link" href="#when-the-notices-stop"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “When the notices stop”</span></a></div>
+<p>An instance that might have missed a notice stops trusting its cache and reads from PostgreSQL
+until it is sure again.</p>
+<pre class="mermaid">stateDiagram-v2
+    [*] --&gt; Bypassing: start
+    Bypassing --&gt; Following: listening,&lt;br/&gt;cache emptied
+    Following --&gt; Bypassing: connection lost&lt;br/&gt;or 35 s of silence</pre>
+<table>
+<thead>
+<tr>
+<th>What happens</th>
+<th>What the instance does</th>
+<th>How stale can a cache be?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The instance starts</td>
+<td>Reads bypass the cache until it listens; then it empties its cache and tells every other instance to empty theirs.</td>
+<td>Not at all</td>
+</tr>
+<tr>
+<td>Its listening connection breaks</td>
+<td>Bypasses the cache and reconnects, waiting 0.1 s, doubling up to 30 s; once back it empties the cache.</td>
+<td>Not at all</td>
+</tr>
+<tr>
+<td>The connection hangs silently</td>
+<td>Every instance sends itself a heartbeat every 10 s. After 35 s without one, it treats the connection as broken.</td>
+<td>Up to 35 s</td>
+</tr>
+<tr>
+<td>A notice cannot be sent</td>
+<td>The sender retries every second.</td>
+<td>Seconds</td>
+</tr>
+<tr>
+<td>The sender crashes between commit and notice</td>
+<td>The notice is lost; the entries expire on their own.</td>
+<td>5 minutes for configuration, 30 seconds for users and revocations (<code dir="auto">cache.ttl_secs</code>, <code dir="auto">cache.user_ttl_secs</code>)</td>
+</tr>
+<tr>
+<td>A notice cannot be read (during an upgrade)</td>
+<td>Treated as “everything changed”.</td>
+<td>Not at all</td>
+</tr>
+</tbody>
+</table>
+<p>While an instance bypasses its cache, its health report shows the <code dir="auto">cache</code> check as degraded. It
+keeps serving and stays ready; it is just slower.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="other-caches-in-each-instance">Other caches in each instance</h2><a class="sl-anchor-link" href="#other-caches-in-each-instance"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Other caches in each instance”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Cache</th>
+<th>Lifetime</th>
+<th>How it stays current</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Parsed signing keys of each realm</td>
+<td>Until the realm’s keys change</td>
+<td>Rebuilt when the realm’s key list (read through the cache above) differs.</td>
+</tr>
+<tr>
+<td>Clients’ JWK Sets (<code dir="auto">jwks_uri</code>) and identity providers’ JWK Sets</td>
+<td>10 minutes</td>
+<td>A token signed with an unknown key fetches the set again, at most once every 10 seconds.</td>
+</tr>
+<tr>
+<td>Identity providers’ discovery documents</td>
+<td>10 minutes</td>
+<td>Expiry only.</td>
+</tr>
+<tr>
+<td>Access tokens for SMTP servers using OAuth</td>
+<td>Until 30 s before they expire</td>
+<td>Expiry, or a fresh token when the server refuses one.</td>
+</tr>
+<tr>
+<td>LDAP connections</td>
+<td>Until evicted</td>
+<td>Rebuilt when the provider’s connection settings change.</td>
+</tr>
+<tr>
+<td>Compiled WebAssembly components</td>
+<td>Until evicted (64 modules)</td>
+<td>Keyed by the module’s content, so a new upload is a new entry.</td>
+</tr>
+<tr>
+<td>Rate-limit buckets</td>
+<td>10 minutes idle</td>
+<td><strong>Per instance</strong>: three instances allow three times the configured rate.</td>
+</tr>
+<tr>
+<td>Tenants’ unwrapped data keys</td>
+<td>5 minutes</td>
+<td>Each transaction checks it holds the newest key.</td>
+</tr>
+<tr>
+<td>The login theme</td>
+<td>Until its files change</td>
+<td>Each instance looks at the theme directory every 2 s.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="background-jobs">Background jobs</h2><a class="sl-anchor-link" href="#background-jobs"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Background jobs”</span></a></div>
+<p>Some work runs in the background. The instances share it through PostgreSQL, so you never
+configure a “leader”.</p>
+<pre class="mermaid">flowchart TB
+    pg[("PostgreSQL")]
+    purge["Purge expired rows&lt;br/&gt;&lt;small&gt;one instance · lease&lt;/small&gt;"] --&gt; pg
+    boot["Bootstrap and import&lt;br/&gt;&lt;small&gt;one instance · lease&lt;/small&gt;"] --&gt; pg
+    mail["Send e-mails, deliver events&lt;br/&gt;&lt;small&gt;every instance · claims&lt;/small&gt;"] --&gt; pg
+    sync["LDAP synchronization&lt;br/&gt;&lt;small&gt;one instance per provider&lt;/small&gt;"] --&gt; pg</pre>
+<table>
+<thead>
+<tr>
+<th>Job</th>
+<th>Who runs it</th>
+<th>If that instance dies</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Purge</td>
+<td>Whoever holds the <code dir="auto">purge</code> lease, renewed every round</td>
+<td>Another instance takes over when the lease runs out (15 minutes with the defaults).</td>
+</tr>
+<tr>
+<td>Bootstrap and import</td>
+<td>Whoever holds the <code dir="auto">startup</code> lease</td>
+<td>The lease runs out after 15 s; the next starting instance takes it.</td>
+</tr>
+<tr>
+<td>E-mails and events</td>
+<td>Every instance, each taking a different batch</td>
+<td>What it took is due again after the backoff (1 minute, doubling up to 1 hour, 8 attempts). Delivery is at least once.</td>
+</tr>
+<tr>
+<td>LDAP synchronization</td>
+<td>The instance that claimed the provider’s period</td>
+<td>Tried again in the next period.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="settings">Settings</h2><a class="sl-anchor-link" href="#settings"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Settings”</span></a></div>
+<starlight-tabs class="astro-scn3uvmv"><div class="tablist-wrapper not-content astro-scn3uvmv"><ul role="tablist" class="astro-scn3uvmv"><li role="presentation" class="tab astro-scn3uvmv"><a role="tab" href="#tab-panel-0-0" id="tab-0-0" aria-selected="true" tabindex="0" class="astro-scn3uvmv">TOML</a></li><li role="presentation" class="tab astro-scn3uvmv"><a role="tab" href="#tab-panel-0-1" id="tab-0-1" aria-selected="false" tabindex="-1" class="astro-scn3uvmv">Environment</a></li></ul></div><div id="tab-panel-0-0" aria-labelledby="tab-0-0" role="tabpanel"><div class="expressive-code"><link rel="stylesheet" href="/Kikkuroku/_astro/ec.w36nc.css"><script type="module" src="/Kikkuroku/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="toml"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[cache]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">max_entries</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#F78C6C;--1:#AA0982">100000</span><span style="--0:#D6DEEB;--1:#403F53">   </span><span style="--0:#919F9F;--1:#5F636F"># entries, not bytes</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">ttl_secs</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#F78C6C;--1:#AA0982">300</span><span style="--0:#D6DEEB;--1:#403F53">         </span><span style="--0:#919F9F;--1:#5F636F"># configuration, if a notice is lost</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">user_ttl_secs</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#F78C6C;--1:#AA0982">30</span><span style="--0:#D6DEEB;--1:#403F53">     </span><span style="--0:#919F9F;--1:#5F636F"># users and revocations, if a notice is lost</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># invalidation = "postgres"   # "local" for a single instance</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[jobs]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">purge_interval_secs</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#F78C6C;--1:#AA0982">300</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">federation_sync_interval_secs</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#F78C6C;--1:#AA0982">60</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="[cache]max_entries = 100000   # entries, not bytesttl_secs = 300         # configuration, if a notice is lostuser_ttl_secs = 30     # users and revocations, if a notice is lost# invalidation = &#x22;postgres&#x22;   # &#x22;local&#x22; for a single instance[jobs]purge_interval_secs = 300federation_sync_interval_secs = 60"><div></div></button></div></figure></div></div><div id="tab-panel-0-1" aria-labelledby="tab-0-1" role="tabpanel" hidden><div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">KC_CACHE__MAX_ENTRIES</span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#ECC48D;--1:#3B61B0">100000</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">KC_CACHE__TTL_SECS</span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#ECC48D;--1:#3B61B0">300</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">KC_CACHE__USER_TTL_SECS</span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#ECC48D;--1:#3B61B0">30</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">KC_JOBS__PURGE_INTERVAL_SECS</span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#ECC48D;--1:#3B61B0">300</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="KC_CACHE__MAX_ENTRIES=100000KC_CACHE__TTL_SECS=300KC_CACHE__USER_TTL_SECS=30KC_JOBS__PURGE_INTERVAL_SECS=300"><div></div></button></div></figure></div></div></starlight-tabs><script type="module">var e=class e extends HTMLElement{static#e=new Map;tabs;panels;#t;#n=`starlight-synced-tabs__`;constructor(){super();let t=this.querySelector(`[role="tablist"]`);if(this.tabs=[...t.querySelectorAll(`[role="tab"]`)],this.panels=[...this.querySelectorAll(`:scope > [role="tabpanel"]`)],this.#t=this.dataset.syncKey,this.#t){let t=e.#e.get(this.#t)??[];t.push(this),e.#e.set(this.#t,t)}this.tabs.forEach((e,n)=>{e.addEventListener(`click`,e=>{e.preventDefault();let r=t.querySelector(`[aria-selected="true"]`);e.currentTarget!==r&&this.switchTab(e.currentTarget,n)}),e.addEventListener(`keydown`,e=>{let t=this.tabs.indexOf(e.currentTarget),n=e.key===`ArrowLeft`?t-1:e.key===`ArrowRight`?t+1:e.key===`Home`?0:e.key===`End`?this.tabs.length-1:null;n!==null&&this.tabs[n]&&(e.preventDefault(),this.switchTab(this.tabs[n],n))})})}switchTab(t,n,r=!0){if(!t)return;let i=r?this.getBoundingClientRect().top:0;this.tabs.forEach(e=>{e.setAttribute(`aria-selected`,`false`),e.setAttribute(`tabindex`,`-1`)}),this.panels.forEach(e=>{e.hidden=!0});let a=this.panels[n];a&&(a.hidden=!1),t.removeAttribute(`tabindex`),t.setAttribute(`aria-selected`,`true`),r&&(t.focus(),e.#i(this,t),window.scrollTo({top:window.scrollY+(this.getBoundingClientRect().top-i),behavior:`instant`}))}#r(e){this.#t&&typeof localStorage<`u`&&localStorage.setItem(this.#n+this.#t,e)}static#i(t,n){let r=t.#t,i=e.#a(n);if(!r||!i)return;let a=e.#e.get(r);if(a){for(let n of a){if(n===t)continue;let r=n.tabs.findIndex(t=>e.#a(t)===i);r!==-1&&n.switchTab(n.tabs[r],r,!1)}t.#r(i)}}static#a(e){return e.textContent?.trim()}};customElements.define(`starlight-tabs`,e);</script>
+<p><code dir="auto">cache.invalidation</code> follows the storage: <code dir="auto">postgres</code> for PostgreSQL, <code dir="auto">local</code> for the in-memory
+storage. Set <code dir="auto">local</code> with PostgreSQL only when exactly one instance uses the database; the server
+logs a warning, because other instances would never hear about changes.</p>
+<p>The design and its differences to Keycloak (Infinispan) are in
+<a href="/Kikkuroku/migration/m2-cache/">M2 - cache</a> and <a href="/Kikkuroku/migration/m21-ha/">M21 - high availability</a>.</p></div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/Kikkuroku/how-it-works/browser-login/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">How a login works</span></span></a><a href="/Kikkuroku/authentication/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">Authentication</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

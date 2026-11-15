@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["FALSE","SCOPES_SEPARATOR","SCOPE_SEPARATOR"]};

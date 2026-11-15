@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"struct":["InvitationNotice","NoDelivery"],"trait":["InvitationDelivery"]};

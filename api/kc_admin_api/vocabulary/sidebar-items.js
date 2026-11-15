@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"mod":["authz","capture","derivation","document","entity_tag","extension","federation","field","limit","media_type","openapi","param","point","segment","separator","settings","tag","violation"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["lineage_of","may_delegate"],"struct":["StoredFacts"],"trait":["AuthorizationFacts"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"struct":["Dispatch","EventPublisher","LoggingListener"],"trait":["EventListener"]};

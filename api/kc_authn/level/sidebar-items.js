@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["SsoDecision"],"fn":["previous_levels","requires_reauthentication"],"struct":["Achievement","CredentialLevels","FlowLevels","LevelGuard","Standing"]};

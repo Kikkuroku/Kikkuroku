@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["delete","document","get","post","put","swagger_ui","swagger_ui_init","swagger_ui_policy"],"mod":["testkit","vocabulary"],"struct":["Api","Doc","Endpoint","Media","Operation","Spec"],"trait":["Guard","GuardedArgs","Requirement"],"type":["Content","SchemaOf"]};

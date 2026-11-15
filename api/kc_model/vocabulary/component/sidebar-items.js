@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["LDAP","LDAP_MAPPER","USER_FEDERATION"],"mod":["mapper","membership"]};

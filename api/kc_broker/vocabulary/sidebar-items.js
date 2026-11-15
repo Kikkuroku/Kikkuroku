@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["CODE_VERIFIER_BYTES","LOGOUT_TOKEN_MAX_AGE_SECS","NONCE_BYTES","SERVER_ERROR_STATUS","STATE_BYTES","STATE_SEPARATOR","SUCCESS_STATUSES","TOKEN_MIN_VALIDITY_SECS"],"mod":["assertion","discovery","first_login","note","path","preset"]};

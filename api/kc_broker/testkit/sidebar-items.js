@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["REFRESHED_SUFFIX","SUBJECT_PARAM"],"enum":["FakeClientCheck"],"mod":["path"],"struct":["FakeIdp","InProcess"]};

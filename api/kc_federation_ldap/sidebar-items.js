@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Bind","BindRefusal","Change","Filter","LdapErrorKind","PasswordWrite","Scope"],"struct":["BuiltIn","Entry","LdapDirectory","LdapError","LdapMappers","LdapUserFederation","RelatedSearch","RelatedWrite","Search"],"trait":["Directory","EntryMapper","MapperKind"],"type":["LdapResult"]};

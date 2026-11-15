@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"mod":["asset","autocomplete","directory","input","locale","template"]};

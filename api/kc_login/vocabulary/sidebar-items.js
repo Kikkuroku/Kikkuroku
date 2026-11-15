@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["BINDING_BYTES","BROKER_LOGOUT_STATE_TYPE","FORM_TOKEN_SEPARATOR","LOGOUT_CONFIRMATION_TOKEN_TYPE","RESTART_TOKEN_TYPE","SSO_COOKIE_SEPARATOR","SSO_SECRET_BYTES"],"mod":["action_token","consent","event_detail","event_error","field","link","note"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["BASIC_CREDENTIALS","KEY","NAME_PARTS","SCHEME"]};

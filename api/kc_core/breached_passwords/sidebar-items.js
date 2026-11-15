@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["breach_violation"],"struct":["BreachSource","NoBreachSource"],"trait":["BreachedPasswords"]};

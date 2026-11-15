@@ -1,0 +1,1108 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>M19 - SAML 2.0 | Kikkuroku</title><link rel="canonical" href="https://andrzej-swietek.github.io/Kikkuroku/migration/m19-saml/"/><link rel="sitemap" href="/Kikkuroku/sitemap-index.xml"/><link rel="shortcut icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.8"/><meta property="og:title" content="M19 - SAML 2.0"/><meta property="og:type" content="article"/><meta property="og:url" content="https://andrzej-swietek.github.io/Kikkuroku/migration/m19-saml/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><meta property="og:site_name" content="Kikkuroku"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><script type="module" src="/Kikkuroku/_astro/Head.astro_astro_type_script_index_0_lang.DqhUTllb.js"></script><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/Kikkuroku/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/Kikkuroku/_astro/middleware.DwfTgfJl.css"><style>@layer starlight.components{svg:where(.astro-hkc32dio){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/Kikkuroku/_astro/page.cNngjUgL.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/Kikkuroku/" class="site-title sl-flex astro-6rvad3va"><img class="light:sl-hidden print:hidden astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-dark.jMjs3qNj.svg" width="112" height="100"><img class="dark:sl-hidden print:block astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-light.MaDf4CJy.svg" width="112" height="100"><span class="astro-6rvad3va" translate="no">Kikkuroku</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none;"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/Kikkuroku/_astro/Search.astro_astro_type_script_index_0_lang.Dphmlcis.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="0uil6w8" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start here</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/overview/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/concepts/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Concepts</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Set up</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/features/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Feature flags</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration reference</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">How it works</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">How a login works</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/data-and-caching/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Where data lives</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Running Kikkuroku</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/authentication/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/sessions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sessions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/connections/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connections</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/logging/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Logging</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/cryptography/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Cryptography</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/data-protection/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data protection</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Customize</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/login-pages/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Login pages and themes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extensions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extension-examples/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extension examples</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Writing extensions</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Applications</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migrating-applications/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moving applications from Keycloak</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Project</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Stability policy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Differences to Keycloak</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-domain-model/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Domain model</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-realm-bootstrap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Realm bootstrap</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-storage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Storage</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-cache/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - Cache</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-postgres/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - PostgreSQL</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m3-crypto/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M3 - Crypto &amp; keys</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m4-server/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M4 - Runtime &amp; server</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m5-sessions-events/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M5 - Sessions, state &amp; events</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m6-oidc/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M6 - OAuth 2.1 / OpenID Connect</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-authenticators/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Authenticators and conditions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Browser login</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-logout/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Logout</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-step-up/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Step-up and levels of authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-user-profile/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - User profile validation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m8-admin-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M8 - Admin API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m9-export-import/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M9 - Export / import</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m10-observability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M10 - Observability &amp; operations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m11-email/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M11 - E-mail, registration and credential recovery</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m12-account-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M12 - Account API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m13-webauthn/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M13 - WebAuthn, passkeys and recovery codes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m14-brokering/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M14 - Identity brokering</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m15-organizations/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M15 - Organizations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m16-user-profile-ldap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M16 - User profile &amp; LDAP federation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m17-registration-policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M17 - Client registration, client policies &amp; FAPI 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m18-grants/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M18 - Additional grants</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m19-saml/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M19 - SAML 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m20-authorization/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M20 - Authorization Services</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m21-ha/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M21 - Several instances</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m23-keycloak-compat/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M23 - Keycloak compatibility profile</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m24-wasm-extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M24 - Extensions as WebAssembly components</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Reference</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API reference</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#interoperability" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Interoperability</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#xml-security-kc-xmlsec" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">XML security (kc-xmlsec)</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#parsing" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Parsing</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#canonicalization" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Canonicalization</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#signatures" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Signatures</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#encryption" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Encryption</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#bindings" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Bindings</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#realm-keys" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Realm keys</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#the-realm-as-identity-provider" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">The realm as identity provider</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#saml-clients" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">SAML clients</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#saml-mappers" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">SAML mappers</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#identity-provider-metadata" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Identity provider metadata</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#service-provider-metadata-import" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Service provider metadata import</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#authentication-requests" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Authentication requests</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#logins-of-saml-requests" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Logins of SAML requests</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#web-browser-sso" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Web Browser SSO</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#idp-initiated-sso" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">IdP-initiated SSO</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#name-ids" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Name IDs</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#responses" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Responses</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#single-logout-messages" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Single logout messages</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#saml-providers-in-logouts" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">SAML providers in logouts</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#provider-initiated-logout" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Provider-initiated logout</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#the-realm-as-service-provider" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">The realm as service provider</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#saml-identity-providers" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">SAML identity providers</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#saml-broker" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">SAML broker</span></a></li></ul></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#interoperability" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Interoperability</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#xml-security-kc-xmlsec" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">XML security (kc-xmlsec)</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#parsing" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Parsing</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#canonicalization" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Canonicalization</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#signatures" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Signatures</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#encryption" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Encryption</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#bindings" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Bindings</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#realm-keys" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Realm keys</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#the-realm-as-identity-provider" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">The realm as identity provider</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#saml-clients" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">SAML clients</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#saml-mappers" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">SAML mappers</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#identity-provider-metadata" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Identity provider metadata</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#service-provider-metadata-import" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Service provider metadata import</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#authentication-requests" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Authentication requests</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#logins-of-saml-requests" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Logins of SAML requests</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#web-browser-sso" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Web Browser SSO</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#idp-initiated-sso" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">IdP-initiated SSO</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#name-ids" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Name IDs</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#responses" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Responses</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#single-logout-messages" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Single logout messages</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#saml-providers-in-logouts" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">SAML providers in logouts</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#provider-initiated-logout" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Provider-initiated logout</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#the-realm-as-service-provider" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">The realm as service provider</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#saml-identity-providers" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">SAML identity providers</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#saml-broker" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">SAML broker</span></a></li></ul></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">M19 - SAML 2.0</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><p>The realm is a SAML 2.0 identity provider for service providers (SAML clients), and a service
+provider of the SAML identity providers it brokers to. Both sides use Web Browser SSO and
+single logout over the HTTP-Redirect and HTTP-POST bindings, on an XML security layer of its
+own.</p>
+<table>
+<thead>
+<tr>
+<th>Crate</th>
+<th>Part</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">kc-xmlsec</code></td>
+<td>strict XML parsing, exclusive canonicalization, enveloped signatures, element encryption</td>
+</tr>
+<tr>
+<td><code dir="auto">kc-saml</code></td>
+<td>protocol messages, bindings, metadata, name IDs and attributes</td>
+</tr>
+<tr>
+<td><code dir="auto">kc-model</code></td>
+<td><code dir="auto">SamlSettings</code> of clients, SAML mappers, <code dir="auto">SamlProviderConfig</code> of identity providers, the <code dir="auto">SamlAuthnRequest</code> of a login</td>
+</tr>
+<tr>
+<td><code dir="auto">kc-login</code></td>
+<td>logins and logouts of SAML messages (<code dir="auto">authorize_saml</code>, <code dir="auto">authorize_unsolicited</code>, <code dir="auto">log_out_saml</code>, <code dir="auto">saml_provider_logout</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">kc-broker</code></td>
+<td><code dir="auto">SamlConnector</code></td>
+</tr>
+<tr>
+<td><code dir="auto">kc-server</code></td>
+<td>the endpoints below</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Endpoint</th>
+<th>Keycloak</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">GET</code>, <code dir="auto">POST /realms/{realm}/protocol/saml</code></td>
+<td>the same</td>
+<td>authentication and logout requests of service providers, and their logout responses</td>
+</tr>
+<tr>
+<td><code dir="auto">GET /realms/{realm}/protocol/saml/descriptor</code></td>
+<td>the same</td>
+<td>the realm’s identity provider metadata</td>
+</tr>
+<tr>
+<td><code dir="auto">GET /realms/{realm}/protocol/saml/clients/{name}</code></td>
+<td>the same</td>
+<td>IdP-initiated SSO for the provider of that name</td>
+</tr>
+<tr>
+<td><code dir="auto">GET</code>, <code dir="auto">POST /realms/{realm}/broker/{alias}/endpoint</code></td>
+<td>the same</td>
+<td>responses, logout requests and logout responses of SAML identity providers</td>
+</tr>
+<tr>
+<td><code dir="auto">GET /realms/{realm}/broker/{alias}/endpoint/descriptor</code></td>
+<td>the same</td>
+<td>the realm’s service provider metadata for one identity provider</td>
+</tr>
+<tr>
+<td><code dir="auto">POST /admin/v1/…/realms/{realm}/clients/saml-metadata</code></td>
+<td><code dir="auto">client-description-converter</code></td>
+<td>service provider metadata, answered as a client to create</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Not ported</strong>, on either side: the artifact binding; SOAP (back-channel single logout, ECP);
+SHA-1 and DSA signatures; AES-CBC, 3DES and RSA PKCS #1 v1.5 encryption; encrypted name IDs;
+unsolicited responses to the broker; signed or cached metadata and metadata URLs fetched again;
+attribute consuming services. The sections below list their own differences.</p>
+<p><strong>Not done yet:</strong> realm documents carrying the identifier secret of persistent name IDs;
+uniqueness of IdP-initiated SSO names in documents.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="interoperability">Interoperability</h3><a class="sl-anchor-link" href="#interoperability"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Interoperability”</span></a></div>
+<p><code dir="auto">crates/kc-server/tests/integration/saml_interop.rs</code> runs SimpleSAMLphp 1.19
+(<code dir="auto">kenchan0130/simplesamlphp</code>, pinned) as the reference implementation, in a container per test.
+The test plays the browser between the two, following redirects and posted forms with each
+side’s cookies, so the container never reaches the server:</p>
+<ul>
+<li><strong>The realm as service provider.</strong> SimpleSAMLphp’s identity provider answers a signed
+HTTP-Redirect authentication request with a signed assertion posted back. The user is
+identified by the <code dir="auto">uid</code> attribute (its name IDs are transient), and <code dir="auto">email</code>, <code dir="auto">givenName</code> and
+<code dir="auto">sn</code> fill the new account’s profile. An answer signed by another key than the configured
+certificate is refused.</li>
+<li><strong>The realm as identity provider.</strong> SimpleSAMLphp’s service provider signs its
+authentication and logout requests, and the client requires its certificate. The realm’s
+signed response carries the e-mail address as <code dir="auto">mail</code> to the service provider’s
+assertion consumer. A logout started there ends the realm’s session (the next login asks for
+the password again) and is answered at its logout endpoint.</li>
+</ul>
+<p>SimpleSAMLphp’s certificate expired in 2020; both sides take it. A configured certificate only
+carries the key the realm trusts: its validity period is not checked, as in Keycloak.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="xml-security-kc-xmlsec">XML security (<code dir="auto">kc-xmlsec</code>)</h2><a class="sl-anchor-link" href="#xml-security-kc-xmlsec"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “XML security (kc-xmlsec)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JAXP DOM (<code dir="auto">DocumentUtil</code>, <code dir="auto">disallow-doctype-decl</code>, no external entities) and StAX (<code dir="auto">StaxParserUtil</code>)</td>
+<td><code dir="auto">kc_xmlsec::parse</code> on <code dir="auto">quick-xml</code>: one strict parser into an immutable tree</td>
+</tr>
+<tr>
+<td>Apache Santuario canonicalization (<code dir="auto">http://www.w3.org/2001/10/xml-exc-c14n#</code>)</td>
+<td><code dir="auto">kc_xmlsec::canonicalize</code>: exclusive canonicalization without comments</td>
+</tr>
+</tbody>
+</table>
+<p>Decision 13: an own strict subset on <code dir="auto">quick-xml</code> (and, for signatures, <code dir="auto">aws-lc-rs</code>) in place
+of bindings to libxml2/xmlsec1, fuzzed (the <code dir="auto">xml</code>, <code dir="auto">saml_binding</code> and <code dir="auto">saml_metadata</code> targets,
+see testing).</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="parsing">Parsing</h3><a class="sl-anchor-link" href="#parsing"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Parsing”</span></a></div>
+<ul>
+<li><strong>Accepted:</strong> XML 1.0 in UTF-8 (a leading byte order mark is skipped); an XML declaration
+only first, naming version <code dir="auto">1.0</code> and, when it names one, the encoding <code dir="auto">UTF-8</code>.</li>
+<li><strong>Refused as forbidden:</strong> document type declarations (so no internal subset, no entity
+declarations and no attribute defaults), entity references besides <code dir="auto">&amp;lt;</code>, <code dir="auto">&amp;gt;</code>, <code dir="auto">&amp;amp;</code>,
+<code dir="auto">&amp;apos;</code> and <code dir="auto">&amp;quot;</code>, processing instructions, other XML versions and encodings.
+Keycloak refuses document type declarations and external entities too, through JAXP
+features.</li>
+<li><strong>Refused as malformed:</strong> anything not well-formed, characters outside XML’s <code dir="auto">Char</code> (also
+through character references), names that are not qualified names, text outside the
+document element, a second document element.</li>
+<li><strong>Namespaces:</strong> every prefix must be declared; <code dir="auto">xmlns</code> cannot be bound, <code dir="auto">xml</code> only to its own
+namespace, nothing to the <code dir="auto">xml</code> or <code dir="auto">xmlns</code> namespaces, and prefixes cannot be undeclared
+(<code dir="auto">xmlns:p=""</code>, not allowed in Namespaces in XML 1.0). Two attributes with one expanded name
+are refused.</li>
+<li><strong>Limits</strong> (<code dir="auto">Limits</code>, defaults): 1 MiB, 64 levels of nesting, 10 000 elements, 64
+attributes and namespace declarations per element. Keycloak bounds nothing besides the
+JAXP secure-processing defaults.</li>
+<li><strong>The tree:</strong> elements carry their name with its resolved namespace, every namespace in scope
+(inherited ones shared), their attributes besides namespace declarations (values normalized
+as XML 1.0 section 3.3.3 asks) and their children. Text is kept with references resolved and
+line ends normalized; adjacent text, references and CDATA sections are one text node.
+Comments, the XML declaration and whitespace outside the document element are dropped.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="canonicalization">Canonicalization</h3><a class="sl-anchor-link" href="#canonicalization"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Canonicalization”</span></a></div>
+<ul>
+<li>Exclusive XML Canonicalization 1.0 without comments of an element and its descendants, the
+form SAML signatures use. Namespace declarations are rendered where a prefix is visibly used
+(by the element or its attributes) and not already rendered by an output ancestor with the
+same namespace; <code dir="auto">xmlns=""</code> where an output ancestor rendered a default namespace the element
+is out of. The <code dir="auto">InclusiveNamespaces</code> <code dir="auto">PrefixList</code> prefixes are rendered wherever they are in
+scope (the empty prefix stands for <code dir="auto">#default</code>).</li>
+<li>Attributes are sorted by namespace, then local name; values escape <code dir="auto">&amp;</code>, <code dir="auto">&lt;</code>, <code dir="auto">"</code>, tab, line
+feed and carriage return, text escapes <code dir="auto">&amp;</code>, <code dir="auto">&lt;</code>, <code dir="auto">&gt;</code> and carriage returns; empty elements are
+written with start and end tags. <code dir="auto">xml:</code> attributes are not inherited, as exclusive
+canonicalization asks.</li>
+<li>Inclusive canonicalization (<code dir="auto">http://www.w3.org/TR/2001/REC-xml-c14n-20010315</code>) and
+canonicalization with comments are not ported: SAML profiles use the exclusive form.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="signatures">Signatures</h3><a class="sl-anchor-link" href="#signatures"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Signatures”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">XMLSignatureUtil.sign</code> / <code dir="auto">validateSingleNode</code> (Santuario <code dir="auto">XMLSignature</code>)</td>
+<td><code dir="auto">kc_xmlsec::sign_enveloped</code> / <code dir="auto">verify_enveloped</code> → <code dir="auto">Verified</code></td>
+</tr>
+<tr>
+<td>algorithm URIs as strings (<code dir="auto">SignatureAlgorithm</code>)</td>
+<td><code dir="auto">SignatureMethod</code>, <code dir="auto">DigestMethod</code> enums with <code dir="auto">uri()</code> and <code dir="auto">parse()</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Profile:</strong> enveloped signatures only, as SAML uses them: the <code dir="auto">ds:Signature</code> is a child of
+the element it signs, with one <code dir="auto">ds:Reference</code> to that element’s <code dir="auto">ID</code> through exactly the
+enveloped-signature transform and exclusive canonicalization (an <code dir="auto">InclusiveNamespaces</code>
+<code dir="auto">PrefixList</code> allowed), and exclusive canonicalization of <code dir="auto">ds:SignedInfo</code>. A <code dir="auto">ds:Signature</code>
+holds <code dir="auto">ds:SignedInfo</code>, <code dir="auto">ds:SignatureValue</code> and at most a <code dir="auto">ds:KeyInfo</code>, nothing else
+(no <code dir="auto">ds:Object</code>).</li>
+<li><strong>Algorithms:</strong> RSA PKCS #1 v1.5 and RSA-PSS (RFC 6931 <code dir="auto">sha*-rsa-MGF1</code>), ECDSA and Ed25519
+(RFC 9231) with SHA-256, SHA-384 or SHA-512; digests SHA-256, SHA-384 and SHA-512. SHA-1
+(<code dir="auto">rsa-sha1</code>, <code dir="auto">dsa-sha1</code>, <code dir="auto">xmldsig#sha1</code>), HMAC and inclusive canonicalization are refused
+(<code dir="auto">UnsupportedAlgorithm</code>). Keycloak still verifies SHA-1 signatures. Signatures are written
+with the method of the realm key’s algorithm and the digest of its hash size.</li>
+<li><strong>Signature wrapping:</strong> verification is bound to the element the caller consumes and
+returns it as <code dir="auto">Verified</code>: the signature must be that element’s own child, its reference must
+name that element’s <code dir="auto">ID</code>, the <code dir="auto">ID</code> must be unique among the document’s elements, and the
+element must belong to the document verified. A signed element moved elsewhere, a copied
+signature, or an evil element sharing the <code dir="auto">ID</code> fail; Santuario resolves the reference by ID
+and leaves the binding to the caller. The broker’s response checks are tested against the
+attacks XSW1 to XSW8 of “On Breaking SAML” (Somorovsky et al., 2012) on responses with a
+signed response or a signed assertion, under every <code dir="auto">ProviderSignatures</code> setting
+(<code dir="auto">kc-saml/tests/integration/wrapping.rs</code>): each is refused for its signature or for carrying
+more than one assertion.</li>
+<li><strong>Keys:</strong> only the keys the caller trusts (certificates and keys from metadata); a
+<code dir="auto">ds:KeyInfo</code> in the message is ignored for trust. Signing can add the signing certificate as
+<code dir="auto">ds:X509Certificate</code>.</li>
+<li><strong>Placement:</strong> SAML wants the signature right after <code dir="auto">Issuer</code>; <code dir="auto">Placement::AfterFirst</code>
+inserts it after the first child element when it has that name, else first.</li>
+<li><strong>Wire form:</strong> a signed element is written in its canonical form, which parses back to the
+same tree, so its signature verifies again.</li>
+<li>Interoperability is checked against a response Keycloak signed with Santuario (RSA-SHA256).</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="encryption">Encryption</h3><a class="sl-anchor-link" href="#encryption"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Encryption”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">XMLEncryptionUtil.encryptElement</code> / <code dir="auto">decryptElementInDocument</code> (Santuario <code dir="auto">XMLCipher</code>)</td>
+<td><code dir="auto">kc_xmlsec::encrypt_element</code> / <code dir="auto">decrypt_element</code></td>
+</tr>
+<tr>
+<td><code dir="auto">DecryptionKeyLocator</code> (realm keys with use <code dir="auto">enc</code>)</td>
+<td>the caller’s <code dir="auto">kc_crypto::DecryptionKey</code>s: the realm’s RSA-OAEP keys (<code dir="auto">KeyRing::decryption</code>), or RSA keys given as PKCS #8</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Algorithms:</strong> data is encrypted with AES-GCM (<code dir="auto">xmlenc11#aes128-gcm</code>, <code dir="auto">aes192-gcm</code>,
+<code dir="auto">aes256-gcm</code>; <code dir="auto">DataEncryption</code>, default AES-256-GCM as in Keycloak), the data key with
+RSA-OAEP (<code dir="auto">xmlenc#rsa-oaep-mgf1p</code>, or <code dir="auto">xmlenc11#rsa-oaep</code> with <code dir="auto">ds:DigestMethod</code> and
+<code dir="auto">xenc11:MGF</code>). AES-CBC (open to padding-oracle attacks on XML encryption), 3DES and RSA
+PKCS #1 v1.5 are refused (<code dir="auto">UnsupportedAlgorithm</code>); Keycloak still decrypts them.</li>
+<li><strong>RSA-OAEP hashes:</strong> the digest and the mask function must use the same hash (SHA-1, SHA-256,
+SHA-384 or SHA-512; SHA-1 when not named); combinations such as <code dir="auto">rsa-oaep-mgf1p</code> with a
+SHA-256 digest are refused. Keys are encrypted with <code dir="auto">xmlenc11#rsa-oaep</code>, SHA-256 and MGF1
+with SHA-256, Keycloak’s default.</li>
+<li><strong>Encrypting:</strong> <code dir="auto">encrypt_element</code> gives an <code dir="auto">xenc:EncryptedData</code> of type Element with the
+encrypted key in its <code dir="auto">ds:KeyInfo</code>, for an RSA certificate; the caller wraps it (SAML’s
+<code dir="auto">EncryptedAssertion</code>). The plaintext is the element’s canonical form with every namespace in
+scope declared on it, so prefixes used in values (<code dir="auto">xsi:type="xs:string"</code>) stay bound when
+it is decrypted alone.</li>
+<li><strong>Decrypting:</strong> <code dir="auto">decrypt_element</code> takes the wrapper (<code dir="auto">EncryptedAssertion</code>, <code dir="auto">EncryptedID</code>,
+<code dir="auto">EncryptedAttribute</code>) with exactly one <code dir="auto">xenc:EncryptedData</code>; the key may be in its
+<code dir="auto">ds:KeyInfo</code> or an <code dir="auto">xenc:EncryptedKey</code> beside it, as SAML allows. Every encrypted key is
+tried with every given key; the plaintext is parsed with the same strict parser and limits.
+<code dir="auto">CipherReference</code>, OAEP parameters (<code dir="auto">OAEPparams</code>) and encrypted content (type Content) are
+refused. Every failure to decrypt gives the same <code dir="auto">Decryption</code> error, so failures tell
+nothing about which step failed.</li>
+<li><strong>Users:</strong> responses to service providers encrypt assertions as the client’s
+<code dir="auto">AssertionEncryption</code> says; the broker decrypts assertions of identity providers with the
+realm’s encryption keys.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="bindings">Bindings</h2><a class="sl-anchor-link" href="#bindings"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Bindings”</span></a></div>
+<p><code dir="auto">kc_saml::Received</code> takes messages of the HTTP-Redirect binding from the raw query string
+(<code dir="auto">from_redirect</code>) and of the HTTP-POST binding from the form fields (<code dir="auto">from_post</code>); SOAP and the
+artifact binding are not supported.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak (<code dir="auto">SAMLRequestParser</code>, <code dir="auto">SamlProtocolUtils.verifyRedirectSignature</code>)</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Redirect messages inflated to at most 128 KiB (<code dir="auto">DeflateUtil</code>)</td>
+<td>inflated to at most the parse limit the caller passes (<code dir="auto">Limits::max_bytes</code>), then parsed strictly</td>
+</tr>
+<tr>
+<td><code dir="auto">SigAlg</code> any of Keycloak’s signature algorithms, SHA-1 and DSA included</td>
+<td>one of the <code dir="auto">SignatureMethod</code>s (RSA, RSA-PSS, ECDSA with SHA-2, Ed25519); others are <code dir="auto">Unsupported</code></td>
+</tr>
+<tr>
+<td>POST signatures checked against the document</td>
+<td>the enveloped signature of the document element, by <code dir="auto">verify_enveloped</code> (signature-wrapping defences)</td>
+</tr>
+</tbody>
+</table>
+<p>As in Keycloak, the signed octets of a Redirect query are its parameters as sent (SAML
+Bindings 3.4.4.1), in the order message, <code dir="auto">RelayState</code>, <code dir="auto">SigAlg</code>, whatever order they came in.</p>
+<p>Messages with one of <code dir="auto">SAMLRequest</code> and <code dir="auto">SAMLResponse</code> exactly, each parameter at most once;
+<code dir="auto">SigAlg</code> and <code dir="auto">Signature</code> together or not at all. A signature in the XML of a Redirect message is
+not checked: the binding signs the query. The <code dir="auto">saml_binding</code> fuzz harness reads arbitrary input
+both ways and checks that nothing verifies with a key it never signed with, is taken as a
+response of a provider signing with it, or passes as that provider’s logout request; the
+<code dir="auto">saml_metadata</code> harness feeds the service provider metadata import.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="realm-keys">Realm keys</h2><a class="sl-anchor-link" href="#realm-keys"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Realm keys”</span></a></div>
+<p>Metadata and signatures name the realm’s signing keys by X.509 certificates: every generated
+asymmetric realm key carries a self-signed one (<code dir="auto">RealmKey::certificate</code>, <code dir="auto">CN=&lt;kid&gt;</code>), see
+<a href="/Kikkuroku/migration/m3-crypto/#realm-key-certificates-m19">M3</a>. Identity providers encrypt assertions for the
+realm’s RSA-OAEP keys, see <a href="/Kikkuroku/migration/m3-crypto/#realm-encryption-keys-m19">M3</a>.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="the-realm-as-identity-provider">The realm as identity provider</h2><a class="sl-anchor-link" href="#the-realm-as-identity-provider"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “The realm as identity provider”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="saml-clients">SAML clients</h3><a class="sl-anchor-link" href="#saml-clients"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “SAML clients”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>client <code dir="auto">protocol: saml</code> with <code dir="auto">saml*</code> attributes (<code dir="auto">SamlClient</code>, <code dir="auto">SamlConfigAttributes</code>)</td>
+<td><code dir="auto">ClientProtocol::Saml(SamlSettings)</code>; admin API <code dir="auto">saml</code></td>
+</tr>
+<tr>
+<td><code dir="auto">saml_assertion_consumer_url_post</code> / <code dir="auto">_redirect</code>, <code dir="auto">saml_single_logout_service_url_post</code> / <code dir="auto">_redirect</code></td>
+<td><code dir="auto">assertion_consumers</code> / <code dir="auto">logout</code>: <code dir="auto">SamlEndpoints { post, redirect }</code></td>
+</tr>
+<tr>
+<td><code dir="auto">saml_name_id_format</code> + <code dir="auto">saml_force_name_id_format</code></td>
+<td><code dir="auto">NameIdPolicy::{Requested { default }, Forced { format }}</code> with <code dir="auto">NameIdFormat::{Unspecified, EmailAddress, Persistent, Transient}</code></td>
+</tr>
+<tr>
+<td><code dir="auto">saml.server.signature</code> + <code dir="auto">saml.assertion.signature</code></td>
+<td><code dir="auto">SignedParts::{Response, Assertions, ResponseAndAssertions}</code></td>
+</tr>
+<tr>
+<td><code dir="auto">saml.signature.algorithm</code></td>
+<td><code dir="auto">signature_algorithm: Option&lt;SignatureAlgorithm&gt;</code> (the realm’s when absent)</td>
+</tr>
+<tr>
+<td><code dir="auto">saml.client.signature</code> + <code dir="auto">saml.signing.certificate</code></td>
+<td><code dir="auto">RequestSigning::{Optional, Required { certificates }}</code></td>
+</tr>
+<tr>
+<td><code dir="auto">saml.encrypt</code> + <code dir="auto">saml.encryption.certificate</code>, <code dir="auto">.algorithm</code></td>
+<td><code dir="auto">AssertionEncryption::{Disabled, Enabled { certificate, method }}</code>, <code dir="auto">AssertionCipher</code> (AES-GCM)</td>
+</tr>
+<tr>
+<td><code dir="auto">saml.force.post.binding</code></td>
+<td><code dir="auto">ResponseBinding::{Post, Requested}</code></td>
+</tr>
+<tr>
+<td><code dir="auto">saml.authnstatement</code>, <code dir="auto">saml.onetimeuse.condition</code></td>
+<td><code dir="auto">authn_statement</code>, <code dir="auto">one_time_use</code></td>
+</tr>
+<tr>
+<td><code dir="auto">saml_idp_initiated_sso_url_name</code>, <code dir="auto">_relay_state</code></td>
+<td><code dir="auto">IdpInitiatedSso::{Disabled, Enabled { name, relay_state }}</code></td>
+</tr>
+<tr>
+<td><code dir="auto">saml.assertion.lifespan</code></td>
+<td><code dir="auto">assertion_lifespan</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The client’s <code dir="auto">client_id</code> is the service provider’s entity ID, as in Keycloak.</li>
+<li><strong>Validation:</strong> a service provider needs at least one assertion consumer endpoint and
+authenticates as no client (<code dir="auto">ClientAuthentication::None</code>); Keycloak accepts providers
+without endpoints and takes the ACS URL of requests against the valid redirect URIs.</li>
+<li><strong>Signing:</strong> something is always signed, the response by default; Keycloak lets both
+switches be off. Requests need a signature only with <code dir="auto">RequestSigning::Required</code>, which
+carries the provider’s certificates; Keycloak requires client signatures by default, with
+the certificate a separate attribute.</li>
+<li><strong>Certificates</strong> are kept as the standard base64 of their DER (<code dir="auto">X509Certificate</code>); the admin
+API parses them on write (<code dir="auto">saml.requests.certificates[i]</code>, <code dir="auto">saml.encryption.certificate</code>,
+which must hold an RSA key). Keycloak’s private keys of service providers
+(<code dir="auto">saml.signing.private.key</code>, <code dir="auto">saml.encryption.private.key</code>) are not kept: they are the
+provider’s own keys.</li>
+<li><strong>Not ported:</strong> the artifact binding (<code dir="auto">saml.artifact.binding</code>, artifact resolution),
+SOAP single logout and ECP (<code dir="auto">saml.allow.ecp.flow</code>), canonicalization choice (always
+exclusive), the <code dir="auto">KeyInfo</code> key name transformer and <code dir="auto">Extensions</code> with <code dir="auto">KeyInfo</code>, and
+metadata descriptor URLs (<code dir="auto">saml.useMetadataDescriptorUrl</code>; metadata is imported once, see
+below).</li>
+<li><strong>Storage:</strong> the settings are part of the client’s protocol column; documents (export and
+import) carry <code dir="auto">saml</code> in place of <code dir="auto">oidc</code>.</li>
+<li>The OpenID Connect endpoints refuse SAML clients, which have no OpenID Connect settings
+(<code dir="auto">oidc()</code> is none): the authorization endpoint as unknown clients, the token endpoint as
+clients without the grant type.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="saml-mappers">SAML mappers</h3><a class="sl-anchor-link" href="#saml-mappers"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “SAML mappers”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">saml-user-property-mapper</code>, <code dir="auto">saml-user-attribute-mapper</code></td>
+<td><code dir="auto">SamlValue::User { field }</code> (admin API <code dir="auto">user_property</code>, <code dir="auto">user_attribute</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">saml-role-list-mapper</code> (<code dir="auto">single</code>)</td>
+<td><code dir="auto">SamlValue::Roles</code>, <code dir="auto">AttributeValues::{OneAttribute, AttributePerValue}</code></td>
+</tr>
+<tr>
+<td><code dir="auto">saml-group-membership-mapper</code> (<code dir="auto">full.path</code>, <code dir="auto">single</code>)</td>
+<td><code dir="auto">SamlValue::Groups { full_path }</code></td>
+</tr>
+<tr>
+<td><code dir="auto">saml-hardcode-attribute-mapper</code></td>
+<td><code dir="auto">SamlValue::Hardcoded { value }</code></td>
+</tr>
+<tr>
+<td><code dir="auto">saml-user-session-note-mapper</code></td>
+<td><code dir="auto">SamlValue::SessionNote { note }</code></td>
+</tr>
+<tr>
+<td><code dir="auto">saml-organization-membership-mapper</code></td>
+<td><code dir="auto">SamlValue::Organizations</code> (aliases)</td>
+</tr>
+<tr>
+<td><code dir="auto">attribute.name</code>, <code dir="auto">friendly.name</code>, <code dir="auto">attribute.nameformat</code></td>
+<td><code dir="auto">SamlAttribute { name, friendly_name, name_format: AttributeNameFormat::{Basic, Uri, Unspecified} }</code></td>
+</tr>
+<tr>
+<td><code dir="auto">saml-hardcode-role-mapper</code>, <code dir="auto">saml-role-name-mapper</code></td>
+<td>the protocol-independent <code dir="auto">hardcoded_role</code> and <code dir="auto">role_rename</code> mappers with the <code dir="auto">saml_assertion</code> target</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>A SAML attribute is <code dir="auto">Mapping::SamlAttribute(SamlAttributeMapping { value, attribute })</code> with
+the new target <code dir="auto">TokenTarget::SamlAssertion</code>; it lives where claim mappers live (clients and
+client scopes), so the realm’s default client scopes can carry SAML attributes too.</li>
+<li><strong>Targets:</strong> SAML attributes target <code dir="auto">saml_assertion</code> alone (the default when <code dir="auto">targets</code> is
+unset), claims every other target, role mappers any (<code dir="auto">Mapping::fits</code>); the admin API refuses
+other combinations at <code dir="auto">targets</code>. Keycloak keeps mappers of each protocol apart by the
+<code dir="auto">protocol</code> member of mappers and client scopes.</li>
+<li>Claims ignore SAML attributes; the subject loads the groups and organizations SAML attributes
+read (<code dir="auto">MapperRegistry::needs</code>).</li>
+<li>Role lists name realm and client roles by their names alone, as Keycloak’s role list does.</li>
+<li><strong>Not ported:</strong> the JavaScript mapper and the audience mappers (assertions name their
+service provider as audience).</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="identity-provider-metadata">Identity provider metadata</h3><a class="sl-anchor-link" href="#identity-provider-metadata"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Identity provider metadata”</span></a></div>
+<p><code dir="auto">GET /realms/{realm}/protocol/saml/descriptor</code> (<code dir="auto">kc-saml</code>, <code dir="auto">IdentityProvider::descriptor</code>)
+serves <code dir="auto">application/samlmetadata+xml; charset=utf-8</code>: an <code dir="auto">md:EntityDescriptor</code> with one
+<code dir="auto">md:IDPSSODescriptor</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak (<code dir="auto">SamlService.getDescriptor</code>, <code dir="auto">IDPMetadataDescriptor</code>)</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">entityID</code>: the realm URL</td>
+<td>the realm’s issuer, as in OpenID Connect discovery</td>
+</tr>
+<tr>
+<td><code dir="auto">KeyDescriptor use="signing"</code> of RS256 keys, active then passive, with <code dir="auto">ds:KeyName</code> and the certificate</td>
+<td>the same for every asymmetric key with a certificate, any algorithm</td>
+</tr>
+<tr>
+<td>SSO and SLO over HTTP-POST, HTTP-Redirect, SOAP and artifact; artifact resolution service</td>
+<td>SSO and SLO over HTTP-POST and HTTP-Redirect, all at <code dir="auto">/protocol/saml</code></td>
+</tr>
+<tr>
+<td><code dir="auto">WantAuthnRequestsSigned="true"</code> whatever the clients require</td>
+<td>left out (false): whether requests must be signed is a setting of each provider (<code dir="auto">RequestSigning</code>)</td>
+</tr>
+<tr>
+<td>NameID formats persistent, transient, unspecified, email</td>
+<td>the same four</td>
+</tr>
+<tr>
+<td>signed when the realm sets <code dir="auto">saml.signature.algorithm</code>; <code dir="auto">cacheDuration</code> from <code dir="auto">saml.descriptor.cache.seconds</code></td>
+<td>unsigned, no <code dir="auto">cacheDuration</code>: served over HTTPS</td>
+</tr>
+<tr>
+<td><code dir="auto">application/xml</code></td>
+<td><code dir="auto">application/samlmetadata+xml</code></td>
+</tr>
+</tbody>
+</table>
+<p><code dir="auto">kc-xmlsec</code> writes documents with <code dir="auto">ElementBuilder</code> (names from vocabulary constants, each
+element’s prefix declared where its namespace changes) and <code dir="auto">serialize</code>, the exclusive
+canonical form with the namespaces in scope declared at the top. <code dir="auto">key_info</code> builds
+<code dir="auto">ds:KeyInfo</code> with <code dir="auto">ds:KeyName</code> and <code dir="auto">ds:X509Data</code>.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="service-provider-metadata-import">Service provider metadata import</h3><a class="sl-anchor-link" href="#service-provider-metadata-import"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Service provider metadata import”</span></a></div>
+<p><code dir="auto">POST /admin/v1/…/realms/{realm}/clients/saml-metadata</code> takes a provider’s metadata
+(<code dir="auto">application/samlmetadata+xml</code>, <code dir="auto">application/xml</code> or <code dir="auto">text/xml</code>) and answers the client it
+describes, unstored, ready for <code dir="auto">POST …/clients</code>; <code dir="auto">clientScopes</code> is unset, so creating it gives
+the realm’s default scopes. <code dir="auto">kc_saml::ServiceProvider::from_metadata</code> reads it (Keycloak:
+<code dir="auto">POST client-description-converter</code>, <code dir="auto">EntityDescriptorDescriptionConverter</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Metadata</th>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">EntitiesDescriptor</code></td>
+<td>exactly one entity</td>
+<td>the same</td>
+</tr>
+<tr>
+<td><code dir="auto">AssertionConsumerService</code></td>
+<td>the first of each binding (POST, Redirect, artifact; SOAP and PAOS as redirect URIs)</td>
+<td>the default one of HTTP-POST and of HTTP-Redirect (<code dir="auto">isDefault</code>, SAML Metadata 2.0 section 2.2.3); others ignored, none of the two refused</td>
+</tr>
+<tr>
+<td><code dir="auto">SingleLogoutService</code></td>
+<td>the first of each binding (POST, Redirect, SOAP)</td>
+<td>the first of HTTP-POST and of HTTP-Redirect; <code dir="auto">ResponseLocation</code> ignored, as in Keycloak</td>
+</tr>
+<tr>
+<td><code dir="auto">NameIDFormat</code></td>
+<td>the first known one</td>
+<td>the first supported one, as the requested default</td>
+</tr>
+<tr>
+<td><code dir="auto">WantAssertionsSigned</code></td>
+<td>assertion signatures on</td>
+<td><code dir="auto">SignedParts::ResponseAndAssertions</code></td>
+</tr>
+<tr>
+<td><code dir="auto">KeyDescriptor use="signing"</code></td>
+<td>client signatures required with that certificate</td>
+<td>the certificates of signing keys (<code dir="auto">use</code> absent or <code dir="auto">signing</code>) are required for requests when <code dir="auto">AuthnRequestsSigned</code> is true; otherwise requests may be unsigned</td>
+</tr>
+<tr>
+<td><code dir="auto">KeyDescriptor use="encryption"</code></td>
+<td>encryption on with that certificate</td>
+<td>encryption on for the first such key, refused unless RSA; the first AES-GCM <code dir="auto">EncryptionMethod</code>, else AES-256-GCM</td>
+</tr>
+<tr>
+<td><code dir="auto">KeyDescriptor</code> without <code dir="auto">use</code></td>
+<td>ignored</td>
+<td>a signing key</td>
+</tr>
+<tr>
+<td><code dir="auto">AttributeConsumingService</code></td>
+<td>a user attribute mapper per requested attribute, without a user attribute</td>
+<td>not imported: which user data fills an attribute is the realm’s choice</td>
+</tr>
+<tr>
+<td><code dir="auto">mdui:UIInfo</code> logo and privacy statement</td>
+<td>client attributes</td>
+<td>not imported</td>
+</tr>
+</tbody>
+</table>
+<p>Refusals (400): metadata of more or less than one entity, no entity ID or one that is not a
+client ID, no SAML 2.0 <code dir="auto">SPSSODescriptor</code>, endpoint locations that are not URLs, certificates
+that do not parse, keys given other than as X.509 certificates, signed requests without
+signing keys, a non-RSA encryption key, and no assertion consumer over HTTP-POST or
+HTTP-Redirect.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="authentication-requests">Authentication requests</h3><a class="sl-anchor-link" href="#authentication-requests"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Authentication requests”</span></a></div>
+<p><code dir="auto">kc_saml::AuthnRequest::read</code> reads the request a binding carried without trusting it (the
+server finds the client by its <code dir="auto">Issuer</code>); <code dir="auto">validate</code> checks it against the provider’s settings
+and gives the <code dir="auto">SamlAuthnRequest</code> the login answers (<code dir="auto">kc-model</code>). Refusals are <code dir="auto">SamlError</code>s
+(<code dir="auto">Malformed</code>, <code dir="auto">Unsupported</code>, <code dir="auto">Signature</code>), shown to the user rather than sent to the provider,
+as Keycloak does for these.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak (<code dir="auto">SamlService.loginRequest</code>)</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>signature checked when the client requires signed requests</td>
+<td>the same, with the provider’s certificates; a signed request of a provider that does not require signatures is not checked</td>
+</tr>
+<tr>
+<td><code dir="auto">Destination</code> checked when present; required when the client requires signatures</td>
+<td>checked when present; required when the request is signed (SAML Bindings 3.4.5.2, 3.5.5.2)</td>
+</tr>
+<tr>
+<td><code dir="auto">AssertionConsumerServiceURL</code> checked against the valid redirect URIs (wildcards); else the client’s URL of the binding, then its management URL</td>
+<td>must be one of the provider’s assertion consumers; else the provider’s of the response binding, then its other one</td>
+</tr>
+<tr>
+<td><code dir="auto">AssertionConsumerServiceIndex</code> ignored</td>
+<td>ignored</td>
+</tr>
+<tr>
+<td><code dir="auto">ProtocolBinding</code> artifact or anything else taken as Redirect</td>
+<td>HTTP-POST or HTTP-Redirect; others refused as <code dir="auto">Unsupported</code></td>
+</tr>
+<tr>
+<td>forced POST binding</td>
+<td><code dir="auto">ResponseBinding::Post</code>; <code dir="auto">Requested</code> takes the requested binding, else that of the named consumer, else POST</td>
+</tr>
+<tr>
+<td><code dir="auto">NameIDPolicy</code> format unsupported: error page; forced format wins</td>
+<td>the same; the unspecified format means the provider’s default; <code dir="auto">AllowCreate</code> ignored</td>
+</tr>
+<tr>
+<td><code dir="auto">Subject</code>’s <code dir="auto">NameID</code> as login hint</td>
+<td>the same (<code dir="auto">login_hint</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">ForceAuthn</code>, <code dir="auto">IsPassive</code></td>
+<td>carried as <code dir="auto">force_authn</code>, <code dir="auto">is_passive</code> for the login</td>
+</tr>
+<tr>
+<td><code dir="auto">RequestedAuthnContext</code> class references mapped to levels (step-up feature)</td>
+<td>comparison and class references carried as <code dir="auto">RequestedAuthnContext</code> for the login; declaration references refused as <code dir="auto">Unsupported</code></td>
+</tr>
+<tr>
+<td>Version, <code dir="auto">ID</code>, <code dir="auto">IssueInstant</code> checked by the parser</td>
+<td>the same; only SAML 2.0</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="logins-of-saml-requests">Logins of SAML requests</h3><a class="sl-anchor-link" href="#logins-of-saml-requests"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Logins of SAML requests”</span></a></div>
+<p>An authentication session holds its client’s request as an <code dir="auto">AuthorizationRequest</code>: what the
+login asks of the user (<code dir="auto">prompt</code>, <code dir="auto">max_age</code>, <code dir="auto">login_hint</code>, <code dir="auto">acr</code>, <code dir="auto">ui_locales</code>, <code dir="auto">idp_hint</code>,
+<code dir="auto">action</code>, <code dir="auto">id_token_subject</code>) and, in <code dir="auto">protocol</code>, what the answer needs:
+<code dir="auto">ProtocolRequest::OpenIdConnect(OidcRequest)</code> (redirect URI, scope, state, nonce, PKCE,
+response mode, DPoP key, JARM) or <code dir="auto">ProtocolRequest::Saml(SamlAuthnRequest)</code>. Keycloak keeps
+both in the authentication session’s client notes, keyed by protocol. The login reads the
+OpenID Connect part only where the OpenID Connect answer needs it (<code dir="auto">oidc()</code>, <code dir="auto">scope()</code>);
+<code dir="auto">return_url()</code> is the redirect URI or the assertion consumer. Refusals during a login of a SAML
+request are SAML failure responses (see Web Browser SSO).</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="web-browser-sso">Web Browser SSO</h3><a class="sl-anchor-link" href="#web-browser-sso"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Web Browser SSO”</span></a></div>
+<p><code dir="auto">GET</code> (HTTP-Redirect) and <code dir="auto">POST</code> (HTTP-POST) <code dir="auto">/realms/{realm}/protocol/saml</code> take
+authentication requests (Keycloak: <code dir="auto">SamlService</code> at the same path). The server reads the
+binding (<code dir="auto">Received</code>), <code dir="auto">kc_login::LoginService::authorize_saml</code> reads and validates the request
+against the provider whose entity ID is its <code dir="auto">Issuer</code> (an enabled SAML client) and starts the
+same login as OpenID Connect requests:</p>
+<table>
+<thead>
+<tr>
+<th>SAML request</th>
+<th>the login</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">ForceAuthn</code></td>
+<td><code dir="auto">prompt=login</code>: the user authenticates again</td>
+</tr>
+<tr>
+<td><code dir="auto">IsPassive</code></td>
+<td><code dir="auto">prompt=none</code>: the single sign-on session or nothing</td>
+</tr>
+<tr>
+<td><code dir="auto">Subject</code>’s <code dir="auto">NameID</code></td>
+<td>the login hint</td>
+</tr>
+<tr>
+<td><code dir="auto">RequestedAuthnContext</code>, <code dir="auto">exact</code> or <code dir="auto">minimum</code></td>
+<td>its class references as essential <code dir="auto">acr</code> values: the login reaches the level of one of them or fails</td>
+</tr>
+<tr>
+<td><code dir="auto">RequestedAuthnContext</code>, <code dir="auto">better</code> or <code dir="auto">maximum</code></td>
+<td>its class references as voluntary <code dir="auto">acr</code> values</td>
+</tr>
+</tbody>
+</table>
+<p>Once the user is signed in, the user session and the provider’s client session (at the
+assertion consumer, with the default client scopes) are created as for OpenID Connect
+(<code dir="auto">kc_oidc::authorize::sign_in</code>), and the response goes back by the request’s binding: a form
+posting <code dir="auto">SAMLResponse</code> and <code dir="auto">RelayState</code>, or a redirect. The assertion names the user in the
+format the request validated to, carries the attributes of the SAML mappers of the client and
+its default scopes (<code dir="auto">SamlAssertion</code> target; role mappers of that target adjust the roles first), the reached
+<code dir="auto">acr</code> as <code dir="auto">AuthnContextClassRef</code>, and is signed with the realm’s key of the provider’s algorithm
+(the realm’s default without one), its certificate in <code dir="auto">KeyInfo</code>.</p>
+<p>Refusals before the provider is known and trusted (unreadable messages, unknown or disabled
+providers, failed validation) show the error page. Refusals during the login answer the
+provider: <code dir="auto">Responder</code> with <code dir="auto">NoPassive</code> (a passive request needing the user),
+<code dir="auto">NoAuthnContext</code> (an unreachable context), <code dir="auto">InvalidNameIDPolicy</code> (a user the format cannot
+name, e.g. without an e-mail address), else <code dir="auto">RequestDenied</code>.</p>
+<p><strong>Known limit:</strong> the browser’s cookies are <code dir="auto">SameSite=Lax</code>; a cross-site HTTP-POST request does
+not carry the single sign-on cookie, so such requests sign the user in again. HTTP-Redirect
+requests, top-level <code dir="auto">GET</code>s, carry it. Keycloak sets <code dir="auto">SameSite=None</code>.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="idp-initiated-sso">IdP-initiated SSO</h3><a class="sl-anchor-link" href="#idp-initiated-sso"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “IdP-initiated SSO”</span></a></div>
+<p><code dir="auto">GET /realms/{realm}/protocol/saml/clients/{name}</code> signs the user in for the enabled provider
+whose <code dir="auto">IdpInitiatedSso::Enabled { name, relay_state }</code> has that name (Keycloak: the same path
+and the client attribute <code dir="auto">saml_idp_initiated_sso_url_name</code>). <code dir="auto">kc_saml::unsolicited</code> gives the
+login’s request: no request <code dir="auto">ID</code>, so neither the response nor the subject confirmation names
+one; the HTTP-POST assertion consumer by HTTP-POST, else the HTTP-Redirect one; the query’s
+<code dir="auto">RelayState</code>, else the provider’s; the provider’s default or forced name ID format.</p>
+<p>Clients are found by <code dir="auto">ClientQuery::idp_initiated</code> (storage contract; PostgreSQL reads the name
+from the client settings JSON). The admin API refuses a name another client of the realm has
+(<code dir="auto">saml.idpInitiated.name</code>, <code dir="auto">duplicate</code>); Keycloak takes the first client it finds. Documents
+are not checked for that yet.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="name-ids">Name IDs</h3><a class="sl-anchor-link" href="#name-ids"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Name IDs”</span></a></div>
+<p><code dir="auto">kc_saml::Subject::name_id(format)</code> names the user of a response.</p>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th>Keycloak (<code dir="auto">SamlProtocol.getNameId</code>)</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>unspecified</td>
+<td>the username</td>
+<td>the same</td>
+</tr>
+<tr>
+<td>e-mail address</td>
+<td>the e-mail address, <code dir="auto">null</code> without one</td>
+<td>the e-mail address; refused (<code dir="auto">Unsupported</code>) without one</td>
+</tr>
+<tr>
+<td>transient</td>
+<td><code dir="auto">G-</code> and a random UUID</td>
+<td>a fresh random value the server passes in</td>
+</tr>
+<tr>
+<td>persistent</td>
+<td>the user attribute <code dir="auto">saml.persistent.name.id.for.&lt;client&gt;</code> (or <code dir="auto">.*</code>), else <code dir="auto">G-</code> and a random UUID stored there</td>
+<td><code dir="auto">persistent_name_id</code>: HMAC-SHA-256 under the realm’s identifier secret of the user id and the provider’s entity ID, base64url; nothing is stored</td>
+</tr>
+</tbody>
+</table>
+<p>The persistent name ID is pairwise: the same in every response to a provider, unrelated
+across providers to anyone without the secret, and independent of the realm’s rotating keys.
+<code dir="auto">Realm::identifier_secret</code> is created with the realm (<code dir="auto">kc_core::create_realm</code>, 32 random
+bytes); a realm brought with one keeps it. Keycloak’s persistent IDs are user attributes, so
+they travel with exports of users. <strong>Not done yet:</strong> realm documents do not carry the
+identifier secret, so a realm moved to another installation names its users anew.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="responses">Responses</h3><a class="sl-anchor-link" href="#responses"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Responses”</span></a></div>
+<p><code dir="auto">kc_saml::Response::send</code> builds a response (<code dir="auto">ID</code>, <code dir="auto">Version</code>, <code dir="auto">IssueInstant</code>, <code dir="auto">Destination</code>,
+<code dir="auto">InResponseTo</code> unless no request asked, <code dir="auto">Issuer</code>, <code dir="auto">Status</code>) with an optional
+<code dir="auto">kc_saml::Assertion</code>, protects it as the provider’s settings say (<code dir="auto">Protection</code>) and delivers it
+by its binding (<code dir="auto">Outgoing::Post { action, fields }</code> for the form the server renders,
+<code dir="auto">Outgoing::Redirect { location }</code>). The parts, in schema order:</p>
+<ul>
+<li><strong>Assertion:</strong> <code dir="auto">Issuer</code>, its signature, <code dir="auto">Subject</code> (<code dir="auto">NameID</code> with its format; a bearer
+<code dir="auto">SubjectConfirmation</code> whose data names the request, the recipient and when it expires),
+<code dir="auto">Conditions</code> (<code dir="auto">NotBefore</code> the issue instant, <code dir="auto">NotOnOrAfter</code> after the assertion lifespan,
+the provider as <code dir="auto">Audience</code>, <code dir="auto">OneTimeUse</code> when the provider wants it), <code dir="auto">AuthnStatement</code>
+(<code dir="auto">AuthnInstant</code>, the user session as <code dir="auto">SessionIndex</code>, <code dir="auto">SessionNotOnOrAfter</code>, the context
+class reached, by default the unspecified one) unless the provider turns it off, and
+<code dir="auto">AttributeStatement</code> when mappers give values.</li>
+<li><strong>Protection:</strong> the assertion is signed (after its <code dir="auto">Issuer</code>), then encrypted for the
+provider into <code dir="auto">EncryptedAssertion</code>; the response is signed enveloped over HTTP-POST and in
+the query over HTTP-Redirect, where the XML carries no response signature. Signatures carry
+the key’s certificate in <code dir="auto">KeyInfo</code>.</li>
+<li><strong>Failures:</strong> <code dir="auto">Status::Failure { code, detail, message }</code>: a top-level code (<code dir="auto">Requester</code>,
+<code dir="auto">Responder</code>, <code dir="auto">VersionMismatch</code>), a second-level one (<code dir="auto">AuthnFailed</code>, <code dir="auto">NoPassive</code>,
+<code dir="auto">NoAuthnContext</code>, …) and a <code dir="auto">StatusMessage</code>; no assertion.</li>
+</ul>
+<p><code dir="auto">kc_saml::mapped_attributes</code> evaluates SAML mappers against the <code dir="auto">TokenSubject</code> the OpenID
+Connect side loads (<code dir="auto">kc-oidc</code>): user fields and attributes, role names (each once), groups by
+path or name, hardcoded values, session notes, organization aliases; one attribute with every
+value or one per value; mappers without values add no attribute.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak (<code dir="auto">SAML2LoginResponseBuilder</code>, <code dir="auto">BaseWriter</code>)</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">AttributeValue</code>s typed <code dir="auto">xsi:type="xs:string"</code>, <code dir="auto">xs</code> and <code dir="auto">xsi</code> declared on each</td>
+<td>untyped (<code dir="auto">anyType</code>, SAML Core 2.7.3.1.1): no QName in content for exclusive canonicalization to lose</td>
+</tr>
+<tr>
+<td><code dir="auto">KeyInfo</code> with a <code dir="auto">KeyName</code> from a configurable transformer (the kid by default)</td>
+<td><code dir="auto">KeyInfo</code> with the certificate, no <code dir="auto">KeyName</code></td>
+</tr>
+<tr>
+<td>encryption key transport and data algorithms configurable</td>
+<td>AES-GCM with RSA-OAEP (SHA-256) only (<code dir="auto">kc-xmlsec</code>)</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="single-logout-messages">Single logout messages</h3><a class="sl-anchor-link" href="#single-logout-messages"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Single logout messages”</span></a></div>
+<p><code dir="auto">kc_saml::LogoutRequest::read</code> reads a provider’s logout request (SAML Core 3.7.1): <code dir="auto">ID</code>,
+<code dir="auto">IssueInstant</code>, <code dir="auto">Issuer</code>, <code dir="auto">Destination</code>, <code dir="auto">NotOnOrAfter</code>, the <code dir="auto">NameID</code>’s value and the
+<code dir="auto">SessionIndex</code>es; <code dir="auto">validate</code> checks it like an authentication request (signature when the
+provider’s requests must be signed, destination) and refuses it once expired. Encrypted
+(<code dir="auto">EncryptedID</code>) and other identifiers are refused as <code dir="auto">Unsupported</code>; Keycloak decrypts
+<code dir="auto">EncryptedID</code>s with the realm’s encryption keys.</p>
+<p><code dir="auto">kc_saml::LogoutNotice::send</code> is the realm’s logout request, with the user’s name ID as the
+assertions gave it (format and qualifiers included), the ended session as <code dir="auto">SessionIndex</code> and
+the <code dir="auto">user</code> logout reason: to a service provider always signed (SAML Profiles 4.4.4.1 requires
+it), to an identity provider signed as the realm’s requests to it are (see the SAML broker).
+<code dir="auto">Response::send_logout</code> answers a provider’s logout request (<code dir="auto">LogoutResponse</code>).</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="saml-providers-in-logouts">SAML providers in logouts</h3><a class="sl-anchor-link" href="#saml-providers-in-logouts"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “SAML providers in logouts”</span></a></div>
+<p>A SAML login notes the name ID it gave the provider on the provider’s client session
+(<code dir="auto">saml_name_id</code>, <code dir="auto">saml_name_id_format</code>; Keycloak keeps the same as client session notes). When
+a logout ends a user session, <code dir="auto">LoggedOut::saml</code> lists the SAML providers that had a part in it
+and have a logout endpoint (<code dir="auto">SamlParticipant</code>). The browser’s logout page loads, besides OpenID Connect
+front-channel logout URLs, a signed <code dir="auto">LogoutRequest</code> over HTTP-Redirect for each of them
+(<code dir="auto">kc_login::saml::logout_urls</code>) in a hidden iframe: the noted name ID, the session as
+<code dir="auto">SessionIndex</code>, the realm’s key of the provider’s algorithm.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>providers told one after the other, the browser redirected through each and back with its <code dir="auto">LogoutResponse</code></td>
+<td>all providers told at once in iframes; their responses are not awaited</td>
+</tr>
+<tr>
+<td>HTTP-POST, HTTP-Redirect and SOAP (back-channel) logout endpoints</td>
+<td>HTTP-Redirect logout endpoints only; providers with only an HTTP-POST one are not told, SOAP is not supported</td>
+</tr>
+</tbody>
+</table>
+<p>Iframes are cross-site for the providers: a provider whose own session cookie is
+<code dir="auto">SameSite=Lax</code> or stricter does not get it there and has to end the session by the request’s
+<code dir="auto">SessionIndex</code> and name ID.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="provider-initiated-logout">Provider-initiated logout</h3><a class="sl-anchor-link" href="#provider-initiated-logout"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Provider-initiated logout”</span></a></div>
+<p>A <code dir="auto">LogoutRequest</code> to <code dir="auto">/realms/{realm}/protocol/saml</code> (either binding) is read and validated
+against its enabled provider (<code dir="auto">kc_login::LoginService::log_out_saml</code>). Both bindings reach the
+realm as navigations; a request the browser loads into a page (<code dir="auto">Sec-Fetch-Dest</code> other than
+<code dir="auto">document</code>) ends nothing and gets the error page. It ends the sessions its
+<code dir="auto">SessionIndex</code>es name when the provider’s requests must be signed (<code dir="auto">RequestSigning::Required</code>),
+else the browser’s single sign-on session, of those in which the provider has a part under the
+name the request gives (the noted name ID); a request naming someone else ends nothing. A
+<code dir="auto">SessionIndex</code> is the user session’s id, which every OpenID Connect client sees as <code dir="auto">sid</code>, so an
+unsigned request naming one could come from anyone: it reaches only the session of the browser
+that carries it. The identity cookie is cleared only when the browser’s own session ended. The other parts’ clients are told as in any logout (OpenID Connect
+front- and back-channel, other SAML providers in iframes); the requesting provider is answered
+with a signed <code dir="auto">LogoutResponse</code> (Success, its <code dir="auto">RelayState</code>) at its logout endpoint of the
+request’s binding, else its other one, once the iframes loaded: a redirect, or a form the
+logout page posts (<code dir="auto">kc_theme::Next::Post</code>). A provider without a logout endpoint gets the
+logged-out page. <code dir="auto">LogoutResponse</code>s providers send back from their iframes get the logged-out
+page too, without anything ending: they are not checked, so they leave the browser’s identity
+cookie alone (a link with a forged one signed browsers out).</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak (<code dir="auto">SamlService</code> logout, <code dir="auto">SamlProtocol.finishBrowserLogout</code>)</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the browser’s session when its identity cookie comes along, else the sessions the <code dir="auto">SessionIndex</code>es name, refused when one is another provider’s</td>
+<td>the sessions the <code dir="auto">SessionIndex</code>es name in signed requests, else the browser’s; only those in which the provider has a part under the request’s name ID, the others are left alone</td>
+</tr>
+<tr>
+<td><code dir="auto">PartialLogout</code> when a provider did not confirm</td>
+<td>Success: the iframes’ answers are not awaited</td>
+</tr>
+<tr>
+<td>the browser walks through the other providers before the response</td>
+<td>the other providers are told in iframes on the page that then answers</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="the-realm-as-service-provider">The realm as service provider</h2><a class="sl-anchor-link" href="#the-realm-as-service-provider"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “The realm as service provider”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="saml-identity-providers">SAML identity providers</h3><a class="sl-anchor-link" href="#saml-identity-providers"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “SAML identity providers”</span></a></div>
+<p>Identity providers speaking SAML 2.0 have <code dir="auto">IdentityProviderConfig::Saml(SamlProviderConfig)</code>
+(admin API <code dir="auto">config.type: saml</code>); the realm is their service provider.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak <code dir="auto">SAMLIdentityProviderConfig</code></th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">idpEntityId</code></td>
+<td><code dir="auto">entity_id</code> (the provider’s; answers must name it as <code dir="auto">Issuer</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">singleSignOnServiceUrl</code> + <code dir="auto">postBindingAuthnRequest</code></td>
+<td><code dir="auto">single_sign_on: SamlService { url, binding }</code></td>
+</tr>
+<tr>
+<td><code dir="auto">singleLogoutServiceUrl</code> + <code dir="auto">postBindingLogout</code></td>
+<td><code dir="auto">single_logout: Option&lt;SamlService&gt;</code></td>
+</tr>
+<tr>
+<td><code dir="auto">validateSignature</code> + <code dir="auto">signingCertificate</code> (comma-separated PEM)</td>
+<td><code dir="auto">certificates</code> (at least one; answers are always checked)</td>
+</tr>
+<tr>
+<td><code dir="auto">wantAssertionsSigned</code></td>
+<td><code dir="auto">signatures: ProviderSignatures::{ResponseOrAssertion, Assertion, ResponseAndAssertion}</code></td>
+</tr>
+<tr>
+<td><code dir="auto">wantAuthnRequestsSigned</code> + <code dir="auto">signatureAlgorithm</code></td>
+<td><code dir="auto">requests: SignedRequests::{Unsigned, Signed { algorithm }}</code></td>
+</tr>
+<tr>
+<td><code dir="auto">wantAssertionsEncrypted</code></td>
+<td><code dir="auto">encrypted_assertions</code></td>
+</tr>
+<tr>
+<td><code dir="auto">nameIDPolicyFormat</code></td>
+<td><code dir="auto">name_id: Option&lt;NameIdFormat&gt;</code></td>
+</tr>
+<tr>
+<td><code dir="auto">principalType</code> + <code dir="auto">principalAttribute</code></td>
+<td><code dir="auto">principal: SamlPrincipal::{NameId, Attribute { name }, FriendlyName { name }}</code></td>
+</tr>
+<tr>
+<td><code dir="auto">forceAuthn</code>, <code dir="auto">allowedClockSkew</code></td>
+<td><code dir="auto">force_authn</code>, <code dir="auto">clock_skew</code></td>
+</tr>
+<tr>
+<td><code dir="auto">entityId</code> (the realm’s entity ID as service provider)</td>
+<td>not configurable: the realm’s issuer</td>
+</tr>
+<tr>
+<td><code dir="auto">postBindingResponse</code>, <code dir="auto">artifactBindingResponse</code>, <code dir="auto">backchannelSupported</code>, <code dir="auto">attributeConsumingServiceIndex</code>, <code dir="auto">authnContextClassRefs</code>, <code dir="auto">xmlSigKeyInfoKeyNameTransformer</code>, <code dir="auto">allowCreate</code></td>
+<td>not ported</td>
+</tr>
+</tbody>
+</table>
+<p>Unsigned answers are not taken: Keycloak lets <code dir="auto">validateSignature</code> be off.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="saml-broker">SAML broker</h3><a class="sl-anchor-link" href="#saml-broker"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “SAML broker”</span></a></div>
+<p><code dir="auto">kc_broker::SamlConnector</code> (<code dir="auto">Connectors::with_saml</code>) signs users in at SAML providers with Web
+Browser SSO. Connectors answer <code dir="auto">login_request</code> with how the browser goes to the provider: a
+redirect, or a form it posts (<code dir="auto">AuthorizationResponse</code>); <code dir="auto">authorization_url</code> is gone.</p>
+<ul>
+<li><strong>Request</strong> (<code dir="auto">kc_saml::SignOnRequest</code>): an <code dir="auto">AuthnRequest</code> whose <code dir="auto">ID</code> is <code dir="auto">ID_</code> and the
+login’s nonce, <code dir="auto">Issuer</code> the realm’s issuer, <code dir="auto">Destination</code> the provider’s single sign-on URL,
+<code dir="auto">AssertionConsumerServiceURL</code> the broker endpoint (<code dir="auto">/realms/{realm}/broker/{alias}/endpoint</code>)
+with the HTTP-POST <code dir="auto">ProtocolBinding</code>, a <code dir="auto">NameIDPolicy</code> (<code dir="auto">AllowCreate</code>, the configured format)
+and <code dir="auto">ForceAuthn</code> when configured or the client asked for <code dir="auto">prompt=login</code>. It goes over the
+provider’s binding, signed with the realm’s key when <code dir="auto">requests</code> says so; the login’s <code dir="auto">state</code>
+travels as <code dir="auto">RelayState</code>.</li>
+<li><strong>Answer</strong> (<code dir="auto">kc_saml::ExpectedResponse::asserted</code>): a SAML 2.0 <code dir="auto">Response</code> posted to the
+broker endpoint, whose <code dir="auto">Destination</code> (required when signed) is the endpoint, <code dir="auto">InResponseTo</code>
+the request, <code dir="auto">Issuer</code> (when present) the provider; status Success, else the login is denied;
+exactly one assertion, plain or encrypted for one of the realm’s active or passive
+encryption keys (<code dir="auto">EncryptedAssertion</code>; only encrypted ones with <code dir="auto">encrypted_assertions</code>),
+signed as <code dir="auto">signatures</code> asks, every signature present verified against the provider’s
+certificates, an encrypted assertion’s own signature within its decrypted form; issued by
+the provider, with a bearer
+<code dir="auto">SubjectConfirmation</code> for the endpoint whose <code dir="auto">NotOnOrAfter</code> has not passed and whose
+<code dir="auto">InResponseTo</code> names the request (required, as the Web Browser SSO profile asks of answers
+to an <code dir="auto">AuthnRequest</code>: without it, an assertion the provider signed unasked or for another
+service could be put in an unsigned response naming this login’s request), and <code dir="auto">Conditions</code>
+within their times and with an <code dir="auto">AudienceRestriction</code> naming the realm’s
+issuer. Times allow the provider’s clock skew.</li>
+<li><strong>Single use:</strong> the request’s <code dir="auto">ID</code> derives from the pending login, which the first answer
+takes from the authentication session; a replayed response finds none, and once the login
+ended it only restarts the client’s request.</li>
+<li><strong>Identity:</strong> the principal the configuration names (a transient <code dir="auto">NameID</code> names nobody); the
+e-mail address of an e-mail-format <code dir="auto">NameID</code>; every attribute as a claim under its <code dir="auto">Name</code>, an
+array of its values, which the identity provider mappers read (<code dir="auto">ClaimToAttribute</code> with
+<code dir="auto">email</code>, <code dir="auto">firstName</code>, <code dir="auto">lastName</code> fills the profile); the <code dir="auto">SessionIndex</code> as the provider’s
+session.</li>
+<li><strong>Repost:</strong> the provider’s page posts cross-site, without the browser’s <code dir="auto">SameSite=Lax</code>
+cookies. A response without the login’s binding cookie gets a page that posts it again to
+the endpoint from the realm’s origin, marked <code dir="auto">kc_reposted</code>; that post carries the cookies.</li>
+<li><strong>Logout:</strong> the <code dir="auto">NameID</code> of the assertion (format and qualifiers included) stays in the user
+session’s notes (<code dir="auto">kc_saml::vocabulary::broker_note</code>; connectors give notes as
+<code dir="auto">BrokeredIdentity::session_notes</code>). When the user logs out of the realm, a provider with a
+<code dir="auto">single_logout</code> service gets a <code dir="auto">LogoutRequest</code> (<code dir="auto">kc_saml::LogoutNotice</code>) with that name and
+the session’s <code dir="auto">SessionIndex</code>, over its binding, signed as login requests are, with the
+logout’s <code dir="auto">state</code> (as for OpenID Connect providers) as <code dir="auto">RelayState</code>. Connectors answer
+<code dir="auto">logout_request</code> with a redirect or a form (<code dir="auto">logout_url</code> is gone). The provider’s
+<code dir="auto">LogoutResponse</code> comes to the broker endpoint, the realm’s single logout service, over either
+binding; its <code dir="auto">RelayState</code> says where the logout goes on to, as <code dir="auto">state</code> does at
+<code dir="auto">…/logout-response</code>.</li>
+<li><strong>Logout requests of the provider</strong> (<code dir="auto">kc_login::LoginService::saml_provider_logout</code>) come to
+the broker endpoint over either binding, signed with one of the provider’s keys, for the
+endpoint, issued by the provider and not expired (<code dir="auto">SamlConnector::logout_requested</code>). They
+end the provider’s sessions their <code dir="auto">SessionIndex</code>es name, else those of the user their
+<code dir="auto">NameID</code> names and the browser’s, each only when noted with that <code dir="auto">NameID</code>. The sessions’
+other clients are told as in any logout; the provider gets a <code dir="auto">LogoutResponse</code> (Success, its
+<code dir="auto">RelayState</code>) at its logout service, signed as login requests are
+(<code dir="auto">SamlConnector::logout_answer</code>), else the logged-out page.</li>
+<li><strong>Metadata:</strong> <code dir="auto">GET /realms/{realm}/broker/{alias}/endpoint/descriptor</code> describes the realm
+as the provider’s service provider (<code dir="auto">kc_saml::RealmServiceProvider</code>,
+<code dir="auto">SamlConnector::descriptor</code>): the realm’s issuer as entity ID, <code dir="auto">AuthnRequestsSigned</code> and
+<code dir="auto">WantAssertionsSigned</code> from the provider’s configuration, the realm’s signing certificates,
+the broker endpoint as single logout service over HTTP-POST and HTTP-Redirect and as the one
+assertion consumer over HTTP-POST, the configured name ID format, and for a provider with
+<code dir="auto">encrypted_assertions</code> the realm’s preferred active encryption key with the AES-GCM methods
+it decrypts. Unknown, disabled and non-SAML providers are not found.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Keycloak (<code dir="auto">SAMLIdentityProvider</code>, <code dir="auto">SAMLEndpoint</code>)</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the cross-site post is taken directly: the authentication session cookie is <code dir="auto">SameSite=None</code></td>
+<td>the browser posts the response again from the realm’s page</td>
+</tr>
+<tr>
+<td>encrypted assertions, decrypted with the realm’s <code dir="auto">ENC</code> keys; AES-CBC and AES-GCM</td>
+<td>decrypted with the realm’s RSA-OAEP keys (M3 “Realm encryption keys”); AES-GCM only, AES-CBC refused (padding oracles); a provider with <code dir="auto">encrypted_assertions</code> fails at the start of the login when the realm has no encryption key; encrypted name IDs (<code dir="auto">EncryptedID</code>) are not taken</td>
+</tr>
+<tr>
+<td>unsolicited responses (<code dir="auto">/broker/{alias}/endpoint/clients/{client}</code>)</td>
+<td>refused: every response answers a request of the realm</td>
+</tr>
+<tr>
+<td><code dir="auto">Conditions</code> and <code dir="auto">AudienceRestriction</code> checked when present; the response’s <code dir="auto">Destination</code> counts as an audience too</td>
+<td>both required; the audience is the realm’s issuer</td>
+</tr>
+<tr>
+<td>attributes reach users through the SAML attribute importer (by name or friendly name)</td>
+<td>attributes are claims by <code dir="auto">Name</code>, read by the generic claim mappers; friendly names only name the principal</td>
+</tr>
+<tr>
+<td><code dir="auto">InResponseTo</code> compared with the request ID stored in the authentication session</td>
+<td>the same, the ID derived from the pending login’s nonce</td>
+</tr>
+<tr>
+<td>logout <code dir="auto">RelayState</code> is the user session ID; the <code dir="auto">LogoutResponse</code> is checked as configured for signatures</td>
+<td><code dir="auto">RelayState</code> is the signed logout state; the <code dir="auto">LogoutResponse</code> only resumes the logout, nothing in it is taken</td>
+</tr>
+<tr>
+<td>back-channel (SOAP) logout at the provider</td>
+<td>not ported</td>
+</tr>
+<tr>
+<td>logout requests of the provider: the session of the <code dir="auto">SessionIndex</code>, else the sessions of the broker user the <code dir="auto">NameID</code> names; signatures checked as configured</td>
+<td>the same sessions, and without <code dir="auto">SessionIndex</code> also the browser’s, each only when noted with the request’s <code dir="auto">NameID</code>; always signed</td>
+</tr>
+<tr>
+<td>service provider metadata: one single logout service, of the configured binding; an encryption key with <code dir="auto">wantAssertionsEncrypted</code>; attribute consuming service</td>
+<td>single logout over both bindings; the encryption key with <code dir="auto">encrypted_assertions</code>, its methods AES-GCM; no attribute consuming service</td>
+</tr>
+</tbody>
+</table>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/Kikkuroku/migration/m18-grants/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M18 - Additional grants</span></span></a><a href="/Kikkuroku/migration/m20-authorization/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M20 - Authorization Services</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

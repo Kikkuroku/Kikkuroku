@@ -1,0 +1,420 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>M9 - Export / import (kc_admin_api::transfer) | Kikkuroku</title><link rel="canonical" href="https://andrzej-swietek.github.io/Kikkuroku/migration/m9-export-import/"/><link rel="sitemap" href="/Kikkuroku/sitemap-index.xml"/><link rel="shortcut icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.8"/><meta property="og:title" content="M9 - Export / import (kc_admin_api::transfer)"/><meta property="og:type" content="article"/><meta property="og:url" content="https://andrzej-swietek.github.io/Kikkuroku/migration/m9-export-import/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><meta property="og:site_name" content="Kikkuroku"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><script type="module" src="/Kikkuroku/_astro/Head.astro_astro_type_script_index_0_lang.DqhUTllb.js"></script><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/Kikkuroku/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/Kikkuroku/_astro/middleware.DwfTgfJl.css"><style>@layer starlight.components{svg:where(.astro-hkc32dio){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/Kikkuroku/_astro/page.cNngjUgL.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/Kikkuroku/" class="site-title sl-flex astro-6rvad3va"><img class="light:sl-hidden print:hidden astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-dark.jMjs3qNj.svg" width="112" height="100"><img class="dark:sl-hidden print:block astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-light.MaDf4CJy.svg" width="112" height="100"><span class="astro-6rvad3va" translate="no">Kikkuroku</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none;"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/Kikkuroku/_astro/Search.astro_astro_type_script_index_0_lang.Dphmlcis.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="0uil6w8" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start here</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/overview/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/concepts/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Concepts</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Set up</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/features/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Feature flags</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration reference</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">How it works</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">How a login works</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/data-and-caching/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Where data lives</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Running Kikkuroku</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/authentication/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/sessions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sessions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/connections/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connections</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/logging/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Logging</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/cryptography/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Cryptography</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/data-protection/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data protection</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Customize</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/login-pages/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Login pages and themes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extensions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extension-examples/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extension examples</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Writing extensions</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Applications</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migrating-applications/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moving applications from Keycloak</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Project</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Stability policy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Differences to Keycloak</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-domain-model/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Domain model</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-realm-bootstrap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Realm bootstrap</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-storage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Storage</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-cache/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - Cache</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-postgres/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - PostgreSQL</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m3-crypto/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M3 - Crypto &amp; keys</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m4-server/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M4 - Runtime &amp; server</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m5-sessions-events/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M5 - Sessions, state &amp; events</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m6-oidc/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M6 - OAuth 2.1 / OpenID Connect</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-authenticators/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Authenticators and conditions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Browser login</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-logout/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Logout</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-step-up/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Step-up and levels of authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-user-profile/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - User profile validation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m8-admin-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M8 - Admin API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m9-export-import/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M9 - Export / import</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m10-observability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M10 - Observability &amp; operations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m11-email/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M11 - E-mail, registration and credential recovery</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m12-account-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M12 - Account API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m13-webauthn/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M13 - WebAuthn, passkeys and recovery codes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m14-brokering/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M14 - Identity brokering</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m15-organizations/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M15 - Organizations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m16-user-profile-ldap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M16 - User profile &amp; LDAP federation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m17-registration-policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M17 - Client registration, client policies &amp; FAPI 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m18-grants/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M18 - Additional grants</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m19-saml/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M19 - SAML 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m20-authorization/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M20 - Authorization Services</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m21-ha/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M21 - Several instances</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m23-keycloak-compat/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M23 - Keycloak compatibility profile</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m24-wasm-extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M24 - Extensions as WebAssembly components</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Reference</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API reference</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#format" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Format</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#exporting-a-realm" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Exporting a realm</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#importing-a-realm" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Importing a realm</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#webassembly-components" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">WebAssembly components</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#tenants" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Tenants</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#command-line-and-startup-import" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Command line and startup import</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#many-users" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Many users</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-done-yet" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not done yet</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#format" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Format</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#exporting-a-realm" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Exporting a realm</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#importing-a-realm" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Importing a realm</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#webassembly-components" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">WebAssembly components</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#tenants" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Tenants</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#command-line-and-startup-import" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Command line and startup import</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#many-users" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Many users</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-done-yet" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not done yet</span></a></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">M9 - Export / import (kc_admin_api::transfer)</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><p>Keycloak moves realms as its <code dir="auto">RealmRepresentation</code> JSON (<code dir="auto">kc.sh export|import</code>, the admin
+console’s partial import, <code dir="auto">POST /admin/realms</code>), whose entities refer to each other by internal
+ids and by names mixed. keycloak-rs uses its own versioned <em>realm document</em> built on the admin
+API’s representations, in which entities refer to each other by natural keys only.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">RealmRepresentation</code> with ids, <code dir="auto">clientRoles</code>/<code dir="auto">realmRoles</code> lists, <code dir="auto">composites</code>, <code dir="auto">protocolMappers</code> with string <code dir="auto">config</code>; FGAP v2 permissions only through the hidden <code dir="auto">admin-permissions</code> client’s authorization settings; <code dir="auto">identityProviders</code> and <code dir="auto">identityProviderMappers</code> as separate lists with string <code dir="auto">config</code>; texts only through <code dir="auto">localizationTexts</code></td>
+<td><code dir="auto">RealmDocument</code> (<code dir="auto">version: 1</code>): <code dir="auto">realm</code>, <code dir="auto">settings</code>, <code dir="auto">localization</code>, <code dir="auto">clientScopes</code>, <code dir="auto">roles</code> (with <code dir="auto">composites</code> and <code dir="auto">supervises</code>), <code dir="auto">clients</code> (with their <code dir="auto">roles</code>, <code dir="auto">protocolMappers</code>, <code dir="auto">scopeMappings</code>, <code dir="auto">serviceAccountRoles</code>), <code dir="auto">groups</code> (with <code dir="auto">subGroups</code>), <code dir="auto">users</code>, <code dir="auto">identityProviders</code> (with their <code dir="auto">mappers</code>), <code dir="auto">organizations</code> (with their <code dir="auto">groups</code>), <code dir="auto">policies</code>, <code dir="auto">permissions</code></td>
+</tr>
+<tr>
+<td>References by id (<code dir="auto">id</code>, <code dir="auto">containerId</code>) or by name, depending on the member</td>
+<td>references by natural key only: scope names, <code dir="auto">clientId</code>s, role names (<code dir="auto">{"realm": [...], "clients": {"&lt;clientId&gt;": [...]}}</code>, or <code dir="auto">{"client"?, "name"}</code> in mappers), group paths, usernames, flow aliases</td>
+</tr>
+<tr>
+<td>Service accounts as users with <code dir="auto">serviceAccountClientId</code></td>
+<td><code dir="auto">clients[].serviceAccountRoles</code>; the account itself follows from the client credentials grant</td>
+</tr>
+<tr>
+<td><code dir="auto">organizations</code> with <code dir="auto">members</code> (username, membership type, organization group ids), <code dir="auto">identityProviders</code> as full provider representations carrying the organization link, and <code dir="auto">groups</code>; left out of partial exports</td>
+<td><code dir="auto">organizations</code> with <code dir="auto">domains</code>, the linked <code dir="auto">identityProviders</code> by alias (link settings only) and <code dir="auto">groups</code> by path; memberships are part of the users (<code dir="auto">users[].organizations</code>), so users import in batches after their organizations</td>
+</tr>
+<tr>
+<td><code dir="auto">POST /admin/realms</code> with a full representation</td>
+<td><code dir="auto">POST /admin/v1/realm-imports</code> (<code dir="auto">ManageRealms</code> on the tenant), see below</td>
+</tr>
+<tr>
+<td><code dir="auto">POST /admin/realms/{realm}/partialImport</code> with <code dir="auto">ifResourceExists: FAIL / SKIP / OVERWRITE</code></td>
+<td><code dir="auto">POST /admin/v1/realms/{realm}/imports</code> with <code dir="auto">?strategy=fail</code> (default), <code dir="auto">skip</code> or <code dir="auto">overwrite</code>, plus <code dir="auto">prune</code> and <code dir="auto">dryRun</code>; it needs <code dir="auto">realm-admin</code> (it can hand out any role, membership and composite at once, see m8-admin-api.md, escalation guards)</td>
+</tr>
+<tr>
+<td><code dir="auto">POST /admin/realms/{realm}/partial-export</code> (<code dir="auto">exportClients</code>, <code dir="auto">exportGroupsAndRoles</code>; secrets masked, no users) and <code dir="auto">kc.sh export</code> (everything, with every built-in entity)</td>
+<td><code dir="auto">GET /admin/v1/realms/{realm}/document</code> with <code dir="auto">?users=true</code> and <code dir="auto">?secrets=true</code>, same authorization as imports; built-in entities only once changed</td>
+</tr>
+<tr>
+<td>Partial import results: <code dir="auto">added</code>, <code dir="auto">overwritten</code>, <code dir="auto">skipped</code> counts and one admin event per resource</td>
+<td><code dir="auto">created</code>, <code dir="auto">updated</code>, <code dir="auto">unchanged</code>, <code dir="auto">skipped</code>, <code dir="auto">deleted</code> lists by natural key; one <code dir="auto">ACTION</code> admin event on the realm (<code dir="auto">imports</code>) with the report</td>
+</tr>
+<tr>
+<td>No way to remove what a file no longer holds</td>
+<td><code dir="auto">prune=true</code> deletes what earlier imports created and the document leaves out</td>
+</tr>
+<tr>
+<td>Imported ids kept from the export</td>
+<td>ids derived from the realm and the natural key (UUID v5), so an import is repeatable and imported entities are recognised later</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="format">Format</h2><a class="sl-anchor-link" href="#format"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Format”</span></a></div>
+<p>Documents are objects with <code dir="auto">"version": 1</code>, in JSON or YAML; unknown members are refused, so a
+typo never goes unnoticed. YAML is read and written with <code dir="auto">serde-saphyr</code> (safe Rust; its budgets
+bound aliases, anchors and nesting, and repeated keys are errors), so a YAML document means
+exactly what its JSON does. The admin endpoints take documents as <code dir="auto">application/json</code> or
+<code dir="auto">application/yaml</code> (also <code dir="auto">application/x-yaml</code> and <code dir="auto">text/yaml</code>) by <code dir="auto">Content-Type</code> and answer
+exports in YAML when <code dir="auto">Accept</code> prefers <code dir="auto">application/yaml</code>; import reports stay JSON. Errors name
+their field in either format (<code dir="auto">clients[0].enabled</code>). The command line and the startup import
+directory read and write <code dir="auto">.yaml</code> and <code dir="auto">.yml</code> files as YAML and everything else as JSON;
+<code dir="auto">kc-server export --format yaml</code> chooses for standard output. Their JSON Schema (2020-12) is generated from the document types with
+<code dir="auto">schemars</code>: <code dir="auto">kc-server schema</code> prints it, and the server serves it at
+<code dir="auto">GET /admin/v1/realm-document.schema.json</code> next to the OpenAPI document (<code dir="auto">admin.openapi</code>).
+Like the OpenAPI document it is not committed; releases attach it. A document may name it in
+<code dir="auto">"$schema"</code> for editors; imports ignore that member and exports leave it out. Keycloak has no
+schema for its <code dir="auto">RealmRepresentation</code> files.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="exporting-a-realm">Exporting a realm</h2><a class="sl-anchor-link" href="#exporting-a-realm"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Exporting a realm”</span></a></div>
+<p><code dir="auto">GET /admin/v1/realms/{realm}/document</code> answers the realm’s document: the realm’s settings and
+texts, client scopes, realm roles, clients with their roles, mappers, scope mappings, client
+scopes by name, service account roles and their authorization as resource server
+(m20-authorization.md), the group tree, identity providers with their mappers,
+organizations with their domains, linked identity providers and groups, policies and
+permissions. <code dir="auto">?users=true</code> adds the local users (no service accounts, no users of user storage)
+with their direct roles, groups, required actions, linked accounts (<code dir="auto">federatedIdentities</code>),
+consents and organization memberships; <code dir="auto">?secrets=true</code> adds the
+hashes of client secrets (<code dir="auto">{"secret": {"hash"}}</code>) and, with users, of passwords, and the secrets
+the realm authenticates to identity providers with, in plain text, as the server needs them to
+call the provider. Every list is sorted by natural key, so documents diff well in git.</p>
+<p>Users are read from storage in pages of 500. For realms too large for one answer,
+<code dir="auto">GET /admin/v1/realms/{realm}/document/users?max=&amp;cursor=</code> (<code dir="auto">?secrets=true</code> for password hashes,
+realm admins only)
+answers one page of the local users as the realm’s document would show them, by username, with
+a cursor continuing after the last user read; a page may hold fewer users than <code dir="auto">max</code>, as users
+of user storage are left out. Together with <code dir="auto">GET …/document</code> (without <code dir="auto">users</code>) it yields the
+whole document page by page.</p>
+<p>The blueprint’s entities appear only once they differ from what a new realm gets: a changed
+<code dir="auto">profile</code> scope, the default role with more composites, <code dir="auto">realm-management</code> with a role added
+(and then only its changed or added roles). Such a document imports into a new realm with
+<code dir="auto">strategy=overwrite</code>; one without changed built-ins imports with the default <code dir="auto">fail</code>. Importing
+an export into a new realm and exporting that again yields the same document.</p>
+<p><code dir="auto">Contents::load</code> reads the realm; <code dir="auto">export(contents, options)</code> is pure: it resolves every id to
+its natural key and compares built-in entities with <code dir="auto">RealmBlueprint::new(realm)</code>. A protocol
+mapper or identity provider mapper naming a role or client that no longer exists, or an
+organization naming a provider that no longer exists, makes the export fail with <code dir="auto">409</code> naming
+it (<code dir="auto">clients/web/protocolMappers/audience</code>, <code dir="auto">identityProviders/corp/mappers/readers</code>,
+<code dir="auto">organizations/acme/domains/acme.example</code>), since its document could not be imported.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="importing-a-realm">Importing a realm</h2><a class="sl-anchor-link" href="#importing-a-realm"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Importing a realm”</span></a></div>
+<p><code dir="auto">POST /admin/v1/realm-imports</code> creates the realm from the blueprint with fresh keys and fills it
+with the document in the same transaction, so a failing import leaves nothing behind.
+<code dir="auto">POST /admin/v1/realms/{realm}/imports</code> writes a document into an existing realm, also in one
+transaction. <code dir="auto">?dryRun=true</code> plans everything and keeps nothing. The answer lists what was (or
+would be) done: <code dir="auto">{"realm", "dryRun", "created", "updated", "unchanged", "skipped", "deleted"}</code>
+with entries such as <code dir="auto">{"kind": "role", "client": "web", "name": "editor"}</code> (the realm’s settings
+are <code dir="auto">{"kind": "realm", "name"}</code>). An import that changes nothing records no admin event.</p>
+<ol>
+<li><code dir="auto">Snapshot::load</code> reads what the document can refer to, collide with or leave out: client
+scopes, clients, roles and realm groups as they are stored, the users the document names,
+the service accounts of the clients it names with their roles, the enabled required
+actions, organizations (with the groups of those the document names), policies and
+permissions, flows, identity providers with their mappers, and the realm’s texts.</li>
+<li><code dir="auto">plan(document, snapshot, policy, now)</code> is pure. It selects the entities the import writes,
+derives the ids of new ones, resolves every reference against the realm’s entities that stay
+and the imported ones, and builds each entity through the admin API representation’s
+<code dir="auto">apply</code>, so imports validate like the admin API does (user profile, required actions, client
+settings, claim paths). Every error is reported at once on its path in the document, e.g.
+<code dir="auto">clients[1].roles[0].composites</code> with the unknown role in <code dir="auto">parameters</code>. Each written entity
+knows the realm’s entity it replaces, so an overwrite equal to what is stored is reported as
+<code dir="auto">unchanged</code> and takes no step.</li>
+<li><code dir="auto">apply</code> performs the steps in dependency order: the realm’s settings and texts, new client
+scopes, realm roles, clients and their roles, then composites, supervised roles, scope
+mappings and overwritten entities once every role exists, then the clients’ service accounts
+with their roles, groups (parents first), identity providers with their mappers,
+organizations with their groups, users with passwords, role mappings, organization and group
+memberships, linked accounts and consents, policies and permissions, and the deletions last.</li>
+</ol>
+<p>Rules:</p>
+<ul>
+<li><code dir="auto">fail</code> refuses a document entity whose key the realm holds; <code dir="auto">skip</code> keeps the realm’s entity and
+leaves out what the document nests below it (a client’s roles, a group’s subgroups);
+<code dir="auto">overwrite</code> replaces it with the document’s, keeping its id. Keys must not repeat within the
+document. A new realm already holds the blueprint’s clients (<code dir="auto">realm-management</code>, <code dir="auto">admin-cli</code>),
+roles and scopes, so documents naming them need <code dir="auto">skip</code> or <code dir="auto">overwrite</code>.</li>
+<li>Overwriting converges an entity to the document: its settings, protocol mappers, scope
+mappings, composites, supervised roles and group role mappings become the document’s, an overwritten client’s
+roles are overwritten or created, and its service account gains and loses roles until it holds
+the document’s <code dir="auto">serviceAccountRoles</code>. What a document cannot say stays: a client’s browser flow
+override and revocation time, its client scopes when the document leaves <code dir="auto">clientScopes</code> out
+(a new client gets the realm’s defaults), and a service account when the client stops using the
+client credentials grant (as in the admin API). The realm’s settings (<code dir="auto">displayName</code>, <code dir="auto">enabled</code>,
+<code dir="auto">tlsRequired</code>, <code dir="auto">organizationsEnabled</code>, and the groups in <code dir="auto">settings</code>) are overwritten only with
+<code dir="auto">overwrite</code>; with <code dir="auto">fail</code> and <code dir="auto">skip</code> the <code dir="auto">realm</code> member only has to name the realm, if it names
+one at all, and <code dir="auto">settings</code> is left as it is.</li>
+<li><code dir="auto">settings</code> holds the realm’s setting groups, each as its endpoint below <code dir="auto">settings/</code> shows and
+takes it: <code dir="auto">login</code>, <code dir="auto">sessions</code>, <code dir="auto">tokens</code>, <code dir="auto">bruteForce</code>, <code dir="auto">passwordPolicy</code>, <code dir="auto">otpPolicy</code>,
+<code dir="auto">webauthn</code>, <code dir="auto">events</code>, <code dir="auto">acrLevels</code>, <code dir="auto">account</code>, <code dir="auto">locales</code>, <code dir="auto">securityHeaders</code>, <code dir="auto">oauth</code>,
+<code dir="auto">clientPolicies</code>, <code dir="auto">theme</code>, <code dir="auto">userProfile</code>. A group the document leaves out keeps the realm’s (a new realm’s
+defaults); an export shows only the groups that differ from a new realm’s, so a realm on its
+defaults exports without <code dir="auto">settings</code>, and defaults that change in a later release reach the
+groups a document leaves out. Each group is checked like a <code dir="auto">PUT</code> of it, every refusal at once on
+<code dir="auto">settings.&lt;group&gt;.&lt;field&gt;</code>.
+<ul>
+<li><code dir="auto">tokens.revokedBefore</code> never moves back: the later of the document’s and the realm’s
+instant stays, so that importing an older document does not make revoked tokens valid again
+(the realm’s keys may have moved with it).</li>
+<li><code dir="auto">theme</code> carries the layout and the colour; the logo and the panel’s picture are not part of
+documents and stay the realm’s.</li>
+<li><code dir="auto">userProfile</code>: custom validators are checked against the components they name like the
+providers of mappers (the document’s own components included), on
+<code dir="auto">settings.userProfile.attributes[i].validations[j]</code>, when the realm is to hold the profile:
+a new realm, or <code dir="auto">overwrite</code>.</li>
+<li><code dir="auto">email</code> (its SMTP secrets), <code dir="auto">defaultClientScopes</code>, <code dir="auto">defaultGroups</code> and <code dir="auto">clientRegistration</code>
+(references to the document’s entities) are not part of <code dir="auto">settings</code> yet.</li>
+</ul>
+</li>
+<li>Users are never overwritten: with <code dir="auto">overwrite</code>, users the realm holds are skipped. Their
+passwords, roles and memberships change at runtime and belong to the admin API.</li>
+<li><code dir="auto">localization</code> holds the realm’s texts by locale and message key
+(<code dir="auto">{"de": {"login-title": "Anmelden"}}</code>), checked like <code dir="auto">PUT …/localization/{locale}</code>. A locale
+is one entity: <code dir="auto">fail</code> refuses a locale the realm has texts for (at <code dir="auto">localization.de</code>), <code dir="auto">skip</code>
+keeps the realm’s texts, <code dir="auto">overwrite</code> replaces them with the document’s. Texts are never
+pruned, as nothing tells a locale an import set from one set through the admin API.</li>
+<li><code dir="auto">identityProviders</code> are matched by <code dir="auto">alias</code> and name their flows by alias (flows are not part
+of documents, so the realm must hold them) and the roles their mappers grant as role
+references (<code dir="auto">{"type": "hardcoded_role", "role": {"name": "reader"}}</code>). <code dir="auto">mappers</code> are keyed by
+name, which is unique within a provider. A provider authenticating with a secret carries it in
+plain text (<code dir="auto">{"method": "client_secret_basic", "secret": "..."}</code>); without one, a provider the
+realm holds keeps its secret and a new one is refused. Overwriting a provider converges its
+mappers to the document’s: mappers of the same name are overwritten keeping their ids, the
+others are deleted, and the document’s new ones created. A provider’s <code dir="auto">config</code> is that of
+the admin API: OpenID
+Connect, OAuth 2.0, custom, or a <code dir="auto">preset</code> (exports always show the configuration a preset
+stood for).</li>
+<li><code dir="auto">organizations</code> are matched by <code dir="auto">alias</code> and checked like <code dir="auto">PUT …/organizations/{id}</code>. They name
+the identity providers they link, and the provider of each domain, by alias; the document’s
+or the realm’s. A domain another organization has once the import is done, the realm’s or
+one earlier in the document, is refused at <code dir="auto">organizations[i].domains.&lt;domain&gt;</code>. A new
+organization needs the realm to have organizations on (<code dir="auto">organizationsEnabled</code>, overwritten
+only with <code dir="auto">overwrite</code>), else it is refused at <code dir="auto">organizations[i]</code>. Overwriting replaces the
+settings, domains and linked providers; the organization’s <code dir="auto">groups</code> are created or
+overwritten by path like realm groups, and its other groups stay. Organization groups get ids
+derived from the organization, so <code dir="auto">/staff</code> of an organization is not the realm’s <code dir="auto">/staff</code>.</li>
+<li>Users carry their memberships: <code dir="auto">"organizations": {"acme": {"membershipType": "managed", "admin": "manage", "groups": ["/buyers/leads"]}}</code>, the groups by path within the
+organization. The organization may come from the same document or the realm. Like everything
+else about users, memberships are only written for new users.</li>
+<li><code dir="auto">prune=true</code> deletes client scopes, realm roles, clients (with their roles and service
+account), roles of overwritten clients, groups, identity providers, policies, permissions and
+WebAssembly components that the document leaves out, but only those an import created: an entity whose id is the one
+derived from its natural key. The blueprint’s entities, everything created through the admin
+API, and entities renamed since their import always stay, and so does what the document nests
+below an entity it skips. A group is deleted only with all of its subgroups, so a group
+holding a subgroup created otherwise stays. An identity provider is deleted with its mappers
+and the accounts linked with it, as <code dir="auto">DELETE …/identity-providers/{id}</code> does. Users are never
+deleted, and neither are organizations or their groups: deleting an organization deletes its
+managed members. A document referring to an entity the import deletes is refused like one naming an
+unknown entity. Imported permissions are deleted before imported policies, and aggregates
+before the policies they combine.</li>
+<li><code dir="auto">policies</code> and <code dir="auto">permissions</code> are those of fine-grained admin permissions (m8-admin-api.md),
+by name, with what they name by natural key: users by <code dir="auto">username</code>, clients by <code dir="auto">clientId</code>, roles
+as role references (a roles rule as <code dir="auto">{"required": {…}, "optional": {…}}</code>), groups by path
+(<code dir="auto">{"groups": {"/staff": "subtree"}}</code>, grants <code dir="auto">{"only"|"subtrees": ["/staff"]}</code>), organizations
+by alias and policies by name, the document’s or the realm’s. They are created last, aggregates first without their
+members and linked once every policy exists; an aggregate containing itself is refused at
+<code dir="auto">policies</code>. Exports leave out the ids of entities deleted since, which policies and grants
+ignore anyway; a grant left naming nothing is refused when imported.</li>
+<li>A client authenticating with a secret carries it in plain text (<code dir="auto">{"method": "client_secret", "secret": "..."}</code>, at least 32 characters) or hashed as exported (<code dir="auto">"secret": {"hash"}</code>, a
+<code dir="auto">$sha256$</code> hash). Without one, a client the realm holds keeps its secret, and a new client is
+refused: imports never generate secrets nobody would see. Unlike the admin API’s
+representation, a document keeps the secret when it is written.</li>
+<li>Passwords move as <code dir="auto">{"hash"}</code>, a PHC hash a built-in verifier takes, or as <code dir="auto">{"value"}</code> in plain
+text, which the realm’s password policy checks while planning and the server hashes with its
+configured parameters while applying; <code dir="auto">temporary</code> adds <code dir="auto">update-password</code>. Imported users get
+neither the realm’s default required actions nor its default groups: the document says what
+they hold.</li>
+<li>Users are matched by <code dir="auto">username</code>; in realms using e-mails as usernames a clash shows up as a
+conflict when the import is applied.</li>
+<li>A user’s <code dir="auto">federatedIdentities</code> link it to its accounts at identity providers, by provider
+alias (the document’s or the realm’s): <code dir="auto">{"corp": {"userId": "&lt;subject&gt;", "userName"?}}</code>, as
+<code dir="auto">PUT …/users/{user}/federated-identities/{alias}</code> takes them. An account linked to another
+user shows up as a conflict when the import is applied. Stored brokered tokens are not part of
+documents.</li>
+<li>A user’s <code dir="auto">consents</code> name the client scopes granted to each client, by <code dir="auto">clientId</code> and scope
+name (<code dir="auto">{"web": ["billing"]}</code>); they are granted at the time of the import. Like roles and
+memberships, links and consents come only with users the import creates.</li>
+<li>Which identity provider owns a role grant or membership (m14-brokering.md) is not part of
+documents: imported grants are explicit ones, which synchronizing logins do not take away.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="webassembly-components">WebAssembly components</h2><a class="sl-anchor-link" href="#webassembly-components"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “WebAssembly components”</span></a></div>
+<p>Keycloak’s realm files carry no providers: a provider is a JAR the operator deploys on every
+node. The components realms install (m24-wasm-extensions.md) are part of their realm’s
+document instead, so a realm or tenant moves with them:</p>
+<ul>
+<li><code dir="auto">extensions</code> holds the installations as <code dir="auto">GET …/extensions</code> answers them (name, module hash,
+<code dir="auto">enabled</code>, settings, <code dir="auto">secretSettings</code>); <code dir="auto">?secrets=true</code> adds the secret settings in plain
+text among the settings, as the component needs them. <code dir="auto">extensionModules</code>, last in the
+document, holds the modules the installations run: <code dir="auto">{"hash", "module"}</code>, the bytes in base64.
+Modules uploaded but not installed are not exported.</li>
+<li>An import writes the components before anything else in its transaction, so that the realm’s
+profile validators among them check the document’s users. Every module’s hash is computed
+again from its bytes, and a module larger than <code dir="auto">components.realms.module_max_bytes</code> is
+refused (<code dir="auto">extensionModules[i].hash</code>, <code dir="auto">extensionModules[i].module</code>). An installation names a
+module of the document or one the realm holds; its module is compiled and asked to describe
+itself, the name must not be a provider the server has, and the settings are checked against
+the component’s schema, as <code dir="auto">POST …/extensions</code> does (<code dir="auto">extensions[i].module</code>,
+<code dir="auto">extensions[i].name</code>, <code dir="auto">extensions[i].settings</code>).</li>
+<li>The protocol mappers of the client scopes and clients an import writes, and the mappers of its
+identity providers, that name one of the realm’s installations (the document’s included) are
+checked as the admin API checks them: the component must implement the mapper’s point and
+take its settings, else the import is refused at
+<code dir="auto">clients[i].protocolMappers.{name}.mapping.provider</code> or <code dir="auto">….mapping.config</code>
+(<code dir="auto">clientScopes[i]…</code>, <code dir="auto">identityProviders[i].mappers.{name}.mapping…</code>), with the planner’s other
+errors. Entities a <code dir="auto">skip</code> import keeps are not checked; documents carry no user profile, so
+custom validations are checked only through the admin API.</li>
+<li><code dir="auto">strategy</code> decides over installations the realm holds under the same name; overwriting keeps
+the secret settings the document leaves out, so a document exported without secrets
+imports back into its realm. A new installation needs its secrets: without them its settings
+are refused. Imported installations get ids derived from their name, and <code dir="auto">prune=true</code> deletes
+those the document leaves out, never installations made through the admin API.</li>
+<li>Imports count against the tenant’s <code dir="auto">extensions</code> and <code dir="auto">extensionModuleBytes</code> quotas, dry runs
+too: the installations an import creates, less those its pruning removes in the same
+transaction, and the bytes of the modules it adds. A server running no components of realms
+refuses documents with installations.</li>
+<li>The admin endpoints take documents of at most <code dir="auto">admin.document_max_bytes</code>
+(<code dir="auto">KC_ADMIN__DOCUMENT_MAX_BYTES</code>, 16 MiB: the largest default module in base64 and the
+realm) and parse them off the runtime’s threads. The command line and the startup import read
+files of any size.</li>
+<li>HA: the import stores modules and installations in the store; every instance compiles a
+module from the stored bytes when it first runs it, and the cache hears of the installations
+through the invalidation bus, as after <code dir="auto">POST …/extensions</code>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="tenants">Tenants</h2><a class="sl-anchor-link" href="#tenants"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Tenants”</span></a></div>
+<p>Keycloak has no tenants; moving an installation means exporting every realm (<code dir="auto">kc.sh export --dir</code>). Here a <em>tenant document</em> holds a tenant with all of its realms, for moving tenants
+between installations: <code dir="auto">{"version": 1, "tenant": {"name", "displayName", "enabled", "domains"}, "realms": [&lt;realm document&gt;, …]}</code>, each realm a realm document of its own (sorted by
+name when exported).</p>
+<ul>
+<li><code dir="auto">GET /admin/v1/tenants/{name}/document</code> (<code dir="auto">?users=true</code>, <code dir="auto">?secrets=true</code>) exports one, and
+<code dir="auto">POST /admin/v1/tenant-imports</code> (<code dir="auto">?strategy=fail|skip|overwrite</code>) imports one, both for
+operators with <code dir="auto">manage-tenants</code>, through the system tenant. An import records one <code dir="auto">CREATE</code>
+admin event for the tenant and answers <code dir="auto">{"tenant", "realms": [&lt;import report&gt;, …]}</code>.</li>
+<li>An import creates the tenant as <code dir="auto">POST /admin/v1/tenants</code> does (a name the installation holds is
+a conflict, domains the server answers itself are refused), with its admin realm from the
+blueprint with the settings of the document naming it, then fills the realms in one
+transaction: the admin realm with its document, every other realm as a new realm. <code dir="auto">strategy</code>
+decides what happens to the blueprint’s entities the documents name, as for
+<code dir="auto">realm-imports</code>. Field errors are reported below the realm they belong to
+(<code dir="auto">realms[1].roles[0].composites</code>); unnamed and repeated realm names are refused before
+anything is written.</li>
+<li>Provisioning commits the tenant before its realms are filled; when filling fails, the tenant
+is deleted again, so a failed import leaves no tenant behind. Tenant imports have no dry run.</li>
+<li><code dir="auto">kc-server export --tenant T</code> without <code dir="auto">--realm</code> writes the tenant document;
+<code dir="auto">kc-server import --file F</code> without <code dir="auto">--tenant</code> reads one: it creates the tenant as above with
+the realms’ configuration, then imports their users in batches (below); when the tenant
+exists, it imports each realm into it as a realm document import does (<code dir="auto">--strategy</code>,
+<code dir="auto">--prune</code>, <code dir="auto">--dry-run</code>; existing realms are imported into, others created).</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="command-line-and-startup-import">Command line and startup import</h2><a class="sl-anchor-link" href="#command-line-and-startup-import"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Command line and startup import”</span></a></div>
+<p>Keycloak has <code dir="auto">kc.sh export --realm … --users …</code> and <code dir="auto">kc.sh import --file …</code> (a stopped server),
+and <code dir="auto">start --import-realm</code> for the files in <code dir="auto">data/import</code>, skipping realms that exist. Here:</p>
+<ul>
+<li><code dir="auto">kc-server export --tenant T --realm R [--users] [--secrets] [--file F]</code> writes the realm’s
+document (standard output without <code dir="auto">--file</code>), as <code dir="auto">GET …/document</code> does; <code dir="auto">kc-server schema</code>
+prints the documents’ JSON Schema.</li>
+<li><code dir="auto">kc-server import --tenant T --file F [--strategy fail|skip|overwrite] [--prune] [--dry-run]</code>
+creates the realm the document names from the blueprint, or imports into it when it exists,
+as the admin endpoints do, and prints the report. Both run against the configured storage,
+next to running servers, in one transaction per document, except for many users (below).</li>
+<li>At startup, before serving, <code dir="auto">import.directory</code> is read as one directory per tenant, named like
+the tenant, holding documents (<code dir="auto">*.json</code>, <code dir="auto">*.yaml</code> and <code dir="auto">*.yml</code>, by name; entries starting with
+<code dir="auto">.</code>, such as those of mounted volumes, are ignored; links are followed). New realms take the
+documents’ entities over the blueprint’s (<code dir="auto">overwrite</code>). Realms that exist are skipped by default, so restarts change
+nothing; with <code dir="auto">import.existing = "converge"</code> they are converged to their documents on every
+start: overwritten and pruned. The tenants must exist; the first failure stops the start.
+Instances starting together import one after the other (the <code dir="auto">startup</code> lease,
+m21-ha.md). <code dir="auto">deploy/import/system/example.yaml</code> is a document to start from, imported and
+converged by a test.</li>
+<li>The <code dir="auto">kc_admin_api::transfer</code> functions <code dir="auto">import_into</code>, <code dir="auto">import_new</code> and <code dir="auto">export_realm</code> perform
+imports and exports for the endpoints and the command line alike. Command line and startup
+imports record no admin events, as no admin acts.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="many-users">Many users</h2><a class="sl-anchor-link" href="#many-users"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Many users”</span></a></div>
+<p>One import takes at most 500 users (<code dir="auto">USERS_PER_IMPORT</code>): plain passwords are hashed while
+applying, and one transaction should stay short. The admin endpoints refuse larger documents at
+<code dir="auto">users</code> (<code dir="auto">realms[i].users</code> for tenant documents); clients import the document without users, then
+its users in documents of their own, <code dir="auto">{"version": 1, "realm": {"name"}, "users": […]}</code>, with
+<code dir="auto">fail</code> or <code dir="auto">skip</code>. The command line and the startup import directory do that themselves: a
+document with more users is imported as its configuration in one transaction, then its users in
+batches of 500, each in its own transaction (users the realm holds are skipped where the import
+overwrites, as always). A failing batch stops the import and keeps the configuration and the
+batches before it; importing the document again with <code dir="auto">skip</code> (or at the next start) goes on where
+it stopped. A dry run plans the whole document in one transaction.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="not-done-yet">Not done yet</h2><a class="sl-anchor-link" href="#not-done-yet"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Not done yet”</span></a></div>
+<p>Users’ second factors, the setting groups <code dir="auto">settings</code> leaves out (<code dir="auto">email</code>, <code dir="auto">defaultClientScopes</code>,
+<code dir="auto">defaultGroups</code>, <code dir="auto">clientRegistration</code>), flows, organizations in the compatibility profile’s realm import, and the
+compatibility profile’s <code dir="auto">partialImport</code> and <code dir="auto">partial-export</code> on top of <code dir="auto">imports</code> and <code dir="auto">document</code>.</p>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/Kikkuroku/migration/m8-admin-api/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M8 - Admin API</span></span></a><a href="/Kikkuroku/migration/m10-observability/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M10 - Observability &amp; operations</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

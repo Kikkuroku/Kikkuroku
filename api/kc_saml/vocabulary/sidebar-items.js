@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["ASSERTION_NAMESPACE","ID_PREFIX","METADATA_NAMESPACE","PROTOCOL_NAMESPACE","UNSPECIFIED_CONTEXT","VERSION"],"mod":["broker_note","note","parameter"]};

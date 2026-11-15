@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["at_startup","purge_all","spawn_invalidations","spawn_metrics_upkeep","spawn_purge","spawn_theme_reload"],"mod":["job"],"struct":["DeliveryRound","EventOutboxJob","FederationSyncJob","FederationSyncRound","Leased","OutboxJob","OutboxRound","OutboxWaker"],"trait":["FollowsInvalidations"]};

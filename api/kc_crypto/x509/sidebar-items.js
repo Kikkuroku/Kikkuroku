@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["BasicConstraints","KeyPurpose","SubjectAltName","X509ErrorKind"],"struct":["Certificate","CertificateChain","CertificateThumbprint","DistinguishedName","TrustAnchors","TrustedPath","Validity","X509Error"],"type":["X509Result"]};

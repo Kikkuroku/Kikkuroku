@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["generate_secret","hotp","provisioning_uri","totp_step","verify"]};

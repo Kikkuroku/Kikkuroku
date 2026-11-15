@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["PresetError"],"struct":["Apple","Facebook","GitHub","Microsoft","OidcIssuer","PresetClient","PresetParameter","Presets"],"trait":["ProviderPreset"]};

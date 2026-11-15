@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["LINK_ACCOUNT","REVIEW_PROFILE","SUBMIT_ACTION"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["ACTION_MAX_AUTH_AGE","CONFIG_LIST_SEPARATOR","EVENT_DETAIL_LIST_SEPARATOR","TRANSPORTS_SEPARATOR"],"mod":["action_config","event_detail","field","label","message","note"]};

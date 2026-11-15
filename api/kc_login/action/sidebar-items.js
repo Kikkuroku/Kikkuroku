@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Continuation"],"fn":["execute_actions_link"],"struct":["ActionToken","ActionTokens","Applied","ExecuteActionsLink","InvitationToken","LinkClaims","LinkContext","ResetCredentialsLink","UpdateEmailLink","VerifyAccountLink","VerifyEmailLink"],"trait":["ActionKind","VerifiedLink"]};

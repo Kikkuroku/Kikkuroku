@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Limit","Quota"],"struct":["ComponentShare","Quotas","RequestRate","TenantLimits"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["BASIC","BEARER","DPOP"]};

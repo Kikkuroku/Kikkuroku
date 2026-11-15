@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"mod":["event_message","locale","plural","template","time_period"]};

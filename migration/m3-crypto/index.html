@@ -1,0 +1,654 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>M3 - crypto & keys (kc-crypto) | Kikkuroku</title><link rel="canonical" href="https://andrzej-swietek.github.io/Kikkuroku/migration/m3-crypto/"/><link rel="sitemap" href="/Kikkuroku/sitemap-index.xml"/><link rel="shortcut icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.8"/><meta property="og:title" content="M3 - crypto &amp; keys (kc-crypto)"/><meta property="og:type" content="article"/><meta property="og:url" content="https://andrzej-swietek.github.io/Kikkuroku/migration/m3-crypto/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><meta property="og:site_name" content="Kikkuroku"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><script type="module" src="/Kikkuroku/_astro/Head.astro_astro_type_script_index_0_lang.DqhUTllb.js"></script><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/Kikkuroku/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/Kikkuroku/_astro/middleware.DwfTgfJl.css"><style>@layer starlight.components{svg:where(.astro-hkc32dio){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/Kikkuroku/_astro/page.cNngjUgL.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/Kikkuroku/" class="site-title sl-flex astro-6rvad3va"><img class="light:sl-hidden print:hidden astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-dark.jMjs3qNj.svg" width="112" height="100"><img class="dark:sl-hidden print:block astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-light.MaDf4CJy.svg" width="112" height="100"><span class="astro-6rvad3va" translate="no">Kikkuroku</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none;"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/Kikkuroku/_astro/Search.astro_astro_type_script_index_0_lang.Dphmlcis.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="0uil6w8" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start here</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/overview/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/concepts/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Concepts</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Set up</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/features/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Feature flags</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration reference</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">How it works</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">How a login works</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/data-and-caching/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Where data lives</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Running Kikkuroku</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/authentication/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/sessions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sessions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/connections/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connections</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/logging/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Logging</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/cryptography/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Cryptography</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/data-protection/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data protection</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Customize</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/login-pages/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Login pages and themes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extensions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extension-examples/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extension examples</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Writing extensions</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Applications</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migrating-applications/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moving applications from Keycloak</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Project</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Stability policy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Differences to Keycloak</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-domain-model/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Domain model</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-realm-bootstrap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Realm bootstrap</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-storage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Storage</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-cache/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - Cache</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-postgres/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - PostgreSQL</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m3-crypto/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M3 - Crypto &amp; keys</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m4-server/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M4 - Runtime &amp; server</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m5-sessions-events/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M5 - Sessions, state &amp; events</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m6-oidc/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M6 - OAuth 2.1 / OpenID Connect</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-authenticators/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Authenticators and conditions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Browser login</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-logout/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Logout</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-step-up/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Step-up and levels of authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-user-profile/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - User profile validation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m8-admin-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M8 - Admin API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m9-export-import/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M9 - Export / import</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m10-observability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M10 - Observability &amp; operations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m11-email/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M11 - E-mail, registration and credential recovery</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m12-account-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M12 - Account API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m13-webauthn/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M13 - WebAuthn, passkeys and recovery codes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m14-brokering/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M14 - Identity brokering</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m15-organizations/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M15 - Organizations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m16-user-profile-ldap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M16 - User profile &amp; LDAP federation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m17-registration-policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M17 - Client registration, client policies &amp; FAPI 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m18-grants/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M18 - Additional grants</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m19-saml/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M19 - SAML 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m20-authorization/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M20 - Authorization Services</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m21-ha/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M21 - Several instances</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m23-keycloak-compat/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M23 - Keycloak compatibility profile</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m24-wasm-extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M24 - Extensions as WebAssembly components</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Reference</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API reference</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#realm-key-certificates-m19" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Realm key certificates (M19)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#key-import" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Key import</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#realm-encryption-keys-m19" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Realm encryption keys (M19)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#jwe-m22" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">JWE (M22)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#password-hashing-load" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Password hashing load</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#password-rehashing" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Password rehashing</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#password-verification" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Password verification</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#password-history-and-expiry" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Password history and expiry</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#x509-certificates-m17" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">X.509 certificates (M17)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#secrets-at-rest-m22" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Secrets at rest (M22)</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#keys-in-a-transit-engine" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Keys in a Transit engine</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#keys-in-aws-kms" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Keys in AWS KMS</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#keys-in-google-cloud-kms" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Keys in Google Cloud KMS</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#keys-in-azure-key-vault" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Keys in Azure Key Vault</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#rekeying" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Rekeying</span></a></li></ul></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#realm-key-certificates-m19" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Realm key certificates (M19)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#key-import" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Key import</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#realm-encryption-keys-m19" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Realm encryption keys (M19)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#jwe-m22" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">JWE (M22)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#password-hashing-load" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Password hashing load</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#password-rehashing" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Password rehashing</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#password-verification" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Password verification</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#password-history-and-expiry" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Password history and expiry</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#x509-certificates-m17" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">X.509 certificates (M17)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#secrets-at-rest-m22" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Secrets at rest (M22)</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#keys-in-a-transit-engine" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Keys in a Transit engine</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#keys-in-aws-kms" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Keys in AWS KMS</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#keys-in-google-cloud-kms" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Keys in Google Cloud KMS</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#keys-in-azure-key-vault" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Keys in Azure Key Vault</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#rekeying" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Rekeying</span></a></li></ul></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">M3 - crypto &amp; keys (kc-crypto)</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key providers as components (<code dir="auto">rsa-generated</code>, <code dir="auto">hmac-generated-hs512</code>, …) with PEM in component config</td>
+<td>typed <code dir="auto">RealmKey</code> aggregate with its own repository (<code dir="auto">kid</code> unique per realm)</td>
+</tr>
+<tr>
+<td><code dir="auto">active</code> / <code dir="auto">enabled</code> flags</td>
+<td><code dir="auto">KeyStatus::{Active, Passive, Disabled}</code></td>
+</tr>
+<tr>
+<td>Random <code dir="auto">kid</code></td>
+<td>RFC 7638 thumbprint for asymmetric keys</td>
+</tr>
+<tr>
+<td>PBKDF2 / Argon2 password hashing providers</td>
+<td>Argon2id only (OWASP parameters), PHC strings, <code dir="auto">needs_rehash</code></td>
+</tr>
+<tr>
+<td>Client secrets stored in plain text</td>
+<td>SHA-256 hash, shown once; rotation keeps the previous hash until it expires</td>
+</tr>
+<tr>
+<td><code dir="auto">HmacOTP</code> / <code dir="auto">TimeBasedOTP</code>, single-use codes via a cache</td>
+<td>pure <code dir="auto">otp::verify</code> returning the updated credential (<code dir="auto">last_used_step</code> / counter)</td>
+</tr>
+<tr>
+<td>Nimbus / Keycloak <code dir="auto">JWSBuilder</code></td>
+<td>own JWS compact implementation on <code dir="auto">aws-lc-rs</code></td>
+</tr>
+</tbody>
+</table>
+<p>Decisions:</p>
+<ul>
+<li><strong><code dir="auto">aws-lc-rs</code></strong> (with <code dir="auto">argon2</code> for passwords): ring-compatible API, FIPS-capable build, one
+dependency for RSA, ECDSA, Ed25519, HMAC, digests and randomness.</li>
+<li>Verification always requires the token’s <code dir="auto">alg</code> to match the key (own keys and JWKs), rejects
+<code dir="auto">none</code> and <code dir="auto">crit</code> headers - no algorithm confusion.</li>
+<li><code dir="auto">KeyRing</code> loads a realm’s keys once: the highest-priority active key per algorithm signs,
+active and passive keys verify, the JWKS lists active and passive asymmetric keys, so a
+rotated-out key stays published while its tokens live (tested after a rotation).</li>
+<li>An HOTP counter at <code dir="auto">u64::MAX</code> accepts no further code instead of wrapping to zero, which
+would make every earlier code valid again.</li>
+<li>New realms get RS256 and HS512 keys (<code dir="auto">kc_core::default_keys</code>); generation is impure and
+happens at the edge, the realm blueprint stays pure. Generated RSA keys have 3072 bits
+(128-bit strength, OWASP ASVS 11.2.3) for RS256, PS256, RS384 and PS384, 4096 for RS512
+and PS512; Keycloak generates 2048. Keys of 2048 bits are still accepted on import and keep
+working until rotated.</li>
+</ul>
+<p>Encryption keys arrived with M19. Key material and the other secrets are sealed at rest since
+M22, with key encryption keys in files or in the Transit engine of OpenBao or Vault; see below.
+X.509 certificates arrived with M17 and realm key certificates with M19, see below. Every key
+and secret with its cryptoperiod: <a href="/Kikkuroku/cryptography/">cryptography.md</a>.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="realm-key-certificates-m19">Realm key certificates (M19)</h2><a class="sl-anchor-link" href="#realm-key-certificates-m19"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Realm key certificates (M19)”</span></a></div>
+<p>SAML metadata and signatures carry the realm’s signing keys as X.509 certificates, so every
+asymmetric realm key now has one: <code dir="auto">RealmKey::certificate</code>, the standard base64 of the DER,
+immutable once stored like the material (Keycloak: the <code dir="auto">certificate</code> entry of the key
+provider’s component config).</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">CertificateUtils.generateV1SelfSignedCertificate</code>: v1, <code dir="auto">CN=&lt;realm name&gt;</code>, serial from the clock, valid from 100 s before now for 10 years, signed with SHA-256</td>
+<td>v3 (rcgen), <code dir="auto">CN=&lt;kid&gt;</code>, serial derived from the public key, valid from the key’s <code dir="auto">created_at</code> for 10 years, signed with SHA-256 (RSA, P-256), SHA-384 (P-384), SHA-512 (P-521) or Ed25519, key usage <code dir="auto">digitalSignature</code></td>
+</tr>
+<tr>
+<td>RSA keys always, ECDSA keys with <code dir="auto">ecGenerateCertificate</code>, EdDSA keys never</td>
+<td>every generated asymmetric key; HMAC keys never</td>
+</tr>
+<tr>
+<td>JWKS: <code dir="auto">x5c</code> and <code dir="auto">x5t</code>/<code dir="auto">x5t#S256</code> for keys with a certificate</td>
+<td>JWKS: <code dir="auto">x5c</code> for keys with a certificate</td>
+</tr>
+<tr>
+<td><code dir="auto">KeysMetadataRepresentation.certificate</code></td>
+<td><code dir="auto">KeyRepresentation.certificate</code>, and <code dir="auto">x5c</code> in its <code dir="auto">publicKey</code></td>
+</tr>
+</tbody>
+</table>
+<p>Decisions:</p>
+<ul>
+<li><strong><code dir="auto">CN=&lt;kid&gt;</code>.</strong> The kid is unique, names the same key in JWKS and metadata, and stays right
+when the realm is renamed; realm names repeat across tenants.</li>
+<li><strong>Loading checks the certificate.</strong> <code dir="auto">SigningKey::load</code> refuses a certificate that does not
+parse or holds another key (<code dir="auto">InvalidKey</code>); <code dir="auto">SigningKey::certificate</code> gives it to SAML.</li>
+<li><strong>No backfill.</strong> Keys stored before the certificate column have none; rotating the algorithm
+gives one.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="key-import">Key import</h2><a class="sl-anchor-link" href="#key-import"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Key import”</span></a></div>
+<p>Keys made elsewhere (by an HSM ceremony, another installation, an earlier system) are imported
+with <code dir="auto">POST /keys/imports</code>, <code dir="auto">kc_crypto::import_key</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">rsa</code> and <code dir="auto">rsa-enc</code> key providers with <code dir="auto">privateKey</code> (PEM) and <code dir="auto">certificate</code> (PEM) in the component config; <code dir="auto">java-keystore</code> reading a keystore file</td>
+<td><code dir="auto">{"algorithm", "material": {"privateKey": {"pem", "certificate"?}}, "priority"?, "status"?}</code> for every asymmetric algorithm (RSA, RSA-PSS, ECDSA P-256/384/521, Ed25519, RSA-OAEP); keystores are not read</td>
+</tr>
+<tr>
+<td><code dir="auto">hmac-generated</code> given a <code dir="auto">secret</code> in its config</td>
+<td><code dir="auto">{"algorithm": "HS256"…, "material": {"secret": {"base64"}}}</code></td>
+</tr>
+<tr>
+<td>Without a certificate, Keycloak makes a self-signed one for RSA keys</td>
+<td>a self-signed certificate as for generated keys (<code dir="auto">CN=&lt;kid&gt;</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">kid</code> from the provider config or the key</td>
+<td>the RFC 7638 thumbprint for asymmetric keys, a random one for HMAC keys</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The private key is PKCS #8 (<code dir="auto">PRIVATE KEY</code>); it has to fit the algorithm, its certificate has
+to hold its public key, and an HMAC secret has at least as many bytes as the hash puts out
+(RFC 7518 section 3.2). Anything else is a 400 with code <code dir="auto">error-unusable-key</code>.</li>
+<li>The same key imported twice has the same kid: a 409.</li>
+<li>The imported key is stored like a generated one (sealed at rest when storage encryption is
+configured); key representations hold no private part.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="realm-encryption-keys-m19">Realm encryption keys (M19)</h2><a class="sl-anchor-link" href="#realm-encryption-keys-m19"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Realm encryption keys (M19)”</span></a></div>
+<p>Identity providers encrypt SAML assertions for the realm, so realms have encryption keys
+besides signing keys: <code dir="auto">RealmKey::algorithm</code> is a <code dir="auto">RealmKeyAlgorithm</code>, either
+<code dir="auto">Signing(KeyAlgorithm)</code> (the JWS algorithms, unchanged) or <code dir="auto">Encryption(EncryptionAlgorithm)</code>
+with <code dir="auto">RsaOaep</code> (<code dir="auto">"RSA-OAEP"</code>). Both serialize as the plain JOSE name, so stored algorithms keep
+their values. New realms get an RSA-OAEP key besides RS256 and HS512 (Keycloak:
+<code dir="auto">rsa-enc-generated</code>, use <code dir="auto">ENC</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">rsa-enc-generated</code> key provider, <code dir="auto">KeyUse.ENC</code>, algorithm <code dir="auto">RSA-OAEP</code> (or <code dir="auto">RSA-OAEP-256</code>)</td>
+<td><code dir="auto">EncryptionAlgorithm::RsaOaep</code>: an RSA key of 3072 bits (Keycloak: 2048); the OAEP digest is the encrypting party’s to name</td>
+</tr>
+<tr>
+<td>encryption keys in the JWKS with <code dir="auto">use: enc</code></td>
+<td>in the JWKS with <code dir="auto">use: enc</code> since request objects may be encrypted for the realm (JWE, see below)</td>
+</tr>
+<tr>
+<td><code dir="auto">KeysMetadataRepresentation</code> lists them with <code dir="auto">use</code></td>
+<td><code dir="auto">GET /keys</code> lists them with algorithm <code dir="auto">RSA-OAEP</code>, their public key with <code dir="auto">use: enc</code></td>
+</tr>
+</tbody>
+</table>
+<p>Decisions:</p>
+<ul>
+<li><strong>Separate keys.</strong> A key decrypts or signs, never both: <code dir="auto">SigningKey::load</code> refuses
+encryption keys and <code dir="auto">kc_crypto::DecryptionKey::load</code> refuses signing keys. <code dir="auto">KeyRing</code> loads
+both kinds; <code dir="auto">decryption()</code> gives the active and passive encryption keys, <code dir="auto">encrypted_for()</code>
+the preferred active one, whose certificate SAML metadata publishes. <code dir="auto">DecryptionKey</code> moved
+from <code dir="auto">kc-xmlsec</code> to <code dir="auto">kc-crypto</code>.</li>
+<li><strong>Certificates.</strong> Encryption keys get a self-signed certificate like signing keys, signed by
+the key itself with SHA-256; <code dir="auto">DecryptionKey::load</code> checks it holds the key.</li>
+<li><strong>Rotation and status</strong> work as for signing keys: an active key is encrypted for and
+decrypts, a passive one only decrypts; the admin API refuses to leave an algorithm, RSA-OAEP
+included, without an active key (<code dir="auto">kc_core::active_keys_lost</code>, formerly <code dir="auto">signers_lost</code>).</li>
+<li><strong>No backfill.</strong> Realms created before have no encryption key; <code dir="auto">POST /keys</code> with
+<code dir="auto">"algorithm": "RSA-OAEP"</code> adds one.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="jwe-m22">JWE (M22)</h2><a class="sl-anchor-link" href="#jwe-m22"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “JWE (M22)”</span></a></div>
+<p><code dir="auto">kc_crypto::jwe</code> writes and reads JSON Web Encryption in compact serialization (RFC 7516):</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">alg</code>: <code dir="auto">RSA-OAEP</code>, <code dir="auto">RSA-OAEP-256</code>, <code dir="auto">RSA1_5</code>, <code dir="auto">ECDH-ES</code> (also with <code dir="auto">A128KW</code>, <code dir="auto">A192KW</code>, <code dir="auto">A256KW</code>), <code dir="auto">A128KW</code>, <code dir="auto">dir</code></td>
+<td><code dir="auto">RSA-OAEP</code>, <code dir="auto">RSA-OAEP-256</code> (<code dir="auto">KeyManagementAlgorithm</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">enc</code>: <code dir="auto">A128CBC-HS256</code>, <code dir="auto">A192CBC-HS384</code>, <code dir="auto">A256CBC-HS512</code>, <code dir="auto">A128GCM</code>, <code dir="auto">A192GCM</code>, <code dir="auto">A256GCM</code></td>
+<td><code dir="auto">A128CBC-HS256</code>, <code dir="auto">A256CBC-HS512</code>, <code dir="auto">A128GCM</code>, <code dir="auto">A256GCM</code> (<code dir="auto">ContentEncryptionAlgorithm</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">zip: DEF</code></td>
+<td>refused</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Reading:</strong> five parts, no <code dir="auto">crit</code> and no <code dir="auto">zip</code>; the content encryption key is decrypted with
+the realm key the header’s <code dir="auto">kid</code> names, or with each in turn, and has to have the length of
+<code dir="auto">enc</code>; CBC-HMAC checks its tag in constant time before decrypting.</li>
+<li><strong>Writing:</strong> a fresh key and IV per JWE; RSA keys content is encrypted for have at least 2048
+bits (<code dir="auto">EncryptionKey::from_jwk</code>).</li>
+<li><strong>Tested</strong> against RFC 7518 appendix B.1 (CBC-HMAC) and RFC 7516 appendix A.1 (RSA-OAEP with
+A256GCM, made by another implementation), and by round trips of every combination.</li>
+<li><strong>Used for</strong> request objects encrypted for the realm (m17-registration-policies.md), and ID
+tokens and user info encrypted for clients (m6-oidc.md). The JWKS lists the realm’s
+encryption keys with <code dir="auto">use: enc</code>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="password-hashing-load">Password hashing load</h2><a class="sl-anchor-link" href="#password-hashing-load"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Password hashing load”</span></a></div>
+<p>An Argon2id hash or verification holds its memory cost (19 MiB with the default parameters)
+for its duration and runs on tokio’s blocking thread pool, which grows to 512 threads; a burst of
+logins could take gigabytes and starve the pool’s other work (file reads, key generation).
+Every hash and verification therefore goes through <code dir="auto">kc_core::password_work</code>, which runs at
+most <code dir="auto">password_hashing.concurrency</code> of them at once in the process (unset: the CPUs the process
+may use, cgroup quotas included); the others wait for their turn. A permit is held until the
+hash ends, also when the request that wanted it went away, and a hash that panics fails its
+request with an internal error instead of taking the process down. <code dir="auto">kc_password_hashes</code>
+(<code dir="auto">running</code>, <code dir="auto">waiting</code>) and <code dir="auto">kc_password_hashes_max</code> show the load. Keycloak’s
+<code dir="auto">Argon2PasswordHashProvider</code> limits the same way: a semaphore of <code dir="auto">cpuCores</code> permits
+(<code dir="auto">spi-password-hashing--argon2--cpu-cores</code>, default the available processors) around each hash,
+on the request’s worker thread, with no metric of the queue. Rejecting logins beyond a rate is
+for the rate limits (M21), not for this queue.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="password-rehashing">Password rehashing</h2><a class="sl-anchor-link" href="#password-rehashing"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Password rehashing”</span></a></div>
+<p>After a successful password login, a hash made with other Argon2 parameters than the current
+ones is replaced in the same transaction (Keycloak: <code dir="auto">PasswordHashProvider.policyCheck</code> on login).
+When two logins race, the first update wins; the other one’s write conflict (a stale version or
+a serialization failure) is ignored and its login goes on.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="password-verification">Password verification</h2><a class="sl-anchor-link" href="#password-verification"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Password verification”</span></a></div>
+<p>Argon2id is the only algorithm new passwords are hashed with. Verification goes through the
+<code dir="auto">HashVerifier</code> trait and the <code dir="auto">HashVerifiers</code> registry (Keycloak: <code dir="auto">PasswordHashProvider</code> per
+algorithm): Argon2 with any parameters, and PBKDF2-HMAC-SHA-256/512 as Keycloak stores it.
+<code dir="auto">KeycloakPassword::to_phc</code> turns a Keycloak credential (<code dir="auto">algorithm</code>, <code dir="auto">hashIterations</code>,
+<code dir="auto">additionalParameters</code>, base64 <code dir="auto">salt</code> and <code dir="auto">value</code>) into a PHC string for imports:
+<code dir="auto">$pbkdf2-sha512$i=27500$…$…</code>, or <code dir="auto">$argon2id$v=19$m=7168,t=5,p=1$…$…</code> from Keycloak’s <code dir="auto">argon2</code>
+(<code dir="auto">type</code>, <code dir="auto">version</code>, <code dir="auto">memory</code>, <code dir="auto">parallelism</code>). The result must pass <code dir="auto">HashVerifiers::accepts</code>;
+the first successful login rehashes anything but current Argon2id parameters. Keycloak’s plain
+<code dir="auto">pbkdf2</code> (HMAC-SHA-1) is not supported.
+Hashes with more than 10 000 000 iterations are refused, so an imported hash cannot stall logins.</p>
+<ul>
+<li><strong>Further verifiers:</strong> an extension adds one with <code dir="auto">Extensions::with_password_verifier</code>, e.g.
+for the salted hashes another system handed over; <code dir="auto">kc_crypto::PasswordHash</code> is the parsed PHC
+string it receives. The built-in verifiers come first, so an extension’s checks only the
+algorithms they do not handle. The server’s registry reaches logins (<code dir="auto">FlowContext</code>), the
+password history of <code dir="auto">change_password</code> (<code dir="auto">PasswordChange::verifiers</code>), the admin API’s hash
+import and realm imports (<code dir="auto">plan</code>), so a hash any of them accepts the others check too; the
+first login replaces it with Argon2id. Keycloak adds a <code dir="auto">PasswordHashProvider</code> per algorithm the
+same way.</li>
+<li><strong>Metric:</strong> <code dir="auto">kc_password_verifications_total{algorithm}</code> counts the passwords checked against
+stored hashes by the hash’s algorithm, so the hashes still waiting for a login show
+(<code dir="auto">MeasuredVerifier</code> wraps every verifier of the server).</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="password-history-and-expiry">Password history and expiry</h2><a class="sl-anchor-link" href="#password-history-and-expiry"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Password history and expiry”</span></a></div>
+<p><code dir="auto">kc_core::change_password</code> is the one way a password changes (update-password action, admin
+API): it checks the realm’s policy, refuses the current password and the previous
+<code dir="auto">history - 1</code> (<code dir="auto">invalidPasswordHistoryMessage</code> with the history size), stores the new Argon2id
+hash with <code dir="auto">created_at</code> set to now, and keeps the replaced hashes, newest first, in a
+<code dir="auto">PasswordHistory</code> credential (Keycloak: a <code dir="auto">password-history</code> credential per entry). The history
+credential never signs anyone in and is not listed by the admin API.
+<code dir="auto">expire_after</code> counts from the password credential’s <code dir="auto">created_at</code>; a login with an expired
+password adds <code dir="auto">update-password</code> to the user’s required actions. The validate-only admin endpoint
+checks the static rules only, so it cannot be used to test guesses against previous passwords.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="x509-certificates-m17">X.509 certificates (M17)</h2><a class="sl-anchor-link" href="#x509-certificates-m17"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “X.509 certificates (M17)”</span></a></div>
+<p><code dir="auto">kc_crypto::x509</code> reads certificates and validates chains, the groundwork for mutual TLS
+(RFC 8705) and the X.509 user authenticator.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">X509Certificate</code> from <code dir="auto">CertificateFactory</code>, <code dir="auto">PemUtils.decodeCertificate</code></td>
+<td><code dir="auto">Certificate::from_der</code> / <code dir="auto">from_pem</code> / <code dir="auto">from_base64</code> (the <code dir="auto">x5c</code> and RFC 9440 <code dir="auto">Client-Cert</code> encoding): parsed once into owned fields, trailing bytes refused; <code dir="auto">CertificateChain::from_pem</code> and <code dir="auto">TrustAnchors::from_pem</code> read bundles, ignoring text around the blocks</td>
+</tr>
+<tr>
+<td><code dir="auto">getSubjectX500Principal().getName(RFC2253, CUSTOM_OIDS)</code>, <code dir="auto">CertificateValidator.checkSubjectDNExact</code></td>
+<td><code dir="auto">DistinguishedName</code>: <code dir="auto">Display</code> and <code dir="auto">FromStr</code> in RFC 4514 syntax with the keywords <code dir="auto">CN</code>, <code dir="auto">L</code>, <code dir="auto">ST</code>, <code dir="auto">O</code>, <code dir="auto">OU</code>, <code dir="auto">C</code>, <code dir="auto">STREET</code>, <code dir="auto">DC</code>, <code dir="auto">UID</code> and Keycloak’s extra ones <code dir="auto">SERIALNUMBER</code>, <code dir="auto">BUSINESSCATEGORY</code>, <code dir="auto">JURISDICTIONCOUNTRYNAME</code>, <code dir="auto">EMAILADDRESS</code> (<code dir="auto">E</code> is accepted when parsing); other types as dotted OIDs. Equality is structural: types by OID, values exactly, multi-valued RDNs as sets. <code dir="auto">common_name()</code>, <code dir="auto">email_address()</code></td>
+</tr>
+<tr>
+<td><code dir="auto">getSubjectAlternativeNames()</code></td>
+<td><code dir="auto">alt_names()</code>: <code dir="auto">SubjectAltName::{Dns, Uri, Email, Ip}</code>, the kinds RFC 8705 matches by; <code dir="auto">otherName</code> (UPN), <code dir="auto">directoryName</code> and <code dir="auto">registeredID</code> are skipped</td>
+</tr>
+<tr>
+<td><code dir="auto">getNotBefore</code> / <code dir="auto">getNotAfter</code>, <code dir="auto">checkValidity()</code> (clock)</td>
+<td><code dir="auto">Validity</code> with <code dir="auto">contains(at)</code>; no clock is read anywhere</td>
+</tr>
+<tr>
+<td><code dir="auto">getBasicConstraints()</code> (<code dir="auto">-1</code> or the path length)</td>
+<td><code dir="auto">BasicConstraints::{EndEntity, Authority { max_path_length }}</code></td>
+</tr>
+<tr>
+<td><code dir="auto">getPublicKey()</code></td>
+<td><code dir="auto">public_jwk()</code> for RSA, EC P-256/P-384/P-521 and Ed25519 keys (<code dir="auto">UnsupportedKey</code> otherwise); <code dir="auto">Certificate</code> implements <code dir="auto">VerificationKey</code></td>
+</tr>
+<tr>
+<td>SHA-256 thumbprint (X.509 authenticator mapping, <code dir="auto">cnf.x5t#S256</code>)</td>
+<td><code dir="auto">CertificateThumbprint</code>: base64url of the SHA-256 of the DER; <code dir="auto">FromStr</code> accepts exactly one SHA-256 digest</td>
+</tr>
+<tr>
+<td><code dir="auto">CertificateValidator.verifyCertificateTrust</code>: PKIX <code dir="auto">CertPathBuilder</code> over the truststore’s roots and intermediates plus the presented chain</td>
+<td><code dir="auto">TrustAnchors::verify(chain, at, purpose)</code> on <code dir="auto">rustls-webpki</code>: the chain’s intermediates in any order, every trusted certificate an anchor (no separate set of trusted intermediates), the time passed in. Returns the <code dir="auto">TrustedPath</code> with the anchor, for <code dir="auto">validateCASubjectDN</code> checks</td>
+</tr>
+<tr>
+<td><code dir="auto">validateTimestamps</code></td>
+<td>part of <code dir="auto">verify</code>, for every certificate on the path</td>
+</tr>
+<tr>
+<td><code dir="auto">validateExtendedKeyUsage</code></td>
+<td><code dir="auto">KeyPurpose::ClientAuth</code>: every certificate on the path with an extended key usage extension lists <code dir="auto">id-kp-clientAuth</code>; <code dir="auto">KeyPurpose::Any</code> skips the check</td>
+</tr>
+<tr>
+<td>JWK <code dir="auto">x5c</code> (<code dir="auto">String[]</code>, not checked)</td>
+<td><code dir="auto">Jwk::x5c: Option&lt;CertificateChain&gt;</code>: parsed when the JWK is, and its first certificate must hold the JWK’s key (RFC 7517 section 4.7), also for <code dir="auto">with_x5c</code>. A broken <code dir="auto">x5c</code> fails the whole JWK set, as an unknown <code dir="auto">kty</code> already does</td>
+</tr>
+</tbody>
+</table>
+<p>Decisions:</p>
+<ul>
+<li><strong>Crates.</strong> <code dir="auto">x509-parser</code> reads certificates (pure Rust, no crypto features; it was already in
+the lockfile through <code dir="auto">rcgen</code>). <code dir="auto">rustls-webpki</code>, already used for WebAuthn attestation, builds
+and checks paths with the <code dir="auto">aws-lc-rs</code> backend. No OpenSSL.</li>
+<li><strong>Path validation follows <code dir="auto">rustls-webpki</code>.</strong> v3 certificates on the path (v1 certificates only
+as anchors), at most six intermediates, RSA PKCS #1 v1.5 and PSS with SHA-2 and at least
+2048 bits, ECDSA P-256/P-384/P-521 and Ed25519; SHA-1 and MD5 signatures are refused. Name
+constraints are enforced, unknown critical extensions refused. Beyond RFC 5280’s path
+validation, the path length constraint of the anchor itself is applied (as RFC 5937 allows);
+the anchor’s validity is not checked, as in RFC 5280.</li>
+<li><strong>Self-signed certificates</strong> are trusted by thumbprint: a leaf equal to a trusted certificate
+stands for itself and only its validity is checked (no extended key usage check). This is the
+basis for <code dir="auto">self_signed_tls_client_auth</code> (RFC 8705 section 2.2), which Keycloak lacks.</li>
+<li><strong>Errors</strong> are opaque <code dir="auto">X509Error</code>s with <code dir="auto">kind()</code>: <code dir="auto">Malformed</code>, <code dir="auto">UnsupportedKey</code>,
+<code dir="auto">KeyMismatch</code>, <code dir="auto">Expired</code>, <code dir="auto">NotYetValid</code>, <code dir="auto">UntrustedIssuer</code>, <code dir="auto">InvalidSignature</code>,
+<code dir="auto">ConstraintViolated</code>, <code dir="auto">PurposeNotAllowed</code>.</li>
+<li><strong>Name values.</strong> UTF8String, PrintableString, IA5String and NumericString values are text;
+any other encoding (BMPString, TeletexString, non-string values) is kept as <code dir="auto">#</code> and the hex
+of its DER, where Java decodes some of them, such as BMPString, to text.</li>
+<li><strong>PEM.</strong> Text around encapsulation boundaries is ignored (RFC 7468 section 2), now also by
+<code dir="auto">pkcs8_from_pem</code>.</li>
+</ul>
+<p>Not done yet: key usage bits, certificate policies and revocation (CRL, OCSP) of Keycloak’s
+<code dir="auto">CertificateValidator</code>; they come with the X.509 authenticator and mutual TLS, revocation
+sources as ports for their I/O.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="secrets-at-rest-m22">Secrets at rest (M22)</h2><a class="sl-anchor-link" href="#secrets-at-rest-m22"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Secrets at rest (M22)”</span></a></div>
+<p>Keycloak stores secrets in its database as they are (SMTP and LDAP bind passwords, identity
+provider client secrets, realm private keys, OTP seeds, stored brokered tokens); the Vault SPI
+only lets some of them be references. Here the PostgreSQL adapter seals every <code dir="auto">Secret</code> it
+writes, transparently to the core and the other backends:</p>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sealed</td>
+<td>every <code dir="auto">kc_model::Secret</code> a row holds: the realm’s SMTP password and <code dir="auto">XOAUTH2</code> client secret, its identifier secret, identity provider client secrets and private keys, LDAP bind passwords, OTP seeds, realm key material, stored brokered tokens, the subject and bodies of queued e-mails (action links, codes), and the secret notes of logins</td>
+</tr>
+<tr>
+<td>Cipher</td>
+<td>AES-256-GCM-SIV (RFC 8452) with a random 96-bit nonce per value (<code dir="auto">kc_crypto::SealingKey</code>); a repeated nonce reveals no more than that two values were equal</td>
+</tr>
+<tr>
+<td>Data keys</td>
+<td>one per tenant, versioned (<code dir="auto">data_keys</code>), made on the tenant’s first transaction and stored only wrapped</td>
+</tr>
+<tr>
+<td>Key encryption keys</td>
+<td>outside the database, behind the <code dir="auto">kc_storage::KeyEncryptionKey</code> port: key files the server reads, or keys of a Transit engine (OpenBao, Vault), AWS KMS, Google Cloud KMS or Azure Key Vault that never leave them</td>
+</tr>
+<tr>
+<td>Stored form</td>
+<td><code dir="auto">$kc-sealed$v1$&lt;data key version&gt;$&lt;base64url(nonce, ciphertext, tag)&gt;</code></td>
+</tr>
+<tr>
+<td>Binding</td>
+<td>a sealed value opens only for <code dir="auto">kc-sealed$v1$&lt;tenant id&gt;$&lt;data key version&gt;</code>, a wrapped data key unwraps only for <code dir="auto">kc-data-key$v1$&lt;tenant id&gt;$&lt;version&gt;</code>: values copied into another tenant’s rows do not open</td>
+</tr>
+</tbody>
+</table>
+<p>Behaviour:</p>
+<ul>
+<li><strong>Without key encryption keys</strong> secrets are stored as they are and the server warns at
+startup. Sealed values then fail to read with <code dir="auto">ErrorKind::Encryption</code>, as do values that were
+changed or sealed for another tenant, and data keys whose key encryption key is not
+configured; the APIs answer such failures as internal errors and log them.</li>
+<li><strong>Values stored before</strong> encryption was configured are read as they are and sealed when their
+row is written next, or by rekeying (below). Since values in the open are accepted, sealing
+keeps secrets confidential but does not protect rows against those who can write them. A store without key encryption
+keys refuses to write a secret starting with <code dir="auto">$kc-sealed$</code>, which would not read back.</li>
+<li><strong>Data keys</strong> are unwrapped once per tenant and kept for five minutes (at most 10 000
+tenants). Every tenant transaction checks within itself that the kept data key is still the
+tenant’s newest stored one, so a tenant deleted and created anew under the same id, or a
+restored database, does not get secrets sealed with a data key that is gone. A tenant exists
+while its data keys do, so this check replaces the tenant check of unsealed stores.</li>
+<li>Deleting a tenant deletes its data keys. Transactions bound to no tenant neither seal nor
+open, and nothing seals outside a storage operation.</li>
+<li>The memory store keeps nothing at rest and seals nothing.</li>
+</ul>
+<p>Configuration (<code dir="auto">storage.kind = "postgres"</code>):</p>
+<div class="expressive-code"><link rel="stylesheet" href="/Kikkuroku/_astro/ec.w36nc.css"><script type="module" src="/Kikkuroku/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="toml"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[storage.encryption.key]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">id</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">2026-10</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">file</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">/run/secrets/kek-2026-10</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">   </span><span style="--0:#919F9F;--1:#5F636F"># openssl rand -base64 32</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[[storage.encryption.previous]]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">id</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">2026-01</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">file</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">/run/secrets/kek-2026-01</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="[storage.encryption.key]id = &quot;2026-10&quot;file = &quot;/run/secrets/kek-2026-10&quot;   # openssl rand -base64 32[[storage.encryption.previous]]id = &quot;2026-01&quot;file = &quot;/run/secrets/kek-2026-01&quot;"><div></div></button></div></figure></div>
+<p>or <code dir="auto">KC_STORAGE__ENCRYPTION__KEY__ID</code>, <code dir="auto">KC_STORAGE__ENCRYPTION__KEY__FILE</code> and
+<code dir="auto">KC_STORAGE__ENCRYPTION__PREVIOUS='[{id="2026-01",file="/run/secrets/kek-2026-01"}]'</code>. A key
+file holds the base64 (standard alphabet) of 32 bytes, whitespace around it ignored; the server
+reads it at startup and warns when others than the file’s owner may access it; as with
+PostgreSQL’s key files, a root-owned file may be readable by its group, which is how Kubernetes
+mounts a secret for a pod’s <code dir="auto">fsGroup</code>. A key’s id is
+stored next to every data key it wraps, so a key keeps its id: up to 128 printable ASCII
+characters other than space, unique among the configured keys. New data keys are wrapped with
+<code dir="auto">key</code>; <code dir="auto">previous</code> keys still unwrap the data keys they wrapped. At startup the current key wraps
+and unwraps a random key, and the server does not start when it cannot.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="keys-in-a-transit-engine">Keys in a Transit engine</h3><a class="sl-anchor-link" href="#keys-in-a-transit-engine"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Keys in a Transit engine”</span></a></div>
+<p>A key of the Transit secrets engine of OpenBao or Vault wraps data keys without ever leaving the
+engine. Keycloak has nothing like it: its Vault SPI reads single secrets from a vault, while its
+database stays unencrypted.</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="toml"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[storage.encryption.key]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">id</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">openbao-1</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[storage.encryption.key.transit]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">address</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">https://openbao.example.com:8200</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">key</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">kikkuroku</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">                </span><span style="--0:#919F9F;--1:#5F636F"># an aes256-gcm96 (the default) or chacha20-poly1305 key</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># mount = "transit"              # where the engine is mounted</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># namespace = "iam"              # X-Vault-Namespace, on servers with namespaces</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># ca_file = "/run/secrets/openbao-ca.pem"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># timeout_secs = 5</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">auth</span><span style="--0:#D6DEEB;--1:#403F53"> = { </span><span style="--0:#C5E478;--1:#3B61B0">method</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">jwt</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#C5E478;--1:#3B61B0">mount</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">kubernetes</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#C5E478;--1:#3B61B0">role</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">kikkuroku</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#C5E478;--1:#3B61B0">jwt_file</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">/var/run/secrets/openbao/token</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53"> }</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># or: auth = { method = "token", token_file = "/vault/secrets/token" }</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="[storage.encryption.key]id = &quot;openbao-1&quot;[storage.encryption.key.transit]address = &quot;https://openbao.example.com:8200&quot;key = &quot;kikkuroku&quot;                # an aes256-gcm96 (the default) or chacha20-poly1305 key# mount = &quot;transit&quot;              # where the engine is mounted# namespace = &quot;iam&quot;              # X-Vault-Namespace, on servers with namespaces# ca_file = &quot;/run/secrets/openbao-ca.pem&quot;# timeout_secs = 5auth = { method = &quot;jwt&quot;, mount = &quot;kubernetes&quot;, role = &quot;kikkuroku&quot;, jwt_file = &quot;/var/run/secrets/openbao/token&quot; }# or: auth = { method = &quot;token&quot;, token_file = &quot;/vault/secrets/token&quot; }"><div></div></button></div></figure></div>
+<ul>
+<li><strong>Wrapping</strong> is the engine’s <code dir="auto">encrypt</code> with the data key as plaintext and the context
+(<code dir="auto">kc-data-key$v1$&lt;tenant id&gt;$&lt;version&gt;</code>) as associated data, so a wrapped data key unwraps
+only for its tenant and version; the stored form is the engine’s ciphertext
+(<code dir="auto">vault:v&lt;key version&gt;:…</code>). Unwrapping is <code dir="auto">decrypt</code> with the same context. The policy needs
+<code dir="auto">update</code> on <code dir="auto">&lt;mount&gt;/encrypt/&lt;key&gt;</code> and <code dir="auto">&lt;mount&gt;/decrypt/&lt;key&gt;</code>, nothing else; the key must
+not be <code dir="auto">derived</code>.</li>
+<li><strong>Auth.</strong> <code dir="auto">token</code> reads <code dir="auto">token_file</code> for every request, so an OpenBao or Vault agent (or the
+CSI provider) may renew it. <code dir="auto">jwt</code> logs in at the <code dir="auto">jwt</code> or <code dir="auto">kubernetes</code> auth method mounted at
+<code dir="auto">mount</code> as <code dir="auto">role</code>, with the JWT in <code dir="auto">jwt_file</code> read anew at every login (a projected service
+account token rotates), keeps the token until two thirds of its lease passed, and logs in
+again once when the server refuses the token (revoked, or lost to a restart).</li>
+<li><strong>Failures.</strong> The server not reached, a timeout, a 5xx or 429 answer (a sealed or overloaded
+server) are <code dir="auto">ErrorKind::Unavailable</code> (503, retryable); refusals (403 after the one new login,
+a ciphertext that does not open for the context) are <code dir="auto">ErrorKind::Encryption</code>. Data keys stay
+unwrapped in memory for five minutes, so a short outage of the engine only stops new tenants
+and tenants not used for that long. A plain <code dir="auto">http</code> address is allowed (a sidecar on the pod’s
+loopback) and warned about.</li>
+<li><strong>Rotation.</strong> Rotating the key in the engine needs nothing here: new data keys are wrapped
+with its newest version, older versions still unwrap theirs (<code dir="auto">--rotate-data-keys</code> gives every
+tenant a data key wrapped with the newest version). Raising the key’s
+<code dir="auto">min_decryption_version</code> would lock out data keys wrapped with older versions, which stay
+until deleting unused data keys exists. Moving to another engine or key is the same as for key
+files: configure it as <code dir="auto">key</code>, the old one in <code dir="auto">previous</code>, run <code dir="auto">kc-server rekey</code>, then drop the
+old one.</li>
+<li><strong>Several instances</strong> use the same key and log in on their own; nothing is shared between
+them but the engine.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="keys-in-aws-kms">Keys in AWS KMS</h3><a class="sl-anchor-link" href="#keys-in-aws-kms"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Keys in AWS KMS”</span></a></div>
+<p>A key of AWS KMS wraps data keys without ever leaving KMS.</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="toml"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[storage.encryption.key]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">id</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">aws-1</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[storage.encryption.key.aws_kms]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">key</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">alias/kikkuroku</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">          </span><span style="--0:#919F9F;--1:#5F636F"># a symmetric key: its id or ARN, an alias or its ARN</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">region</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">eu-central-1</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># endpoint = "https://vpce-0123.kms.eu-central-1.vpce.amazonaws.com"   # default: kms.&lt;region&gt;.amazonaws.com</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># ca_file = "/run/secrets/proxy-ca.pem"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># timeout_secs = 5</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">credentials</span><span style="--0:#D6DEEB;--1:#403F53"> = { </span><span style="--0:#C5E478;--1:#3B61B0">method</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">web_identity</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#C5E478;--1:#3B61B0">role_arn</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">arn:aws:iam::111122223333:role/kikkuroku</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#C5E478;--1:#3B61B0">token_file</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">/var/run/secrets/eks.amazonaws.com/serviceaccount/token</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53"> }</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># or: credentials = { method = "keys", access_key_id = "env:AWS_ACCESS_KEY_ID", secret_access_key = "file:/run/secrets/aws-secret-key" }</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="[storage.encryption.key]id = &quot;aws-1&quot;[storage.encryption.key.aws_kms]key = &quot;alias/kikkuroku&quot;          # a symmetric key: its id or ARN, an alias or its ARNregion = &quot;eu-central-1&quot;# endpoint = &quot;https://vpce-0123.kms.eu-central-1.vpce.amazonaws.com&quot;   # default: kms.<region>.amazonaws.com# ca_file = &quot;/run/secrets/proxy-ca.pem&quot;# timeout_secs = 5credentials = { method = &quot;web_identity&quot;, role_arn = &quot;arn:aws:iam::111122223333:role/kikkuroku&quot;, token_file = &quot;/var/run/secrets/eks.amazonaws.com/serviceaccount/token&quot; }# or: credentials = { method = &quot;keys&quot;, access_key_id = &quot;env:AWS_ACCESS_KEY_ID&quot;, secret_access_key = &quot;file:/run/secrets/aws-secret-key&quot; }"><div></div></button></div></figure></div>
+<ul>
+<li><strong>Wrapping</strong> is KMS’s <code dir="auto">Encrypt</code> with the data key as plaintext and the context
+(<code dir="auto">kc-data-key$v1$&lt;tenant id&gt;$&lt;version&gt;</code>, as base64url) as the encryption context entry
+<code dir="auto">kikkuroku</code>, so a wrapped data key unwraps only for its tenant and version (KMS binds the
+encryption context as associated data and logs it in CloudTrail); the stored form is KMS’s
+ciphertext blob. Unwrapping is <code dir="auto">Decrypt</code> with the same context and the configured key. The
+role or user needs <code dir="auto">kms:Encrypt</code> and <code dir="auto">kms:Decrypt</code> on the key, nothing else; a key policy may
+require the entry with the <code dir="auto">kms:EncryptionContextKeys</code> condition.</li>
+<li><strong>Requests</strong> are signed with Signature Version 4 by the server itself (no AWS SDK), checked
+against the vectors AWS publishes.</li>
+<li><strong>Credentials.</strong> <code dir="auto">keys</code> takes an access key (and <code dir="auto">session_token</code> for temporary ones), like
+every secret setting as a value or an <code dir="auto">env:</code>/<code dir="auto">file:</code> reference. <code dir="auto">web_identity</code> assumes
+<code dir="auto">role_arn</code> with the token in <code dir="auto">token_file</code> through STS’s <code dir="auto">AssumeRoleWithWebIdentity</code>
+(<code dir="auto">sts_endpoint</code> defaults to <code dir="auto">sts.&lt;region&gt;.amazonaws.com</code>; <code dir="auto">session_name</code> to <code dir="auto">kikkuroku</code>), as
+IAM roles for service accounts of EKS do: the token file is read at every renewal, the
+temporary keys are renewed once two thirds of their life passed, and once more when KMS
+refuses them (<code dir="auto">ExpiredTokenException</code> and the like). The instance metadata service and EKS
+Pod Identity are not read.</li>
+<li><strong>Failures.</strong> KMS not reached, a timeout, throttling (<code dir="auto">ThrottlingException</code>), a 5xx answer or
+a key that is unavailable for now are <code dir="auto">ErrorKind::Unavailable</code> (503, retryable); refusals
+(<code dir="auto">AccessDeniedException</code>, a ciphertext that does not open for the context, a disabled key) are
+<code dir="auto">ErrorKind::Encryption</code>. As with Transit keys, data keys stay unwrapped in memory for five
+minutes.</li>
+<li><strong>Rotation.</strong> KMS’s automatic rotation needs nothing here: the key keeps its id and older
+key material still decrypts. Moving to another key: configure it as <code dir="auto">key</code>, the old one in
+<code dir="auto">previous</code>, run <code dir="auto">kc-server rekey</code>, then drop the old one.</li>
+</ul>
+<p>The Helm chart sets a key up with <code dir="auto">encryption.awsKms</code> (<code dir="auto">key</code>, <code dir="auto">region</code>, <code dir="auto">roleArn</code>, optionally
+<code dir="auto">endpoint</code>): the pods present a projected service account token with the audience
+<code dir="auto">sts.amazonaws.com</code>, which works on EKS without its pod identity webhook and on any cluster
+whose OIDC issuer IAM trusts.</p>
+<p>Keycloak has nothing like it.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="keys-in-google-cloud-kms">Keys in Google Cloud KMS</h3><a class="sl-anchor-link" href="#keys-in-google-cloud-kms"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Keys in Google Cloud KMS”</span></a></div>
+<p>A symmetric key of Google Cloud KMS wraps data keys without ever leaving KMS.</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="toml"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[storage.encryption.key]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">id</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">gcp-1</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[storage.encryption.key.gcp_kms]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">key</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">projects/acme-iam/locations/europe-west3/keyRings/kikkuroku/cryptoKeys/kek</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># endpoint = "https://cloudkms-europe-west3.p.googleapis.com"   # default: cloudkms.googleapis.com</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># ca_file = "/run/secrets/proxy-ca.pem"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># timeout_secs = 5</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">credentials</span><span style="--0:#D6DEEB;--1:#403F53"> = { </span><span style="--0:#C5E478;--1:#3B61B0">method</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">metadata</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53"> }   </span><span style="--0:#919F9F;--1:#5F636F"># GKE Workload Identity, Compute Engine</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># or: credentials = { method = "service_account", key_file = "/run/secrets/kek-sa.json" }</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="[storage.encryption.key]id = &quot;gcp-1&quot;[storage.encryption.key.gcp_kms]key = &quot;projects/acme-iam/locations/europe-west3/keyRings/kikkuroku/cryptoKeys/kek&quot;# endpoint = &quot;https://cloudkms-europe-west3.p.googleapis.com&quot;   # default: cloudkms.googleapis.com# ca_file = &quot;/run/secrets/proxy-ca.pem&quot;# timeout_secs = 5credentials = { method = &quot;metadata&quot; }   # GKE Workload Identity, Compute Engine# or: credentials = { method = &quot;service_account&quot;, key_file = &quot;/run/secrets/kek-sa.json&quot; }"><div></div></button></div></figure></div>
+<ul>
+<li><strong>Wrapping</strong> is KMS’s <code dir="auto">encrypt</code> on the key (its primary version) with the data key as
+plaintext and the context (<code dir="auto">kc-data-key$v1$&lt;tenant id&gt;$&lt;version&gt;</code>) as additional authenticated
+data, so a wrapped data key unwraps only for its tenant and version; the stored form is KMS’s
+ciphertext, which names the key version. Unwrapping is <code dir="auto">decrypt</code> with the same data. The
+caller needs <code dir="auto">roles/cloudkms.cryptoKeyEncrypterDecrypter</code> on the key, nothing else.</li>
+<li><strong>Credentials.</strong> <code dir="auto">metadata</code> takes the access tokens of the metadata server
+(<code dir="auto">http://metadata.google.internal</code>, or <code dir="auto">endpoint</code>), as Compute Engine and GKE Workload Identity
+give them. <code dir="auto">service_account</code> reads a service account’s JSON key file at startup and exchanges
+assertions signed with its key (RS256, <code dir="auto">kid</code> the key’s id, the <code dir="auto">cloudkms</code> scope) for access
+tokens at the file’s <code dir="auto">token_uri</code> (RFC 7523), signing off the async threads. Tokens are kept
+until two thirds of their life passed, and replaced once when KMS refuses one (401).
+Workload identity federation outside Google Cloud (<code dir="auto">external_account</code> files) is not read.</li>
+<li><strong>Failures.</strong> KMS not reached, a timeout, a 5xx or 429 answer, or a status of
+<code dir="auto">UNAVAILABLE</code>, <code dir="auto">RESOURCE_EXHAUSTED</code>, <code dir="auto">DEADLINE_EXCEEDED</code> or <code dir="auto">INTERNAL</code> are
+<code dir="auto">ErrorKind::Unavailable</code> (503, retryable); refusals (<code dir="auto">PERMISSION_DENIED</code>, a ciphertext that
+does not open for the data, a disabled key version) are <code dir="auto">ErrorKind::Encryption</code>.</li>
+<li><strong>Rotation.</strong> Rotating the key in KMS needs nothing here: new data keys are wrapped with the
+new primary version, older versions still decrypt theirs while enabled. Moving to another key
+works as for the other sources, with <code dir="auto">previous</code> and <code dir="auto">kc-server rekey</code>.</li>
+</ul>
+<p>The Helm chart sets a key up with <code dir="auto">encryption.gcpKms</code> (<code dir="auto">key</code>, optionally <code dir="auto">endpoint</code>), taking
+tokens from the metadata server: the release’s service account is bound to a Google service
+account (Workload Identity) or granted the role itself.</p>
+<p>Keycloak has nothing like it.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="keys-in-azure-key-vault">Keys in Azure Key Vault</h3><a class="sl-anchor-link" href="#keys-in-azure-key-vault"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Keys in Azure Key Vault”</span></a></div>
+<p>An RSA key of an Azure key vault or managed HSM wraps data keys without ever leaving the vault.</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="toml"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[storage.encryption.key]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">id</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">azure-1</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[storage.encryption.key.azure_key_vault]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">vault</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">https://acme-iam.vault.azure.net</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">key</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">kikkuroku</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">                 </span><span style="--0:#919F9F;--1:#5F636F"># an RSA key (2048 bits or more)</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># resource = "https://vault.azure.net"   # default: the vault's host without its name</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># authority = "https://login.microsoftonline.us"   # default: login.microsoftonline.com</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># ca_file = "/run/secrets/proxy-ca.pem"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># timeout_secs = 5</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">credentials</span><span style="--0:#D6DEEB;--1:#403F53"> = { </span><span style="--0:#C5E478;--1:#3B61B0">method</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">workload_identity</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#C5E478;--1:#3B61B0">tenant_id</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">acme.onmicrosoft.com</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#C5E478;--1:#3B61B0">client_id</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">0b1c2d3e-…</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#C5E478;--1:#3B61B0">token_file</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">/var/run/secrets/azure/tokens/azure-identity-token</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53"> }</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># or: credentials = { method = "managed_identity" }   # optionally client_id of a user-assigned one</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># or: credentials = { method = "client_secret", tenant_id = "…", client_id = "…", client_secret = "file:/run/secrets/kek-client-secret" }</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="[storage.encryption.key]id = &quot;azure-1&quot;[storage.encryption.key.azure_key_vault]vault = &quot;https://acme-iam.vault.azure.net&quot;key = &quot;kikkuroku&quot;                 # an RSA key (2048 bits or more)# resource = &quot;https://vault.azure.net&quot;   # default: the vault&#x27;s host without its name# authority = &quot;https://login.microsoftonline.us&quot;   # default: login.microsoftonline.com# ca_file = &quot;/run/secrets/proxy-ca.pem&quot;# timeout_secs = 5credentials = { method = &quot;workload_identity&quot;, tenant_id = &quot;acme.onmicrosoft.com&quot;, client_id = &quot;0b1c2d3e-…&quot;, token_file = &quot;/var/run/secrets/azure/tokens/azure-identity-token&quot; }# or: credentials = { method = &quot;managed_identity&quot; }   # optionally client_id of a user-assigned one# or: credentials = { method = &quot;client_secret&quot;, tenant_id = &quot;…&quot;, client_id = &quot;…&quot;, client_secret = &quot;file:/run/secrets/kek-client-secret&quot; }"><div></div></button></div></figure></div>
+<ul>
+<li><strong>Wrapping</strong> is the vault’s <code dir="auto">wrapkey</code> with RSA-OAEP-256. RSA-OAEP takes no associated data,
+so what is wrapped is the SHA-256 of the context (<code dir="auto">kc-data-key$v1$&lt;tenant id&gt;$&lt;version&gt;</code>)
+followed by the data key; unwrapping (<code dir="auto">unwrapkey</code> on the key version that wrapped it) checks
+the digest in constant time, so a wrapped data key unwraps only for its tenant and version.
+The stored form is <code dir="auto">&lt;key version&gt;:&lt;ciphertext&gt;</code>, as the vault answers them. The caller needs
+<code dir="auto">wrapKey</code> and <code dir="auto">unwrapKey</code> on the key (the role <code dir="auto">Key Vault Crypto User</code>), nothing else.</li>
+<li><strong>Credentials.</strong> <code dir="auto">workload_identity</code> presents the federated token in <code dir="auto">token_file</code> (read at
+every renewal) as the client assertion of <code dir="auto">client_id</code>, as AKS workload identities do;
+<code dir="auto">client_secret</code> an application’s secret; both at Microsoft Entra ID’s v2.0 token endpoint of
+<code dir="auto">tenant_id</code>, for the scope <code dir="auto">&lt;resource&gt;/.default</code>. <code dir="auto">managed_identity</code> takes the tokens of the
+instance metadata service (<code dir="auto">http://169.254.169.254</code>, or <code dir="auto">endpoint</code>) for <code dir="auto">resource</code>. Tokens are
+kept until two thirds of their life passed, and replaced once when the vault refuses one (401).
+<code dir="auto">resource</code> is needed when the vault’s host does not tell it, e.g. behind a private endpoint.</li>
+<li><strong>Failures.</strong> The vault or Entra ID not reached, a timeout, a 5xx or 429 answer are
+<code dir="auto">ErrorKind::Unavailable</code> (503, retryable); refusals (403, a disabled key, a ciphertext the key
+does not open, a digest of another context) are <code dir="auto">ErrorKind::Encryption</code>.</li>
+<li><strong>Rotation.</strong> A new key version wraps new data keys; data keys keep the version that wrapped
+them, which unwraps them while it is enabled. Moving to another key works as for the other
+sources, with <code dir="auto">previous</code> and <code dir="auto">kc-server rekey</code>.</li>
+</ul>
+<p>The Helm chart sets a key up with <code dir="auto">encryption.azureKeyVault</code> (<code dir="auto">vault</code>, <code dir="auto">key</code>, <code dir="auto">tenantId</code>,
+<code dir="auto">clientId</code>, optionally <code dir="auto">resource</code>): the pods present a projected service account token with the
+audience <code dir="auto">api://AzureADTokenExchange</code> as the application’s client assertion, which needs a
+federated credential for the release’s service account and no webhook.</p>
+<p>Keycloak has nothing like it.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="rekeying">Rekeying</h3><a class="sl-anchor-link" href="#rekeying"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Rekeying”</span></a></div>
+<p><code dir="auto">kc-server rekey [--tenant &lt;name&gt;] [--rotate-data-keys]</code> (the <code dir="auto">kc_storage::Rekeying</code> port, with
+the server’s configuration) goes through every tenant, or the one named, and prints what it did
+to each:</p>
+<ol>
+<li>Wraps the tenant’s data keys wrapped by a previous key encryption key with the current one.</li>
+<li>With <code dir="auto">--rotate-data-keys</code>, adds a data key with the next version, which seals from then on.</li>
+<li>Seals with the newest data key every stored secret that is in the open or sealed with an
+older data key: page by page (500 rows per <code dir="auto">REPEATABLE READ</code> transaction, by <code dir="auto">ctid</code>),
+without changing the rows’ versions. The columns that hold secrets are listed next to their
+repositories (<code dir="auto">repos::secret_columns</code>); a typed read tells which values are stale.</li>
+</ol>
+<p>It runs next to serving instances. When a transaction writes a row of the page rekeying works
+on, whichever writes second fails with a retryable <code dir="auto">Conflict</code>: rekeying tries a page up to
+three times.
+Rows written meanwhile are sealed with the newest data key already, and instances that kept an
+older data key unwrapped notice the change in their next transaction. Older data keys stay, as
+transactions that began before a rotation may still seal with them; running <code dir="auto">rekey</code> again
+reseals what they wrote.</p>
+<p>Rotating the key encryption key: add the new key file, configure it as <code dir="auto">key</code> with the old one in
+<code dir="auto">previous</code> on every instance, run <code dir="auto">kc-server rekey</code>, then drop the old key. Rotating data keys:
+<code dir="auto">kc-server rekey --rotate-data-keys</code>. Encryption for an existing database: configure <code dir="auto">key</code>, then
+run <code dir="auto">kc-server rekey</code> to seal the secrets stored before.</p>
+<p>Not done yet: deleting data keys nothing is sealed with any more, rekeying on a schedule. Not
+sealed yet: settings of custom components (string maps of extensions).</p>
+<p>Logins keep secrets apart from their other notes (<code dir="auto">AuthenticationSession::secret_notes</code>): the
+seed of a code generator being set up (Keycloak’s <code dir="auto">totpSecret</code> note) and the nonce and PKCE
+verifier of a login sent to an identity provider. Their other notes hold no secrets.</p>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/Kikkuroku/migration/m2-postgres/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M2 - PostgreSQL</span></span></a><a href="/Kikkuroku/migration/m4-server/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M4 - Runtime &amp; server</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Factor","Verdict"],"fn":["after_success","counted_since","record_failure"]};

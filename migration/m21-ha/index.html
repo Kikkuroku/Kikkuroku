@@ -1,0 +1,908 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>M21 - several instances (performance and high availability) | Kikkuroku</title><link rel="canonical" href="https://andrzej-swietek.github.io/Kikkuroku/migration/m21-ha/"/><link rel="sitemap" href="/Kikkuroku/sitemap-index.xml"/><link rel="shortcut icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.8"/><meta property="og:title" content="M21 - several instances (performance and high availability)"/><meta property="og:type" content="article"/><meta property="og:url" content="https://andrzej-swietek.github.io/Kikkuroku/migration/m21-ha/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><meta property="og:site_name" content="Kikkuroku"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><script type="module" src="/Kikkuroku/_astro/Head.astro_astro_type_script_index_0_lang.DqhUTllb.js"></script><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/Kikkuroku/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/Kikkuroku/_astro/middleware.DwfTgfJl.css"><style>@layer starlight.components{svg:where(.astro-hkc32dio){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/Kikkuroku/_astro/page.cNngjUgL.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/Kikkuroku/" class="site-title sl-flex astro-6rvad3va"><img class="light:sl-hidden print:hidden astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-dark.jMjs3qNj.svg" width="112" height="100"><img class="dark:sl-hidden print:block astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-light.MaDf4CJy.svg" width="112" height="100"><span class="astro-6rvad3va" translate="no">Kikkuroku</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none;"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/Kikkuroku/_astro/Search.astro_astro_type_script_index_0_lang.Dphmlcis.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="0uil6w8" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start here</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/overview/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/concepts/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Concepts</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Set up</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/features/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Feature flags</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration reference</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">How it works</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">How a login works</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/data-and-caching/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Where data lives</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Running Kikkuroku</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/authentication/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/sessions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sessions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/connections/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connections</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/logging/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Logging</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/cryptography/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Cryptography</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/data-protection/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data protection</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Customize</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/login-pages/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Login pages and themes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extensions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extension-examples/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extension examples</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Writing extensions</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Applications</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migrating-applications/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moving applications from Keycloak</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Project</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Stability policy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Differences to Keycloak</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-domain-model/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Domain model</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-realm-bootstrap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Realm bootstrap</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-storage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Storage</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-cache/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - Cache</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-postgres/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - PostgreSQL</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m3-crypto/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M3 - Crypto &amp; keys</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m4-server/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M4 - Runtime &amp; server</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m5-sessions-events/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M5 - Sessions, state &amp; events</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m6-oidc/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M6 - OAuth 2.1 / OpenID Connect</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-authenticators/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Authenticators and conditions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Browser login</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-logout/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Logout</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-step-up/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Step-up and levels of authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-user-profile/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - User profile validation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m8-admin-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M8 - Admin API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m9-export-import/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M9 - Export / import</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m10-observability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M10 - Observability &amp; operations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m11-email/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M11 - E-mail, registration and credential recovery</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m12-account-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M12 - Account API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m13-webauthn/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M13 - WebAuthn, passkeys and recovery codes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m14-brokering/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M14 - Identity brokering</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m15-organizations/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M15 - Organizations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m16-user-profile-ldap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M16 - User profile &amp; LDAP federation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m17-registration-policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M17 - Client registration, client policies &amp; FAPI 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m18-grants/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M18 - Additional grants</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m19-saml/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M19 - SAML 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m20-authorization/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M20 - Authorization Services</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m21-ha/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M21 - Several instances</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m23-keycloak-compat/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M23 - Keycloak compatibility profile</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m24-wasm-extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M24 - Extensions as WebAssembly components</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Reference</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API reference</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#instances-and-the-storage" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Instances and the storage</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#periodic-jobs" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Periodic jobs</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#database-outages" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Database outages</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#client-addresses-behind-proxies" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Client addresses behind proxies</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#health-and-probes" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Health and probes</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#instances-that-stop" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Instances that stop</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#several-sites" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Several sites</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#request-rates-per-tenant" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Request rates per tenant</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#quotas-per-tenant" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Quotas per tenant</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#upgrades-without-downtime" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Upgrades without downtime</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#deployment" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Deployment</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#load-tests" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Load tests</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#first-measurements" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">First measurements</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#fixes" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Fixes</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#against-keycloak" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Against Keycloak</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#closing-the-gap" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Closing the gap</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#session-storage" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Session storage</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#instances-and-the-storage" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Instances and the storage</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#periodic-jobs" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Periodic jobs</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#database-outages" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Database outages</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#client-addresses-behind-proxies" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Client addresses behind proxies</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#health-and-probes" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Health and probes</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#instances-that-stop" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Instances that stop</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#several-sites" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Several sites</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#request-rates-per-tenant" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Request rates per tenant</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#quotas-per-tenant" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Quotas per tenant</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#upgrades-without-downtime" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Upgrades without downtime</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#deployment" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Deployment</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#load-tests" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Load tests</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#first-measurements" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">First measurements</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#fixes" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Fixes</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#against-keycloak" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Against Keycloak</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#closing-the-gap" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Closing the gap</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#session-storage" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Session storage</span></a></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">M21 - several instances (performance and high availability)</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><p>Keycloak clusters its instances: Infinispan holds sessions, caches and work items, replicated
+or distributed between the nodes (JGroups discovery), and multi-site setups add an external
+Infinispan per site. keycloak-rs instances are stateless: everything durable lives in the
+storage (PostgreSQL), every instance answers every request, and the instances only tell each
+other which cached data (configuration, users, revocations) is outdated. Scaling out is adding instances behind a load
+balancer; there is no cluster membership, no session affinity and no data held by an
+instance alone.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Infinispan <code dir="auto">realms</code>, <code dir="auto">users</code>, <code dir="auto">authorization</code>, <code dir="auto">keys</code> caches, invalidated through the <code dir="auto">work</code> cache</td>
+<td><code dir="auto">CachedStore</code> in each instance, invalidated over PostgreSQL <code dir="auto">LISTEN/NOTIFY</code> (<a href="/Kikkuroku/migration/m2-cache/">m2-cache.md</a>); the default with the PostgreSQL storage</td>
+</tr>
+<tr>
+<td><code dir="auto">sessions</code>, <code dir="auto">clientSessions</code>, <code dir="auto">offlineSessions</code>, <code dir="auto">loginFailures</code>, <code dir="auto">authenticationSessions</code>, <code dir="auto">actionTokens</code> distributed caches (persistent sessions since 26 in the database)</td>
+<td>rows in PostgreSQL, read and written in the request’s transaction</td>
+</tr>
+<tr>
+<td>Key rotation seen by each node through the <code dir="auto">keys</code> cache</td>
+<td>the key list is configuration: a rotation on one instance invalidates the realm everywhere, and each instance rebuilds its key ring from the new list</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="instances-and-the-storage">Instances and the storage</h2><a class="sl-anchor-link" href="#instances-and-the-storage"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Instances and the storage”</span></a></div>
+<ul>
+<li>Requests carry no affinity: logins, authorization codes, refresh tokens, DPoP and assertion
+replay checks (single-use entries), brute-force counters and sessions are all in the
+storage, so any instance continues what another started.</li>
+<li>Configuration and users are cached per instance and follow the bus; invalidations the bus
+refused are sent again, a starting instance flushes the others, and <code dir="auto">cache.ttl_secs</code>
+(default 300) and <code dir="auto">cache.user_ttl_secs</code> (default 30) bound how long an instance can serve
+outdated configuration or users when an invalidation is lost (see “Publishing after commit”
+in <a href="/Kikkuroku/migration/m2-cache/">m2-cache.md</a>).</li>
+<li><code dir="auto">cache.invalidation = "local"</code> with PostgreSQL is for exactly one instance.</li>
+<li>The operator’s theme directory is per instance, not in the storage: every instance reads its
+own copy (mount the same ConfigMaps), and a changed file reaches each within
+<code dir="auto">theme.reload_interval_secs</code> of its arrival there. Pages name assets by digest, and a digest an
+instance does not hold gets its current file with <code dir="auto">no-cache</code>, so instances showing different
+versions for a moment break no page (m7-browser-login.md).</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="periodic-jobs">Periodic jobs</h2><a class="sl-anchor-link" href="#periodic-jobs"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Periodic jobs”</span></a></div>
+<p>Keycloak runs scheduled tasks through its cluster: <code dir="auto">ClusterProvider.executeIfNotExecuted</code>
+takes a lock entry in the <code dir="auto">work</code> cache. Here each job picks the coordination its work needs,
+and every instance starts every job:</p>
+<table>
+<thead>
+<tr>
+<th>Job</th>
+<th>Instances that run it</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bootstrap and startup import</td>
+<td>one at a time, once per start</td>
+<td>the <code dir="auto">startup</code> lease, held while the work runs (below)</td>
+</tr>
+<tr>
+<td>Purge of expired sessions, codes, revocations, initial access tokens, invitations, old events and lockout records</td>
+<td>one at a time</td>
+<td>a job lease (below)</td>
+</tr>
+<tr>
+<td>E-mail and event outboxes</td>
+<td>all</td>
+<td>each instance claims a batch of entries before delivering them; concurrent instances take different batches (below), so an entry goes out once</td>
+</tr>
+<tr>
+<td>User federation syncs</td>
+<td>one per provider and period</td>
+<td>a single-use entry per provider and mode that lives for the period</td>
+</tr>
+<tr>
+<td>Cache invalidations, metric upkeep</td>
+<td>each its own</td>
+<td>local work</td>
+</tr>
+</tbody>
+</table>
+<p>A job lease (<code dir="auto">JobLease</code>, <code dir="auto">SystemTransaction::job_leases</code>) names its holder, a random
+<code dir="auto">InstanceId</code> each server start logs, and an expiry. Every round the holder renews it for
+three rounds and runs; the other instances find it held and skip the round. An instance that
+shuts down releases the lease after its round in progress, so another takes over at its next
+round; one that stops without releasing it is replaced once the lease expired, after at most
+three rounds. A round longer than three rounds may overlap with the next holder’s; purging is
+idempotent. Instance clocks are compared through the leases, so they are expected to be in
+sync (NTP), within far less than a round.</p>
+<p>The bootstrap (system tenant, <code dir="auto">master</code> realm, initial administrator) and the startup import run
+before an instance serves, and <code dir="auto">kc-server import</code> bootstraps too. Instances starting together,
+as a new release with several replicas does, would create the same tenant, realms and users in
+concurrent transactions; all but one commit would fail as conflicts and stop their instances.
+Each start therefore waits until it holds the <code dir="auto">startup</code> lease, trying every 5 seconds, and
+renews it every 5 seconds while it bootstraps and imports. It releases the lease when done, and
+the next instance then finds the tenant and realms and skips or converges them. An instance that
+stops while holding the lease is replaced once it expired, after 15 seconds. Keycloak does the
+same under its database lock (<code dir="auto">DBLockProvider.Namespace.KEYCLOAK_BOOT</code>, a row of
+<code dir="auto">DATABASECHANGELOGLOCK</code>): it creates the master realm, imports <code dir="auto">--import-realm</code> and creates the
+temporary admin in one transaction while holding it.</p>
+<p>An outbox round claims a batch in one transaction: it finds the due entries, updates each with
+its attempt and next retry, and commits before delivering. On PostgreSQL the due entries are
+read <code dir="auto">FOR UPDATE SKIP LOCKED</code>, so an instance claiming at the same time skips the batch another
+holds and takes the next one, and outboxes drain faster with every instance. A claim whose
+snapshot predates another instance’s committed claim of the same entries fails as a conflict
+(a serialization failure under <code dir="auto">REPEATABLE READ</code>); the round claims again, up to three times,
+and leaves the entries to the other instances when it keeps losing. Keycloak has no outbox:
+it sends e-mails and events synchronously in the request.</p>
+<p>Leases are rows in the storage, not PostgreSQL advisory locks: an advisory lock lives on one
+connection, which the pool would have to keep out of rotation for the job’s lifetime, and
+transaction-mode connection poolers (PgBouncer) do not keep session state at all. A row works
+with any backend, is covered by the storage contract and is visible in the database.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="database-outages">Database outages</h2><a class="sl-anchor-link" href="#database-outages"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Database outages”</span></a></div>
+<p>Keycloak relies on its JDBC pool (Agroal) and Infinispan here. In keycloak-rs every layer
+answers a database that cannot do the work now the same way: the work fails as <code dir="auto">ErrorKind::Unavailable</code>, which is retryable, and nothing in
+the instance needs a restart afterwards.</p>
+<table>
+<thead>
+<tr>
+<th>The database</th>
+<th>What the instance does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>cannot be reached at startup (starting, DNS not there yet)</td>
+<td>tries again after 1 s, doubling up to 30 s, until <code dir="auto">storage.pool.startup_timeout_secs</code> (default 300) passed; a wrong password, a missing database or an invalid URL stop startup at once</td>
+</tr>
+<tr>
+<td>drops connections (restart, failover, <code dir="auto">pg_terminate_backend</code>)</td>
+<td>the transaction on a dropped connection fails as <code dir="auto">Unavailable</code>; the pool tests connections before handing them out, so the next transaction gets a new one</td>
+</tr>
+<tr>
+<td>fails over while its address still leads to a standby (a cached DNS answer, as after an Aurora or RDS failover, or a replica’s address configured by mistake)</td>
+<td>a new connection that leads to a standby (<code dir="auto">pg_is_in_recovery()</code>) is closed, and the pool connects again, for at most <code dir="auto">acquire_timeout_secs</code>, until the address leads to the primary; until then work fails as <code dir="auto">Unavailable</code> and readiness fails, rather than reads going on while every write fails. A server cannot turn from primary into standby without a restart, which ends its connections, so connections are checked when they open only</td>
+</tr>
+<tr>
+<td>refuses writes as the primary (<code dir="auto">default_transaction_read_only</code>, a managed service whose disk is full: <code dir="auto">25006</code>)</td>
+<td>the write fails as <code dir="auto">Unavailable</code>, reads go on; connecting again would reach the same server, so connections stay. They live at most <code dir="auto">max_lifetime_secs</code> (default 1800)</td>
+</tr>
+<tr>
+<td>runs out of connections or resources, or a statement passes <code dir="auto">statement_timeout</code></td>
+<td><code dir="auto">Unavailable</code></td>
+</tr>
+<tr>
+<td>does not answer (partition, frozen)</td>
+<td>a request waits for a connection at most <code dir="auto">acquire_timeout_secs</code> (default 5), then fails as <code dir="auto">Unavailable</code>; the invalidation listener notices the silence through heartbeats within 35 s; reads bypass the cache until it reconnects and flushes it</td>
+</tr>
+</tbody>
+</table>
+<p>Every API answers <code dir="auto">Unavailable</code> with <code dir="auto">503</code> and <code dir="auto">Retry-After: 5</code> (<code dir="auto">1</code> after a conflict):
+<code dir="auto">temporarily_unavailable</code> on the protocol endpoints, <code dir="auto">unavailable</code> problem details on the
+admin and account APIs. Readiness (<code dir="auto">/health/ready</code>) checks the storage, so a load balancer
+takes the instance out while the database is gone; liveness does not, so the orchestrator
+does not restart instances that cannot help it. Jobs log a failed round and try again at the
+next one; a job lease is not taken while the database is gone.</p>
+<p>Each session runs under server-side limits (<code dir="auto">storage.pool</code>): <code dir="auto">statement_timeout_secs</code> (60),
+<code dir="auto">lock_timeout_secs</code> (10, a lock wait beyond it is a retryable conflict) and
+<code dir="auto">idle_in_transaction_timeout_secs</code> (60, ends a session whose transaction waits between
+statements, releasing its locks). Server-side TCP keepalives let the database end the sessions
+of an instance that vanished.</p>
+<p>Requests are not retried by the server: a unit of work may have called other systems (an
+identity provider, a directory, a mail server) before the storage failed, and a commit that
+failed with its connection may have been applied, so retrying belongs to the client, which
+<code dir="auto">Retry-After</code> tells when. Single-use protections (authorization codes, refresh token rotation,
+DPoP and assertion replay checks) make such a retry fail instead of acting twice.</p>
+<p>The invalidation listener needs a session-level connection: through PgBouncer, use session
+pooling for it, or point the instances at PostgreSQL directly.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="client-addresses-behind-proxies">Client addresses behind proxies</h2><a class="sl-anchor-link" href="#client-addresses-behind-proxies"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Client addresses behind proxies”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">proxy-headers=forwarded|xforwarded</code>, <code dir="auto">proxy-trusted-addresses</code> (IPs and CIDRs)</td>
+<td><code dir="auto">http.proxies.header = "x_forwarded_for" | "forwarded"</code> (default <code dir="auto">x_forwarded_for</code>, what load balancers and ingress controllers send) and <code dir="auto">http.proxies.trusted</code> (CIDR networks, e.g. <code dir="auto">["10.0.0.0/8"]</code>); <code dir="auto">KC_HTTP__PROXIES__TRUSTED='["10.0.0.0/8"]'</code></td>
+</tr>
+<tr>
+<td><code dir="auto">X-Forwarded-Host</code>, <code dir="auto">X-Forwarded-Proto</code>, <code dir="auto">X-Forwarded-Port</code> shaping the request URL</td>
+<td>not read: issuers come from <code dir="auto">http.public_url</code> and the tenant’s domains, and the proxy passes the <code dir="auto">Host</code> header on unchanged (the default of nginx, HAProxy, Envoy, cloud load balancers)</td>
+</tr>
+<tr>
+<td><code dir="auto">X509ClientCertificateLookup</code> trusting its own header source</td>
+<td>the same <code dir="auto">http.proxies.trusted</code> decides whether certificate headers are believed</td>
+</tr>
+</tbody>
+</table>
+<p>A request’s client is resolved once, before any handler, and every place that records an address
+reads it: sessions, login and admin events, brute-force protection, the account API’s session
+list. The client is the TCP peer unless the peer is a trusted proxy. Then the forwarding header,
+all its fields as one list, is read from the right, the end each proxy appends to: the first hop
+that is no trusted proxy is the client. What a client writes into the header itself sits left
+of that hop and is not read, so a client claims no other address. When that hop is no
+address (<code dir="auto">unknown</code>, an obfuscated <code dir="auto">Forwarded</code> identifier, garbage), the client is unknown, not the
+proxy: counting every client of a proxy as one would let one of them lock the others
+out through brute-force protection. Every hop a trusted proxy makes the leftmost hop the client;
+no header leaves the proxy itself; more than 32 trusted hops leave the client unknown. Ports and
+quoted, bracketed IPv6 addresses (<code dir="auto">for="[2001:db8::7]:4711"</code>) are read.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="health-and-probes">Health and probes</h2><a class="sl-anchor-link" href="#health-and-probes"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Health and probes”</span></a></div>
+<p>Keycloak’s <code dir="auto">/health/ready</code> (Quarkus SmallRye Health) pings the database on every probe. Here a
+background monitor (<code dir="auto">health.interval_secs</code>, default 5 s) runs every check, each within 5 s, and
+publishes one report; the probes only read it, so a crowd of kubelets and load balancers never
+reaches the database and a slow database never makes a probe time out. The checks of a round run
+at once, the clock’s included, so a round takes 5 s at most even when every dependency hangs:
+liveness fails only when no round ended for three intervals and 5 s, never because the
+database is gone.</p>
+<p>Every check reports <code dir="auto">UP</code>, <code dir="auto">DEGRADED</code> or <code dir="auto">DOWN</code> and whether it gates readiness. Only faults of this
+instance gate readiness, because the load balancer can route around them:</p>
+<ul>
+<li><strong>storage</strong>: the instance reaches the storage;</li>
+<li><strong>serving</strong>: the instance is not draining; read on every probe, so <code dir="auto">SIGTERM</code> takes the instance
+out of rotation at once rather than at the next round;</li>
+<li><strong>extension checks</strong> (<code dir="auto">with_health_check</code>);</li>
+<li><strong>clock</strong>: the instance’s clock against the storage’s (<code dir="auto">SystemTransaction::clock</code>: PostgreSQL’s
+<code dir="auto">clock_timestamp()</code>, the process clock for the memory store), compared with the midpoint of
+two local readings; a skew beyond <code dir="auto">health.max_clock_skew_millis</code> (default 2000) is <code dir="auto">DOWN</code>,
+since the other instances would reject the tokens it issues and it would take or keep job
+leases at the wrong times.</li>
+</ul>
+<p>A problem of one tenant never gates readiness: it would take every instance out of the load
+balancer at once. Report-only checks are <code dir="auto">DEGRADED</code> and leave the instance in rotation:</p>
+<ul>
+<li><strong>cache</strong>: reads bypass the cache because invalidations are not heard (the cache stays correct
+but every read goes to the storage);</li>
+<li><strong>storage-pool</strong>: at least <code dir="auto">health.pool_saturation_percent</code> (default 90) of the connections are
+in use;</li>
+<li><strong>job:<name></strong>: a background job (purge, outbox, event outbox, federation sync, invalidations)
+ended while the instance is not shutting down;</li>
+<li><strong>event-outbox</strong>: the oldest event waited longer than <code dir="auto">health.outbox_lag_secs</code> (default 300) at
+the end of this instance’s last delivery round, or no round ended for three intervals of
+<code dir="auto">jobs.events.interval_secs</code> (sinks that hang, a job stuck in a round). Every instance delivers,
+so each reports what it sees;</li>
+<li><strong>components</strong> (with WebAssembly components only): since the last round, calls found every
+slot of the operator’s or the realms’ runtime taken, or at least
+<code dir="auto">health.component_failure_percent</code> (default 50) of the calls of the operator’s components
+failed; failures of realms’ components never count (m24-wasm-extensions.md).</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Endpoint</th>
+<th><code dir="auto">503</code> when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">/health/live</code></td>
+<td>the monitor stopped reporting for 3 intervals and a timeout; never because of a dependency, so an outage causes no restart storm</td>
+</tr>
+<tr>
+<td><code dir="auto">/health/started</code></td>
+<td>never: answering means the instance started</td>
+</tr>
+<tr>
+<td><code dir="auto">/health/ready</code></td>
+<td>a gating check is <code dir="auto">DOWN</code>, the instance drains, or the monitor has not reported yet</td>
+</tr>
+<tr>
+<td><code dir="auto">/health</code></td>
+<td>as <code dir="auto">/health/ready</code>, with the whole report</td>
+</tr>
+</tbody>
+</table>
+<p>The management port says why a check fails; with <code dir="auto">management.health_on_public_port</code> the public
+port answers the statuses and check names only.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="instances-that-stop">Instances that stop</h2><a class="sl-anchor-link" href="#instances-that-stop"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Instances that stop”</span></a></div>
+<p>Keycloak keeps logins in progress only in memory, in its distributed <code dir="auto">authenticationSessions</code>
+cache with at least two owners (<code dir="auto">CacheConfigurator.ensureMinimumOwners</code>), and routes a browser to
+the owner node through the <code dir="auto">AUTH_SESSION_ID</code> cookie (sticky sessions); a login is lost when both
+owners fail or the whole cluster restarts. Here an instance keeps nothing a login needs: the
+authentication session, the browser binding, user and SSO sessions, codes and refresh tokens are
+in the storage, and caches only hold what the storage has. No stickiness is needed.</p>
+<ul>
+<li><strong>Stopped gracefully</strong> (<code dir="auto">SIGTERM</code>: rolling update, scale-in, node drain): the instance fails
+readiness for <code dir="auto">shutdown.delay_secs</code> while it still serves, then finishes the requests in
+flight. Rolling updates and rollbacks under constant traffic answered every request (see
+“Deployment”).</li>
+<li><strong>Killed</strong> (crash, <code dir="auto">SIGKILL</code>, node loss): the requests in flight on it fail at the transport
+level, which load balancers retry for idempotent requests; everything else continues on the
+other instances. <code dir="auto">tests/integration/failover.rs</code> runs every step of a login on another
+instance, each with its own cache over one storage, the previous one dropped: the login page,
+the answer, the code exchange, single sign-on and a refresh.</li>
+<li><strong>Lost responses:</strong> when an instance committed a request but died before answering, the
+browser or client repeats it elsewhere. A repeated login answer shows the sign-in page again
+(the authentication session ended with the code), and signing in there completes the login; a
+repeated code exchange is refused with <code dir="auto">invalid_grant</code>, since a code is used once, and the
+client starts a new authorization.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="several-sites">Several sites</h2><a class="sl-anchor-link" href="#several-sites"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Several sites”</span></a></div>
+<p>Keycloak has two multi-site designs, both active-active over a synchronously replicated database
+that holds users, realms and sessions (the tested setup: Aurora PostgreSQL with a writer in one
+availability zone and a synchronous reader in another), with a load balancer in front of both
+sites that asks <code dir="auto">/lb-check</code> whether a site is available:</p>
+<ul>
+<li><strong>Multi-cluster (v1):</strong> each site also runs an external Infinispan cluster holding sessions,
+authentication sessions, login failures and action tokens, replicated to the other site (of
+them only sessions are also in the database), and carrying invalidations. A fencing function
+takes a site offline when that replication breaks, and bringing it back needs manual steps
+(taking the site online again, synchronizing the caches).</li>
+<li><strong>Multi-cluster v2:</strong> no external Infinispan. Cache invalidations go to the other clusters
+through an outbox table each cluster polls every 100 ms, and a request that changed realm data
+waits up to five polling intervals for the other clusters to consume the message. A cluster
+that lost its database connection clears its caches, and cached realm data expires after an
+hour. It requires a commit latency below 10 ms (5 ms suggested) and clocks within 10 s.</li>
+</ul>
+<p>keycloak-rs instances keep nothing a site would have to replicate, so several sites are one
+deployment spread over them: instances in every site, behind a load balancer that routes by
+their readiness, and one PostgreSQL primary with a synchronous standby in another site.</p>
+<ul>
+<li><strong>One address for the primary.</strong> Every instance connects to the primary through an address
+the failover manager moves: Patroni behind HAProxy or with a DNS callback, the <code dir="auto">-rw</code> service of
+CloudNativePG, the writer endpoint of Aurora or RDS. <code dir="auto">sqlx</code> takes one host (no
+<code dir="auto">target_session_attrs</code>); connections that land on a standby are refused (see “Database
+outages”), so a stale answer delays the instance instead of splitting reads from writes.</li>
+<li><strong>Invalidation across sites:</strong> <code dir="auto">LISTEN/NOTIFY</code> on the primary reaches the listeners of every
+site after the commit, in one round trip; nothing polls and no request waits for other sites.
+Lost notifications are covered as within one site (<a href="/Kikkuroku/migration/m2-cache/#several-instances">m2-cache.md</a>):
+pending scopes are sent again, reads bypass the cache while the listener is not connected, a
+listener that reconnects (also to a new primary) flushes its cache, and the time to live
+bounds the rest.</li>
+<li><strong>Latency.</strong> Each statement is a round trip to the primary, so the instances of the site
+without the primary pay the inter-site round trip for each. Requests answered from the cache
+(client credentials, introspection, UMA decisions) send none; a refresh sends 9 and a login
+request 16 (see “Session storage”), so 1 ms between the sites adds about 9 ms to a refresh. As
+for Keycloak, the commit latency with the synchronous standby has to stay low (under 10 ms).</li>
+<li><strong>Clocks</strong> in sync (NTP), as for job leases within a site.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>What happens</th>
+<th>Data lost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>an instance</td>
+<td>the load balancer stops sending it requests once readiness fails; the instances of both sites continue its logins, sessions and tokens (see “Instances that stop”)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>the primary</td>
+<td>the failover manager promotes the synchronous standby. Transactions on the dropped connections fail as <code dir="auto">Unavailable</code> (<code dir="auto">503</code>, <code dir="auto">Retry-After</code>); new connections are refused while the address still leads to a standby, and the pool reaches the new primary once the address moves; the listeners reconnect and flush their caches. Tested with a streaming standby behind an address that leads to it after the failover (<code dir="auto">kc-storage-postgres/tests/outages/standby.rs</code>)</td>
+<td>none: commits waited for the standby</td>
+</tr>
+<tr>
+<td>a site</td>
+<td>the load balancer sends every request to the other site’s instances; job leases held there expire, and an instance of the other site takes over within three rounds</td>
+<td>none</td>
+</tr>
+<tr>
+<td>the link between the sites</td>
+<td>instances that cannot reach the primary fail readiness and their work fails as <code dir="auto">Unavailable</code>, so the load balancer routes to the site that can. Which side keeps the primary is the failover manager’s decision (a quorum, Patroni’s distributed configuration store)</td>
+<td>none, see below</td>
+</tr>
+</tbody>
+</table>
+<p>PostgreSQL ends a commit’s wait for its synchronous standby when the statement times out, and
+then reports the commit as done, with a warning, although only the primary has it; a failover
+loses that commit. A primary cut off from its standby therefore must be demoted before
+<code dir="auto">storage.pool.statement_timeout_secs</code> (60 by default) passes: keep that timeout above the time the
+failover manager needs to demote an isolated primary (Patroni: <code dir="auto">ttl</code>, 30 s by default), whose
+shutdown ends the waiting sessions with an error instead.</p>
+<p>As in Keycloak, not supported:</p>
+<ul>
+<li><strong>Two writable databases</strong> (multi-primary, bidirectional logical replication): single-use
+entries, refresh token rotation and lockouts rely on one primary deciding who was first.</li>
+<li><strong>Asynchronous replication between sites:</strong> a failover would lose acknowledged writes, so a
+used code or a rotated refresh token would be accepted again and an ended session would come
+back.</li>
+<li><strong>Reading from replicas:</strong> a request reads its own writes and checks single-use entries in the
+primary’s snapshot; the cache keeps most reads off the database instead.</li>
+</ul>
+<p>Keycloak’s cross-site operations (taking a site offline in Infinispan, synchronizing the caches
+when it returns) have no counterpart: a site comes back by starting its instances. Request rates
+are per instance (decision 19), so a tenant’s rate adds up over the instances of every site.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="request-rates-per-tenant">Request rates per tenant</h2><a class="sl-anchor-link" href="#request-rates-per-tenant"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Request rates per tenant”</span></a></div>
+<p>Keycloak has no rate limits of its own: brute force detection locks users out, and
+<code dir="auto">http-max-queued-requests</code> refuses requests (503) once the server’s queue is full, for every
+realm alike. Here each tenant has its own budget, so one tenant’s traffic does not use up the
+others’.</p>
+<ul>
+<li><strong>Classes:</strong> <code dir="auto">realm</code> (protocol endpoints, logins, the account API of its realms) and <code dir="auto">admin</code>
+(its admin API), each a rate with a burst: up to <code dir="auto">burst</code> requests at once, refilled at
+<code dir="auto">per_second</code>.</li>
+<li><strong>Where the limit comes from:</strong> the tenant’s own <code dir="auto">limits</code>, which operators set through the
+admin API (<code dir="auto">PUT /admin/v1/tenants/{tenant}</code>: <code dir="auto">{"realmRequests": {"perSecond": 50, "burst": 100}}</code>, or <code dir="auto">"unlimited"</code>), else the server’s <code dir="auto">limits.realm_requests</code> and
+<code dir="auto">limits.admin_requests</code>, else none. A tenant’s admins cannot change their own limits.</li>
+<li><strong>Changes apply at once:</strong> the limits are part of the stored tenant; an update reaches every
+instance through the cache’s invalidations and applies with the tenant’s next request, without
+a restart. The server’s defaults change with the configuration (a rolling update).</li>
+<li><strong>Per instance</strong> (decision 19): each instance keeps its own buckets (GCRA, one atomic value per
+tenant and class, dropped after ten idle minutes), so a tenant gets up to the rate times the
+number of instances behind the load balancer; set the per-instance share. No shared state is
+touched per request. Brute force protection, shared in the storage, stays what protects
+accounts.</li>
+<li><strong>Refused requests</strong> get <code dir="auto">429 Too Many Requests</code> with <code dir="auto">Retry-After</code> (whole seconds until the
+bucket admits one again) and <code dir="auto">{"error": "temporarily_unavailable"}</code>; requests for unknown
+tenants pass on and are answered as such. <code dir="auto">kc_requests_limited_total{class}</code> counts refusals.</li>
+<li><strong>Admin requests count once answered,</strong> so anonymous traffic cannot keep a tenant’s admins
+out: a request goes on while the tenant’s <code dir="auto">admin</code> bucket has room and is then taken from it,
+unless it was not authenticated (<code dir="auto">401</code>). Those are counted per client address at the same
+rate instead, and beyond it their <code dir="auto">401</code> becomes a <code dir="auto">429</code>. An address never holds up an
+authenticated request, since many clients may share one (a proxy not configured as trusted).
+Requests answered at once may pass the rate by the few that run together.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="quotas-per-tenant">Quotas per tenant</h2><a class="sl-anchor-link" href="#quotas-per-tenant"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Quotas per tenant”</span></a></div>
+<p>Keycloak has no quotas; its <code dir="auto">Max Clients</code> registration policy caps only the clients of one realm
+that dynamic registration may create. Here operators cap what a whole tenant holds.</p>
+<ul>
+<li><strong>What counts:</strong> realms; clients across the tenant’s realms, the realms’ built-in clients
+included; users across its realms, service accounts not counted; installed components
+(<code dir="auto">extensions</code>) and the bytes of stored component modules (<code dir="auto">extension_module_bytes</code>) across
+its realms (m24-wasm-extensions.md).</li>
+<li><strong>Where the quota comes from:</strong> the tenant’s own <code dir="auto">limits</code> (<code dir="auto">{"realms": 5, "clients": 200, "users": 10000}</code>, each also <code dir="auto">"unlimited"</code>), else the server’s <code dir="auto">limits.realms</code>,
+<code dir="auto">limits.clients</code> and <code dir="auto">limits.users</code> (<code dir="auto">KC_LIMITS__USERS=10000</code>), else none. Like the request
+rates, a change applies with the tenant’s next request on every instance.</li>
+<li><strong>Checked wherever something is created:</strong>
+<ul>
+<li>admin API: creating a realm, a client, a user or a component installation, or uploading a
+module the realm does not store yet, answers <code dir="auto">409</code> with the code <code dir="auto">error-quota-reached</code>;</li>
+<li>imports: a new realm counts against the realm quota, and the clients and users an import
+would create count before anything is written, on dry runs too. Imports of whole tenants and
+the command line’s imports use the tenant’s limits and the server’s defaults;</li>
+<li>dynamic client registration: <code dir="auto">403</code> with <code dir="auto">insufficient_scope</code>, the answer of the realm’s
+registration policies;</li>
+<li>self-registration: the form reports <code dir="auto">registrationNotAllowed</code> on the username;</li>
+<li>first broker login: an error page with <code dir="auto">registrationNotAllowed</code>; each answer to it checks
+again, so a raised quota lets the user through.</li>
+</ul>
+</li>
+<li><strong>Not refused:</strong> service accounts of new clients; the built-in clients of a new realm (creating
+a realm checks only the realm quota, so they can take the client count past its quota, after
+which new clients are refused); users a federation imports from its directory, which decides
+who exists; provisioning a tenant with its admin realm and first administrator.</li>
+<li><strong>Counted in turn:</strong> the creating transaction guards the quota before counting
+(<code dir="auto">TenantTransaction::guard</code>, a row of <code dir="auto">transaction_guards</code> it updates). A tenant’s creations
+under one quota thus commit one at a time, on every instance: a concurrent one fails with a
+retryable conflict (409 in the admin API, 503 with <code dir="auto">Retry-After</code> in registrations) instead of
+passing the quota, and its retry counts what the first created. Kinds without a quota are not
+guarded. Lowering a quota below what a tenant holds deletes nothing; it refuses new creations.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="upgrades-without-downtime">Upgrades without downtime</h2><a class="sl-anchor-link" href="#upgrades-without-downtime"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Upgrades without downtime”</span></a></div>
+<p>Keycloak upgrades stop the cluster (or need a blue-green setup) because a new version’s
+database changes and caches do not run side by side with the old one. Here a rolling update
+runs two releases at once: the old instances keep serving while new ones start.</p>
+<ul>
+<li><strong>Expand and contract.</strong> A release’s migrations leave the schema usable by the previous
+release: they add tables, nullable columns or columns with defaults, indexes and functions.
+Dropping, renaming or reshaping what the previous release uses waits for a later release, in a
+migration named <code dir="auto">*_contract.sql</code>. <code dir="auto">tests/migrations/policy.rs</code> refuses breaking statements in
+any other migration from <code dir="auto">0029</code> on. Stored JSON (settings, notes, sessions) follows the same
+rule: a release reads what the previous one wrote. An index on a large table is built with
+<code dir="auto">CREATE INDEX CONCURRENTLY</code> in a migration of its own that starts with <code dir="auto">-- no-transaction</code>;
+a plain <code dir="auto">CREATE INDEX</code> blocks writes to the table while it builds.</li>
+<li><strong>Older builds tolerate newer migrations.</strong> An old instance restarted mid-update starts on the
+schema the new release expanded; <code dir="auto">sqlx</code> refused that before.</li>
+<li><strong>One migrator at a time.</strong> Migrations run under <code dir="auto">sqlx</code>’s advisory lock; instances starting at
+once wait for each other.</li>
+<li><strong><code dir="auto">storage.migrations</code>:</strong> <code dir="auto">apply</code> (default) migrates at startup; <code dir="auto">verify</code> changes nothing and
+waits, as for an unreachable database (up to <code dir="auto">storage.pool.startup_timeout_secs</code>), until every
+migration of the build is applied (<code dir="auto">kc-server migrate</code> ran); a migration applied with other
+contents stops it at once. <code dir="auto">kc-server migrate</code> applies the migrations and exits; it needs the
+database URL only, not the cache or the key encryption keys.</li>
+</ul>
+<p>Kubernetes: a Job runs <code dir="auto">kc-server migrate</code> with the new image, applied together with the
+Deployment; its pods run with <code dir="auto">storage.migrations = "verify"</code>, wait for the Job, and roll one at
+a time (<code dir="auto">maxUnavailable: 0</code>). Readiness admits a new pod once its storage answers; an old pod that
+receives <code dir="auto">SIGTERM</code> fails readiness for <code dir="auto">shutdown.delay_secs</code> while it still serves, so the load
+balancer stops sending it requests, then finishes those in flight within <code dir="auto">shutdown.timeout_secs</code>.</p>
+<p>VMs: run <code dir="auto">kc-server migrate</code> once with the new binary, then replace the instances behind the load
+balancer one at a time with the same draining on <code dir="auto">SIGTERM</code> (systemd’s <code dir="auto">KillSignal=SIGTERM</code>, a
+<code dir="auto">TimeoutStopSec</code> above both settings).</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="deployment">Deployment</h2><a class="sl-anchor-link" href="#deployment"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Deployment”</span></a></div>
+<p>Keycloak ships a Quarkus distribution (<code dir="auto">kc.sh build</code> bakes build options into the image) and an
+operator; its instances form an Infinispan cluster that needs discovery (JGroups <code dir="auto">DNS_PING</code> over
+a headless service, or <code dir="auto">JDBC_PING</code>) and, across sites, external Infinispan. Instances here share
+nothing but the database, so a plain Deployment or a group of VMs behind a load balancer is the
+whole setup; there is no build step, no discovery and no operator. <code dir="auto">deploy/README.md</code> is the
+operator’s guide.</p>
+<ul>
+<li><strong>Image</strong> (<code dir="auto">deploy/docker/Dockerfile</code>): <code dir="auto">kc-server</code> as a static binary (musl, mimalloc as
+allocator) on <code dir="auto">gcr.io/distroless/static-debian13:nonroot</code>: no libc, no shell or package
+manager, CA certificates and time zones only; user 65532, entry point <code dir="auto">kc-server</code> with
+<code dir="auto">serve</code>. Ports 8080 (public) and 9000 (management: health, metrics). Built for <code dir="auto">linux/amd64</code>
+and <code dir="auto">linux/arm64</code> by cross-compiling on the build platform with zig as C compiler and linker,
+with <code dir="auto">cargo auditable</code> embedding the dependency list in the binary, so <code dir="auto">--sbom=true</code>
+(BuildKit’s SPDX scanner) lists the crates and scanners find vulnerable crates in the image.
+Base images and zig are pinned by digest and checksum. The server writes nothing to disk, so
+the root file system is read-only.</li>
+<li><strong>Kubernetes</strong> (<code dir="auto">deploy/helm/kikkuroku</code>): a Helm chart with the Deployment, services for the
+public and the management port, PodDisruptionBudget, HorizontalPodAutoscaler, a service
+account without a token, the configuration file as a ConfigMap rendered from <code dir="auto">config</code> (JSON,
+which keeps Helm’s numbers integers), the secret (or an existing one), and optional Ingress,
+Gateway API <code dir="auto">HTTPRoute</code>, <code dir="auto">ServiceMonitor</code> and <code dir="auto">NetworkPolicy</code>; <code dir="auto">values.schema.json</code> rejects
+unknown keys and wrong types. Pods run as non-root with a read-only root file system, no
+capabilities, the runtime’s seccomp profile and no service account token (the restricted Pod
+Security Standard); they spread over zones and nodes, and roll when the configuration or the
+secret changes. Startup probe on <code dir="auto">/health/started</code> (covering the wait for the database and its
+migrations), liveness on <code dir="auto">/health/live</code>, readiness on <code dir="auto">/health/ready</code>, all on the management
+port. Migrations run in a plain Job named after its contents, not in a Helm hook: hooks
+need the secret before the release exists and GitOps tools render them differently; a job per
+content works with <code dir="auto">helm upgrade</code>, Argo CD and Flux alike, and new pods wait for it.</li>
+<li><strong>VMs</strong> (<code dir="auto">deploy/systemd</code>): <code dir="auto">kikkuroku.service</code> and <code dir="auto">kikkuroku-migrate.service</code> read the
+secrets as systemd credentials (<code dir="auto">LoadCredential</code>, <code dir="auto">file:%d/...</code>) and run as a dynamic user in a
+sandbox (<code dir="auto">systemd-analyze security</code>: 1.1, “OK”): read-only system, no capabilities, private
+devices, users and <code dir="auto">/tmp</code>, <code dir="auto">@system-service</code> system calls, no writable executable memory.</li>
+<li><strong>Connections:</strong> each instance opens up to <code dir="auto">storage.pool.max_connections</code> connections (40 by
+default) and one more to listen for invalidations, so replicas × (<code dir="auto">max_connections</code> + 1)
+has to stay below the database’s <code dir="auto">max_connections</code>. The Helm chart sizes the pool itself
+from <code dir="auto">database.maxConnections</code> (default 100): an equal share for every pod that may run at
+once - <code dir="auto">maxReplicas</code> (or <code dir="auto">replicaCount</code>), the extra pod of a rolling update and the migration
+job - 9 connections per pod with the chart’s defaults; <code dir="auto">config.storage.pool.max_connections</code>
+overrides it. <code dir="auto">LISTEN</code> and the session settings need session pooling: behind
+PgBouncer, use session mode or connect directly.</li>
+<li>Dependency checks, remediation timeframes and the CycloneDX SBOM per release: <code dir="auto">docs/supply-chain.md</code>. Signed images come with release automation.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="load-tests">Load tests</h2><a class="sl-anchor-link" href="#load-tests"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Load tests”</span></a></div>
+<p>Keycloak measures itself with a separate project (keycloak-benchmark: Gatling scenarios, a
+dataset provider installed into the server to create realms, clients and users, and Grafana
+dashboards). Here the load tests are the <code dir="auto">load/</code> workspace, outside the server’s workspace so
+goose and its dependencies stay out of the server’s lock file:</p>
+<ul>
+<li><strong>Seeding through the import:</strong> <code dir="auto">kc-load-seed</code> writes one realm document per tenant (realm
+<code dir="auto">main</code> with a confidential service that is also a resource server, a public app signing users
+in through the headless API, an admin service whose service account may search users, and the
+users) and <code dir="auto">kc-server import --strategy skip</code> loads them, so a test database is reproducible
+with the server’s own tools and no plug-in.</li>
+<li><strong>Tenant mixes:</strong> <code dir="auto">KC_LOAD_TENANTS</code> tenants with <code dir="auto">KC_LOAD_USERS</code> users each; each load test
+user plays one tenant and user, spread over all of them. Many small tenants and few large ones
+are the same workload with a different spread.</li>
+<li><strong>Scenarios</strong> (goose weights in brackets): client credentials (3), introspection (3), UMA
+decisions (2), refresh (2), browser-less login - headless start, credentials and the code
+exchange with PKCE (1), and admin user search (1). Requests are named per step, so the report
+separates the login’s password check from its code exchange.</li>
+<li><strong>Thresholds:</strong> a run fails (exit code 1) when a request’s p95 exceeds <code dir="auto">KC_LOAD_P95_MS</code>
+(default 250) or its failure ratio exceeds <code dir="auto">KC_LOAD_ERROR_RATE</code> (default 0.01).</li>
+<li><strong>Results:</strong> <code dir="auto">KC_LOAD_RESULTS</code> names a directory for <code dir="auto">summary.json</code> and <code dir="auto">requests.csv</code> (one
+row per request, naming the tenant mix, so the rows of several runs concatenate into one
+table); <code dir="auto">--report-file</code> adds goose’s HTML report. <code dir="auto">load/run.sh</code> seeds, serves the release
+build and runs the test in one go.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="first-measurements">First measurements</h3><a class="sl-anchor-link" href="#first-measurements"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “First measurements”</span></a></div>
+<p>One workstation ran server, database and load generator, so absolute numbers are bound to the
+host; the shapes hold:</p>
+<ul>
+<li>The two mixes (40 tenants × 25 users, 4 × 250) perform alike, per request and in total:
+tenant layout does not change the cost of a request.</li>
+<li>With 50 users every request kind answers in about the same time, so the closed loop is bound
+by CPU, not by a slow step. Run alone, a token request costs 2-4 ms of CPU in the server and
+3-4 ms in PostgreSQL, although every statement averages far below 0.1 ms: the database’s
+cost is the number of round trips.</li>
+<li>A request runs 20-30 statements in three transactions. Two of them are system transactions
+answered from the cache (<code dir="auto">BEGIN</code>, <code dir="auto">set_config</code>, <code dir="auto">ROLLBACK</code>); tenant resolution opens one. The
+cached role and group lookups query the database for the ids they did not find even when
+they found all of them (an empty <code dir="auto">IN</code> becomes <code dir="auto">1 = 2</code>): 5 of a client credentials request’s
+20 statements are such lookups.</li>
+<li>A login’s password check (Argon2id) is most of its CPU: a request of the login scenario
+(start, credentials, code exchange) costs about 15 ms of the server’s CPU on average, a token
+request 2-4 ms.</li>
+<li>No index is missing: the statements filter by primary keys or index prefixes. The only
+sequential scans read tables of under a hundred rows (role mappings, realms, authentication
+sessions), where PostgreSQL prefers them to the index. One plan was wrong, though: looking up
+a client session by its primary key read every session of the client (below).</li>
+<li>The admin API’s user search matches substrings and so reads every user of the realm (as
+Keycloak’s <code dir="auto">LIKE '%…%'</code> does): about 0.8 ms with 250 users. Realms with very many users would
+need a trigram index and a search written as <code dir="auto">LIKE</code>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="fixes">Fixes</h3><a class="sl-anchor-link" href="#fixes"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Fixes”</span></a></div>
+<ul>
+<li><strong>No lookups of empty id sets:</strong> the cached role and group lookups load only the ids the
+cache does not hold, and none when it holds all of them; the PostgreSQL repositories answer
+an empty id set without a query.</li>
+<li><strong>The tenant is resolved once per request:</strong> the rate limiter resolves the request’s tenant
+anyway and leaves it with the request (<code dir="auto">ResolvedTenant</code>, together with the address it was
+resolved for); the protocol endpoints, the admin API and the account API take it from there
+and resolve it themselves only when it is missing.</li>
+<li><strong>Client sessions by their key:</strong> a realm’s client sessions belong to few clients, and the
+tenant, realm and client columns depend on each other. The planner multiplied their
+selectivities, expected one row behind the client index and, with generic plans of prepared
+statements, read every session of the client to find one. Dependency statistics on those
+columns (<code dir="auto">CREATE STATISTICS … (dependencies)</code>, migration 0031) make it use the primary key.</li>
+</ul>
+<p>Run alone on the same host, client credentials went from 20 to 12 statements and from 3 to 2
+transactions per request, and PostgreSQL’s CPU per token request fell by about two thirds.
+Throughput rose by 67-104 % for client credentials (1,238 → 2,358 requests per second),
+introspection (1,344 → 2,746), UMA decisions and admin search, by 47 % for refresh and by 8 % for
+logins, which Argon2 bounds. The mixed workload went from about 1,090 to 1,700 requests per
+second with either tenant mix. kc-server now spends more CPU per request than the database.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="against-keycloak">Against Keycloak</h3><a class="sl-anchor-link" href="#against-keycloak"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Against Keycloak”</span></a></div>
+<p>These numbers were measured before the changes under <a href="#closing-the-gap">Closing the gap</a>:
+users and revocations were not cached yet, transactions opened on <code dir="auto">begin</code>, and the pool held
+10 connections by default (40 now).</p>
+<p><code dir="auto">load/keycloak.sh</code> runs the same scenarios against Keycloak (26.8.2 by default; the numbers below
+were measured with 26.8.1) in a container: one realm per
+tenant with the same clients, service accounts and users, imported with <code dir="auto">--import-realm</code>, on the
+same PostgreSQL and host, after a 60-second warm-up of the JIT. Keycloak signs users in through
+its login form (the page, the credentials, the redirect with the code), keycloak-rs through the
+headless API; the client keeps no cookies, so every Keycloak login checks the password.</p>
+<p>Each scenario alone, 50 users, requests per second (keycloak-rs with its default pool of 10
+connections and with 50; Keycloak’s default is 100):</p>
+<table>
+<thead>
+<tr>
+<th>scenario</th>
+<th>Keycloak</th>
+<th>keycloak-rs, pool 10</th>
+<th>keycloak-rs, pool 50</th>
+<th>statements per request, Keycloak / keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>client credentials</td>
+<td>3,170</td>
+<td>2,306</td>
+<td>2,677</td>
+<td>2.1 / 11.5</td>
+</tr>
+<tr>
+<td>introspection</td>
+<td>6,985</td>
+<td>2,746</td>
+<td>3,279</td>
+<td>2.1 / 12.5</td>
+</tr>
+<tr>
+<td>UMA decision</td>
+<td>2,582</td>
+<td>2,142</td>
+<td>2,556</td>
+<td>3.3 / 16.7</td>
+</tr>
+<tr>
+<td>refresh</td>
+<td>2,009</td>
+<td>1,218</td>
+<td>1,446</td>
+<td>0.2 / 20.7</td>
+</tr>
+<tr>
+<td>admin user search</td>
+<td>4,861</td>
+<td>1,742</td>
+<td>2,205</td>
+<td>3.1 / 20.8</td>
+</tr>
+<tr>
+<td>login (3 requests)</td>
+<td>461</td>
+<td>477</td>
+<td>508</td>
+<td>3.2 / 26.0</td>
+</tr>
+</tbody>
+</table>
+<p>The mixed workload: Keycloak about 2,900-3,000 requests per second, keycloak-rs 2,200 with 50
+connections and 1,700 with 10, with either tenant mix and no failures.</p>
+<ul>
+<li>Keycloak caches users, their role and group mappings and revoked tokens in Infinispan besides
+the configuration, and goes to the database only for what it misses there: PostgreSQL spends
+0.03-0.6 ms of CPU per request for it, 1-3.5 ms for keycloak-rs, which reads users, mappings
+and revocations on every request and binds each transaction to its tenant.</li>
+<li>keycloak-rs spends less CPU of its own: client credentials 2.2 against 3.3 ms, UMA decisions
+1.4 against 3.7 ms, refresh 4.0 against 5.9 ms, a login request 18 against 25 ms; the p95 of
+the password step under the mixed workload is 87 against 167 ms.</li>
+<li>A request holds its transaction from the first to the last step, so the pool bounds the
+requests in flight: with 50 concurrent users, 50 connections serve 6-27 % more per scenario
+and 30 % more mixed than the default 10.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="closing-the-gap">Closing the gap</h3><a class="sl-anchor-link" href="#closing-the-gap"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Closing the gap”</span></a></div>
+<p>What Keycloak skipped and keycloak-rs did on every request:</p>
+<ul>
+<li><strong>Transactions open on their first miss.</strong> <code dir="auto">Store::begin</code> and <code dir="auto">begin_system</code> take no connection;
+the PostgreSQL backend opens the transaction (and binds it to its tenant) when the first
+operation runs, so a request answered from the cache sends nothing to the database. A
+missing tenant fails that first operation with <code dir="auto">NotFound</code>.</li>
+<li><strong>Users are cached.</strong> Users by id, by username and as service accounts, their role mappings,
+group and organization memberships live in the cache under a scope of their own,
+<code dir="auto">Users(tenant, realm)</code>, below the realm’s: a user write invalidates the realm’s users, a
+configuration write (deleting a role or a group cascades into the mappings) invalidates both.
+Lists of a container’s roles and the resource servers’ scopes, resources, permissions and
+policies are cached with the realm’s configuration.</li>
+<li><strong>Revocations are cached as absences.</strong> A token found not revoked stays so until a revocation
+in its realm bumps <code dir="auto">Revocations(tenant, realm)</code>; revoked tokens are always looked up.</li>
+<li><strong>A refresh writes its user session only when the expiry moved</strong> by a minute, or by a quarter
+of the time left, whichever is less; the tokens carry the refreshed values either way. The
+stored idle expiry lags by less than that step (Keycloak defers these writes and adds a
+two-minute window to its idle timeouts). Client sessions are written on every refresh, as
+refresh token rotation needs them.</li>
+<li><strong>The pool holds 40 connections by default</strong> (Keycloak: 100); two instances and their
+listeners still fit PostgreSQL’s default of 100 connections.</li>
+<li>Foreign keys of mappings, memberships, consents and authentication sessions have indexes, as
+Keycloak’s <code dir="auto">IDX_*</code> do; client sessions have dependency statistics (migration 0031).</li>
+</ul>
+<p>Each scenario alone, 50 users, defaults of both servers, requests per second:</p>
+<table>
+<thead>
+<tr>
+<th>scenario</th>
+<th>Keycloak 26.8.1</th>
+<th>keycloak-rs</th>
+<th>statements per request, Keycloak / keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>client credentials</td>
+<td>3,170</td>
+<td>7,773</td>
+<td>2.1 / 0</td>
+</tr>
+<tr>
+<td>introspection</td>
+<td>6,985</td>
+<td>29,615</td>
+<td>2.1 / 0</td>
+</tr>
+<tr>
+<td>UMA decision</td>
+<td>2,582</td>
+<td>33,733</td>
+<td>3.3 / 0</td>
+</tr>
+<tr>
+<td>admin user search</td>
+<td>4,861</td>
+<td>6,150</td>
+<td>3.1 / 5.2</td>
+</tr>
+<tr>
+<td>refresh</td>
+<td>2,009</td>
+<td>2,274</td>
+<td>0.2 / 9.3</td>
+</tr>
+<tr>
+<td>login (3 requests)</td>
+<td>461</td>
+<td>538</td>
+<td>3.2 / 21.1</td>
+</tr>
+</tbody>
+</table>
+<p>The mixed workload: about 12,300 requests per second with 40 tenants of 25 users and 11,800
+with 4 tenants of 250, against Keycloak’s 2,900 and 3,000; no failures.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="session-storage">Session storage</h2><a class="sl-anchor-link" href="#session-storage"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Session storage”</span></a></div>
+<p>Keycloak kept sessions in Infinispan only until version 25; since 26 they are persisted in the
+database by default, while Infinispan holds them in memory and collects their refresh times to
+write them in batches (Keycloak’s refresh above sends 0.2 statements). On PostgreSQL it commits
+session and event writes with <code dir="auto">synchronous_commit</code> off (<code dir="auto">async-commit</code>, on by default), so a
+crash or a failover may lose the last fraction of a second of them. Here user sessions, client
+sessions, authentication sessions, single-use entries and login failures are rows in PostgreSQL,
+written in the request’s transaction and committed durably.</p>
+<p>Measured on the code above (decision 2), each scenario alone, 50 users, 40 tenants of 25 users,
+30 seconds, on the same host as before:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>refresh</th>
+<th>login request (3 per login)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>requests per second</td>
+<td>2,436</td>
+<td>517</td>
+</tr>
+<tr>
+<td>CPU per request, kc-server / PostgreSQL</td>
+<td>2.97 / 0.93 ms</td>
+<td>18.1 / 2.8 ms</td>
+</tr>
+<tr>
+<td>CPU per request, Keycloak / its PostgreSQL</td>
+<td>5.87 / 0.03 ms</td>
+<td>25.3 / 0.58 ms</td>
+</tr>
+<tr>
+<td>round trips to PostgreSQL per request, of them on session tables</td>
+<td>9.2, 3.1</td>
+<td>16.1, 5.1</td>
+</tr>
+<tr>
+<td>PostgreSQL execution time per request, of it on session tables</td>
+<td>0.36 ms, 0.30 ms (82 %)</td>
+<td>1.53 ms, 1.13 ms (74 %)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The database is not what runs out.</strong> PostgreSQL spends a third (refresh) to a sixth (login)
+of the CPU an instance spends on the same request. Instances scale out and the database up, so
+a database core keeps up with three to six instance cores of session work: about 1,000
+refreshes per second per database core. Keycloak’s sizing guide budgets 0.35 to 0.7 vCPU of
+its database per 100 logins, logouts and refreshes per second; here 100 refreshes per second
+take 0.09 database vCPU and 100 login requests 0.28.</li>
+<li><strong>Overall cheaper than Keycloak:</strong> a refresh costs 3.9 ms of CPU on both sides together
+against Keycloak’s 5.9 ms, a login request 20.9 ms against 25.9 ms; Keycloak moves the cost
+into its instances.</li>
+<li><strong>What a session store would save</strong> is at most the database’s share: session tables are most
+of its time per request, while BEGIN, the tenant binding, savepoints and COMMIT would remain
+for the rest of the transaction or move to the other store’s round trips.</li>
+</ul>
+<p>Decided: sessions stay in PostgreSQL; no Redis or Valkey backend for 1.0.</p>
+<ul>
+<li><strong>Failover loses nothing.</strong> Redis and Valkey replicate asynchronously (<code dir="auto">WAIT</code> makes a write
+wait for replicas, but a failover may still promote one that missed it), so a failover loses
+acknowledged writes: a used authorization code or a rotated refresh token is accepted again,
+an ended session or a lockout disappears. A synchronous PostgreSQL standby loses no commit.
+Keycloak’s asynchronous session commits have the same weakness, so every session write here
+commits durably.</li>
+<li><strong>One transaction.</strong> A login commits the session, its authorization code (a single-use entry),
+the login event, the events queued for sinks and the e-mails together; two stores would need a
+protocol between them for the case where one commits and the other does not.</li>
+<li><strong>One stateful service</strong> to run highly available, back up and size, where the measurements
+ask for no second one.</li>
+</ul>
+<p>When the database’s CPU rather than the instances’ bounds a deployment’s session load, the
+first step is fewer round trips per session write within the same contract (a refresh spends 4
+of its 9 on BEGIN, the tenant binding and COMMIT, 2 on the savepoint around its write); a
+separate backend can still implement the session repositories behind the same traits.</p>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/Kikkuroku/migration/m20-authorization/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M20 - Authorization Services</span></span></a><a href="/Kikkuroku/migration/m23-keycloak-compat/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M23 - Keycloak compatibility profile</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

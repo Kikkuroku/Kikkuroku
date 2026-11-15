@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["AccountErrorKind","AccountRole"],"fn":["openapi","router"],"mod":["device","representation","vocabulary"],"struct":["AccountError","AccountState","FieldErrorRepresentation"],"trait":["Realms"]};

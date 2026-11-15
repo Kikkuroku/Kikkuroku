@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Escaping","Undefined"],"fn":["environment","fill","language"],"struct":["Catalog","CatalogError"]};

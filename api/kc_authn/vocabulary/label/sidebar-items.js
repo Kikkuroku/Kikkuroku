@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["OTP","PASSKEY","PASSWORD","RECOVERY_CODE","SECURITY_KEY"]};

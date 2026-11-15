@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["FAILURE"],"struct":["FailingSender","RecordingSender"]};

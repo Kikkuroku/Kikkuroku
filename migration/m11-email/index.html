@@ -1,0 +1,615 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>M11 - e-mail, registration and credential recovery | Kikkuroku</title><link rel="canonical" href="https://andrzej-swietek.github.io/Kikkuroku/migration/m11-email/"/><link rel="sitemap" href="/Kikkuroku/sitemap-index.xml"/><link rel="shortcut icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.8"/><meta property="og:title" content="M11 - e-mail, registration and credential recovery"/><meta property="og:type" content="article"/><meta property="og:url" content="https://andrzej-swietek.github.io/Kikkuroku/migration/m11-email/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><meta property="og:site_name" content="Kikkuroku"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><script type="module" src="/Kikkuroku/_astro/Head.astro_astro_type_script_index_0_lang.DqhUTllb.js"></script><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/Kikkuroku/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/Kikkuroku/_astro/middleware.DwfTgfJl.css"><style>@layer starlight.components{svg:where(.astro-hkc32dio){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/Kikkuroku/_astro/page.cNngjUgL.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/Kikkuroku/" class="site-title sl-flex astro-6rvad3va"><img class="light:sl-hidden print:hidden astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-dark.jMjs3qNj.svg" width="112" height="100"><img class="dark:sl-hidden print:block astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-light.MaDf4CJy.svg" width="112" height="100"><span class="astro-6rvad3va" translate="no">Kikkuroku</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none;"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/Kikkuroku/_astro/Search.astro_astro_type_script_index_0_lang.Dphmlcis.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="0uil6w8" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start here</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/overview/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/concepts/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Concepts</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Set up</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/features/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Feature flags</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration reference</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">How it works</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">How a login works</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/data-and-caching/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Where data lives</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Running Kikkuroku</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/authentication/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/sessions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sessions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/connections/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connections</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/logging/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Logging</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/cryptography/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Cryptography</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/data-protection/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data protection</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Customize</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/login-pages/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Login pages and themes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extensions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extension-examples/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extension examples</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Writing extensions</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Applications</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migrating-applications/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moving applications from Keycloak</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Project</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Stability policy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Differences to Keycloak</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-domain-model/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Domain model</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-realm-bootstrap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Realm bootstrap</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-storage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Storage</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-cache/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - Cache</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-postgres/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - PostgreSQL</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m3-crypto/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M3 - Crypto &amp; keys</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m4-server/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M4 - Runtime &amp; server</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m5-sessions-events/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M5 - Sessions, state &amp; events</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m6-oidc/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M6 - OAuth 2.1 / OpenID Connect</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-authenticators/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Authenticators and conditions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Browser login</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-logout/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Logout</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-step-up/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Step-up and levels of authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-user-profile/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - User profile validation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m8-admin-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M8 - Admin API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m9-export-import/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M9 - Export / import</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m10-observability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M10 - Observability &amp; operations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m11-email/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M11 - E-mail, registration and credential recovery</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m12-account-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M12 - Account API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m13-webauthn/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M13 - WebAuthn, passkeys and recovery codes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m14-brokering/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M14 - Identity brokering</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m15-organizations/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M15 - Organizations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m16-user-profile-ldap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M16 - User profile &amp; LDAP federation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m17-registration-policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M17 - Client registration, client policies &amp; FAPI 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m18-grants/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M18 - Additional grants</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m19-saml/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M19 - SAML 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m20-authorization/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M20 - Authorization Services</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m21-ha/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M21 - Several instances</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m23-keycloak-compat/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M23 - Keycloak compatibility profile</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m24-wasm-extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M24 - Extensions as WebAssembly components</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Reference</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API reference</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#e-mail-kc-email" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">E-mail (kc-email)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#action-tokens-kc_loginaction" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Action tokens (kc_login::action)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#verify-e-mail-kc_authnrequired_actionverifyemail" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Verify e-mail (kc_authn::required_action::VerifyEmail)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#update-e-mail-kc_authnrequired_actionupdateemail" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Update e-mail (kc_authn::required_action::UpdateEmail)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#credential-reset-kc_authnbuiltinreset" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Credential reset (kc_authn::builtin::reset)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#registration-kc_authnbuiltinregistration" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Registration (kc_authn::builtin::registration)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#bot-protection-kc_authnhuman" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Bot protection (kc_authn::human)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#flows-of-a-login-kc_loginloginflow" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Flows of a login (kc_login::LoginFlow)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#sending-kc-server" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Sending (kc-server)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#outbox-decision-11" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Outbox (decision 11)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#pages-kc-theme" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Pages (kc-theme)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#event-e-mails-kc-server" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Event e-mails (kc-server)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#admin-api" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Admin API</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-done-yet" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not done yet</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#e-mail-kc-email" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">E-mail (kc-email)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#action-tokens-kc_loginaction" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Action tokens (kc_login::action)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#verify-e-mail-kc_authnrequired_actionverifyemail" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Verify e-mail (kc_authn::required_action::VerifyEmail)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#update-e-mail-kc_authnrequired_actionupdateemail" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Update e-mail (kc_authn::required_action::UpdateEmail)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#credential-reset-kc_authnbuiltinreset" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Credential reset (kc_authn::builtin::reset)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#registration-kc_authnbuiltinregistration" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Registration (kc_authn::builtin::registration)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#bot-protection-kc_authnhuman" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Bot protection (kc_authn::human)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#flows-of-a-login-kc_loginloginflow" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Flows of a login (kc_login::LoginFlow)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#sending-kc-server" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Sending (kc-server)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#outbox-decision-11" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Outbox (decision 11)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#pages-kc-theme" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Pages (kc-theme)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#event-e-mails-kc-server" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Event e-mails (kc-server)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#admin-api" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Admin API</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-done-yet" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not done yet</span></a></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">M11 - e-mail, registration and credential recovery</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><p>M11 adds:</p>
+<ul>
+<li><strong>Sending e-mails:</strong> the SMTP adapter and the e-mail templates (<code dir="auto">kc-email</code>), with message
+catalogs shared with the login theme (<code dir="auto">kc-i18n</code>).</li>
+<li><strong>Links:</strong> signed, single-use links in e-mails (<code dir="auto">kc_login::action</code>).</li>
+<li><strong>Flows and actions</strong> (<code dir="auto">kc-authn</code>): e-mail verification and updates, credential reset,
+registration, and bot protection.</li>
+<li><strong>Server</strong> (<code dir="auto">kc-server</code>): the outbox that sends e-mails, and e-mails about events.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="e-mail-kc-email">E-mail (<code dir="auto">kc-email</code>)</h2><a class="sl-anchor-link" href="#e-mail-kc-email"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “E-mail (kc-email)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">EmailSenderProvider</code> / <code dir="auto">DefaultEmailSenderProvider</code> on Jakarta Mail (blocking)</td>
+<td><code dir="auto">EmailSender</code> async port; <code dir="auto">SmtpSender</code> on <code dir="auto">lettre</code> (tokio, rustls on <code dir="auto">aws-lc-rs</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">smtpServer</code> string map (<code dir="auto">host</code>, <code dir="auto">port</code>, <code dir="auto">ssl</code>, <code dir="auto">starttls</code>, <code dir="auto">auth</code>, <code dir="auto">user</code>, <code dir="auto">password</code>, <code dir="auto">from</code>, <code dir="auto">fromDisplayName</code>, <code dir="auto">replyTo</code>, <code dir="auto">envelopeFrom</code>)</td>
+<td>typed <code dir="auto">SmtpSettings</code>: <code dir="auto">SmtpEncryption::{Tls, StartTls, None}</code>, <code dir="auto">Option&lt;SmtpAuth&gt;</code>, validated addresses</td>
+</tr>
+<tr>
+<td><code dir="auto">ssl=true</code> / <code dir="auto">starttls=true</code></td>
+<td><code dir="auto">Tls</code> = implicit TLS; <code dir="auto">StartTls</code> = STARTTLS required, never a plaintext fallback</td>
+</tr>
+<tr>
+<td>Password authentication over a plaintext connection allowed</td>
+<td>refused: credentials need <code dir="auto">Tls</code> or <code dir="auto">StartTls</code> (<code dir="auto">EmailErrorKind::Configuration</code>)</td>
+</tr>
+<tr>
+<td>Java truststore (<code dir="auto">TruststoreProvider</code>)</td>
+<td>Mozilla root store (<code dir="auto">webpki-roots</code>), plus the certificate authorities of the PEM file <code dir="auto">smtp_trust_anchors</code> (<code dir="auto">TrustAnchors</code>, <code dir="auto">SmtpSenders::trust</code>), read once at startup; a file without certificates stops the start</td>
+</tr>
+<tr>
+<td><code dir="auto">connectionTimeout</code>, <code dir="auto">timeout</code>, <code dir="auto">writeTimeout</code> (10 s each)</td>
+<td><code dir="auto">Timeouts</code>: TCP connect 10 s, deadline for the whole exchange 30 s</td>
+</tr>
+<tr>
+<td><code dir="auto">EmailException</code></td>
+<td>opaque <code dir="auto">EmailError</code> with <code dir="auto">kind()</code> and <code dir="auto">is_transient()</code> (4xx, network and timeouts) for retries; <code dir="auto">Unauthenticated</code> for <code dir="auto">53x</code> replies and refused token requests; <code dir="auto">Tls</code> also for handshakes <code dir="auto">rustls</code> refused (a certificate that does not verify), which <code dir="auto">lettre</code> reports as connection errors, so they are not retried</td>
+</tr>
+<tr>
+<td><code dir="auto">auth</code>, <code dir="auto">user</code>, <code dir="auto">password</code></td>
+<td><code dir="auto">SmtpAuth::Password { username, password }</code> (<code dir="auto">{"mechanism": "password", ...}</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">authType=token</code>, <code dir="auto">authTokenUrl</code>, <code dir="auto">authTokenClientId</code>, <code dir="auto">authTokenClientSecret</code>, <code dir="auto">authTokenScope</code></td>
+<td><code dir="auto">SmtpAuth::OAuth2 { username, grant: SmtpTokenGrant { token_url, client_id, client_secret, scope } }</code> (<code dir="auto">{"mechanism": "oauth2", ...}</code>): <code dir="auto">XOAUTH2</code> with tokens from the client credentials grant</td>
+</tr>
+<tr>
+<td>“Test connection” sends a test e-mail</td>
+<td><code dir="auto">SmtpSender::test_connection</code> (connect, TLS, AUTH, <code dir="auto">NOOP</code>) without a message; <code dir="auto">Notice::TestConnection</code> renders the test e-mail</td>
+</tr>
+<tr>
+<td><code dir="auto">EmailTemplateProvider</code> / <code dir="auto">FreeMarkerEmailTemplateProvider</code>, <code dir="auto">email</code> theme (<code dir="auto">html/*.ftl</code>, <code dir="auto">text/*.ftl</code>, <code dir="auto">messages_*.properties</code>)</td>
+<td><code dir="auto">EmailRenderer</code> port; <code dir="auto">EmailTemplates</code> with embedded minijinja templates per notice (<code dir="auto">subject.txt</code>, <code dir="auto">body.txt</code>, <code dir="auto">body.html</code>) and JSON bundles <code dir="auto">en</code>, <code dir="auto">pl</code></td>
+</tr>
+<tr>
+<td><code dir="auto">email-verification.ftl</code>, <code dir="auto">password-reset.ftl</code>, <code dir="auto">email-test.ftl</code>, <code dir="auto">email-update-confirmation.ftl</code>, <code dir="auto">executeActions.ftl</code>, <code dir="auto">identity-provider-link.ftl</code>, <code dir="auto">org-invite.ftl</code>, <code dir="auto">event-*.ftl</code></td>
+<td><code dir="auto">Notice::VerifyEmail</code>, <code dir="auto">PasswordReset</code>, <code dir="auto">TestConnection</code>, <code dir="auto">UpdateEmail</code>, <code dir="auto">ExecuteActions</code>, <code dir="auto">LinkAccount</code>, <code dir="auto">OrganizationInvitation</code>, <code dir="auto">Event</code>; <code dir="auto">email-verification-with-code.ftl</code>, <code dir="auto">verifiable-credential-offer.ftl</code> and <code dir="auto">workflow-notification.ftl</code> belong to features not ported</td>
+</tr>
+<tr>
+<td>Message bodies carrying HTML (<code dir="auto">*BodyHtml</code>), cleaned by <code dir="auto">kcSanitize</code></td>
+<td>messages are plain text; markup exists only in templates and every inserted value is HTML-escaped</td>
+</tr>
+<tr>
+<td>Body parameters <code dir="auto">{0}</code> link, <code dir="auto">{1}</code> minutes, <code dir="auto">{2}</code> realm, <code dir="auto">{3}</code> formatted expiration</td>
+<td><code dir="auto">{0}</code> is the realm title; link and expiration are template variables (<code dir="auto">fill</code> filter, single pass)</td>
+</tr>
+<tr>
+<td><code dir="auto">linkExpirationFormatter</code> with <code dir="auto">ChoiceFormat</code> patterns</td>
+<td>largest exact unit (days, hours, minutes), keys <code dir="auto">timePeriodUnit.&lt;unit&gt;.&lt;one|few|many|other&gt;</code> with CLDR plural rules (English, Polish)</td>
+</tr>
+<tr>
+<td>Realm localization texts override theme messages</td>
+<td>same: <code dir="auto">Audience::texts</code> (<code dir="auto">LocalizedTexts::texts</code>) win over the bundles; subject keys keep Keycloak’s names (<code dir="auto">emailVerificationSubject</code>, <code dir="auto">passwordResetSubject</code>, <code dir="auto">emailTestSubject</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>Decisions:</p>
+<ul>
+<li>One connection per e-mail, no pool: concurrency and retries belong to the outbox job.</li>
+<li>Subject and display names are <code dir="auto">HeaderText</code>: whitespace including line breaks collapses to
+single spaces, so realm texts cannot inject header lines.</li>
+<li>Messages are <code dir="auto">multipart/alternative</code> with text and HTML; the envelope sender is
+<code dir="auto">envelope_from</code> or else <code dir="auto">from</code>. <code dir="auto">lettre</code> adds <code dir="auto">Date</code>; <code dir="auto">Message-ID</code> is left to the submission
+server. The <code dir="auto">EHLO</code> name is the address literal <code dir="auto">[127.0.0.1]</code> (no host name lookup).</li>
+<li>Bundles overlay as fallback (<code dir="auto">en</code>) → language (<code dir="auto">pl</code> for <code dir="auto">pl-PL</code>) → full locale → realm texts.
+Missing keys fail rendering (strict undefined) instead of producing empty text.</li>
+<li>The e-mails and the login theme share <code dir="auto">kc-i18n</code>:
+<ul>
+<li><code dir="auto">Catalog</code>: bundles by locale, overlaid as above;</li>
+<li><code dir="auto">fill</code>: <code dir="auto">{0}</code> placeholders in one pass. The template filter takes its arguments one by
+one or as one list;</li>
+<li><code dir="auto">environment</code>: minijinja with the <code dir="auto">fill</code> filter. E-mails escape <code dir="auto">.html</code> templates only and
+are strict about undefined values; pages escape every template and are lenient.</li>
+<li>Each crate keeps its own templates and bundles, as Keycloak’s <code dir="auto">email</code> and <code dir="auto">login</code> themes do.</li>
+</ul>
+</li>
+<li><code dir="auto">RecordingSender</code> (feature <code dir="auto">testkit</code>) records e-mails for tests of code that sends them; it is
+also a <code dir="auto">SenderSource</code>, so a server can send every realm’s e-mails to it. <code dir="auto">FailingSender</code>
+fails every e-mail with one error kind.</li>
+<li><strong>XOAUTH2:</strong>
+<ul>
+<li>Tokens come from the <code dir="auto">SmtpTokens</code> port. <code dir="auto">SmtpSenders::tokens</code> holds it; the default
+<code dir="auto">NoSmtpTokens</code> makes <code dir="auto">XOAUTH2</code> settings a <code dir="auto">Configuration</code> error before any connection.</li>
+<li>The server’s <code dir="auto">HttpSmtpTokens</code> (setting <code dir="auto">smtp_tokens</code>, on by default) posts the client
+credentials grant: <code dir="auto">grant_type</code>, <code dir="auto">client_id</code>, <code dir="auto">client_secret</code> and <code dir="auto">scope</code> in the form, the
+same as Keycloak.
+<ul>
+<li>It accepts HTTPS only, unless <code dir="auto">allow_http</code>. It follows no redirects and enforces a timeout
+(10 s) and a size limit (64 KiB).</li>
+<li>Token endpoints and SMTP servers are reached only at public addresses and in
+<code dir="auto">outbound.allowed_networks</code> (<a href="/Kikkuroku/migration/m4-server/#outbound-destinations-m22">m4-server.md</a>). The SMTP connection goes to the first
+allowed address of the host; TLS still verifies the host name.</li>
+<li>It keeps each grant’s token until 30 s before it expires; without <code dir="auto">expires_in</code>, for
+60 s. Keycloak keeps tokens until 30 s <em>after</em> they expire.</li>
+<li>A refused token request (4xx) is <code dir="auto">Unauthenticated</code>; network and 5xx failures are
+transient.</li>
+</ul>
+</li>
+<li>Like Keycloak, a login the server refuses (<code dir="auto">53x</code>) is tried once more with a fresh token.</li>
+<li>Credentials, including tokens, still require <code dir="auto">Tls</code> or <code dir="auto">StartTls</code>.</li>
+<li>Not handled: a server that answers <code dir="auto">AUTH XOAUTH2</code> with an error challenge (<code dir="auto">334</code>) before
+<code dir="auto">535</code> fails as <code dir="auto">Unsupported</code>, because <code dir="auto">lettre</code> does not answer such challenges. The
+<code dir="auto">XOAUTH2</code> exchange itself is not tested on the wire: Mailpit has no <code dir="auto">XOAUTH2</code>.</li>
+</ul>
+</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="action-tokens-kc_loginaction">Action tokens (<code dir="auto">kc_login::action</code>)</h2><a class="sl-anchor-link" href="#action-tokens-kc_loginaction"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Action tokens (kc_login::action)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">DefaultActionToken</code> (<code dir="auto">typ</code> = token type id, <code dir="auto">iss</code>, <code dir="auto">aud</code>, <code dir="auto">sub</code>, <code dir="auto">azp</code>, <code dir="auto">exp</code>, <code dir="auto">nonce</code>, <code dir="auto">asid</code>/<code dir="auto">oasid</code>)</td>
+<td><code dir="auto">ActionToken&lt;K&gt;</code>: <code dir="auto">LinkClaims</code> (<code dir="auto">iss</code>, <code dir="auto">sub</code>, <code dir="auto">azp</code>, <code dir="auto">iat</code>, <code dir="auto">exp</code>, <code dir="auto">jti</code>, optional <code dir="auto">asid</code>) flattened with the kind’s claims <code dir="auto">K</code></td>
+</tr>
+<tr>
+<td><code dir="auto">typ</code> claim inside the token</td>
+<td>JOSE <code dir="auto">typ</code> header per kind: <code dir="auto">verify-email+jwt</code>, <code dir="auto">reset-credentials+jwt</code>, <code dir="auto">execute-actions+jwt</code>; verified with the realm’s HS512 key like every other internal token</td>
+</tr>
+<tr>
+<td><code dir="auto">VerifyEmailActionToken</code> (<code dir="auto">eml</code>)</td>
+<td><code dir="auto">VerifyEmailLink { eml }</code></td>
+</tr>
+<tr>
+<td><code dir="auto">ResetCredentialsActionToken</code></td>
+<td><code dir="auto">ResetCredentialsLink { eml }</code>: bound to the address it was sent to as well</td>
+</tr>
+<tr>
+<td><code dir="auto">UpdateEmailActionToken</code> (<code dir="auto">oldEmail</code>, <code dir="auto">newEmail</code>, <code dir="auto">logoutSessions</code>, <code dir="auto">reduri</code>)</td>
+<td><code dir="auto">UpdateEmailLink { old, eml }</code> (<code dir="auto">update-email+jwt</code>): applies only while the user’s address is still <code dir="auto">old</code>, instead of Keycloak’s <code dir="auto">kc.email.pending</code> attribute check; <code dir="auto">logoutSessions</code> is not ported</td>
+</tr>
+<tr>
+<td><code dir="auto">ExecuteActionsActionToken</code> (<code dir="auto">rqac</code>, <code dir="auto">reduri</code>)</td>
+<td><code dir="auto">ExecuteActionsLink { rqac, reduri }</code>; <code dir="auto">execute_actions_link</code> refuses a <code dir="auto">reduri</code> that is not one of the client’s redirect URIs</td>
+</tr>
+<tr>
+<td><code dir="auto">ActionTokenHandler</code> SPI, <code dir="auto">ActionTokenHandlerFactory</code> by token type</td>
+<td><code dir="auto">ActionKind</code> trait (claims, lifespan, <code dir="auto">needs_login</code>, <code dir="auto">apply</code>) + <code dir="auto">ActionTokens</code> registry keyed by <code dir="auto">typ</code>; <code dir="auto">apply</code> returns a typed <code dir="auto">Continuation</code> (<code dir="auto">Done</code>, <code dir="auto">Resume</code>, <code dir="auto">RunActions</code>) that the login service carries out</td>
+</tr>
+<tr>
+<td><code dir="auto">SingleUseObjectProvider.putIfAbsent(userId.tokenId.exp)</code>; <code dir="auto">canUseTokenRepeatedly</code> per handler</td>
+<td>every kind is single-use: a <code dir="auto">SingleUseEntry</code> under <code dir="auto">action-token:&lt;jti&gt;</code> lives until <code dir="auto">exp</code>; there is no reusable kind</td>
+</tr>
+<tr>
+<td><code dir="auto">actionTokenGeneratedByUserLifespan</code>, per-action overrides, <code dir="auto">actionTokenGeneratedByAdminLifespan</code></td>
+<td><code dir="auto">ActionTokenLifespans::user_issued_for(kind)</code> for verification and reset, <code dir="auto">admin_issued</code> for execute-actions</td>
+</tr>
+<tr>
+<td><code dir="auto">GET …/login-actions/action-token?key=…</code></td>
+<td>same; <code dir="auto">POST</code> with the <code dir="auto">key</code> form field answers the confirmation page</td>
+</tr>
+</tbody>
+</table>
+<p>The module lives in <code dir="auto">kc-login</code>: applying a link continues authentication sessions, which only
+the login service drives. Steps and required actions stay free of tokens and links; they ask
+for e-mails with <code dir="auto">kc_authn::Notification</code> values and the login service mints the tokens.</p>
+<p>Opening a link (<code dir="auto">LoginService::open_link</code>):</p>
+<ol>
+<li>The token’s <code dir="auto">typ</code> picks the kind; signature, issuer and expiry are checked, the user must
+exist and be enabled. A token used before is refused before anything else.</li>
+<li>When the login the token names (<code dir="auto">asid</code>) runs in this browser (its binding cookie matches),
+the link is applied at once. Otherwise the browser first gets a confirmation page whose form
+posts the key back: programs that follow links in e-mails (mail scanners) cannot use a link
+up. Keycloak asks only for verification links opened in another browser.</li>
+<li>The token is used up, then applied: verification marks the address verified (only while it
+is still the user’s) and drops a pending <code dir="auto">verify-email</code>; reset marks the address verified
+and notes the user on the login; execute-actions starts a session that only runs the chosen
+required actions and ends on an “account updated” page linking back to <code dir="auto">reduri</code>, without
+signing the user in.</li>
+<li>A reset link continues the login it was sent from even in another browser: the session is
+rebound to the opening browser (its binding hash replaced, a new binding cookie set) and the
+original browser loses it. Keycloak starts a fresh session for the token’s client instead;
+here the user ends up at the client the login was started for, with its original request.</li>
+</ol>
+<p>Invalid, expired and used links all show the same page (<code dir="auto">expiredActionTokenMessage</code>).</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="verify-e-mail-kc_authnrequired_actionverifyemail">Verify e-mail (<code dir="auto">kc_authn::required_action::VerifyEmail</code>)</h2><a class="sl-anchor-link" href="#verify-e-mail-kc_authnrequired_actionverifyemail"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Verify e-mail (kc_authn::required_action::VerifyEmail)”</span></a></div>
+<ul>
+<li>Due when the realm has <code dir="auto">verify_email</code> and the user’s address is unverified (the new
+<code dir="auto">RequiredActionProvider::triggered</code>), or when the user has the action. Without an address the
+action is skipped for the login and stays on the user (<code dir="auto">ActionOutcome::Skipped</code>, Keycloak’s
+<code dir="auto">context.ignore()</code>).</li>
+<li>The first page sends the e-mail once per login (session note <code dir="auto">verify-email-sent-at</code>);
+answering the page asks for another one, at most one per <code dir="auto">RESEND_COOLDOWN</code> (30 s), else the
+page says to wait. Keycloak re-sends on every click.</li>
+<li>The page re-checks the address on every answer, so a login whose link was opened in another
+browser goes on with the next submit.</li>
+<li>Events: <code dir="auto">SendVerifyEmail</code> when the e-mail is produced, <code dir="auto">VerifyEmail</code> when the link is applied.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="update-e-mail-kc_authnrequired_actionupdateemail">Update e-mail (<code dir="auto">kc_authn::required_action::UpdateEmail</code>)</h2><a class="sl-anchor-link" href="#update-e-mail-kc_authnrequired_actionupdateemail"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Update e-mail (kc_authn::required_action::UpdateEmail)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">UPDATE_EMAIL</code> (<code dir="auto">UpdateEmail</code>, preview feature <code dir="auto">update-email</code>), disabled by default</td>
+<td><code dir="auto">update-email</code>, disabled in the blueprint; clients may ask for it (<code dir="auto">kc_action=update-email</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">UserProfileContext.UPDATE_EMAIL</code></td>
+<td><code dir="auto">ProfileContext::UpdateEmail</code>: only the e-mail address is shown, editable and required, checked by the realm’s user profile; other attributes are left as they are, so their problems do not block the change. Addresses other users have are refused on the field</td>
+</tr>
+<tr>
+<td>Without e-mail verification (or the same, verified address): <code dir="auto">updateEmailWithoutConfirmation</code></td>
+<td>the address changes at once and is no longer verified; <code dir="auto">update_email</code> is recorded with <code dir="auto">previous_email</code> and <code dir="auto">updated_email</code></td>
+</tr>
+<tr>
+<td>With verification: <code dir="auto">sendEmailUpdateConfirmation</code> to the new address, cooldown, <code dir="auto">emailUpdateConfirmationSent</code> info page</td>
+<td>a link (<code dir="auto">Notification::UpdateEmail</code>, <code dir="auto">update-email</code> e-mail) goes to the new address and <code dir="auto">send_verify_email</code> is recorded. The page waits and names the address (session note <code dir="auto">update-email-pending</code>), and answering it sends to another address, or again after <code dir="auto">RESEND_COOLDOWN</code>. The address stays until the link is opened</td>
+</tr>
+<tr>
+<td><code dir="auto">UpdateEmailActionTokenHandler</code>: sets the address, verified, drops <code dir="auto">UPDATE_EMAIL</code> and <code dir="auto">VERIFY_EMAIL</code>, info page <code dir="auto">emailUpdated</code></td>
+<td><code dir="auto">UpdateEmailLink</code>: the same; the login it was sent from goes on in its browser (the action sees the confirmed address and completes), elsewhere the page says <code dir="auto">emailUpdatedMessage</code></td>
+</tr>
+<tr>
+<td><code dir="auto">logout-sessions</code> checkbox</td>
+<td>not ported</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="credential-reset-kc_authnbuiltinreset">Credential reset (<code dir="auto">kc_authn::builtin::reset</code>)</h2><a class="sl-anchor-link" href="#credential-reset-kc_authnbuiltinreset"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Credential reset (kc_authn::builtin::reset)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">reset-credentials-choose-user</code> (<code dir="auto">ResetCredentialChooseUser</code>)</td>
+<td><code dir="auto">ResetCredentialsChooseUser</code>: <code dir="auto">Page::ResetCredentials</code>; unknown and disabled users go on as nobody (<code dir="auto">Outcome::Identified { user: None }</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">reset-credential-email</code> (<code dir="auto">ResetCredentialEmail</code>): sends, then <code dir="auto">forkWithSuccessMessage</code> back to the login page</td>
+<td><code dir="auto">ResetCredentialEmail</code>: shows <code dir="auto">Page::EmailSent</code> to everybody and asks for the e-mail (<code dir="auto">Outcome::Notify</code>) only for known users with an address, once per login; succeeds once the link was opened for the login (session note <code dir="auto">link-user</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">reset-password</code> (<code dir="auto">ResetPassword</code>): adds <code dir="auto">UPDATE_PASSWORD</code> to the session</td>
+<td><code dir="auto">ResetPassword</code>: <code dir="auto">Outcome::Require(update-password)</code>; the password is set by the <code dir="auto">update-password</code> required action</td>
+</tr>
+<tr>
+<td><code dir="auto">reset-otp</code> (<code dir="auto">ResetOTP</code>, “remove one” / “remove all”)</td>
+<td><code dir="auto">ResetOtp</code>: removes all OTP credentials and requires <code dir="auto">configure-totp</code>; “remove one” is not ported (the user cannot say which device was lost). Not in the blueprint</td>
+</tr>
+<tr>
+<td>Default flow: choose user, e-mail, reset password, then “Reset - Conditional OTP” (user configured, <code dir="auto">reset-otp</code>)</td>
+<td>choose user, e-mail, then the sub-flow <code dir="auto">conditional 2fa</code> (user configured; <code dir="auto">auth-otp-form</code>, <code dir="auto">webauthn-authenticator</code> and <code dir="auto">auth-recovery-authn-code-form</code> as alternatives), then reset password</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The reset flow ends like a login: required actions, consent, user session and code.</li>
+<li><strong>A reset does not take the second factor away.</strong> In Keycloak’s default flow the e-mailed
+link alone resets the password and removes the OTP generator, so whoever reads the user’s mail
+signs in without the second factor (OWASP ASVS 6.4.3). Here a user with a second factor proves
+it after opening the link, with a code, a security key or a recovery code, before choosing a
+new password; wrong codes count towards the lockout as at login. A user who lost every second
+factor asks an administrator, who deletes the credential (<code dir="auto">DELETE /users/{id}/credentials/{credential}</code>) or sends <code dir="auto">configure-totp</code> with the reset. Realms that
+want Keycloak’s behaviour put <code dir="auto">reset-otp</code> back into their flow.</li>
+<li>Responses for known and unknown users are identical. E-mails are queued in the outbox and
+sent by its job, so the response time does not depend on SMTP either. Known users cost one
+more user lookup (for the e-mail’s locale), one HMAC and the queued row.</li>
+<li>Events: <code dir="auto">SendResetPassword</code> when the e-mail is produced, <code dir="auto">ResetPassword</code> when the flow
+identified the user (the link was opened).</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="registration-kc_authnbuiltinregistration">Registration (<code dir="auto">kc_authn::builtin::registration</code>)</h2><a class="sl-anchor-link" href="#registration-kc_authnbuiltinregistration"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Registration (kc_authn::builtin::registration)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">FormAuthenticator</code> + <code dir="auto">FormAction</code> (<code dir="auto">buildPage</code>, <code dir="auto">validate</code>, <code dir="auto">success</code>) under a form flow</td>
+<td><code dir="auto">FormPage</code> (<code dir="auto">page</code>) and <code dir="auto">FormAction</code> (<code dir="auto">validate</code>, <code dir="auto">success</code>) providers (<code dir="auto">Provider::Form</code>, <code dir="auto">Provider::FormAction</code>); the engine runs a sub-flow with <code dir="auto">SubFlow::form</code> as one page: every required action validates, errors of all of them are shown together, then all act in step order</td>
+</tr>
+<tr>
+<td><code dir="auto">registration-page-form</code></td>
+<td><code dir="auto">RegistrationPage</code>: <code dir="auto">Page::Register</code> with the attributes the realm’s user profile lets new users edit (<code dir="auto">ProfileContext::Registration</code>), their submitted values and the errors</td>
+</tr>
+<tr>
+<td><code dir="auto">registration-user-creation</code> (<code dir="auto">RegistrationUserCreation</code>) with <code dir="auto">DuplicateUsernameValidator</code> / <code dir="auto">DuplicateEmailValidator</code></td>
+<td><code dir="auto">RegistrationUserCreation</code>: <code dir="auto">kc_core::UserProfile::validate</code>, then uniqueness checks reported as <code dir="auto">FieldErrorKind::AlreadyInUse</code> on <code dir="auto">username</code> and <code dir="auto">email</code> (on <code dir="auto">email</code> when it is the username); creates the user with the realm’s default required actions and groups</td>
+</tr>
+<tr>
+<td><code dir="auto">registration-password-action</code> (<code dir="auto">RegistrationPassword</code>)</td>
+<td><code dir="auto">RegistrationPassword</code>: presence and confirmation, then the password policy once the profile is valid (so <code dir="auto">not_username</code> / <code dir="auto">not_email</code> see the real values); stores the Argon2 hash</td>
+</tr>
+<tr>
+<td><code dir="auto">registration-terms-and-conditions</code> (<code dir="auto">RegistrationTermsAndConditions</code>, <code dir="auto">termsAccepted</code>)</td>
+<td><code dir="auto">RegistrationTerms</code>, disabled in the blueprint like Keycloak’s: when required, the registration form shows the terms text and a <code dir="auto">terms_accepted</code> checkbox (<code dir="auto">Page::Register::terms</code>), and a form without it gets <code dir="auto">termsAcceptanceRequired</code> on that field. As in Keycloak, the acceptance is not stored on the user</td>
+</tr>
+<tr>
+<td><code dir="auto">prompt=create</code> (Initiating User Registration via OpenID Connect): the registration form, or an error page when the realm does not allow registration</td>
+<td><code dir="auto">Prompt::Create</code>: the authorization request starts the session in the registration flow; without registration the page says <code dir="auto">registrationNotAllowed</code>. <code dir="auto">create</code> combines with other prompts except <code dir="auto">none</code>, and discovery lists it in <code dir="auto">prompt_values_supported</code></td>
+</tr>
+<tr>
+<td>Generated user id</td>
+<td>derived from the authentication session (<code dir="auto">UserId::derived(session, "registered-user")</code>), so validation and creation agree without randomness</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The registration flow ends like a login; <code dir="auto">Register</code> is recorded when it creates the user.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="bot-protection-kc_authnhuman">Bot protection (<code dir="auto">kc_authn::human</code>)</h2><a class="sl-anchor-link" href="#bot-protection-kc_authnhuman"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Bot protection (kc_authn::human)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">registration-recaptcha-action</code>, <code dir="auto">registration-recaptcha-enterprise</code>: Google reCAPTCHA on the registration form, site key and secret in the step’s configuration, the answer in <code dir="auto">g-recaptcha-response</code></td>
+<td><code dir="auto">registration-human-check</code>, a form action of the registration form, and <code dir="auto">human-check</code>, a step with a page of its own; Keycloak has nothing like the latter. Both are disabled in the blueprint: the first in the registration form, the second at the start of the reset-credentials flow, before a name is asked for. They run the <code dir="auto">HumanCheck</code> named by the step’s configuration key <code dir="auto">human_check</code></td>
+</tr>
+<tr>
+<td>Vendors built in (reCAPTCHA, reCAPTCHA Enterprise)</td>
+<td>none. Extensions register theirs with <code dir="auto">Extensions::with_human_check(id, check)</code></td>
+</tr>
+<tr>
+<td><code dir="auto">recaptchaFailed</code>, <code dir="auto">recaptchaNotConfigured</code></td>
+<td><code dir="auto">humanCheckFailed</code>, shown on the form at <code dir="auto">human_check</code> or on the check’s page. A required step whose configuration names no registered check, or a configuration the check refuses, is refused when the flow is stored (<code dir="auto">StepProblem::InvalidConfig</code>)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>A <code dir="auto">HumanCheck</code> has three parts, each taking the step’s configuration (the realm’s site key,
+secret, …):
+<ul>
+<li><code dir="auto">check_config</code>;</li>
+<li><code dir="auto">widget</code>, which gives the vendor’s script, the class and <code dir="auto">data-*</code> attributes of the
+element the script turns into the challenge, the form field the answer comes in, and the
+origins of the challenge’s frames;</li>
+<li><code dir="auto">verify(answer, ip)</code>, which asks the vendor through the extension’s own client.</li>
+</ul>
+</li>
+<li>The theme renders the element and the script, with the page’s nonce. Those pages’ policies
+add <code dir="auto">'strict-dynamic'</code> and the frame origins (see <a href="/Kikkuroku/migration/m7-browser-login/">m7-browser-login.md</a>).</li>
+<li>A missing or blank answer fails without asking the vendor.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="flows-of-a-login-kc_loginloginflow">Flows of a login (<code dir="auto">kc_login::LoginFlow</code>)</h2><a class="sl-anchor-link" href="#flows-of-a-login-kc_loginloginflow"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Flows of a login (kc_login::LoginFlow)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">/login-actions/registration</code>, <code dir="auto">/login-actions/reset-credentials</code> (GET starts the flow), <code dir="auto">/login-actions/authenticate</code> (GET re-renders or restarts)</td>
+<td><code dir="auto">GET …/login-actions/{session}/{registration,reset-credentials,authenticate}</code> (<code dir="auto">LoginService::switch</code>): shows the current page when the session runs that flow, else starts the flow over for the session (progress, user, pending actions and notes reset); forms of every flow post to <code dir="auto">POST …/login-actions/{session}/{step}</code> (see <a href="/Kikkuroku/migration/m7-browser-login/">m7-browser-login.md</a>)</td>
+</tr>
+<tr>
+<td><code dir="auto">realm.isRegistrationAllowed()</code>, <code dir="auto">realm.isResetPasswordAllowed()</code></td>
+<td><code dir="auto">LoginFlow::allowed</code>: switching to a flow the realm does not offer shows the invalid-request page; the login pages link to the offered flows only</td>
+</tr>
+<tr>
+<td>Auth session’s flow path (client note)</td>
+<td>session note <code dir="auto">flow</code> (<code dir="auto">browser</code>, <code dir="auto">registration</code>, <code dir="auto">reset-credentials</code>); the client’s browser flow override applies to the browser flow only</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="sending-kc-server">Sending (<code dir="auto">kc-server</code>)</h2><a class="sl-anchor-link" href="#sending-kc-server"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Sending (kc-server)”</span></a></div>
+<ul>
+<li>The login service returns <code dir="auto">Login::mails</code> (<code dir="auto">kc_login::Mail</code>: recipient, the user’s <code dir="auto">locale</code>
+attribute, link, lifespan, kind) next to its events. Before the commit the server renders
+them with <code dir="auto">EmailRenderer</code> in the user’s locale when the realm supports it, else in the page’s
+locale, with the realm’s texts for that locale, and queues them in the outbox within the
+request’s transaction. After the commit it wakes the outbox job.</li>
+<li>A realm without mail settings drops its e-mails with a warning; the user still sees the
+“check your e-mail” pages. Keycloak sends inside the request and shows an error page when
+sending fails; here the page never depends on the mail server.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="outbox-decision-11">Outbox (decision 11)</h2><a class="sl-anchor-link" href="#outbox-decision-11"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Outbox (decision 11)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sends inside the request, once; a failure is an error page or an <code dir="auto">*_ERROR</code> event</td>
+<td><code dir="auto">OutgoingEmail</code> queued in the request’s transaction, sent by a job with retries</td>
+</tr>
+<tr>
+<td><code dir="auto">SEND_VERIFY_EMAIL_ERROR</code>, <code dir="auto">SEND_RESET_PASSWORD_ERROR</code>, <code dir="auto">EXECUTE_ACTIONS_ERROR</code> (error <code dir="auto">email_send_failed</code>)</td>
+<td>one <code dir="auto">send_email</code> login event with the error <code dir="auto">email_send_failed</code> and the details <code dir="auto">email</code>, <code dir="auto">attempts</code> and <code dir="auto">reason</code>, recorded when the job gives an e-mail up</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Model and storage:</strong> <code dir="auto">OutgoingEmail</code> holds the recipient and the rendered subject, text and
+HTML, plus <code dir="auto">attempts</code>, <code dir="auto">next_attempt_at</code>, <code dir="auto">last_error</code> and a <code dir="auto">version</code>.
+<ul>
+<li>Sender, reply-to and the SMTP settings are not stored. The job takes them from the realm
+when it sends, so fixed settings apply to e-mails already queued.</li>
+<li><code dir="auto">OutgoingEmailRepository</code>: <code dir="auto">enqueue</code>, <code dir="auto">get</code>, <code dir="auto">due(now, limit)</code> across the tenant’s realms
+(earliest first), a versioned <code dir="auto">update</code>, and <code dir="auto">delete</code>.</li>
+<li>Deleting a realm deletes its queued e-mails.</li>
+<li>In PostgreSQL the table <code dir="auto">outgoing_emails</code> is under row-level security, with an index on
+<code dir="auto">(tenant_id, next_attempt_at, id)</code>.</li>
+</ul>
+</li>
+<li><strong>Queueing:</strong> nothing is queued for work that rolls back. Login pages queue their e-mails;
+so do the admin API’s invitations and user e-mails, through <code dir="auto">InvitationDelivery::queue</code> and
+<code dir="auto">UserMailDelivery::queue</code>, whose <code dir="auto">flush</code> wakes the job after the commit. The admin test
+e-mail is not queued: it is sent at once, so that the answer can report the mail server’s
+reply.</li>
+<li><strong>Job</strong> (<code dir="auto">jobs::OutboxJob</code>, started by <code dir="auto">serve</code>):
+<ul>
+<li>It runs a round every <code dir="auto">jobs.outbox.interval_secs</code> (30 s) and whenever a request that
+queued e-mails commits (<code dir="auto">AppState::outbox().wake()</code>). It also runs once at startup, which
+sends what an earlier process left behind.</li>
+<li>Per tenant, it takes up to <code dir="auto">batch</code> (100) due e-mails. It claims each one with a versioned
+update to <code dir="auto">attempts + 1</code> and <code dir="auto">next_attempt_at = now + backoff</code>, and commits the claims
+before anything is sent. On PostgreSQL concurrent instances take different e-mails (see
+m21-ha.md, “Periodic jobs”); of claims that still meet, one commits and the others are
+claimed again.</li>
+<li>It sends with up to <code dir="auto">concurrency</code> (4) e-mails of a tenant at once, then settles each e-mail
+in a transaction of its own:
+<ul>
+<li>sent: the e-mail is deleted;</li>
+<li>a transient failure (<code dir="auto">EmailError::is_transient</code>: unreachable, timeout) with attempts
+left: <code dir="auto">last_error</code> is kept and the e-mail waits for its claimed retry time;</li>
+<li>otherwise: the e-mail is deleted and a <code dir="auto">send_email</code> event is recorded. This covers
+permanent failures, the last of <code dir="auto">attempts</code> (8), and a realm that lost its mail settings.</li>
+</ul>
+</li>
+<li><strong>Back-off:</strong> <code dir="auto">backoff_secs</code> (60) doubles with every attempt up to <code dir="auto">max_backoff_secs</code>
+(3600). The first back-off must be longer than one send can take (connect 10 s + 30 s), or
+an e-mail still being sent becomes due again.</li>
+<li><strong>Delivery guarantee:</strong> at least once. A process that stops between sending and settling
+sends that e-mail again after its back-off.</li>
+</ul>
+</li>
+<li><strong>Metric:</strong> <code dir="auto">kc_outbox_emails_total{outcome="sent|retried|given_up"}</code>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="pages-kc-theme">Pages (<code dir="auto">kc-theme</code>)</h2><a class="sl-anchor-link" href="#pages-kc-theme"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Pages (kc-theme)”</span></a></div>
+<p><code dir="auto">register.html</code> (errors next to their fields, <code dir="auto">autocomplete</code> tokens), <code dir="auto">reset-credentials.html</code>,
+<code dir="auto">email-sent.html</code>, <code dir="auto">verify-email.html</code> (address and resend form), <code dir="auto">update-email.html</code> (the
+address field and, while a link is out, the address it went to), <code dir="auto">info.html</code> (message and a
+link back to the application), <code dir="auto">confirm-link.html</code>; login, username and password pages link to
+the offered flows (<code dir="auto">View::Flow::links</code>), registration and reset pages back to the login form.
+Texts in English and Polish, using Keycloak’s message keys where they exist; profile errors
+render their key with the attribute’s label as <code dir="auto">{0}</code> (<code dir="auto">fill</code> filter, single pass).</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="event-e-mails-kc-server">Event e-mails (<code dir="auto">kc-server</code>)</h2><a class="sl-anchor-link" href="#event-e-mails-kc-server"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Event e-mails (kc-server)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">EmailEventListenerProvider</code> (<code dir="auto">email</code>), after the transaction, in a transaction of its own; sends inside it</td>
+<td>the built-in listener <code dir="auto">email</code> (<code dir="auto">EMAIL_LISTENER</code>), named in a realm’s <code dir="auto">events.listeners</code>. It renders the e-mail and queues it in the outbox in the transaction that records the event (<code dir="auto">EventListener::within</code>), so nothing goes out for work that rolled back. After the commit it wakes the outbox job</td>
+</tr>
+<tr>
+<td><code dir="auto">include-events</code> / <code dir="auto">exclude-events</code> (default <code dir="auto">LOGIN_ERROR</code>, <code dir="auto">UPDATE_PASSWORD</code>, <code dir="auto">REMOVE_TOTP</code>, <code dir="auto">UPDATE_TOTP</code>, <code dir="auto">UPDATE_CREDENTIAL</code>, <code dir="auto">REMOVE_CREDENTIAL</code>)</td>
+<td>a fixed set: failed <code dir="auto">login</code>s, and successful <code dir="auto">update_password</code>, <code dir="auto">update_totp</code>, <code dir="auto">remove_totp</code>, <code dir="auto">update_credential</code> and <code dir="auto">remove_credential</code>. The lockouts <code dir="auto">user_disabled_by_temporary_lockout</code> and <code dir="auto">user_disabled_by_permanent_lockout</code> are added, for which Keycloak has templates but sends nothing by default. There is no setting to change the set</td>
+</tr>
+<tr>
+<td><code dir="auto">event-*.ftl</code>, <code dir="auto">event*Subject</code> / <code dir="auto">event*Body</code> messages</td>
+<td>one template <code dir="auto">event</code>; <code dir="auto">EventNotice</code> picks Keycloak’s subject and body keys (<code dir="auto">eventLoginErrorSubject</code>, …, <code dir="auto">eventUserDisabledByPermanentLockoutBody</code>), filled in Keycloak’s argument order</td>
+</tr>
+<tr>
+<td><code dir="auto">event.date</code> (Java’s date text), <code dir="auto">event.ipAddress</code></td>
+<td><code dir="auto">2026-10-25 14:03 UTC</code>; the address, or <code dir="auto">eventUnknownAddress</code> (“an unknown address”) when the event has none</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Only events naming a user are mailed, and only to the user’s verified address, in the
+language they chose.</li>
+<li>Rendering failures are logged and nothing is queued. Storage failures fail the transaction,
+as for any work done within it.</li>
+<li>Like Keycloak, every failed login is mailed: someone guessing passwords fills the user’s
+inbox until brute-force protection locks the account.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="admin-api">Admin API</h2><a class="sl-anchor-link" href="#admin-api"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Admin API”</span></a></div>
+<p>See <a href="/Kikkuroku/migration/m8-admin-api/">m8-admin-api.md</a> for the endpoints.</p>
+<ul>
+<li><strong>Mail settings:</strong> <code dir="auto">/settings/email</code>. Secrets are write-only and are kept only for the same
+destination.</li>
+<li><strong>User e-mails:</strong> execute-actions and verification e-mails go through
+<code dir="auto">kc_admin_api::user_mail::UserMailDelivery</code>, queued in the outbox like invitations. The
+execute-actions e-mail lists the actions by their names.</li>
+<li><strong>Test e-mail:</strong> sent at once through the stored settings, so that the answer can report the
+mail server’s reply.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="not-done-yet">Not done yet</h2><a class="sl-anchor-link" href="#not-done-yet"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Not done yet”</span></a></div>
+<ul>
+<li><code dir="auto">XOAUTH2</code> against a real server: Mailpit offers <code dir="auto">PLAIN</code>, <code dir="auto">LOGIN</code> and <code dir="auto">CRAM-MD5</code> only.</li>
+<li>A single runner for the outbox job across instances. Claims keep e-mails from going out
+twice, but every instance polls.</li>
+</ul>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/Kikkuroku/migration/m10-observability/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M10 - Observability &amp; operations</span></span></a><a href="/Kikkuroku/migration/m12-account-api/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M12 - Account API</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

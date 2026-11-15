@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["BusErrorKind","BusNotice","Coherence","Invalidation"],"struct":["BusError","CacheConfig","CacheStats","CachedStore","LocalBus"],"trait":["InvalidationBus"]};

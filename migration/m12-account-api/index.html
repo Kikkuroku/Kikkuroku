@@ -1,0 +1,376 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>M12 - account API (kc-account-api) | Kikkuroku</title><link rel="canonical" href="https://andrzej-swietek.github.io/Kikkuroku/migration/m12-account-api/"/><link rel="sitemap" href="/Kikkuroku/sitemap-index.xml"/><link rel="shortcut icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.8"/><meta property="og:title" content="M12 - account API (kc-account-api)"/><meta property="og:type" content="article"/><meta property="og:url" content="https://andrzej-swietek.github.io/Kikkuroku/migration/m12-account-api/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><meta property="og:site_name" content="Kikkuroku"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><script type="module" src="/Kikkuroku/_astro/Head.astro_astro_type_script_index_0_lang.DqhUTllb.js"></script><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/Kikkuroku/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/Kikkuroku/_astro/middleware.DwfTgfJl.css"><style>@layer starlight.components{svg:where(.astro-hkc32dio){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/Kikkuroku/_astro/page.cNngjUgL.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/Kikkuroku/" class="site-title sl-flex astro-6rvad3va"><img class="light:sl-hidden print:hidden astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-dark.jMjs3qNj.svg" width="112" height="100"><img class="dark:sl-hidden print:block astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-light.MaDf4CJy.svg" width="112" height="100"><span class="astro-6rvad3va" translate="no">Kikkuroku</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none;"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/Kikkuroku/_astro/Search.astro_astro_type_script_index_0_lang.Dphmlcis.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="0uil6w8" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start here</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/overview/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/concepts/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Concepts</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Set up</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/features/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Feature flags</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration reference</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">How it works</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">How a login works</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/data-and-caching/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Where data lives</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Running Kikkuroku</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/authentication/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/sessions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sessions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/connections/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connections</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/logging/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Logging</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/cryptography/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Cryptography</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/data-protection/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data protection</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Customize</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/login-pages/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Login pages and themes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extensions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extension-examples/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extension examples</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Writing extensions</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Applications</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migrating-applications/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moving applications from Keycloak</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Project</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Stability policy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Differences to Keycloak</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-domain-model/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Domain model</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-realm-bootstrap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Realm bootstrap</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-storage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Storage</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-cache/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - Cache</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-postgres/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - PostgreSQL</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m3-crypto/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M3 - Crypto &amp; keys</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m4-server/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M4 - Runtime &amp; server</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m5-sessions-events/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M5 - Sessions, state &amp; events</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m6-oidc/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M6 - OAuth 2.1 / OpenID Connect</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-authenticators/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Authenticators and conditions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Browser login</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-logout/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Logout</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-step-up/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Step-up and levels of authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-user-profile/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - User profile validation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m8-admin-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M8 - Admin API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m9-export-import/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M9 - Export / import</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m10-observability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M10 - Observability &amp; operations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m11-email/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M11 - E-mail, registration and credential recovery</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m12-account-api/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M12 - Account API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m13-webauthn/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M13 - WebAuthn, passkeys and recovery codes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m14-brokering/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M14 - Identity brokering</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m15-organizations/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M15 - Organizations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m16-user-profile-ldap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M16 - User profile &amp; LDAP federation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m17-registration-policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M17 - Client registration, client policies &amp; FAPI 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m18-grants/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M18 - Additional grants</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m19-saml/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M19 - SAML 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m20-authorization/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M20 - Authorization Services</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m21-ha/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M21 - Several instances</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m23-keycloak-compat/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M23 - Keycloak compatibility profile</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m24-wasm-extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M24 - Extensions as WebAssembly components</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Reference</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API reference</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#access" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Access</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#profile" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Profile</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#step-up-for-sensitive-operations-rfc-9470" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Step-up for sensitive operations (RFC 9470)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#credentials" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Credentials</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#sessions-and-devices" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Sessions and devices</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#applications-and-consents" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Applications and consents</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#linked-accounts" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Linked accounts</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#account-deletion" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Account deletion</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#tests" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Tests</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-done-yet" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not done yet</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#access" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Access</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#profile" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Profile</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#step-up-for-sensitive-operations-rfc-9470" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Step-up for sensitive operations (RFC 9470)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#credentials" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Credentials</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#sessions-and-devices" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Sessions and devices</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#applications-and-consents" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Applications and consents</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#linked-accounts" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Linked accounts</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#account-deletion" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Account deletion</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#tests" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Tests</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-done-yet" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not done yet</span></a></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">M12 - account API (kc-account-api)</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><p>Users manage their own account through a JSON API. There is no account console: applications
+build their own pages on the API.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="access">Access</h2><a class="sl-anchor-link" href="#access"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Access”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">/realms/{realm}/account</code> (<code dir="auto">AccountRestService</code>, versions <code dir="auto">v1</code>…, and the account console)</td>
+<td><code dir="auto">/realms/{realm}/account/v1</code> below the tenant (<code dir="auto">/t/{tenant}</code> in path mode), JSON only</td>
+</tr>
+<tr>
+<td><code dir="auto">account</code> client (confidential, the console’s backend) with the roles <code dir="auto">manage-account</code>, <code dir="auto">manage-account-links</code>, <code dir="auto">view-profile</code>, <code dir="auto">view-applications</code>, <code dir="auto">view-consent</code>, <code dir="auto">manage-consent</code>, <code dir="auto">view-groups</code>, <code dir="auto">delete-account</code></td>
+<td>built-in <code dir="auto">account</code> client without grant types, a role container and the API’s audience, with typed roles (<code dir="auto">AccountRole</code>): <code dir="auto">view-profile</code> (read), <code dir="auto">manage-account</code> (change, and read), <code dir="auto">delete-account</code>. Every user gets <code dir="auto">view-profile</code> and <code dir="auto">manage-account</code> through the realm’s default roles, as in Keycloak</td>
+</tr>
+<tr>
+<td>Bearer token whose audience includes <code dir="auto">account</code> and that carries the client’s roles (<code dir="auto">resource_access.account</code>); service accounts refused</td>
+<td>the same. Tokens get <code dir="auto">aud: account</code> through the <code dir="auto">roles</code> scope’s audience resolution when they grant <code dir="auto">account</code> roles. The roles allowed are the user’s effective <code dir="auto">account</code> roles that the token’s client may carry: all of them with full scope, else those within its role scope. Service accounts’ tokens are invalid tokens</td>
+</tr>
+<tr>
+<td><code dir="auto">Auth.require</code> / <code dir="auto">requireOneOf</code> per endpoint</td>
+<td>each operation names the roles any one of which allows it; the OpenAPI document lists them as <code dir="auto">x-required-roles</code></td>
+</tr>
+<tr>
+<td>A realm without the <code dir="auto">account</code> client, or with it disabled: 404</td>
+<td>the same</td>
+</tr>
+<tr>
+<td><code dir="auto">Cors.builder().checkAllowedOrigins(token)</code>; preflight with any origin</td>
+<td>the same: preflight (<code dir="auto">OPTIONS</code>) is answered for any origin, since it carries no token. Actual answers carry <code dir="auto">Access-Control-Allow-Origin</code> only for the web origins of the token’s client (<code dir="auto">allowed_origins</code>), with <code dir="auto">Vary: Origin</code></td>
+</tr>
+<tr>
+<td>Errors as <code dir="auto">ErrorRepresentation</code> (<code dir="auto">errorMessage</code>, <code dir="auto">field</code>, <code dir="auto">params</code>)</td>
+<td>RFC 9457 problems like the admin API’s: <code dir="auto">kind</code>, <code dir="auto">detail</code>, and <code dir="auto">errors</code> with <code dir="auto">field</code>, <code dir="auto">code</code>, <code dir="auto">message</code>, <code dir="auto">parameters</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code dir="auto">kc-account-api</code> is a library like <code dir="auto">kc-admin-api</code>. The server mounts its router with an
+<code dir="auto">AccountState</code>: the store, the key rings, the protocol mappers, the event listeners, the
+<code dir="auto">Realms</code> port, through which the server resolves tenants and issuers, the login’s flow
+steps and required actions (for credentials), the back-channel logout notifier and a
+<code dir="auto">DeviceDetector</code> (for sessions).</li>
+<li>The routes and the OpenAPI document come from the same table (<code dir="auto">kc-openapi</code>, shared with the
+admin API). The server serves the document at <code dir="auto">/account/v1/openapi.json</code> when
+<code dir="auto">account.openapi</code> is set; its server URL is every tenant’s routes.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="profile">Profile</h2><a class="sl-anchor-link" href="#profile"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Profile”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">GET /</code> (<code dir="auto">UserRepresentation</code> with <code dir="auto">userProfileMetadata</code>; <code dir="auto">view-profile</code> or <code dir="auto">manage-account</code>)</td>
+<td><code dir="auto">GET /realms/{realm}/account/v1</code>: <code dir="auto">{"id", "attributes": {name: [values]}, "emailVerified", "metadata": [{"name", "displayName", "group", "multivalued", "access": "read_only"|"optional"|"required"}]}</code>. Attributes and metadata are those the realm’s user profile shows in the account context (<code dir="auto">ProfileContext::Account</code>), in display order; hidden attributes are left out</td>
+</tr>
+<tr>
+<td><code dir="auto">POST /</code> (<code dir="auto">manage-account</code>), attributes not sent are removed</td>
+<td><code dir="auto">PUT</code> with <code dir="auto">{"attributes": {…}}</code>: the profile as it shall be. Editable attributes left out are cleared, read-only ones may be left out or sent unchanged, and attributes outside the profile are refused by the profile. It answers the account as <code dir="auto">GET</code> does</td>
+</tr>
+<tr>
+<td><code dir="auto">ValidationException</code> → 400 with the errors</td>
+<td>user profile errors are field errors at <code dir="auto">attributes.&lt;name&gt;</code> (400). A username or e-mail address another user has is a 409 conflict at the same path (<code dir="auto">kc_core::taken_identities</code>, shared with the login pages)</td>
+</tr>
+<tr>
+<td><code dir="auto">UPDATE_PROFILE</code> event with <code dir="auto">context=ACCOUNT</code> and <code dir="auto">updated_*</code>/<code dir="auto">previous_*</code> details</td>
+<td><code dir="auto">update_profile</code> with the client, session and address, and <code dir="auto">updated_attributes</code> listing the changed attributes</td>
+</tr>
+<tr>
+<td><code dir="auto">GET /supportedLocales</code></td>
+<td>the realm’s locales are the <code dir="auto">locale</code> attribute’s options in the metadata, when the realm is localized</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="step-up-for-sensitive-operations-rfc-9470">Step-up for sensitive operations (RFC 9470)</h2><a class="sl-anchor-link" href="#step-up-for-sensitive-operations-rfc-9470"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Step-up for sensitive operations (RFC 9470)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Application-initiated actions with a maximum authentication age (<code dir="auto">delete_account</code>, <code dir="auto">delete_credential</code>: 5 minutes)</td>
+<td>operations marked sensitive (<code dir="auto">StepUp::Required</code>) need the token’s session to have authenticated the user within <code dir="auto">reauthentication</code> (5 minutes by default), and to have reached the level of the realm’s <code dir="auto">level</code> within that time when set. Otherwise the answer is 401 with <code dir="auto">WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age="300"</code> and, with a level, <code dir="auto">acr_values="gold"</code>; the client logs the user in again with those parameters and retries with the new token</td>
+</tr>
+<tr>
+<td>-</td>
+<td>per realm through the admin API’s <code dir="auto">/settings/account</code>: <code dir="auto">{"reauthenticationSeconds", "level"?}</code>. The level must be an <code dir="auto">acr</code> value the realm maps, or a level as a number (<code dir="auto">error-unmapped-acr</code> otherwise)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The check reads the session the token belongs to (<code dir="auto">authenticated_at</code>, the levels reached),
+not claims in the token, so a token whose session stepped up later counts.</li>
+<li>Only sessions a login of this server authenticated the user in count (<code dir="auto">SessionOrigin::Login</code>).
+Sessions that grants start never do: JWT bearer, CIBA, impersonation, token exchange. They
+begin authenticated as far as their tokens go, but nobody proved anything to this server
+there. Offline sessions keep the origin of the login they came from.</li>
+<li>Some operations are sensitive for some requests only (<code dir="auto">StepUp::WhenSensitive</code>): replacing the
+profile with a new e-mail address (which recovery and account linking rely on), and ending
+a session other than the token’s own, one or every other (OWASP ASVS 7.5.1, 7.5.2).
+Keycloak’s account API needs no recent login for either, so whoever holds a stolen token
+could move the address elsewhere or log the user out of their other devices. Other profile
+changes and logging out the token’s own session need no step-up.</li>
+<li>The OpenAPI document marks sensitive operations with <code dir="auto">x-step-up: true</code>, and those sensitive
+for some requests with <code dir="auto">x-step-up: "when-sensitive"</code>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="credentials">Credentials</h2><a class="sl-anchor-link" href="#credentials"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Credentials”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">GET /credentials</code> (<code dir="auto">view-profile</code> or <code dir="auto">manage-account</code>): a <code dir="auto">CredentialContainer</code> per credential type of an enabled authenticator in any flow, with <code dir="auto">category</code>, <code dir="auto">displayName</code>, <code dir="auto">helptext</code>, <code dir="auto">iconCssClass</code>, <code dir="auto">createAction</code>, <code dir="auto">updateAction</code>, <code dir="auto">removeable</code> and <code dir="auto">userCredentialMetadatas</code>; <code dir="auto">?type=</code> and <code dir="auto">?user-credentials=false</code></td>
+<td><code dir="auto">GET /realms/{realm}/account/v1/credentials</code>, optionally <code dir="auto">?kind=otp</code>: per kind, <code dir="auto">{"kind", "category": "basic_authentication"|"two_factor"|"passwordless", "removable", "createAction"?, "updateAction"?, "credentials": [{"id", "label"?, "createdAt", "deleteAction"?}]}</code>. Texts and icons are the application’s; there is no option to leave the credentials out</td>
+</tr>
+<tr>
+<td>Types of authenticators in enabled executions of any flow; credentials of other types are not shown</td>
+<td>kinds the enabled steps of any of the realm’s flows check, and kinds the user holds credentials of, so that users see everything stored for them. A kind the user holds nothing of and cannot set up is left out, as in Keycloak. The password history is never listed</td>
+</tr>
+<tr>
+<td><code dir="auto">createAction</code>/<code dir="auto">updateAction</code>: required action aliases from the credential provider (<code dir="auto">CONFIGURE_TOTP</code>, <code dir="auto">UPDATE_PASSWORD</code>, …)</td>
+<td>the <code dir="auto">kc_action</code> values, from the realm’s enabled required actions whose provider says what it does to credentials (<code dir="auto">RequiredActionProvider::credential_action</code>: <code dir="auto">SetsUp(kind)</code> or <code dir="auto">Removes</code>) and that clients may ask for. Kinds users hold one of (password, recovery codes) get <code dir="auto">updateAction</code> once the user has one, else <code dir="auto">createAction</code>; the others always get <code dir="auto">createAction</code></td>
+</tr>
+<tr>
+<td>- (clients build <code dir="auto">kc_action=delete_credential:{id}</code> themselves)</td>
+<td>each removable credential carries its <code dir="auto">deleteAction</code> (<code dir="auto">delete-credential:{id}</code>), when the realm offers that action</td>
+</tr>
+<tr>
+<td><code dir="auto">DELETE /credentials/{id}</code> (deprecated in favour of <code dir="auto">delete_credential</code>; <code dir="auto">manage-account</code>; the token’s <code dir="auto">acr</code> must reach the level the credential’s type is checked at, else 403)</td>
+<td><code dir="auto">DELETE /credentials/{id}</code> (<code dir="auto">manage-account</code>, sensitive): kinds users may remove only (403 for the password). Besides the step-up, the token’s session must have reached, within <code dir="auto">reauthentication</code>, the level the browser flow of the token’s client checks that kind at; otherwise the step-up challenge asks for that level (the realm’s when higher) by its <code dir="auto">acr</code> value. Records <code dir="auto">remove_credential</code> with <code dir="auto">credential_type</code>, <code dir="auto">credential_id</code> and <code dir="auto">credential_user_label</code>, as the action does</td>
+</tr>
+<tr>
+<td><code dir="auto">userCredentialMetadatas[].infoMessage</code> / <code dir="auto">warningMessageTitle</code> (e.g. recovery codes used, few left)</td>
+<td>per credential <code dir="auto">details</code> by kind: <code dir="auto">{"authenticator": {"aaguid"?, "transports", "backup"}}</code> for passkeys and security keys, <code dir="auto">{"recoveryCodes": {"remaining", "runningLow"}}</code> for recovery codes, below the <code dir="auto">warning_threshold</code> of <code dir="auto">configure-recovery-codes</code> (default 4); none for passwords and OTP</td>
+</tr>
+<tr>
+<td><code dir="auto">PUT /credentials/{id}/label</code> with a JSON string</td>
+<td><code dir="auto">PUT /credentials/{id}/label</code> with <code dir="auto">{"label"}</code> (<code dir="auto">manage-account</code>): trimmed, not blank, at most 255 characters, as in the admin API; answers the credential. No event, as in Keycloak</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Credentials of other users and the password history are 404.</li>
+<li>The account API does not set credentials up itself: setting up an OTP device, a passkey or a
+password needs the user’s interaction with the login pages, which the application starts
+with the <code dir="auto">kc_action</code> the list names.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="sessions-and-devices">Sessions and devices</h2><a class="sl-anchor-link" href="#sessions-and-devices"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Sessions and devices”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">GET /sessions</code> (<code dir="auto">view-profile</code> or <code dir="auto">manage-account</code>): <code dir="auto">SessionRepresentation</code> with <code dir="auto">ipAddress</code>, <code dir="auto">started</code>, <code dir="auto">lastAccess</code>, <code dir="auto">expires</code>, <code dir="auto">browser</code>, <code dir="auto">current</code> and <code dir="auto">clients</code> (<code dir="auto">clientId</code>, <code dir="auto">clientName</code>, <code dir="auto">userConsentRequired</code>, <code dir="auto">inUse</code>, <code dir="auto">offlineAccess</code>)</td>
+<td><code dir="auto">GET /realms/{realm}/account/v1/sessions</code>: the user’s online sessions, the current one first, then the most recently used: <code dir="auto">{"id", "ipAddress"?, "startedAt", "lastAccess", "expiresAt", "current", "device"?, "clients": [{"clientId", "name"?, "startedAt", "lastAccess"}]}</code>. Consent and offline access belong to the applications. Offline sessions are not listed</td>
+</tr>
+<tr>
+<td><code dir="auto">GET /sessions/devices</code>: sessions grouped by a device id that a cookie keeps (<code dir="auto">DeviceActivityManager</code>), the device as <code dir="auto">os</code>, <code dir="auto">osVersion</code>, <code dir="auto">browser</code> (<code dir="auto">Chrome/120.0</code>), <code dir="auto">device</code>, <code dir="auto">mobile</code></td>
+<td>no grouping and no device cookie: each session carries <code dir="auto">device: {"browser"?: {"name", "version"?}, "os"?: {"name", "version"?}, "formFactor": "desktop"|"mobile"|"tablet"|"unknown"}</code>, detected from the <code dir="auto">User-Agent</code> the browser sent when the user last signed in with the session. Sessions not started in a browser have no device</td>
+</tr>
+<tr>
+<td><code dir="auto">ua-parser</code> with the uap-core regular expressions</td>
+<td>the <code dir="auto">DeviceDetector</code> port; the built-in <code dir="auto">ProductTokens</code> knows Edge, Opera, Samsung Internet, Firefox, Chrome, Chromium and Safari, and Windows, iOS, iPadOS, Android, macOS, ChromeOS and Linux. Windows 11 reports itself as 10, and iPads asking for desktop pages as macOS. Deployments plug a fuller detector in through <code dir="auto">AccountState::with_devices</code></td>
+</tr>
+<tr>
+<td><code dir="auto">DELETE /sessions?current=false</code> (<code dir="auto">manage-account</code>): every session but the current one, <code dir="auto">current=true</code> all of them</td>
+<td><code dir="auto">DELETE /sessions</code>: every online session but the token’s own, after a step-up when there are any</td>
+</tr>
+<tr>
+<td><code dir="auto">DELETE /sessions/{id}</code> (<code dir="auto">manage-account</code>)</td>
+<td>the same, for one of the user’s online sessions (the token’s own too, without a step-up); offline sessions and other users’ sessions are 404</td>
+</tr>
+<tr>
+<td><code dir="auto">AuthenticationManager.backchannelLogout</code> per session</td>
+<td><code dir="auto">kc_oidc::logout::log_out_session</code> per session, as the admin API: the sessions and their client sessions end, and clients using back-channel logout get logout tokens after the commit. Each ended session records <code dir="auto">logout</code> with the client and address of the request</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>User sessions keep the <code dir="auto">User-Agent</code> of the browser login that started or last reused them
+(<code dir="auto">UserSession::user_agent</code>, at most 512 characters; offline sessions copy it from the
+online one). PostgreSQL keeps it in the session state, so no migration is needed.</li>
+<li>The server now serves with the client’s address (<code dir="auto">ConnectInfo</code>): browser logins, the user
+sessions they start, login events and admin events record the TCP peer. Behind a reverse
+proxy that is the proxy; trusted <code dir="auto">Forwarded</code> / <code dir="auto">X-Forwarded-For</code> headers come with M21.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="applications-and-consents">Applications and consents</h2><a class="sl-anchor-link" href="#applications-and-consents"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Applications and consents”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">GET /applications?name=</code> (<code dir="auto">manage-account</code> or <code dir="auto">view-applications</code>): clients of online sessions (<code dir="auto">inUse</code>), offline sessions (<code dir="auto">offlineAccess</code>), consents, and clients marked <code dir="auto">alwaysDisplayInConsole</code>; bearer-only clients left out</td>
+<td><code dir="auto">GET /realms/{realm}/account/v1/applications</code> (<code dir="auto">view-profile</code> or <code dir="auto">manage-account</code>): clients with a part in the user’s online or offline sessions or with a consent of the user, by client id: <code dir="auto">{"clientId", "name"?, "description"?, "url"?, "consentRequired", "inUse", "offlineAccess", "consent"?: {"grantedScopes": [{"id", "name", "displayText"?}], "grantedAt", "updatedAt"}}</code>. No name filter, no always-displayed clients</td>
+</tr>
+<tr>
+<td><code dir="auto">rootUrl</code>, <code dir="auto">baseUrl</code>, <code dir="auto">effectiveUrl</code> (base resolved against root); <code dir="auto">logoUri</code>, <code dir="auto">policyUri</code>, <code dir="auto">tosUri</code> with a consent</td>
+<td><code dir="auto">url</code>: the home URL, else the root URL. Clients have no logo, policy or terms URLs yet</td>
+</tr>
+<tr>
+<td>Consented scopes as <code dir="auto">name</code> (the consent screen text, else the name) and <code dir="auto">displayText</code> (the text, localized, with the scope’s parameter)</td>
+<td><code dir="auto">name</code> is the scope’s name; <code dir="auto">displayText</code> the consent page’s text (<code dir="auto">ShownAs</code>), else the scope’s description; not localized, no parameterized scopes</td>
+</tr>
+<tr>
+<td><code dir="auto">DELETE /applications/{clientId}/consent</code> (<code dir="auto">manage-account</code> or <code dir="auto">manage-consent</code>): <code dir="auto">revokeConsentToClient</code> removes the consent and the client’s offline tokens; <code dir="auto">revoke_grant</code> with <code dir="auto">revoked_client</code>; unknown client 404</td>
+<td>the same through <code dir="auto">kc_oidc::logout::log_out_client</code> (<code dir="auto">SessionScope::Offline</code>), shared with the admin API’s consent revocation: the client’s part of the user’s offline sessions ends, and offline sessions left without clients end</td>
+</tr>
+<tr>
+<td><code dir="auto">DELETE /applications/{clientId}/sessions</code> (<code dir="auto">manage-account</code>): the client’s part of every online and offline session, back-channel logout, empty user sessions removed, <code dir="auto">logout</code> with <code dir="auto">revoked_client</code> per session; unknown client 204 against enumeration</td>
+<td>the same through <code dir="auto">log_out_client</code> (<code dir="auto">SessionScope::All</code>); clients using back-channel logout are told after the commit</td>
+</tr>
+<tr>
+<td><code dir="auto">POST</code>/<code dir="auto">PUT /applications/{clientId}/consent</code>: grant or change a consent, new scopes included</td>
+<td><code dir="auto">PUT /realms/{realm}/account/v1/applications/{clientId}/consent</code> (<code dir="auto">manage-account</code>) with <code dir="auto">{"grantedScopes": [{"id"}]}</code> narrows the consent to some of its scopes; a scope it lacks answers 400, since consent is given on the login’s consent page, and none left revokes it. The client’s part of every session ends, offline ones included (back-channel logout after the commit), so no token keeps a scope the consent lost; <code dir="auto">revoke_grant</code> with <code dir="auto">revoked_client</code> and the kept <code dir="auto">granted_scopes</code>; unknown client or no consent 404</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="linked-accounts">Linked accounts</h2><a class="sl-anchor-link" href="#linked-accounts"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Linked accounts”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">GET /linked-accounts?linked=&amp;search=&amp;first=&amp;max=</code> (<code dir="auto">LinkedAccountRepresentation</code>: <code dir="auto">connected</code>, <code dir="auto">social</code>, <code dir="auto">providerAlias</code>, <code dir="auto">providerName</code>, <code dir="auto">displayName</code>, <code dir="auto">guiOrder</code>, <code dir="auto">linkedUsername</code>); providers shown by <code dir="auto">showInAccountConsole</code> (<code dir="auto">ALWAYS</code>, <code dir="auto">WHEN_LINKED</code>, <code dir="auto">NEVER</code>)</td>
+<td><code dir="auto">GET /realms/{realm}/account/v1/linked-accounts</code> (<code dir="auto">view-profile</code> or <code dir="auto">manage-account</code>): <code dir="auto">{"provider", "displayName"?, "linked", "username"?, "linkAction"?}</code>, the enabled providers the user is linked to, then those they may link to, by alias. Without a separate account console setting, the login visibility decides: <code dir="auto">shown</code> and <code dir="auto">link_only</code> providers may be linked, <code dir="auto">hidden</code> ones are listed only when linked. No filters or paging</td>
+</tr>
+<tr>
+<td>Unlinked providers bound to an organization, and every unlinked provider for users whose organization signs them in (home broker), are not offered</td>
+<td>the same: providers some organization links are not offered, and managed members of an organization with providers are offered none</td>
+</tr>
+<tr>
+<td><code dir="auto">GET /linked-accounts/{alias}?redirectUri=</code> builds a client-initiated link URL (deprecated for <code dir="auto">idp_link</code>)</td>
+<td>not ported: unlinked providers carry <code dir="auto">linkAction</code>, the <code dir="auto">kc_action</code> the client sends (<code dir="auto">idp-link:{alias}</code>, when the realm lets applications ask for the <code dir="auto">idp-link</code> action)</td>
+</tr>
+<tr>
+<td><code dir="auto">DELETE /linked-accounts/{alias}</code> (<code dir="auto">manage-account</code>): 400 when not linked, when the provider is the organization’s home broker (<code dir="auto">federatedIdentityBoundOrganization</code>), or when it is the last link of a user without a password or federation (<code dir="auto">federatedIdentityRemovingLastProviderMessage</code>); <code dir="auto">remove_federated_identity</code> with <code dir="auto">identity_provider</code> and <code dir="auto">identity_provider_identity</code></td>
+<td><code dir="auto">DELETE /linked-accounts/{provider}</code> (<code dir="auto">manage-account</code>, sensitive: a way to sign in goes, as with credentials; Keycloak asks for no recent login): 404 when not linked; 409 with the same message keys when an organization the user is a managed member of links the provider, or when the user would have no password, passkey or other link left to sign in with; <code dir="auto">remove_federated_identity</code> with the same details. Sessions brokered through the provider stay, as in Keycloak</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="account-deletion">Account deletion</h2><a class="sl-anchor-link" href="#account-deletion"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Account deletion”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">delete_account</code> application-initiated action (with the <code dir="auto">delete-account</code> role of the <code dir="auto">account</code> client, re-authentication, a confirmation page)</td>
+<td><code dir="auto">DELETE /realms/{realm}/account/v1</code> with the <code dir="auto">delete-account</code> role, sensitive: answered 204 once the user, their credentials and sessions are gone. <code dir="auto">delete_account</code> is recorded with the <code dir="auto">username</code>. The required action stays for browser flows</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="tests">Tests</h2><a class="sl-anchor-link" href="#tests"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Tests”</span></a></div>
+<ul>
+<li><code dir="auto">kc-server/tests/integration/account_api/</code>: the fixture signs Jane in through the browser login
+(from <code dir="auto">203.0.113.7</code>, with a Firefox user agent) and calls the API with the tokens: one module
+per area (profile, credentials, sessions, applications, deletion).</li>
+<li>Every answer of the account API in these tests is checked against its OpenAPI document
+(<code dir="auto">kc_openapi::testkit::Contract</code>, shared with the admin API): its status must be documented
+for the operation, a documented body must match the schema and an undocumented one must be
+empty.</li>
+<li><code dir="auto">access</code>: every documented operation answers 401 without a token, 403 to a token whose roles
+its <code dir="auto">x-required-roles</code> do not name (a client carrying only <code dir="auto">view-profile</code>, and one with the
+default roles against <code dir="auto">delete-account</code>), and neither to a token with one of them.</li>
+<li>Unit tests cover device detection, the credential kinds a flow checks, the actions offered
+for credentials, and <code dir="auto">UserAgent</code>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="not-done-yet">Not done yet</h2><a class="sl-anchor-link" href="#not-done-yet"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Not done yet”</span></a></div>
+<p>Groups (planned); <code dir="auto">manage-account-links</code>, <code dir="auto">view-applications</code>, <code dir="auto">view-consent</code>, <code dir="auto">manage-consent</code>
+and <code dir="auto">view-groups</code> as separate roles (<code dir="auto">manage-account</code> and <code dir="auto">view-profile</code> cover them); UMA
+resources and verifiable credentials (not planned). The user’s organizations: see
+m15-organizations.md.</p>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/Kikkuroku/migration/m11-email/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M11 - E-mail, registration and credential recovery</span></span></a><a href="/Kikkuroku/migration/m13-webauthn/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M13 - WebAuthn, passkeys and recovery codes</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

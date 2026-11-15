@@ -1,0 +1,696 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>M18 - additional grants | Kikkuroku</title><link rel="canonical" href="https://andrzej-swietek.github.io/Kikkuroku/migration/m18-grants/"/><link rel="sitemap" href="/Kikkuroku/sitemap-index.xml"/><link rel="shortcut icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.8"/><meta property="og:title" content="M18 - additional grants"/><meta property="og:type" content="article"/><meta property="og:url" content="https://andrzej-swietek.github.io/Kikkuroku/migration/m18-grants/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><meta property="og:site_name" content="Kikkuroku"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><script type="module" src="/Kikkuroku/_astro/Head.astro_astro_type_script_index_0_lang.DqhUTllb.js"></script><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/Kikkuroku/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/Kikkuroku/_astro/middleware.DwfTgfJl.css"><style>@layer starlight.components{svg:where(.astro-hkc32dio){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/Kikkuroku/_astro/page.cNngjUgL.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/Kikkuroku/" class="site-title sl-flex astro-6rvad3va"><img class="light:sl-hidden print:hidden astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-dark.jMjs3qNj.svg" width="112" height="100"><img class="dark:sl-hidden print:block astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-light.MaDf4CJy.svg" width="112" height="100"><span class="astro-6rvad3va" translate="no">Kikkuroku</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none;"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/Kikkuroku/_astro/Search.astro_astro_type_script_index_0_lang.Dphmlcis.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="0uil6w8" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start here</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/overview/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/concepts/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Concepts</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Set up</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/features/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Feature flags</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration reference</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">How it works</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">How a login works</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/data-and-caching/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Where data lives</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Running Kikkuroku</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/authentication/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/sessions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sessions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/connections/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connections</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/logging/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Logging</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/cryptography/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Cryptography</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/data-protection/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data protection</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Customize</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/login-pages/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Login pages and themes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extensions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extension-examples/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extension examples</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Writing extensions</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Applications</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migrating-applications/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moving applications from Keycloak</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Project</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Stability policy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Differences to Keycloak</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-domain-model/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Domain model</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-realm-bootstrap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Realm bootstrap</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-storage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Storage</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-cache/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - Cache</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-postgres/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - PostgreSQL</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m3-crypto/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M3 - Crypto &amp; keys</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m4-server/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M4 - Runtime &amp; server</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m5-sessions-events/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M5 - Sessions, state &amp; events</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m6-oidc/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M6 - OAuth 2.1 / OpenID Connect</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-authenticators/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Authenticators and conditions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Browser login</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-logout/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Logout</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-step-up/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Step-up and levels of authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-user-profile/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - User profile validation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m8-admin-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M8 - Admin API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m9-export-import/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M9 - Export / import</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m10-observability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M10 - Observability &amp; operations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m11-email/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M11 - E-mail, registration and credential recovery</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m12-account-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M12 - Account API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m13-webauthn/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M13 - WebAuthn, passkeys and recovery codes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m14-brokering/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M14 - Identity brokering</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m15-organizations/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M15 - Organizations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m16-user-profile-ldap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M16 - User profile &amp; LDAP federation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m17-registration-policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M17 - Client registration, client policies &amp; FAPI 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m18-grants/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M18 - Additional grants</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m19-saml/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M19 - SAML 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m20-authorization/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M20 - Authorization Services</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m21-ha/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M21 - Several instances</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m23-keycloak-compat/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M23 - Keycloak compatibility profile</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m24-wasm-extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M24 - Extensions as WebAssembly components</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Reference</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API reference</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#token-exchange-rfc-8693" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Token exchange (RFC 8693)</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#requested-token-type" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Requested token type</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#audience" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Audience</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#scopes-and-consent" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Scopes and consent</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#jwt-bearer-grant-rfc-7523" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">JWT bearer grant (RFC 7523)</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#checks" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Checks</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#tokens-and-session" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Tokens and session</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#not-ported" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Not ported</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#resource-indicators-rfc-8707" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Resource indicators (RFC 8707)</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#grants" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Grants</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#requests" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Requests</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#device-authorization-grant-rfc-8628" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Device authorization grant (RFC 8628)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#client-initiated-backchannel-authentication-ciba-poll-and-ping-modes" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Client-initiated backchannel authentication (CIBA), poll and ping modes</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#backchannel-authentication-request" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Backchannel authentication request</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#authentication-channel" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Authentication channel</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#callback" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Callback</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#ping-mode" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Ping mode</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#token-requests" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Token requests</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#discovery" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Discovery</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#client-metadata" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Client metadata</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#delegation" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Delegation</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#login" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Login</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#tokens" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Tokens</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#exchange" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Exchange</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#impersonation" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Impersonation</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#impersonation-endpoint" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Impersonation endpoint</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#introspection-of-lightweight-access-tokens" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Introspection of lightweight access tokens</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#token-exchange-rfc-8693" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Token exchange (RFC 8693)</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#requested-token-type" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Requested token type</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#audience" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Audience</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#scopes-and-consent" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Scopes and consent</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#jwt-bearer-grant-rfc-7523" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">JWT bearer grant (RFC 7523)</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#checks" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Checks</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#tokens-and-session" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Tokens and session</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#not-ported" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Not ported</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#resource-indicators-rfc-8707" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Resource indicators (RFC 8707)</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#grants" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Grants</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#requests" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Requests</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#device-authorization-grant-rfc-8628" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Device authorization grant (RFC 8628)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#client-initiated-backchannel-authentication-ciba-poll-and-ping-modes" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Client-initiated backchannel authentication (CIBA), poll and ping modes</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#backchannel-authentication-request" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Backchannel authentication request</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#authentication-channel" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Authentication channel</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#callback" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Callback</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#ping-mode" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Ping mode</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#token-requests" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Token requests</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#discovery" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Discovery</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#client-metadata" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Client metadata</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#delegation" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Delegation</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#login" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Login</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#tokens" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Tokens</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#exchange" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Exchange</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#impersonation" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Impersonation</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#impersonation-endpoint" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Impersonation endpoint</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#introspection-of-lightweight-access-tokens" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Introspection of lightweight access tokens</span></a></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">M18 - additional grants</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><div class="sl-heading-wrapper level-h2"><h2 id="token-exchange-rfc-8693">Token exchange (RFC 8693)</h2><a class="sl-anchor-link" href="#token-exchange-rfc-8693"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Token exchange (RFC 8693)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Standard token exchange (v2, 26.2+)</td>
+<td><code dir="auto">TokenExchangeGrant</code> in the <code dir="auto">TokenEndpoint</code> registry</td>
+</tr>
+<tr>
+<td>Legacy token exchange (v1, fine-grained permissions)</td>
+<td>not ported</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Subject token:</strong> only internal exchange. The subject token is an access token of the same
+realm (<code dir="auto">subject_token_type=urn:ietf:params:oauth:token-type:access_token</code>).</li>
+<li><strong>Requesting client:</strong> it must be confidential, have the token exchange grant, and be in the
+subject token’s <code dir="auto">aud</code>, as in Keycloak’s standard token exchange.</li>
+<li><strong>Delegated subject tokens:</strong> subject tokens carrying <code dir="auto">act</code> (impersonation) or <code dir="auto">may_act</code>
+answer <code dir="auto">invalid_request</code> (<code dir="auto">DelegatedSubjectToken</code>) without an <code dir="auto">actor_token</code>, as Keycloak’s
+standard exchange does. With one, the exchange is a delegation (below).</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="requested-token-type">Requested token type</h3><a class="sl-anchor-link" href="#requested-token-type"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Requested token type”</span></a></div>
+<table>
+<thead>
+<tr>
+<th><code dir="auto">requested_token_type</code></th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>absent or <code dir="auto">…:access_token</code></td>
+<td>an access token</td>
+</tr>
+<tr>
+<td><code dir="auto">…:refresh_token</code></td>
+<td>access, refresh and (with <code dir="auto">openid</code>) ID tokens bound to the client’s session in the subject token’s session</td>
+</tr>
+<tr>
+<td><code dir="auto">…:id_token</code></td>
+<td>the ID token in <code dir="auto">access_token</code>, <code dir="auto">token_type: N_A</code> (RFC 8693 section 2.2.1), no refresh token</td>
+</tr>
+<tr>
+<td>anything else</td>
+<td><code dir="auto">invalid_request</code> (unsupported token type)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Refresh tokens</strong> need the client setting <code dir="auto">exchanged_refresh_tokens: same_session</code> (Keycloak:
+<code dir="auto">standard.token.exchange.enableRefreshRequestedTokenType=SAME_SESSION</code>) and the refresh token
+grant. Otherwise they are refused as unsupported.</li>
+<li><strong>Their session:</strong> the subject token’s session has to be an online one, and <code dir="auto">offline_access</code>
+cannot be exchanged.</li>
+<li><strong>The client’s session:</strong> it is created in that session, or takes the exchange’s scopes
+when it exists.</li>
+<li><strong><code dir="auto">issued_token_type</code></strong> names the requested type, as in Keycloak.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="audience">Audience</h3><a class="sl-anchor-link" href="#audience"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Audience”</span></a></div>
+<ul>
+<li><strong>Repetition:</strong> <code dir="auto">audience</code> may be repeated (RFC 8693 section 2.1), like <code dir="auto">resource</code> (see
+<a href="#resource-indicators-rfc-8707">Resource indicators</a>).</li>
+<li><strong>With <code dir="auto">resource</code>:</strong> the exchanged token’s <code dir="auto">aud</code> is the requested audiences it would have
+plus the requested resources, which have to be allowed for the exchanging client.</li>
+<li><strong>Each value</strong> names an enabled client of the realm; unknown or disabled clients answer
+<code dir="auto">invalid_target</code>.</li>
+<li><strong>Available audiences only:</strong> a requested audience has to be one the client’s access token
+would have anyway, from its mappers and scopes. Others answer <code dir="auto">invalid_target</code>, “requested
+audience not available: …” (<code dir="auto">AudienceNotAvailable</code>; Keycloak answers <code dir="auto">invalid_request</code>).
+Before, any enabled client could be added.</li>
+<li><strong>Restriction:</strong> the token keeps only the requested audiences, and <code dir="auto">resource_access</code> only
+their entries, as in Keycloak’s <code dir="auto">restrictRequestedAudience</code>. Refresh tokens remember the
+requested audiences (<code dir="auto">requested_audience</code>), and refreshed access tokens keep to them.</li>
+<li><strong>Not ported:</strong> Keycloak also drops client scopes whose role mappings only concern clients
+outside the requested audiences.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="scopes-and-consent">Scopes and consent</h3><a class="sl-anchor-link" href="#scopes-and-consent"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Scopes and consent”</span></a></div>
+<ul>
+<li><strong>Scopes:</strong> the requesting client’s default scopes plus requested optional ones. A scope the
+subject token does not carry is <code dir="auto">invalid_scope</code> (narrowing only).</li>
+<li><strong>Consent:</strong> a client that asks for consent needs the user’s consent to every exchanged
+scope shown on consent screens. Otherwise the exchange answers <code dir="auto">invalid_scope</code>, as Keycloak’s
+<code dir="auto">validateConsents</code> does.</li>
+<li><strong>Session:</strong> access tokens keep the user session (<code dir="auto">sid</code>) and never outlive it.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="jwt-bearer-grant-rfc-7523">JWT bearer grant (RFC 7523)</h2><a class="sl-anchor-link" href="#jwt-bearer-grant-rfc-7523"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “JWT bearer grant (RFC 7523)”</span></a></div>
+<p>A confidential client presents a JWT that a trusted identity provider issued about one of its
+users (<code dir="auto">grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer</code>, <code dir="auto">assertion</code>) and gets tokens
+for the user linked to that subject.</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">JWTAuthorizationGrantType</code>, feature <code dir="auto">jwt-authorization-grant</code></td>
+<td><code dir="auto">JwtBearerGrant</code> in the <code dir="auto">TokenEndpoint</code> registry, advertised in <code dir="auto">grant_types_supported</code></td>
+</tr>
+<tr>
+<td>client attribute <code dir="auto">oauth2.jwt.authorization.grant.enabled</code></td>
+<td>the grant type in <code dir="auto">OidcSettings::grant_types</code>; confidential clients only</td>
+</tr>
+<tr>
+<td>client attribute <code dir="auto">oauth2.jwt.authorization.grant.idp</code></td>
+<td><code dir="auto">OidcSettings::assertion_providers</code> (admin: <code dir="auto">oidc.assertionProviders</code>), provider aliases</td>
+</tr>
+<tr>
+<td>provider config <code dir="auto">jwtAuthorizationGrantEnabled</code></td>
+<td><code dir="auto">OidcProviderConfig::assertion_grants</code>: <code dir="auto">AssertionGrants::Refused</code> (default) or <code dir="auto">Accepted(AssertionGrantSettings)</code>; admin and documents: <code dir="auto">config.assertionGrants</code>, <code dir="auto">{"mode": "refused"}</code> or <code dir="auto">{"mode": "accepted", …}</code></td>
+</tr>
+<tr>
+<td><code dir="auto">jwtAuthorizationGrantMaxAllowedAssertionExpiration</code> (300)</td>
+<td><code dir="auto">max_lifetime</code> (<code dir="auto">maxLifetimeSeconds</code>): 300 seconds by default, 1 to 3600</td>
+</tr>
+<tr>
+<td><code dir="auto">jwtAuthorizationGrantAssertionReuseAllowed</code></td>
+<td><code dir="auto">replay</code>: <code dir="auto">refused</code> (default) or <code dir="auto">allowed</code></td>
+</tr>
+<tr>
+<td><code dir="auto">jwtAuthorizationGrantAssertionSignatureAlg</code></td>
+<td><code dir="auto">signature_algorithm</code> (<code dir="auto">signatureAlgorithm</code>); any asymmetric algorithm without it</td>
+</tr>
+<tr>
+<td><code dir="auto">jwtAuthorizationGrantLimitAccessTokenExp</code></td>
+<td><code dir="auto">token_expiry</code>: <code dir="auto">lifespan</code> (default) or <code dir="auto">not_after_assertion</code></td>
+</tr>
+<tr>
+<td><code dir="auto">allowedClockSkew</code> of the OpenID Connect provider</td>
+<td>the provider’s <code dir="auto">clock_skew</code> (<code dir="auto">clockSkewSeconds</code>)</td>
+</tr>
+<tr>
+<td>event <code dir="auto">JWT_AUTHORIZATION_GRANT</code></td>
+<td><code dir="auto">EventKind::JwtAuthorizationGrant</code> (<code dir="auto">jwt_authorization_grant</code>), counted per token request like the other grants</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="checks">Checks</h3><a class="sl-anchor-link" href="#checks"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Checks”</span></a></div>
+<p>In this order; every failure answers <code dir="auto">invalid_grant</code> with a description, like Keycloak, except
+where noted.</p>
+<ul>
+<li><strong>Client:</strong> public clients get <code dir="auto">unauthorized_client</code>, and so do clients without the grant type.</li>
+<li><strong>Provider:</strong> the one enabled OpenID Connect provider that accepts assertions and whose issuer
+is the assertion’s <code dir="auto">iss</code> (read before the signature is checked, only to find the keys). Like
+Keycloak, issuers are unique among enabled providers accepting assertions: the admin API
+refuses another one on <code dir="auto">config.issuer</code> (<code dir="auto">exists</code>). Should an import bring two, the grant
+refuses their assertions. The providers are listed per request; there is no issuer index.</li>
+<li><strong>Client and provider:</strong> the client’s <code dir="auto">assertion_providers</code> name the provider.</li>
+<li><strong>Signature:</strong> an asymmetric algorithm, the provider’s <code dir="auto">signature_algorithm</code> when set, and a
+key of the provider’s JWK Set: the configured JWK Set URL or the discovered one. The keys come
+through the <code dir="auto">ProviderKeys</code> port, which the broker’s <code dir="auto">OidcConnector</code> implements with its
+discovery cache and the server’s JWK Set cache; a missing <code dir="auto">kid</code> is fetched again once. Without
+brokering configured the server uses <code dir="auto">NoProviderKeys</code>, and every assertion is refused.</li>
+<li><strong>Claims:</strong> <code dir="auto">iss</code>, a non-blank <code dir="auto">sub</code>, <code dir="auto">aud</code> and <code dir="auto">exp</code> are required.</li>
+<li><strong>Audience:</strong> exactly one value, the realm’s issuer or its token endpoint. Keycloak accepts
+the same two values and refuses several audiences as well.</li>
+<li><strong>Times</strong>, each with the provider’s clock skew: <code dir="auto">exp</code> not passed, <code dir="auto">nbf</code> reached, <code dir="auto">iat</code> not in
+the future and at most <code dir="auto">max_lifetime</code> ago. Without <code dir="auto">iat</code>, <code dir="auto">exp</code> may be at most <code dir="auto">max_lifetime</code>
+away.</li>
+<li><strong>Replay:</strong> unless the provider allows replays, <code dir="auto">jti</code> is required and exchanged once. The
+single-use entry <code dir="auto">grant-assertion:{provider id}:{jti}</code> lasts until the assertion stops being
+accepted; a refused request rolls it back with its transaction.</li>
+<li><strong>User:</strong> linked to <code dir="auto">sub</code> at the provider (federated identity), enabled (<code dir="auto">user disabled or deleted</code> otherwise) and without pending required actions.</li>
+<li><strong>Scopes and consent:</strong> the client’s default scopes and the requested optional ones. A client
+that asks for consent needs the user’s consent to every granted scope shown on consent
+screens, like Keycloak’s <code dir="auto">verifyConsentStillAvailable</code>; otherwise <code dir="auto">invalid_scope</code>.</li>
+<li><strong>Client policies:</strong> the grant passes the token event of client policies, so grant type
+conditions apply. Keycloak’s grant-specific contexts and their executors
+(<code dir="auto">JWTClaimEnforcerExecutor</code>, <code dir="auto">DownscopeAssertionGrantEnforcerExecutor</code>) are not ported.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="tokens-and-session">Tokens and session</h3><a class="sl-anchor-link" href="#tokens-and-session"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Tokens and session”</span></a></div>
+<ul>
+<li><strong>Tokens:</strong> an access token, and an ID token when <code dir="auto">openid</code> is granted. No refresh token, like
+Keycloak.</li>
+<li><strong>Session:</strong> Keycloak issues the tokens in a transient user session that is never stored.
+Here, tokens without a session stand for the client’s service account at introspection,
+userinfo and the admin API. The grant therefore stores an online user session of its own,
+with the client’s session in it: no browser binding, the provider and subject as its broker
+session, and it expires with the access token. The token’s expiry is the client’s or realm’s
+access token lifespan, bounded by the realm’s session limits and, with <code dir="auto">not_after_assertion</code>,
+by the assertion’s <code dir="auto">exp</code>. The tokens carry its <code dir="auto">sid</code>: introspection, userinfo, revocation and
+logout treat them like other user tokens, and the provider’s back-channel logout of the
+subject ends them. The session shows among the user’s sessions until it expires.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="not-ported">Not ported</h3><a class="sl-anchor-link" href="#not-ported"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Not ported”</span></a></div>
+<ul>
+<li>The dedicated provider type <code dir="auto">jwt-authorization-grant</code> (issuer and keys, no client): an
+OpenID Connect provider takes its place, hidden from the login page when it only vouches for
+assertions.</li>
+<li>Validating public keys configured on the provider (<code dir="auto">publicKeySignatureVerifier</code>,
+<code dir="auto">useJwksUrl=false</code>).</li>
+<li>Per-client audiences per provider (<code dir="auto">oauth2.jwt.authorization.grant.audience</code>) and
+<code dir="auto">allowClientIdAsAudience</code>.</li>
+<li>Identity assertion JWTs (<code dir="auto">typ</code> <code dir="auto">oauth-id-jag+jwt</code>, feature <code dir="auto">identity-assertion-jwt</code>).</li>
+<li>The provider settings in the compatibility profile, which has no identity provider routes; its
+clients map <code dir="auto">oauth2.jwt.authorization.grant.enabled</code> and <code dir="auto">oauth2.jwt.authorization.grant.idp</code>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="resource-indicators-rfc-8707">Resource indicators (RFC 8707)</h2><a class="sl-anchor-link" href="#resource-indicators-rfc-8707"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Resource indicators (RFC 8707)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak 26.8</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Experimental feature <code dir="auto">resource-indicators</code>, off by default; without it <code dir="auto">resource</code> is ignored</td>
+<td>always on; <code dir="auto">resource</code> names resources the client is allowed to ask for, others answer <code dir="auto">invalid_target</code></td>
+</tr>
+<tr>
+<td>One <code dir="auto">resource</code> value: a repeated one is refused as a duplicated parameter, except in token exchange</td>
+<td><code dir="auto">resource</code> may be repeated at the authorization, pushed authorization, device authorization and token endpoints, and be a JSON array in request objects</td>
+</tr>
+<tr>
+<td>Valid: absolute URI without fragment and without query, with a path; URNs checked against RFC 8141</td>
+<td>absolute URI without fragment (RFC 8707 section 2), queries allowed, visible ASCII, at most 2048 characters (<code dir="auto">ResourceIndicator</code>)</td>
+</tr>
+<tr>
+<td>Allowed resources implicit: <code dir="auto">urn:client:&lt;client id&gt;</code> picks that client among the token’s audiences, else an equal audience (e.g. a custom audience of an audience mapper), else an audience client whose <code dir="auto">resource_url</code> attribute is the resource</td>
+<td>allowed resources explicit per client: <code dir="auto">OidcSettings::allowed_resources</code> (admin API <code dir="auto">oidc.allowedResources</code>), compared exactly as written; empty by default</td>
+</tr>
+<tr>
+<td><code dir="auto">aud</code> becomes the one matched value (the client id for <code dir="auto">urn:client:</code>)</td>
+<td><code dir="auto">aud</code> is the requested resources as written, whatever the mappers give</td>
+</tr>
+<tr>
+<td><code dir="auto">resource_access</code> and other claims unchanged</td>
+<td><code dir="auto">resource_access</code> keeps only the clients named in <code dir="auto">aud</code>, as for token exchange audiences: a resource keeps a client’s roles only when it is that client’s id</td>
+</tr>
+<tr>
+<td>Checked at the authorization endpoint for its format only</td>
+<td>refused at the authorization endpoint (redirected <code dir="auto">invalid_target</code>) unless well-formed and allowed</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="grants">Grants</h3><a class="sl-anchor-link" href="#grants"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Grants”</span></a></div>
+<ul>
+<li><strong>Authorization code:</strong> the code stores the authorization request’s resources. The token
+request may name a subset of them for the access token; resources outside answer
+<code dir="auto">invalid_target</code> (“resource outside the original grant”, <code dir="auto">ResourcesOutsideGrant</code>). Keycloak
+requires the token request’s resource to equal the authorization request’s.</li>
+<li><strong>Grants without resources</strong> (no <code dir="auto">resource</code> at the authorization) do not restrict the token
+requests: these may name any allowed resources. Keycloak refuses a <code dir="auto">resource</code> at the token
+endpoint after an authorization without one.</li>
+<li><strong>Refresh tokens</strong> remember the grant’s resources (the <code dir="auto">resources</code> claim, next to
+<code dir="auto">requested_audience</code> of token exchange) and keep them across refreshes, so a refresh may
+narrow to other resources of the same grant (RFC 8707 section 2.2). Keycloak’s refresh token
+carries the one resource, and a refresh has to repeat it.</li>
+<li><strong>Client credentials and JWT bearer grant:</strong> the requested resources, each allowed for the
+client.</li>
+<li><strong>Token exchange:</strong> <code dir="auto">resource</code> restricts the exchanged token together with <code dir="auto">audience</code>;
+refresh tokens of exchanges remember both. Keycloak accepts a repeated <code dir="auto">resource</code> in an
+exchange and ignores it.</li>
+<li><strong>Device authorization grant:</strong> the device authorization request may name resources, which
+the device code keeps; the token request may narrow them as for codes. Keycloak only reads
+the token request’s <code dir="auto">resource</code>.</li>
+<li><strong>Withdrawn resources:</strong> every token request checks the resources its access token keeps to
+against the client’s current allowed resources, so a refresh token for a withdrawn resource
+answers <code dir="auto">invalid_target</code> until a refresh names only allowed ones.</li>
+<li><strong>Malformed values</strong> answer <code dir="auto">invalid_target</code> (“resource must be an absolute URI without a
+fragment”, <code dir="auto">InvalidResource</code>); disallowed ones list the resources (“resource not allowed for
+the client: …”, <code dir="auto">ResourcesNotAllowed</code>). Keycloak describes both as “The requested resource is
+invalid, missing, unknown, or malformed.”</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="requests">Requests</h3><a class="sl-anchor-link" href="#requests"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Requests”</span></a></div>
+<ul>
+<li><strong>Pushed requests</strong> are stored as a JSON record of their parameters, a repeatable parameter
+as an array, so every <code dir="auto">resource</code> survives; so does the login restart cookie.</li>
+<li><strong>Request objects</strong> may give <code dir="auto">resource</code> as a string or an array of strings.</li>
+<li><strong>Discovery</strong> advertises nothing: RFC 8707 defines no metadata.</li>
+<li><strong>Compatibility profile:</strong> maps no attribute. Keycloak’s <code dir="auto">resource_url</code> names a resource
+server’s own URL, not the resources another client may ask for.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="device-authorization-grant-rfc-8628">Device authorization grant (RFC 8628)</h2><a class="sl-anchor-link" href="#device-authorization-grant-rfc-8628"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Device authorization grant (RFC 8628)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">/protocol/openid-connect/auth/device</code></td>
+<td>same path; public or confidential clients with the device grant</td>
+</tr>
+<tr>
+<td>device verification page <code dir="auto">/device</code></td>
+<td><code dir="auto">…/device</code>: asks for the user code, then runs the realm’s browser flow for the device’s client</td>
+</tr>
+<tr>
+<td><code dir="auto">OAuth2DeviceCodeModel</code> in the single-use store</td>
+<td><code dir="auto">PendingDevice</code> in single-use entries (device code stored hashed)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>User codes have 8 characters from an alphabet without vowels and ambiguous characters,
+shown as <code dir="auto">XXXX-XXXX</code>; case, spaces and the separator are ignored when typed.</li>
+<li>Approving a device is always confirmed on a consent page, even for clients without consent and
+with a single sign-on session, so a link carrying a user code cannot approve on its own
+(RFC 8628 section 5.4).</li>
+<li>The login approves the device instead of issuing a code: the device client gets its part of
+the user session, and the next poll returns access, refresh and (with <code dir="auto">openid</code>) ID tokens once.</li>
+<li>Polling before approval answers <code dir="auto">authorization_pending</code>; a denied device <code dir="auto">access_denied</code>;
+an unknown, used or expired code <code dir="auto">expired_token</code>. A pending device polling again within the
+realm’s interval gets <code dir="auto">slow_down</code>. Token requests roll back on errors, except
+<code dir="auto">authorization_pending</code> and <code dir="auto">slow_down</code>, which keep the recorded poll time.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="client-initiated-backchannel-authentication-ciba-poll-and-ping-modes">Client-initiated backchannel authentication (CIBA), poll and ping modes</h2><a class="sl-anchor-link" href="#client-initiated-backchannel-authentication-ciba-poll-and-ping-modes"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Client-initiated backchannel authentication (CIBA), poll and ping modes”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">BackchannelAuthenticationEndpoint</code>, <code dir="auto">POST …/protocol/openid-connect/ext/ciba/auth</code></td>
+<td>same path; <code dir="auto">ciba::start_authentication</code> (<code dir="auto">kc-oidc</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">BackchannelAuthenticationCallbackEndpoint</code>, <code dir="auto">POST …/ext/ciba/auth/callback</code></td>
+<td>same path; <code dir="auto">ciba::decide_authentication</code></td>
+</tr>
+<tr>
+<td><code dir="auto">AuthenticationChannelProvider</code> SPI</td>
+<td><code dir="auto">AuthenticationChannel</code> port (<code dir="auto">kc-oidc</code>); <code dir="auto">NoAuthenticationChannel</code> by default</td>
+</tr>
+<tr>
+<td><code dir="auto">HttpAuthenticationChannelProvider</code> (<code dir="auto">httpAuthenticationChannelUri</code>)</td>
+<td><code dir="auto">HttpAuthenticationChannel</code> (<code dir="auto">kc-server</code>), configured by <code dir="auto">[authentication_channel]</code></td>
+</tr>
+<tr>
+<td><code dir="auto">CIBALoginUserResolver</code> (default: <code dir="auto">login_hint</code> as username or e-mail)</td>
+<td><code dir="auto">login_hint</code> only, as username or e-mail</td>
+</tr>
+<tr>
+<td><code dir="auto">CibaGrantType</code> (<code dir="auto">urn:openid:params:grant-type:ciba</code>)</td>
+<td><code dir="auto">CibaGrant</code> in <code dir="auto">TokenEndpoint::standard()</code></td>
+</tr>
+<tr>
+<td><code dir="auto">CibaConfig</code> (realm attributes <code dir="auto">cibaExpiresIn</code>, <code dir="auto">cibaInterval</code>, <code dir="auto">cibaBackchannelTokenDeliveryMode</code>)</td>
+<td><code dir="auto">CibaPolicy</code> (<code dir="auto">realm.oauth.ciba</code>, admin settings group <code dir="auto">oauth</code>)</td>
+</tr>
+<tr>
+<td>client attributes <code dir="auto">ciba.backchannel.token.delivery.mode</code>, <code dir="auto">ciba.backchannel.client.notification.endpoint</code></td>
+<td><code dir="auto">OidcSettings::ciba</code> (<code dir="auto">ClientCiba</code>: <code dir="auto">delivery_mode</code>, <code dir="auto">notification_endpoint</code>; admin <code dir="auto">oidc.ciba</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">BackchannelAuthenticationCallbackEndpoint.sendClientNotificationRequest</code></td>
+<td><code dir="auto">ClientNotifier</code> port (<code dir="auto">kc-oidc</code>), implemented by <code dir="auto">HttpBackchannelNotifier</code> (<code dir="auto">kc-server</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">OAuth2DeviceCodeModel</code> and <code dir="auto">OAuth2DeviceUserCodeModel</code> in the single-use store; <code dir="auto">auth_req_id</code> an encrypted, signed JWT</td>
+<td><code dir="auto">PendingAuthentication</code> in single-use entries under the hash of a random <code dir="auto">auth_req_id</code>, and a link to it under the hash of the callback token</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="backchannel-authentication-request">Backchannel authentication request</h3><a class="sl-anchor-link" href="#backchannel-authentication-request"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Backchannel authentication request”</span></a></div>
+<ul>
+<li><strong>Client:</strong> authenticated as at the token endpoint; client assertions may name the issuer,
+the token endpoint or this endpoint. It must be confidential and have the CIBA grant
+(<code dir="auto">unauthorized_client</code> otherwise). Public clients cannot be given the CIBA grant at all, as
+Keycloak’s grant is confidential-only.</li>
+<li><strong>Delivery mode:</strong> the client’s <code dir="auto">ciba.delivery_mode</code>, else the realm’s (as Keycloak’s
+<code dir="auto">CibaConfig.getBackchannelTokenDeliveryMode(client)</code>). In the ping mode the request must carry
+a <code dir="auto">client_notification_token</code> and the client must have a notification endpoint; in the poll
+mode it must not carry one. Each breach is <code dir="auto">invalid_request</code>. Keycloak finds a missing
+endpoint only when it tries to ping, after the user decided; here the request is refused up
+front. A client set to <code dir="auto">ping</code> without an endpoint is refused by validation.</li>
+<li><strong><code dir="auto">client_notification_token</code>:</strong> an RFC 6750 bearer token (<code dir="auto">b64token</code> characters) of at most
+1024 characters, otherwise <code dir="auto">invalid_request</code>. Keycloak checks only the length.</li>
+<li><strong>Scope:</strong> required and must contain <code dir="auto">openid</code> (<code dir="auto">invalid_request</code>); scopes are granted as at
+the token endpoint (<code dir="auto">invalid_scope</code> for unknown ones). Keycloak adds the client’s scopes shown
+on consent screens to the scope it passes on; here the channel gets the granted scopes.</li>
+<li><strong>User:</strong> <code dir="auto">login_hint</code> names an enabled user, not a service account, by username, then by
+e-mail where the realm allows logging in with it. Anyone else is <code dir="auto">unknown_user_id</code> (CIBA
+section 13; Keycloak: <code dir="auto">invalid_request</code> “invalid_user”). Users locked by brute-force
+detection are not refused here (Keycloak refuses them).</li>
+<li><strong>Other hints:</strong> <code dir="auto">id_token_hint</code> and <code dir="auto">login_hint_token</code> answer <code dir="auto">invalid_request</code>; Keycloak’s
+default resolver finds no user for them either.</li>
+<li><strong><code dir="auto">user_code</code>:</strong> refused with <code dir="auto">invalid_request</code>, as in Keycloak.</li>
+<li><strong><code dir="auto">binding_message</code>:</strong> up to 50 ASCII letters, digits, spaces and <code dir="auto">-._+/!?#</code>, not blank;
+otherwise <code dir="auto">invalid_binding_message</code>. Keycloak allows no spaces.</li>
+<li><strong><code dir="auto">requested_expiry</code>:</strong> positive seconds; it shortens the request below the realm’s
+<code dir="auto">expires_in</code>, never lengthens it, and <code dir="auto">expires_in</code> in the response says so. Keycloak only
+writes it into the encrypted <code dir="auto">auth_req_id</code> and answers the realm’s <code dir="auto">expires_in</code>.</li>
+<li><strong><code dir="auto">acr_values</code>:</strong> passed on to the channel; tokens carry no <code dir="auto">acr</code> from it, as for the
+device grant.</li>
+<li><strong>Not ported:</strong> signed authentication requests (<code dir="auto">request</code>), Keycloak’s CIBA client policy
+executors, and passing unknown parameters on to the channel. Client policies apply to the
+token requests.</li>
+<li><strong>Response:</strong> <code dir="auto">auth_req_id</code> (256 random bits), <code dir="auto">expires_in</code> and <code dir="auto">interval</code> from the realm’s
+<code dir="auto">CibaPolicy</code>; <code dir="auto">interval</code> is always present (Keycloak leaves out zero).</li>
+<li><strong>Order:</strong> the request is committed first, then the channel is told, so a device answering at
+once finds it. A channel that refuses the request or cannot be reached gets it withdrawn, and
+the client gets 503 <code dir="auto">temporarily_unavailable</code> (Keycloak: 503 <code dir="auto">server_error</code>). Without
+<code dir="auto">[authentication_channel]</code> every request ends so.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="authentication-channel">Authentication channel</h3><a class="sl-anchor-link" href="#authentication-channel"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Authentication channel”</span></a></div>
+<ul>
+<li><strong>Port:</strong> <code dir="auto">AuthenticationChannel::request_authentication(&amp;ChannelRequest) -&gt; ChannelDelivery</code>
+(<code dir="auto">Delivered</code>, <code dir="auto">Refused</code>, <code dir="auto">Unreachable</code>). The request names the callback URI, the callback
+token, the user (<code dir="auto">login_hint</code>, the username, as Keycloak’s resolver sends it), the client, the
+granted scope, whether the client asks for consent (<code dir="auto">Consent</code>), the binding message, the
+requested ACR values and the time left.</li>
+<li><strong>Callback token:</strong> Keycloak signs a JWT naming the request (<code dir="auto">jti</code>, <code dir="auto">azp</code>, <code dir="auto">aud</code> = issuer,
+<code dir="auto">exp</code>) and verifies it on the callback. Here it is an opaque random token (256 bits) whose
+hash names the request: usable once, until the request expires. It carries no issuer, so the
+channel is told the callback URI.</li>
+<li><strong>HTTP adapter:</strong> <code dir="auto">POST</code> of a JSON object with <code dir="auto">login_hint</code>, <code dir="auto">client_id</code>, <code dir="auto">scope</code>,
+<code dir="auto">is_consent_required</code>, <code dir="auto">binding_message</code>, <code dir="auto">acr_values</code>, <code dir="auto">expires_in</code> and <code dir="auto">callback_uri</code> (the
+first members as in Keycloak’s <code dir="auto">AuthenticationChannelRequest</code>), <code dir="auto">Authorization: Bearer &lt;callback token&gt;</code>. Any 2xx answer delivers (Keycloak: only 201). No redirects are followed;
+only <code dir="auto">https</code> URLs unless <code dir="auto">allow_http</code> is set (development); tokens never reach the logs.</li>
+<li><strong>Configuration</strong> (<code dir="auto">[authentication_channel]</code>, <code dir="auto">KC_AUTHENTICATION_CHANNEL__*</code>): <code dir="auto">url</code>
+(required), <code dir="auto">allow_http = false</code>, <code dir="auto">timeout_secs = 5</code>. <code dir="auto">OidcServices::for_config</code> builds the
+HTTP channel when the section is present; <code dir="auto">OidcServices::default()</code> reaches no device.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="callback">Callback</h3><a class="sl-anchor-link" href="#callback"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Callback”</span></a></div>
+<ul>
+<li><code dir="auto">POST …/ext/ciba/auth/callback</code> with <code dir="auto">Authorization: Bearer &lt;callback token&gt;</code> and a JSON body
+<code dir="auto">{"status": "SUCCEED" | "UNAUTHORIZED" | "CANCELLED"}</code>. Other members are ignored (Keycloak
+keeps them as client session notes).</li>
+<li>A missing, unknown or used token, and one of an expired request or of a disabled client, is
+401 <code dir="auto">invalid_token</code> (Keycloak: 403). An unknown status is 400 <code dir="auto">invalid_request</code>.</li>
+<li><strong>Approval</strong> starts an online user session of the user (bound to no browser, so it gives no
+single sign-on) with the client’s part in it, holding the requested scopes. When the client
+asks for consent, the scopes shown on consent screens join the user’s consent, as Keycloak
+grants consent for CIBA. Keycloak creates the session at the first token request after the
+approval; here it is created on approval, as for the device grant.</li>
+<li><strong>Refusal</strong> (<code dir="auto">UNAUTHORIZED</code>, <code dir="auto">CANCELLED</code>) denies the request.</li>
+<li><strong>Events:</strong> an approval records <code dir="auto">login</code> with the client, the user and the new session; a
+refusal a failed <code dir="auto">login</code> with <code dir="auto">consent_denied</code> (<code dir="auto">UNAUTHORIZED</code>) or <code dir="auto">not_allowed</code>
+(<code dir="auto">CANCELLED</code>), the errors Keycloak records.</li>
+<li>The answer is 200 without a body.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="ping-mode">Ping mode</h3><a class="sl-anchor-link" href="#ping-mode"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Ping mode”</span></a></div>
+<ul>
+<li>Once the decision is committed, a client in the ping mode is told (CIBA section 10.2):
+<code dir="auto">POST</code> of <code dir="auto">{"auth_req_id": …}</code> to its notification endpoint with <code dir="auto">Authorization: Bearer &lt;client_notification_token&gt;</code>. The client then fetches the tokens (or the refusal) at the
+token endpoint as in the poll mode; polling stays allowed.</li>
+<li><strong>Port:</strong> <code dir="auto">ClientNotifier::ping(&amp;Ping) -&gt; BackchannelOutcome</code>; <code dir="auto">NoClientNotifier</code> by
+default. The ping target (endpoint, token, <code dir="auto">auth_req_id</code>) is stored with the request, as
+Keycloak keeps the <code dir="auto">auth_req_id</code> only for ping mode requests.</li>
+<li><strong>HTTP adapter:</strong> <code dir="auto">HttpBackchannelNotifier</code>, shared with back-channel logout and configured
+by <code dir="auto">[backchannel_logout]</code>: only <code dir="auto">https</code> unless <code dir="auto">allow_http</code>, only public addresses and
+<code dir="auto">outbound.allowed_networks</code> (<a href="/Kikkuroku/migration/m4-server/#outbound-destinations-m22">m4-server.md</a>), no redirects, a timeout per
+attempt, retries with exponential backoff for unreachable clients and 5xx answers; 200 and
+204 deliver. Keycloak sends once.</li>
+<li><strong>Failures:</strong> a ping that is not delivered is logged; the device’s answer stays 200 (Keycloak
+answers the device <code dir="auto">invalid_request</code> after the decision was already stored).</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="token-requests">Token requests</h3><a class="sl-anchor-link" href="#token-requests"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Token requests”</span></a></div>
+<ul>
+<li><code dir="auto">grant_type=urn:openid:params:grant-type:ciba</code> with <code dir="auto">auth_req_id</code>.</li>
+<li>Pending: <code dir="auto">authorization_pending</code>; polling again within the realm’s CIBA interval:
+<code dir="auto">slow_down</code>; refused: <code dir="auto">access_denied</code>; unknown, used or expired: <code dir="auto">expired_token</code> (Keycloak
+answers <code dir="auto">invalid_grant</code> for unknown ones); another client’s request: <code dir="auto">invalid_grant</code>.</li>
+<li>Approved: access, refresh and ID tokens of the new session, once. As for the device grant,
+errors roll back except <code dir="auto">authorization_pending</code> and <code dir="auto">slow_down</code>, which keep the poll time, and
+token requests are counted, not stored as events (Keycloak: <code dir="auto">AUTHREQID_TO_TOKEN</code>).</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="discovery">Discovery</h3><a class="sl-anchor-link" href="#discovery"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Discovery”</span></a></div>
+<ul>
+<li><code dir="auto">backchannel_authentication_endpoint</code>, <code dir="auto">backchannel_token_delivery_modes_supported: ["poll", "ping"]</code>, <code dir="auto">backchannel_user_code_parameter_supported: false</code>, and the CIBA grant
+type in <code dir="auto">grant_types_supported</code>. Keycloak also lists the request signing algorithms.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="client-metadata">Client metadata</h3><a class="sl-anchor-link" href="#client-metadata"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Client metadata”</span></a></div>
+<ul>
+<li><strong>Admin API:</strong> <code dir="auto">oidc.ciba</code> with <code dir="auto">deliveryMode</code> (<code dir="auto">poll</code>, <code dir="auto">ping</code>; absent: the realm’s) and
+<code dir="auto">notificationEndpoint</code>.</li>
+<li><strong>Dynamic registration:</strong> <code dir="auto">backchannel_token_delivery_mode</code> and
+<code dir="auto">backchannel_client_notification_endpoint</code> (CIBA section 4); other modes are
+<code dir="auto">invalid_client_metadata</code>.</li>
+<li><strong>Compatibility profile:</strong> <code dir="auto">oidc.ciba.grant.enabled</code> ↔ the CIBA grant,
+<code dir="auto">ciba.backchannel.token.delivery.mode</code> and <code dir="auto">ciba.backchannel.client.notification.endpoint</code> ↔
+<code dir="auto">oidc.ciba</code> (an empty value clears it).</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="delegation">Delegation</h2><a class="sl-anchor-link" href="#delegation"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Delegation”</span></a></div>
+<p>Keycloak 26.8’s token exchange delegation (preview features <code dir="auto">token-exchange-delegation</code> and
+<code dir="auto">parameterized-scopes</code>): a user consents at login to a delegate, and the delegate’s token then
+exchanges the user’s token for one naming the delegate in <code dir="auto">act</code> (RFC 8693 sections 4.1 and 4.4).</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>client scopes <code dir="auto">delegation:user</code> (<code dir="auto">user-delegation</code>) and <code dir="auto">delegation:client</code> (<code dir="auto">client-delegation</code>), optional realm defaults</td>
+<td>the same names, <code dir="auto">ScopeParameter::UserDelegation</code> / <code dir="auto">ClientDelegation</code>, optional realm defaults</td>
+</tr>
+<tr>
+<td><code dir="auto">DelegationScopeType.validateParameterWithUser</code>, <code dir="auto">ClientDelegationScopeType</code></td>
+<td><code dir="auto">DelegateRequest::of</code> and <code dir="auto">DelegateRequest::resolve</code> (<code dir="auto">kc_oidc::delegation</code>), asked by the login’s <code dir="auto">DelegationChoice</code> question</td>
+</tr>
+<tr>
+<td>FGAP v2 <code dir="auto">delegate</code> / <code dir="auto">delegate-members</code></td>
+<td><code dir="auto">UserAccess::Delegate</code>, <code dir="auto">GroupAccess::DelegateMembers</code>, decided by <code dir="auto">kc_core::may_delegate</code></td>
+</tr>
+<tr>
+<td>mappers <code dir="auto">may_act sub</code>, <code dir="auto">client may_act sub</code>, <code dir="auto">client may_act client_id</code>, client delegation audience</td>
+<td>the <code dir="auto">may_act</code> claim and the delegate client’s audience, set by the issuer from the client session</td>
+</tr>
+<tr>
+<td><code dir="auto">TokenExchangeDelegationProvider</code></td>
+<td><code dir="auto">TokenExchangeGrant</code> with <code dir="auto">actor_token</code></td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="login">Login</h3><a class="sl-anchor-link" href="#login"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Login”</span></a></div>
+<ul>
+<li><strong>Asking:</strong> <code dir="auto">delegation:user:&lt;username&gt;</code> or <code dir="auto">delegation:client:&lt;client id&gt;</code>, exactly one
+delegate per login. A scope’s argument is everything after its name and <code dir="auto">:</code>, so client ids
+may contain <code dir="auto">:</code>. No delegate, several, or both scopes: <code dir="auto">invalid_scope</code> (<code dir="auto">InvalidDelegation</code>).</li>
+<li><strong>Client:</strong> it must ask for consent (Keycloak’s always-consent scopes); otherwise
+<code dir="auto">invalid_scope</code> (<code dir="auto">DelegationWithoutConsent</code>).</li>
+<li><strong>Delegate:</strong> an enabled user other than the signing-in one that is no service account, or
+the enabled service account of an enabled client. The realm’s admin permissions must grant
+the delegate <code dir="auto">delegate</code> on the user (directly or through <code dir="auto">delegate_members</code> on a group); for
+a service account the policies see its client. Anything else ends the login with
+<code dir="auto">invalid_scope</code> (<code dir="auto">DelegateRefused</code>), without saying why.</li>
+<li><strong>Consent:</strong> the consent page lists the delegation scope with the delegate’s name (“Let
+another user act for you: bob”) at every login, and the consent is not stored, so a later
+login asks again. <code dir="auto">prompt=none</code> with a delegation scope is <code dir="auto">consent_required</code>.</li>
+<li><strong>Pinned:</strong> the delegate is kept in the client session (notes <code dir="auto">delegate</code>, <code dir="auto">delegate-client</code>),
+so refreshed tokens name the same one.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="tokens">Tokens</h3><a class="sl-anchor-link" href="#tokens"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Tokens”</span></a></div>
+<ul>
+<li>Access tokens issued while the delegation scope is granted carry <code dir="auto">may_act: {"sub": &lt;delegate id&gt;}</code>, for a client delegate also <code dir="auto">"client_id"</code>, and the client delegate’s client joins <code dir="auto">aud</code>
+so it can exchange the token. ID tokens and userinfo do not carry <code dir="auto">may_act</code> (Keycloak’s
+mappers put it there too).</li>
+<li><code dir="auto">may_act</code> and <code dir="auto">act</code> are reserved claims: mappers cannot set them.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="exchange">Exchange</h3><a class="sl-anchor-link" href="#exchange"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Exchange”</span></a></div>
+<ul>
+<li><code dir="auto">actor_token</code> with <code dir="auto">actor_token_type=urn:ietf:params:oauth:token-type:access_token</code> (other
+types: <code dir="auto">invalid_request</code>). The actor token must be active (<code dir="auto">invalid_request</code>,
+<code dir="auto">InvalidActorToken</code>) and issued to the requesting client or name it as audience
+(<code dir="auto">access_denied</code>, <code dir="auto">ActorTokenNotForClient</code>); a sender-constrained actor token must be the
+client’s and come with its DPoP proof.</li>
+<li>The requesting client may also be the subject token’s holder (its <code dir="auto">client_id</code>), as in
+Keycloak; the standard exchange still needs it in <code dir="auto">aud</code>.</li>
+<li>The subject token’s <code dir="auto">may_act</code> must name the actor token’s user, and its <code dir="auto">client_id</code>, if
+present, both the actor token’s client and the requesting client; the actor is never the
+subject. Otherwise <code dir="auto">invalid_request</code> (<code dir="auto">ActorNotAllowed</code>).</li>
+<li>Only access tokens (<code dir="auto">invalid_request</code> for other requested types), and not together with
+<code dir="auto">requested_subject</code> (<code dir="auto">DelegationWithImpersonation</code>).</li>
+<li>The token is the subject’s, in the subject token’s session (<code dir="auto">sid</code>), with <code dir="auto">act: {"sub": &lt;delegate id&gt;, "client_id"?}</code> as <code dir="auto">may_act</code> said, and the actor token’s own <code dir="auto">act</code> nested in
+it. Keycloak issues it in a transient session.</li>
+<li><strong>Not ported:</strong> Keycloak’s <code dir="auto">may_act.iss</code>, which it checks against the realm when present (no
+token here carries it), and the <code dir="auto">reject-may-act</code> client policy executor.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="impersonation">Impersonation</h2><a class="sl-anchor-link" href="#impersonation"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Impersonation”</span></a></div>
+<p>Keycloak’s impersonation (admin endpoint <code dir="auto">/users/{id}/impersonation</code> and token exchange with
+<code dir="auto">requested_subject</code>) is only the token exchange here:</p>
+<ul>
+<li>The client must allow it (<code dir="auto">OidcSettings::impersonation: Enabled</code>, off by default) and be
+confidential; the subject token must be for the client and belong to a user session.</li>
+<li>The token’s user needs <code dir="auto">realm-management: impersonation</code> (part of <code dir="auto">realm-admin</code>).</li>
+<li><code dir="auto">requested_subject</code> is a user id or username of an enabled user that is not a service account.</li>
+<li>The actor has to supervise every role the target holds (role supervision, m8-admin-api.md:
+direct mappings and those of the target’s groups and their ancestors, without the default
+role), so impersonating never reaches roles the actor could not hand out. Keycloak lets any
+holder of <code dir="auto">impersonation</code> act as anyone, administrators included; here a realm that wants that
+lets a role supervise the others.</li>
+<li>Unknown, disabled, unsupervised and forbidden subjects all get <code dir="auto">access_denied</code>, so the exchange
+tells nothing about which accounts exist; a client without the setting gets
+<code dir="auto">unauthorized_client</code>.</li>
+<li>The exchange creates a session of the subject (<code dir="auto">UserSession::impersonated_by</code> names the actor and
+their session) that expires with the actor’s session; tokens of that session carry
+<code dir="auto">act: {"sub": &lt;actor id&gt;}</code> (RFC 8693 section 4.1). An impersonation token cannot start another
+impersonation.</li>
+<li>A new impersonation ends the actor’s previous one (<code dir="auto">UserSession::impersonating</code>), and requesting
+oneself ends it and returns a token of the actor’s own session. Ending needs neither the
+<code dir="auto">impersonation</code> role nor a supervised target, so an actor who lost the role can still stop.</li>
+<li>Only an access token is issued: impersonation refuses other requested token types.</li>
+<li>Tokens of an impersonation session are only valid while the actor’s session exists and still
+names it (<code dir="auto">impersonating</code>), so the actor’s logout, a new impersonation or its end invalidate
+them at once, on every endpoint that checks tokens (userinfo, introspection, exchange, admin
+API).</li>
+<li>Session notes for session note mappers (<code dir="auto">kc_oidc::vocabulary::impersonation_note</code>):
+<ul>
+<li>The impersonation session keeps Keycloak’s <code dir="auto">IMPERSONATOR_ID</code> and <code dir="auto">IMPERSONATOR_USERNAME</code>.</li>
+<li>While the actor impersonates, their session reads <code dir="auto">impersonation.target</code>, the target’s id.
+That note is never stored: it is derived when tokens are mapped, from the impersonation
+session the actor’s session names, and only while that session lasts. A note stored at the
+start would outlive an impersonation session that expired or was deleted on its own; the
+impersonation session does not move with the actor’s refreshes.</li>
+</ul>
+</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="impersonation-endpoint">Impersonation endpoint</h3><a class="sl-anchor-link" href="#impersonation-endpoint"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Impersonation endpoint”</span></a></div>
+<p>With <code dir="auto">impersonation.endpoint = true</code> (<code dir="auto">KC_IMPERSONATION__ENDPOINT=true</code>, off by default) the
+server also answers <code dir="auto">POST /realms/{realm}/protocol/openid-connect/impersonate</code>. This is a token
+exchange in another shape: <code dir="auto">subject_token</code> (the actor’s access token) and <code dir="auto">target</code> (a user id or
+username), plus whatever else the token endpoint takes (client authentication, <code dir="auto">scope</code>,
+<code dir="auto">audience</code>, <code dir="auto">resource</code>, a DPoP proof). <code dir="auto">target</code> becomes <code dir="auto">requested_subject</code>, <code dir="auto">grant_type</code> and
+<code dir="auto">subject_token_type</code> are set, and the request is answered exactly like the token endpoint, with
+the same checks, errors and events. Client assertions may name this endpoint, the token
+endpoint or the issuer, and DPoP proofs this endpoint’s URL. A request without <code dir="auto">target</code> gets
+<code dir="auto">invalid_request</code>. Instances only serve it when configured, so all instances behind one
+address should share the setting.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="introspection-of-lightweight-access-tokens">Introspection of lightweight access tokens</h2><a class="sl-anchor-link" href="#introspection-of-lightweight-access-tokens"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Introspection of lightweight access tokens”</span></a></div>
+<p>Introspection responses of access tokens are rebuilt from the mappers targeting
+<code dir="auto">introspection</code>, so lightweight access tokens are complete there; see the introspection notes
+in <code dir="auto">m6-oidc.md</code>.</p>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/Kikkuroku/migration/m17-registration-policies/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M17 - Client registration, client policies &amp; FAPI 2.0</span></span></a><a href="/Kikkuroku/migration/m19-saml/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M19 - SAML 2.0</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

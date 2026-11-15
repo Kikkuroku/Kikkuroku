@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["FORM_TOKEN","LOGOUT_CONFIRMATION","RESTART"]};

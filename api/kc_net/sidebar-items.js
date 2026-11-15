@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Plaintext","UnreachableKind"],"fn":["public"],"struct":["Destinations","Unreachable"]};

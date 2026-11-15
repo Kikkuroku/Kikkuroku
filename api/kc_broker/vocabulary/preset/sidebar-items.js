@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["APPLE","FACEBOOK","GITHUB","GITLAB","GITLAB_ISSUER","GOOGLE","GOOGLE_ISSUER","LINKEDIN","LINKEDIN_ISSUER","MICROSOFT"],"mod":["apple","facebook","github","microsoft"]};

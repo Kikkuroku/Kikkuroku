@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Invalid","OutOfRange"],"fn":["all","both","check","validated","within"],"struct":["Blank","FieldPath","Length","NotBlank","Range","Refused"],"trait":["Rule","Violation"],"type":["Refusals","Validated"]};

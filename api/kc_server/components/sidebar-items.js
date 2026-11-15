@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["RouteFailure"],"fn":["load","realms"],"struct":["ComponentCalls","DefaultShares","RealmProviders","RouteRequest","RouteResponse","StoredShares"],"trait":["RealmRoutes","RouteHandler","TenantShares"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Enforcement","Protects","ResourceRegistration","ResourceSelection"],"struct":["Resource","ResourcePermission","ResourceScope","ResourceServer","ServerContext"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["FormFactor"],"struct":["Device","ProductTokens","Software"],"trait":["DeviceDetector"]};

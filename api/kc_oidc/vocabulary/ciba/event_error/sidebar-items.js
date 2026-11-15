@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["CONSENT_DENIED","NOT_ALLOWED"]};

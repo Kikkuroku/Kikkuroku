@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["GROUPS","ID","REALM_ACCESS","RESOURCE_ACCESS","ROLES"]};

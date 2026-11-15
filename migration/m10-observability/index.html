@@ -1,0 +1,564 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>M10 - observability & operations (kc-server::telemetry) | Kikkuroku</title><link rel="canonical" href="https://andrzej-swietek.github.io/Kikkuroku/migration/m10-observability/"/><link rel="sitemap" href="/Kikkuroku/sitemap-index.xml"/><link rel="shortcut icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.8"/><meta property="og:title" content="M10 - observability &amp; operations (kc-server::telemetry)"/><meta property="og:type" content="article"/><meta property="og:url" content="https://andrzej-swietek.github.io/Kikkuroku/migration/m10-observability/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><meta property="og:site_name" content="Kikkuroku"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><script type="module" src="/Kikkuroku/_astro/Head.astro_astro_type_script_index_0_lang.DqhUTllb.js"></script><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/Kikkuroku/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/Kikkuroku/_astro/middleware.DwfTgfJl.css"><style>@layer starlight.components{svg:where(.astro-hkc32dio){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/Kikkuroku/_astro/page.cNngjUgL.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/Kikkuroku/" class="site-title sl-flex astro-6rvad3va"><img class="light:sl-hidden print:hidden astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-dark.jMjs3qNj.svg" width="112" height="100"><img class="dark:sl-hidden print:block astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-light.MaDf4CJy.svg" width="112" height="100"><span class="astro-6rvad3va" translate="no">Kikkuroku</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none;"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/Kikkuroku/_astro/Search.astro_astro_type_script_index_0_lang.Dphmlcis.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="0uil6w8" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start here</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/overview/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/concepts/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Concepts</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Set up</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/features/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Feature flags</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration reference</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">How it works</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">How a login works</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/data-and-caching/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Where data lives</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Running Kikkuroku</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/authentication/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/sessions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sessions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/connections/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connections</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/logging/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Logging</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/cryptography/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Cryptography</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/data-protection/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data protection</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Customize</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/login-pages/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Login pages and themes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extensions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extension-examples/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extension examples</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Writing extensions</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Applications</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migrating-applications/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moving applications from Keycloak</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Project</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Stability policy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Differences to Keycloak</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-domain-model/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Domain model</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-realm-bootstrap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Realm bootstrap</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-storage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Storage</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-cache/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - Cache</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-postgres/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - PostgreSQL</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m3-crypto/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M3 - Crypto &amp; keys</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m4-server/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M4 - Runtime &amp; server</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m5-sessions-events/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M5 - Sessions, state &amp; events</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m6-oidc/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M6 - OAuth 2.1 / OpenID Connect</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-authenticators/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Authenticators and conditions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Browser login</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-logout/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Logout</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-step-up/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Step-up and levels of authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-user-profile/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - User profile validation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m8-admin-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M8 - Admin API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m9-export-import/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M9 - Export / import</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m10-observability/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M10 - Observability &amp; operations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m11-email/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M11 - E-mail, registration and credential recovery</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m12-account-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M12 - Account API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m13-webauthn/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M13 - WebAuthn, passkeys and recovery codes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m14-brokering/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M14 - Identity brokering</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m15-organizations/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M15 - Organizations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m16-user-profile-ldap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M16 - User profile &amp; LDAP federation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m17-registration-policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M17 - Client registration, client policies &amp; FAPI 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m18-grants/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M18 - Additional grants</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m19-saml/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M19 - SAML 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m20-authorization/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M20 - Authorization Services</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m21-ha/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M21 - Several instances</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m23-keycloak-compat/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M23 - Keycloak compatibility profile</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m24-wasm-extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M24 - Extensions as WebAssembly components</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Reference</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API reference</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#management-listener" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Management listener</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#metrics" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Metrics</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#tracing" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Tracing</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#event-listeners-and-sinks" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Event listeners and sinks</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#payload-version-1" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Payload (version 1)</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#event-outbox" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Event outbox</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#webhook-sink" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Webhook sink</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#logs" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Logs</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#security-events" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Security events</span></a></li></ul></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#management-listener" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Management listener</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#metrics" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Metrics</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#tracing" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Tracing</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#event-listeners-and-sinks" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Event listeners and sinks</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#payload-version-1" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Payload (version 1)</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#event-outbox" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Event outbox</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#webhook-sink" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Webhook sink</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#logs" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Logs</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#security-events" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Security events</span></a></li></ul></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">M10 - observability &amp; operations (kc-server::telemetry)</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Management interface, <code dir="auto">http-management-port</code> (default <code dir="auto">9000</code>), <code dir="auto">http-management-host</code></td>
+<td><code dir="auto">[management] bind</code> (default <code dir="auto">0.0.0.0:9000</code>); always on</td>
+</tr>
+<tr>
+<td><code dir="auto">metrics-enabled</code>, <code dir="auto">health-enabled</code> (both off by default)</td>
+<td>always served on the management listener; no switches</td>
+</tr>
+<tr>
+<td><code dir="auto">http-management-health-enabled=false</code> (health on the main port)</td>
+<td><code dir="auto">management.health_on_public_port = true</code> (default <code dir="auto">false</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">legacy-observability-interface</code></td>
+<td>not ported (deprecated)</td>
+</tr>
+<tr>
+<td><code dir="auto">/health</code>, <code dir="auto">/health/live</code>, <code dir="auto">/health/ready</code>, <code dir="auto">/health/started</code></td>
+<td>the same; <code dir="auto">/health</code> answers like <code dir="auto">/health/ready</code></td>
+</tr>
+<tr>
+<td>MicroProfile health checks (<code dir="auto">database connections health check</code>, cluster checks)</td>
+<td><code dir="auto">{"status", "checks": [{"name", "status", "reason"?}]}</code>: <code dir="auto">storage</code> (a system transaction opens and rolls back), <code dir="auto">serving</code> (down once shutdown starts) and the extensions’ checks (<code dir="auto">Extensions::with_health_check</code>, the <code dir="auto">HealthCheck</code> trait); each check gets 5 seconds</td>
+</tr>
+<tr>
+<td><code dir="auto">shutdown-delay</code> (default <code dir="auto">1s</code>), <code dir="auto">shutdown-timeout</code> (default <code dir="auto">10s</code>)</td>
+<td><code dir="auto">[shutdown] delay_secs</code> (default <code dir="auto">1</code>), <code dir="auto">timeout_secs</code> (default <code dir="auto">10</code>)</td>
+</tr>
+<tr>
+<td>(none)</td>
+<td>intervals of the jobs (<code dir="auto">jobs.purge_interval_secs</code>, <code dir="auto">jobs.federation_sync_interval_secs</code>, <code dir="auto">jobs.outbox.interval_secs</code>, <code dir="auto">jobs.events.interval_secs</code>) and timeouts of outbound requests (<code dir="auto">brokering</code>, <code dir="auto">client_jwks</code>, <code dir="auto">backchannel_logout</code>, <code dir="auto">smtp_tokens</code>, <code dir="auto">authentication_channel</code>, <code dir="auto">event_webhook.delivery</code>) are <code dir="auto">NonZeroU64</code> seconds: zero fails the configuration, where it would stop a job at startup or fail every request</td>
+</tr>
+<tr>
+<td>Micrometer + Quarkus Prometheus registry</td>
+<td><code dir="auto">metrics</code> facade + <code dir="auto">metrics-exporter-prometheus</code>, rendered on scrape</td>
+</tr>
+<tr>
+<td><code dir="auto">tracing-enabled</code>, <code dir="auto">tracing-endpoint</code> (default <code dir="auto">http://localhost:4317</code>), <code dir="auto">tracing-protocol=grpc</code></td>
+<td>cargo feature <code dir="auto">otel</code> + <code dir="auto">[telemetry] otlp_endpoint</code> (unset: no export); OTLP/gRPC only</td>
+</tr>
+<tr>
+<td><code dir="auto">tracing-service-name</code> (default <code dir="auto">keycloak</code>)</td>
+<td>fixed <code dir="auto">service.name = keycloak-rs</code></td>
+</tr>
+<tr>
+<td><code dir="auto">tracing-sampler-type</code> (default <code dir="auto">traceidratio</code>), <code dir="auto">tracing-sampler-ratio</code> (default <code dir="auto">1.0</code>)</td>
+<td><code dir="auto">[telemetry] sample_ratio</code> (default <code dir="auto">1</code>, from 0 to 1): a parent-based trace id ratio sampler, so a caller’s decision carries over and only traces starting here are sampled by ratio; a ratio outside 0 to 1 fails the configuration</td>
+</tr>
+<tr>
+<td><code dir="auto">tracing-compression</code>, <code dir="auto">tracing-header-*</code>, <code dir="auto">tracing-resource-attributes</code></td>
+<td>not yet: no compression, headers or extra resource attributes</td>
+</tr>
+<tr>
+<td>W3C trace context in and out (Quarkus OpenTelemetry)</td>
+<td>the same with the <code dir="auto">otel</code> feature: <code dir="auto">traceparent</code>/<code dir="auto">tracestate</code> of a request make it a child of the caller’s trace, and the JWKS fetches, back-channel logouts, identity provider calls and SMTP token requests carry the trace context of the current span</td>
+</tr>
+<tr>
+<td><code dir="auto">telemetry-*</code> (OTLP logs and metrics)</td>
+<td>not planned: logs stay on stdout, metrics on Prometheus (decision 17)</td>
+</tr>
+<tr>
+<td><code dir="auto">event-metrics-user-enabled</code>, <code dir="auto">event-metrics-user-tags</code>, <code dir="auto">event-metrics-user-events</code></td>
+<td>always on, labels <code dir="auto">event</code> and <code dir="auto">error</code>; <code dir="auto">[telemetry] realm_labels = true</code> adds <code dir="auto">tenant_id</code> and <code dir="auto">realm_id</code> to the event counters (ids, not names); no client or identity provider labels</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="management-listener">Management listener</h2><a class="sl-anchor-link" href="#management-listener"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Management listener”</span></a></div>
+<ul>
+<li>A second <code dir="auto">axum</code> listener on <code dir="auto">management.bind</code> serves <code dir="auto">/metrics</code> and the health endpoints;
+the public listener serves neither unless <code dir="auto">health_on_public_port</code> is set
+(<code dir="auto">/metrics</code> never). Neither listener has its own TLS: put the management port on a private
+network (Keycloak can inherit the main interface’s HTTPS settings).</li>
+<li>Both listeners share one <code dir="auto">CancellationToken</code>; either listener stopping on its own cancels
+it, and the purge, outbox and metrics upkeep jobs end with it.</li>
+<li>SIGINT/SIGTERM starts the shutdown: readiness fails at once (<code dir="auto">serving</code> down) while both
+listeners keep serving for <code dir="auto">shutdown.delay_secs</code>, so load balancers take the instance out
+first; then the token is cancelled, the listeners stop accepting, and requests in flight get
+<code dir="auto">shutdown.timeout_secs</code> to finish before the server stops anyway.</li>
+<li><code dir="auto">/health/live</code> and <code dir="auto">/health/started</code> answer <code dir="auto">UP</code> whenever the listener answers: the listeners
+open only after migrations, the bootstrap and the startup import, so a probe meeting a
+closed port is the “not started” Keycloak reports. Readiness is <code dir="auto">503</code> while any check is
+down. Migrations have no check of their own: they run before the listeners open, and keys
+are read from storage per request, which the <code dir="auto">storage</code> check covers.</li>
+<li>Requests to the management listener are neither traced nor counted, so scrapes and probes do
+not show up in HTTP metrics or exported traces.</li>
+<li><code dir="auto">management.metrics_token</code> (a secret, <code dir="auto">file:</code> and <code dir="auto">env:</code> references taken) makes <code dir="auto">/metrics</code>
+ask for <code dir="auto">Authorization: Bearer &lt;token&gt;</code>, compared in constant time; anything else gets <code dir="auto">401</code>
+with <code dir="auto">WWW-Authenticate: Bearer</code>. Health stays open for the platform’s probes. The Helm chart
+sets it from <code dir="auto">secret.metricsToken</code> (or <code dir="auto">metrics.tokenKey</code> of an existing secret) and gives
+its ServiceMonitor the same key as <code dir="auto">authorization</code>. Keycloak’s metrics have no
+authentication of their own.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="metrics">Metrics</h2><a class="sl-anchor-link" href="#metrics"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Metrics”</span></a></div>
+<p><code dir="auto">/metrics</code> is the Prometheus text format (<code dir="auto">text/plain; version=0.0.4</code>). The recorder is
+process-wide (<code dir="auto">Metrics::install</code> installs it once and hands out handles); histogram samples are
+drained by an upkeep job every 5 s. Duration histograms (<code dir="auto">*_seconds</code>) use the buckets
+0.005 … 10 s of the OpenTelemetry HTTP semantic conventions; the storage histograms
+(<code dir="auto">kc_storage_*</code>) use 0.0005 … 5 s, since most statements take less than a millisecond.</p>
+<table>
+<thead>
+<tr>
+<th>keycloak-rs</th>
+<th>Labels</th>
+<th>Keycloak</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">http_server_requests_total</code></td>
+<td><code dir="auto">method</code>, <code dir="auto">route</code>, <code dir="auto">status</code></td>
+<td><code dir="auto">http_server_requests_seconds_count</code> (<code dir="auto">method</code>, <code dir="auto">uri</code>, <code dir="auto">status</code>, <code dir="auto">outcome</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">http_server_request_duration_seconds</code> (histogram)</td>
+<td><code dir="auto">method</code>, <code dir="auto">route</code>, <code dir="auto">status</code></td>
+<td><code dir="auto">http_server_requests_seconds_sum</code>/<code dir="auto">_bucket</code> (buckets only with <code dir="auto">http-metrics-histograms-enabled</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_tokens_issued_total</code></td>
+<td><code dir="auto">grant_type</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_login_events_total</code></td>
+<td><code dir="auto">event</code>, <code dir="auto">error</code> (+ <code dir="auto">tenant_id</code>, <code dir="auto">realm_id</code>)</td>
+<td><code dir="auto">keycloak_user_events_total</code> (<code dir="auto">realm</code>, <code dir="auto">client_id</code>, <code dir="auto">idp</code>, <code dir="auto">event</code>, <code dir="auto">error</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_event_deliveries_total</code></td>
+<td><code dir="auto">sink</code>, <code dir="auto">outcome</code> = <code dir="auto">delivered</code>/<code dir="auto">retried</code>/<code dir="auto">given_up</code></td>
+<td>- (listeners run once, in process)</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_event_outbox_lag_seconds</code> (gauge)</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_admin_events_total</code></td>
+<td><code dir="auto">operation</code>, <code dir="auto">resource</code>, <code dir="auto">error</code> (+ <code dir="auto">tenant_id</code>, <code dir="auto">realm_id</code>)</td>
+<td>- (admin events are not counted)</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_purge_runs_total</code></td>
+<td><code dir="auto">outcome</code> = <code dir="auto">success</code>/<code dir="auto">failure</code></td>
+<td>- (scheduled tasks are not measured)</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_purge_removed_entries_total</code></td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_purge_duration_seconds</code> (histogram)</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_outbox_emails_total</code></td>
+<td><code dir="auto">outcome</code> = <code dir="auto">sent</code>/<code dir="auto">retried</code>/<code dir="auto">given_up</code></td>
+<td>- (e-mails are sent inside requests)</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_cache_hits_total</code>, <code dir="auto">kc_cache_misses_total</code></td>
+<td>-</td>
+<td><code dir="auto">vendor_statistics_hit_times_seconds_count</code>, <code dir="auto">vendor_statistics_miss_times_seconds_count</code> (per Infinispan cache)</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_cache_evictions_total</code></td>
+<td><code dir="auto">cause</code> = <code dir="auto">size</code>/<code dir="auto">expired</code></td>
+<td><code dir="auto">vendor_statistics_evictions</code> (size only)</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_cache_entries</code> (gauge)</td>
+<td>-</td>
+<td><code dir="auto">vendor_statistics_approximate_entries</code></td>
+</tr>
+<tr>
+<td><code dir="auto">kc_storage_begin_duration_seconds</code> (histogram)</td>
+<td>-</td>
+<td><code dir="auto">agroal_awaiting_count</code> shows waiting threads instead of the wait</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_storage_operation_duration_seconds</code> (histogram)</td>
+<td><code dir="auto">entity</code>, <code dir="auto">operation</code> = <code dir="auto">read</code>/<code dir="auto">write</code>/<code dir="auto">delete</code></td>
+<td>- (Hibernate statistics are off)</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_storage_commit_duration_seconds</code> (histogram)</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_storage_conflicts_total</code></td>
+<td><code dir="auto">operation</code> = <code dir="auto">begin</code>/<code dir="auto">read</code>/<code dir="auto">write</code>/<code dir="auto">delete</code>/<code dir="auto">commit</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_password_verifications_total</code></td>
+<td><code dir="auto">algorithm</code> (the stored hash’s PHC id, e.g. <code dir="auto">argon2id</code>, <code dir="auto">pbkdf2-sha512</code>)</td>
+<td>- (see m3-crypto.md)</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_storage_pool_connections</code> (gauge)</td>
+<td><code dir="auto">state</code> = <code dir="auto">idle</code>/<code dir="auto">in_use</code></td>
+<td><code dir="auto">agroal_available_count</code>, <code dir="auto">agroal_active_count</code></td>
+</tr>
+<tr>
+<td><code dir="auto">kc_storage_pool_max_connections</code> (gauge)</td>
+<td>-</td>
+<td>- (<code dir="auto">db-pool-max-size</code> is configuration)</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_password_hashes</code> (gauge)</td>
+<td><code dir="auto">state</code> = <code dir="auto">running</code>/<code dir="auto">waiting</code></td>
+<td>- (the Argon2 provider’s <code dir="auto">cpuCores</code> semaphore is not measured, see m3-crypto.md)</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_password_hashes_max</code> (gauge)</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_requests_limited_total</code></td>
+<td><code dir="auto">class</code> = <code dir="auto">realm</code>/<code dir="auto">admin</code></td>
+<td>- (no rate limits, see m21-ha.md)</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_component_calls_total</code></td>
+<td><code dir="auto">point</code>, <code dir="auto">origin</code> = <code dir="auto">operator</code>/<code dir="auto">realm</code>, <code dir="auto">outcome</code>, <code dir="auto">component</code> (realms’ only with <code dir="auto">realm_labels</code>), realm labels</td>
+<td>- (no WebAssembly components, see m24-wasm-extensions.md)</td>
+</tr>
+<tr>
+<td><code dir="auto">kc_component_call_duration_seconds</code></td>
+<td><code dir="auto">point</code>, <code dir="auto">origin</code></td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<p>Label rules - bounded cardinality, no identifiers:</p>
+<ul>
+<li><code dir="auto">route</code> is the matched route template (<code dir="auto">/t/{tenant}/realms/{realm}/protocol/openid-connect/token</code>),
+never the requested path; requests no route matches share <code dir="auto">route="unmatched"</code>. Keycloak’s
+<code dir="auto">uri</code> is a template too.</li>
+<li><code dir="auto">method</code> is one of the nine standard methods or <code dir="auto">_OTHER</code>; <code dir="auto">status</code> is the class (<code dir="auto">2xx</code>, <code dir="auto">4xx</code>,
+…; <code dir="auto">other</code> for codes ≥ 600) instead of the exact code, and there is no <code dir="auto">outcome</code> label (it
+would repeat the class).</li>
+<li>Tenant, realm, client and user identifiers are never labels. Per-tenant breakdowns are an
+opt-in for later (decision 17); traces carry the tenant and realm instead.</li>
+<li><code dir="auto">error</code> is an OAuth error code (<code dir="auto">invalid_client</code>, <code dir="auto">invalid_grant</code>, …) or the server’s own
+(<code dir="auto">not_found</code>, <code dir="auto">server_error</code>, <code dir="auto">temporarily_unavailable</code>), empty on success - the empty value
+follows Keycloak.</li>
+</ul>
+<p>Every login and admin event a realm publishes is counted, whether or not the realm stores
+events or names any listener: the event publisher hands each one to listeners of every realm
+(<code dir="auto">EventPublisher::with_listener_everywhere</code>), among them the counter, after the transaction
+committed. That covers browser logins and their failures, lockouts
+(<code dir="auto">user_disabled_by_temporary_lockout</code>, <code dir="auto">user_disabled_by_permanent_lockout</code>), logouts,
+required actions, account and admin changes. The OIDC endpoints that do not record events are
+counted where they answer: token requests per grant (<code dir="auto">code_to_token</code>, <code dir="auto">refresh_token</code>,
+<code dir="auto">client_login</code>, <code dir="auto">token_exchange</code>, <code dir="auto">jwt_authorization_grant</code>; device code and CIBA have no event
+kind yet),
+<code dir="auto">introspect_token</code>, <code dir="auto">revoke_token</code>, <code dir="auto">user_info_request</code> and <code dir="auto">retrieve_provider_token</code> (m14).
+Requests that do not reach a realm
+(unknown tenant or realm) are not events. <code dir="auto">kc_tokens_issued_total</code> counts successful token
+responses only; failures appear as login events with their error.</p>
+<p>Cache statistics are the cumulative counters of the configuration cache
+(<code dir="auto">kc_cache::CachedStore::stats</code>), sampled when <code dir="auto">/metrics</code> is rendered; with the cache disabled
+they are absent. Evictions count the entries the cache removed on its own: <code dir="auto">size</code> to stay
+within <code dir="auto">cache.max_entries</code>, <code dir="auto">expired</code> after <code dir="auto">cache.time_to_live</code>. Invalidations do not remove
+entries (they move epochs, see m2-cache.md), so they are not evictions; a flush after missed
+invalidations empties the cache and shows in <code dir="auto">kc_cache_entries</code> only. The entry count is
+approximate, as the cache settles removals lazily. Per-entity breakdowns are not exposed.</p>
+<p>Storage metrics come from the PostgreSQL backend, which reports every transaction begin,
+repository operation and commit to a <code dir="auto">kc_storage::StorageObserver</code>; the server’s
+<code dir="auto">StorageMetrics</code> records them. The memory backend reports nothing.</p>
+<ul>
+<li><code dir="auto">kc_storage_begin_duration_seconds</code> includes the wait for a pooled connection, so a
+saturated pool shows up there (Keycloak reports waiting threads, <code dir="auto">agroal_awaiting_count</code>,
+which sqlx does not expose).</li>
+<li><code dir="auto">kc_storage_operation_duration_seconds</code> times each repository operation, its savepoint
+included for writes, by entity kind (<code dir="auto">user</code>, <code dir="auto">client scope</code>, …) and access. Rollbacks and
+transactions dropped without a commit are not timed.</li>
+<li><code dir="auto">kc_storage_conflicts_total</code> counts work that failed on a concurrent change (serialization
+failures, deadlocks, lock timeouts, stale versions). The server does not retry them itself:
+the caller is told to retry (<code dir="auto">409</code> from the admin API, <code dir="auto">503</code> elsewhere), so this counts the
+retries asked for.</li>
+<li>Pool gauges are sampled when <code dir="auto">/metrics</code> is rendered: idle and in-use connections and the
+pool’s maximum.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="tracing">Tracing</h2><a class="sl-anchor-link" href="#tracing"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Tracing”</span></a></div>
+<ul>
+<li>Every public request runs in an <code dir="auto">INFO</code> span <code dir="auto">request</code> with <code dir="auto">method</code> and <code dir="auto">route</code> (template), then
+<code dir="auto">status</code> and <code dir="auto">latency_ms</code> when the response is ready, and <code dir="auto">tenant</code> and <code dir="auto">realm</code> (names) once a
+realm route resolved them. Keycloak puts <code dir="auto">kc.realmName</code>, <code dir="auto">kc.clientId</code>, … on its spans; client,
+session and token attributes are still missing here.</li>
+<li>Logs keep going through the non-blocking writer (plain or JSON); a <code dir="auto">DEBUG</code> event
+<code dir="auto">request finished</code> carries the span fields.</li>
+<li>No value starts a line of its own: JSON escapes control characters, and the plain format,
+which writes messages and <code dir="auto">%</code>-recorded values as they are, writes them as escapes (<code dir="auto">\n</code>,
+<code dir="auto">\u{1b}</code>). Keycloak keeps line breaks out of its event listener’s lines only (<code dir="auto">sanitize</code>, on
+by default); here every line of either format is kept to one.</li>
+<li>With the <code dir="auto">otel</code> feature and <code dir="auto">telemetry.otlp_endpoint</code> set, a <code dir="auto">tracing-opentelemetry</code> layer sends
+spans in batches over OTLP/gRPC (<code dir="auto">tonic</code>). An <code dir="auto">https</code> endpoint is reached over TLS (rustls),
+its certificate verified against the Mozilla root store and the certificate authorities of the
+PEM file <code dir="auto">telemetry.otlp_trust_anchors</code>, read at startup; a file without certificates stops
+the start. An <code dir="auto">http</code> endpoint gets plain HTTP/2, for collectors on the same host or network.
+The span is named <code dir="auto">{method} {route}</code> with kind <code dir="auto">server</code> and status <code dir="auto">error</code> on 5xx; status and
+latency are recorded as signed integers because the exporter turns unsigned ones into strings.
+At shutdown the provider is flushed on a blocking thread. Without the feature a configured
+endpoint only produces a warning.</li>
+<li>Storage work of the PostgreSQL backend runs in <code dir="auto">INFO</code> spans <code dir="auto">storage</code> below the span it is
+done for (<code dir="auto">timed</code> in <code dir="auto">kc-storage-postgres</code>): beginning a transaction, each repository
+operation and the commit. Their attributes follow OpenTelemetry’s database conventions
+(<code dir="auto">db.system.name = "postgresql"</code>, <code dir="auto">db.operation.name</code> = <code dir="auto">begin</code>, <code dir="auto">read</code>, <code dir="auto">write</code>, <code dir="auto">delete</code> or
+<code dir="auto">commit</code>, <code dir="auto">db.collection.name</code> = the entity) with <code dir="auto">tenant_id</code> for tenant transactions; they are
+named <code dir="auto">{operation} {entity}</code> (<code dir="auto">read user</code>), kind <code dir="auto">client</code>, status <code dir="auto">error</code> when the work failed.
+The realm is the request span’s: repository operations take it as an argument the session
+does not keep. Keycloak traces JDBC statements through Quarkus (<code dir="auto">quarkus.datasource.jdbc.tracing</code>)
+instead, one span per statement; here one span covers an operation, whatever statements it
+runs, and the cache answers without one. The in-memory backend has no spans.</li>
+<li>The <code dir="auto">tracing</code> filter (<code dir="auto">log.filter</code>) also decides which spans are exported.</li>
+<li>Trace context goes through <code dir="auto">TraceContextPropagator</code> with small adapters over <code dir="auto">http::HeaderMap</code>
+(no <code dir="auto">opentelemetry-http</code> dependency); <code dir="auto">outbound::traced</code> adds it to every outgoing request
+builder, and does nothing without the feature.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="event-listeners-and-sinks">Event listeners and sinks</h2><a class="sl-anchor-link" href="#event-listeners-and-sinks"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Event listeners and sinks”</span></a></div>
+<p>Realms name what receives their events in <code dir="auto">/settings/events</code> (<code dir="auto">listeners</code>). A name is either a
+listener or a sink. Besides the extensions’ ones, the server has:</p>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">jboss-logging</code> (on by default)</td>
+<td>listener <code dir="auto">log</code>: one <code dir="auto">INFO</code> line per event through <code dir="auto">tracing</code> (kind, realm, user, client, error; for admin events operation, resource and path). Not named by default</td>
+</tr>
+<tr>
+<td><code dir="auto">email</code></td>
+<td>listener <code dir="auto">email</code> (m11-email.md)</td>
+</tr>
+<tr>
+<td>no webhook listener (extensions such as <code dir="auto">keycloak-events</code>)</td>
+<td>sink <code dir="auto">webhook</code>, when <code dir="auto">[event_webhook]</code> is configured: each event is posted as the payload below, signed as <a href="https://www.standardwebhooks.com/">Standard Webhooks</a> (<code dir="auto">webhook-id</code> = event id, <code dir="auto">webhook-timestamp</code>, <code dir="auto">webhook-signature: v1,&lt;base64 HMAC-SHA256 of "id.timestamp.body"&gt;</code>)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Listeners</strong> (<code dir="auto">EventListener</code>) run in process after the commit, once. A listener that fails
+or a process that stops loses the event. Keycloak’s listeners work the same way.</li>
+<li><strong>Sinks</strong> (<code dir="auto">kc_core::EventSink</code>) get events through the event outbox, at least once each.
+<ul>
+<li>The publisher queues an <code dir="auto">OutgoingEvent</code> per sink in the transaction that records the event,
+so nothing is queued for work that rolls back.</li>
+<li>Sinks are registered like listeners. <code dir="auto">EventPublisher::with_sink</code> registers one that realms
+name, and <code dir="auto">with_sink_everywhere</code> one that gets every realm’s events. Extensions use
+<code dir="auto">Extensions::with_event_sink</code> and <code dir="auto">with_event_sink_everywhere</code>.</li>
+<li><code dir="auto">deliver(&amp;Event)</code> makes one attempt. It answers <code dir="auto">SinkError::retryable</code> (worth another
+attempt) or <code dir="auto">SinkError::permanent</code>.</li>
+<li>The event id stays the same across repeats, so receivers can drop duplicates. Order is not
+kept: deliveries run concurrently and retries come later.</li>
+</ul>
+</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="payload-version-1">Payload (version 1)</h3><a class="sl-anchor-link" href="#payload-version-1"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Payload (version 1)”</span></a></div>
+<p>Sinks that send events on use <code dir="auto">event_payload::EventPayload</code>, JSON in camelCase:</p>
+<div class="expressive-code"><link rel="stylesheet" href="/Kikkuroku/_astro/ec.w36nc.css"><script type="module" src="/Kikkuroku/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="json"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">{</span><span style="--0:#7FDBCA;--1:#096E72">"version"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#F78C6C;--1:#AA0982">1</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#7FDBCA;--1:#096E72">"tenantId"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">…</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#7FDBCA;--1:#096E72">"realmId"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">…</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#7FDBCA;--1:#096E72">"type"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">login</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#FFFFFF;--1:#984E4D">|</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">admin</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#7FDBCA;--1:#096E72">"event"</span><span style="--0:#D6DEEB;--1:#403F53">: {</span><span style="--0:#FFFFFF;--1:#984E4D">…</span><span style="--0:#D6DEEB;--1:#403F53">}}</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="{&quot;version&quot;: 1, &quot;tenantId&quot;: &quot;…&quot;, &quot;realmId&quot;: &quot;…&quot;, &quot;type&quot;: &quot;login&quot; | &quot;admin&quot;, &quot;event&quot;: {…}}"><div></div></button></div></figure></div>
+<p><code dir="auto">event</code> is the event as the admin API lists it. Admin events include the <code dir="auto">actor</code> (realm,
+client, user, IP address). <code dir="auto">version</code> (<code dir="auto">PAYLOAD_VERSION</code>) changes only when receivers have to
+adapt.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="event-outbox">Event outbox</h3><a class="sl-anchor-link" href="#event-outbox"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Event outbox”</span></a></div>
+<ul>
+<li><strong>Storage:</strong> <code dir="auto">OutgoingEventRepository</code> offers <code dir="auto">enqueue</code>, <code dir="auto">get</code>, <code dir="auto">due(now, limit)</code> across the
+tenant’s realms (earliest first; PostgreSQL holds them for the transaction and skips those
+another holds), a versioned <code dir="auto">update</code>, <code dir="auto">delete</code> and <code dir="auto">oldest</code>. Entries
+hold the sink id, the event, <code dir="auto">attempts</code>, <code dir="auto">next_attempt_at</code> and <code dir="auto">last_error</code>. Deleting a realm
+deletes its entries. In PostgreSQL the table <code dir="auto">outgoing_events</code> is under row-level security,
+with indexes on <code dir="auto">(tenant_id, next_attempt_at, id)</code> and <code dir="auto">(tenant_id, created_at)</code>.</li>
+<li><strong>Job</strong> (<code dir="auto">jobs::EventOutboxJob</code>, started by <code dir="auto">serve</code>): the same claim, settle and back-off as
+the e-mail outbox (m11-email.md), configured under <code dir="auto">[jobs.events]</code> with the same keys and
+defaults as <code dir="auto">[jobs.outbox]</code>.
+<ul>
+<li>It runs every <code dir="auto">interval_secs</code> and whenever a dispatch that queued events was sent after
+its commit (<code dir="auto">EventPublisher::queued</code>). Its first round, at startup, delivers what an earlier
+process left behind. It runs in the background, so a sink that is down never delays
+startup.</li>
+<li>Delivered: the entry is deleted.</li>
+<li>Retryable with attempts left: <code dir="auto">last_error</code> is kept and the entry waits for its retry.</li>
+<li>Otherwise the entry is deleted with a warning: permanent failures, the last attempt, and
+sinks the server no longer has. No event is recorded about it, since that event would go
+to the same sinks.</li>
+</ul>
+</li>
+<li><strong>Metrics:</strong>
+<ul>
+<li><code dir="auto">kc_event_deliveries_total{sink, outcome}</code>;</li>
+<li><code dir="auto">kc_event_outbox_lag_seconds</code>: how long the oldest queued event had waited at the start of
+the last round, 0 when nothing is queued.</li>
+</ul>
+</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="webhook-sink">Webhook sink</h3><a class="sl-anchor-link" href="#webhook-sink"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Webhook sink”</span></a></div>
+<ul>
+<li><code dir="auto">event_webhook.secret</code> is a Standard Webhooks secret (<code dir="auto">whsec_</code> and base64, whose bytes are
+the key) or any other text, whose bytes are the key. A malformed one fails the
+configuration.</li>
+<li>One attempt per delivery, within <code dir="auto">delivery.timeout_secs</code> (5):
+<ul>
+<li><code dir="auto">2xx</code> is delivered;</li>
+<li>an unreachable receiver, <code dir="auto">429</code> or a server error is retryable;</li>
+<li>other answers are permanent, and so is an <code dir="auto">http</code> URL without <code dir="auto">delivery.allow_http</code>.</li>
+</ul>
+</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="logs">Logs</h2><a class="sl-anchor-link" href="#logs"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Logs”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">log-console-include-trace</code> (trace and span ids in log lines when tracing is on)</td>
+<td>the request span carries <code dir="auto">request_id</code> always and <code dir="auto">trace_id</code> when spans are exported; JSON logs (<code dir="auto">log.format = "json"</code>) show the fields of the current span on every line</td>
+</tr>
+<tr>
+<td>no request id</td>
+<td><code dir="auto">X-Request-Id</code>: taken from the request when it is printable ASCII without spaces and at most 128 characters, else a new UUIDv7; sent back on every answer of the public listener</td>
+</tr>
+<tr>
+<td>secrets masked case by case</td>
+<td><code dir="auto">Debug</code> of types holding secrets prints <code dir="auto">***</code>: <code dir="auto">Secret</code>, <code dir="auto">SecretHash</code> (its algorithm only), OAuth request parameters (<code dir="auto">Params</code>: only non-secret parameters such as <code dir="auto">client_id</code>, <code dir="auto">scope</code>, <code dir="auto">redirect_uri</code> show their values), login forms (<code dir="auto">Form</code>: field names only), signed tokens and token responses, the device authorization’s codes, the identity cookie and imported Keycloak password hashes. Each has a test</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="security-events">Security events</h3><a class="sl-anchor-link" href="#security-events"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Security events”</span></a></div>
+<p>Keycloak logs failed logins as events, and nothing for refused admin requests or forged forms.
+Here, security events go to the log under the target <code dir="auto">security</code> (OWASP ASVS 16.3), at <code dir="auto">info</code>.
+Operators can route them apart by that target, and a filter such as <code dir="auto">warn,security=info</code> keeps
+them while it quiets the rest. The <code dir="auto">kind</code> field names the event:</p>
+<table>
+<thead>
+<tr>
+<th><code dir="auto">kind</code></th>
+<th>When</th>
+<th>Fields besides the span’s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">refused</code></td>
+<td>any answer of the public listener with 401, 403 or 429: tokens missing or refused, roles lacking, the realm’s TLS requirement, rate limits</td>
+<td><code dir="auto">status</code>, <code dir="auto">path</code> (no query), <code dir="auto">client</code> (the resolved address), <code dir="auto">reason</code> (the admin API’s problem code, e.g. <code dir="auto">forbidden</code> or <code dir="auto">error-realm-admin-only</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">foreign_origin</code></td>
+<td>a login page answer, logout or action link confirmation posted from another origin</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code dir="auto">forged_form</code></td>
+<td>a login page answer whose form token its session did not issue</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code dir="auto">foreign_browser</code></td>
+<td>a login session continued by a browser it is not bound to</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<p>The request span adds the method, route, request id, tenant and realm. Once the admin or account
+API authenticated the request, it also adds <code dir="auto">actor</code>, the user’s id (a service account’s for
+client credentials). The span carries it into exported traces too.</p>
+<p>Kafka comes as the example component <code dir="auto">kafka_events</code>, which produces through the Kafka REST API
+(m24-wasm-extensions.md, “Kafka”), instead of a producer in the server.</p>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/Kikkuroku/migration/m9-export-import/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M9 - Export / import</span></span></a><a href="/Kikkuroku/migration/m11-email/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M11 - E-mail, registration and credential recovery</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

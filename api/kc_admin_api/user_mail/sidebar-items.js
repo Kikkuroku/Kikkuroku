@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["UserMail"],"struct":["MailTestFailure","NoUserMail","UserMailNotice"],"trait":["UserMailDelivery"]};

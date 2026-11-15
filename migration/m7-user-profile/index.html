@@ -1,0 +1,426 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>M7 - User profile validation (kc-core::user_profile) | Kikkuroku</title><link rel="canonical" href="https://andrzej-swietek.github.io/Kikkuroku/migration/m7-user-profile/"/><link rel="sitemap" href="/Kikkuroku/sitemap-index.xml"/><link rel="shortcut icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.8"/><meta property="og:title" content="M7 - User profile validation (kc-core::user_profile)"/><meta property="og:type" content="article"/><meta property="og:url" content="https://andrzej-swietek.github.io/Kikkuroku/migration/m7-user-profile/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><meta property="og:site_name" content="Kikkuroku"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><script type="module" src="/Kikkuroku/_astro/Head.astro_astro_type_script_index_0_lang.DqhUTllb.js"></script><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/Kikkuroku/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/Kikkuroku/_astro/middleware.DwfTgfJl.css"><style>@layer starlight.components{svg:where(.astro-hkc32dio){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/Kikkuroku/_astro/page.cNngjUgL.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/Kikkuroku/" class="site-title sl-flex astro-6rvad3va"><img class="light:sl-hidden print:hidden astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-dark.jMjs3qNj.svg" width="112" height="100"><img class="dark:sl-hidden print:block astro-6rvad3va" alt src="/Kikkuroku/_astro/mark-light.MaDf4CJy.svg" width="112" height="100"><span class="astro-6rvad3va" translate="no">Kikkuroku</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none;"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/Kikkuroku/_astro/Search.astro_astro_type_script_index_0_lang.Dphmlcis.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="0uil6w8" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start here</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/overview/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/concepts/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Concepts</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Set up</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/start/features/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Feature flags</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration reference</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">How it works</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">How a login works</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/how-it-works/data-and-caching/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Where data lives</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Running Kikkuroku</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/authentication/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/sessions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sessions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/connections/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connections</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/logging/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Logging</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/cryptography/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Cryptography</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/data-protection/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data protection</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Customize</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/login-pages/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Login pages and themes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extensions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/customize/extension-examples/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Extension examples</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Writing extensions</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Applications</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migrating-applications/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moving applications from Keycloak</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Project</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Stability policy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Differences to Keycloak</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-domain-model/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Domain model</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-realm-bootstrap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Realm bootstrap</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m1-storage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M1 - Storage</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-cache/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - Cache</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m2-postgres/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M2 - PostgreSQL</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m3-crypto/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M3 - Crypto &amp; keys</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m4-server/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M4 - Runtime &amp; server</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m5-sessions-events/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M5 - Sessions, state &amp; events</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m6-oidc/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M6 - OAuth 2.1 / OpenID Connect</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-authenticators/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Authenticators and conditions</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-browser-login/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Browser login</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-logout/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Logout</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-step-up/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - Step-up and levels of authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m7-user-profile/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M7 - User profile validation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m8-admin-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M8 - Admin API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m9-export-import/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M9 - Export / import</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m10-observability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M10 - Observability &amp; operations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m11-email/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M11 - E-mail, registration and credential recovery</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m12-account-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M12 - Account API</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m13-webauthn/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M13 - WebAuthn, passkeys and recovery codes</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m14-brokering/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M14 - Identity brokering</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m15-organizations/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M15 - Organizations</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m16-user-profile-ldap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M16 - User profile &amp; LDAP federation</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m17-registration-policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M17 - Client registration, client policies &amp; FAPI 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m18-grants/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M18 - Additional grants</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m19-saml/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M19 - SAML 2.0</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m20-authorization/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M20 - Authorization Services</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m21-ha/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M21 - Several instances</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m23-keycloak-compat/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M23 - Keycloak compatibility profile</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/migration/m24-wasm-extensions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">M24 - Extensions as WebAssembly components</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Reference</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/Kikkuroku/reference/api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API reference</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#submitted-changes" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Submitted changes</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#access" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Access</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#validation" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Validation</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#differences-per-validation" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Differences per validation</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#requested-scopes-and-verify-profile-m16" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Requested scopes and verify-profile (M16)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#groups-and-input-hints-m16" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Groups and input hints (M16)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#configuration-checks-and-unmanaged-attributes-in-the-apis-m16" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Configuration checks and unmanaged attributes in the APIs (M16)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#e-mail-as-username" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">E-mail as username</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#attributes-outside-the-profile" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Attributes outside the profile</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-ported" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not ported</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#submitted-changes" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Submitted changes</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#access" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Access</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#validation" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Validation</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#differences-per-validation" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Differences per validation</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#requested-scopes-and-verify-profile-m16" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Requested scopes and verify-profile (M16)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#groups-and-input-hints-m16" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Groups and input hints (M16)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#configuration-checks-and-unmanaged-attributes-in-the-apis-m16" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Configuration checks and unmanaged attributes in the APIs (M16)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#e-mail-as-username" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">E-mail as username</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#attributes-outside-the-profile" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Attributes outside the profile</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-ported" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not ported</span></a></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">M7 - User profile validation (kc-core::user_profile)</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">UserProfileContext</code> (<code dir="auto">REGISTRATION</code>, <code dir="auto">UPDATE_PROFILE</code>, <code dir="auto">ACCOUNT</code>, <code dir="auto">USER_API</code>, <code dir="auto">IDP_REVIEW</code>)</td>
+<td><code dir="auto">ProfileContext</code> (<code dir="auto">Registration</code>, <code dir="auto">UpdateProfile</code>, <code dir="auto">Account</code>, <code dir="auto">Admin</code>, <code dir="auto">IdentityProviderFirstLogin</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">UserProfileProvider.create(...)</code>, <code dir="auto">validate()</code>, <code dir="auto">create()</code> / <code dir="auto">update()</code></td>
+<td><code dir="auto">UserProfile::validate(target, changes)</code> → <code dir="auto">ProfileUpdate</code> (the new <code dir="auto">User</code> and the changed attribute names) or every <code dir="auto">FieldError</code>; nothing is stored</td>
+</tr>
+<tr>
+<td><code dir="auto">UserModel</code> or <code dir="auto">null</code> for a new user</td>
+<td><code dir="auto">ProfileTarget::Existing(&amp;User)</code> / <code dir="auto">ProfileTarget::New(NewUser { id, realm, created_at })</code></td>
+</tr>
+<tr>
+<td><code dir="auto">AttributeMetadata</code> read/write/required predicates</td>
+<td><code dir="auto">Access</code> (<code dir="auto">Hidden</code>, <code dir="auto">ReadOnly</code>, <code dir="auto">Optional</code>, <code dir="auto">Required</code>) per attribute from <code dir="auto">UserProfile::attributes</code></td>
+</tr>
+<tr>
+<td><code dir="auto">ValidationException.Error</code> (message key, parameters)</td>
+<td><code dir="auto">FieldError</code>: attribute, typed <code dir="auto">FieldErrorKind</code>; a <code dir="auto">kc_model::Violation</code> with Keycloak’s keys (<code dir="auto">key()</code>) and arguments (<code dir="auto">arguments()</code>, the attribute first as Keycloak’s <code dir="auto">{0}</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">Validator</code> SPI with <code dir="auto">ValidatorConfig</code> maps</td>
+<td>one rule per <code dir="auto">Validation</code> variant (<code dir="auto">ValueRule</code>: a <code dir="auto">kc_model::Rule&lt;str&gt;</code> refusing with a profile error kind; length and number ranges use the shared <code dir="auto">Length</code> and <code dir="auto">Range</code>); <code dir="auto">CustomValidator</code> + <code dir="auto">ValidatorRegistry</code> for <code dir="auto">Validation::Custom</code>; awaited ones (<code dir="auto">AsyncValidator</code>, e.g. WebAssembly components) give verdicts fetched before the rules run (m24-wasm-extensions.md)</td>
+</tr>
+<tr>
+<td><code dir="auto">double</code> validator</td>
+<td><code dir="auto">Validation::Double</code> with <code dir="auto">FiniteF64</code> bounds</td>
+</tr>
+<tr>
+<td><code dir="auto">local-date</code> (locale-dependent short format), <code dir="auto">iso-date</code></td>
+<td><code dir="auto">Validation::LocalDate</code>: ISO 8601 <code dir="auto">YYYY-MM-DD</code> only</td>
+</tr>
+<tr>
+<td><code dir="auto">DuplicateUsernameValidator</code>, <code dir="auto">DuplicateEmailValidator</code></td>
+<td>left to the caller (storage); <code dir="auto">FieldErrorKind::AlreadyInUse</code> renders <code dir="auto">usernameExistsMessage</code> / <code dir="auto">emailExistsMessage</code></td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="submitted-changes">Submitted changes</h2><a class="sl-anchor-link" href="#submitted-changes"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Submitted changes”</span></a></div>
+<p><code dir="auto">AttributeChanges</code> maps attribute names to values. An attribute left out keeps its current
+value; an empty list, or one with blank values only, clears it. Blank values are dropped;
+usernames and e-mail addresses are trimmed and lower-cased (the <code dir="auto">Username</code> and <code dir="auto">Email</code> types
+do the same). Values are compared as multisets.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="access">Access</h2><a class="sl-anchor-link" href="#access"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Access”</span></a></div>
+<p>Permissions work as in Keycloak: a role may edit with <code dir="auto">edit</code>, view with <code dir="auto">view</code> or <code dir="auto">edit</code>;
+username and e-mail without any permissions are open to both roles. Username and e-mail
+follow Keycloak’s built-in conditions on top of that:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>username</th>
+<th>e-mail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">EmailUsage::AsUsername</code></td>
+<td>never editable; shown read-only in <code dir="auto">Account</code> and <code dir="auto">Admin</code>, hidden elsewhere</td>
+<td>editable in <code dir="auto">Registration</code>, <code dir="auto">Admin</code> and for new users, otherwise only with <code dir="auto">edit_username</code>; hidden in <code dir="auto">UpdateProfile</code> without <code dir="auto">edit_username</code></td>
+</tr>
+<tr>
+<td>otherwise</td>
+<td>editable for new users or with <code dir="auto">edit_username</code>; hidden in <code dir="auto">UpdateProfile</code> when not editable</td>
+<td>editable</td>
+</tr>
+</tbody>
+</table>
+<p>The identifying attribute of a new user (the username, or the e-mail when it is the username)
+stays editable whatever the permissions say, so registration always works. An attribute is
+required only where it is editable: by roles, or - when the requirement has scopes - only
+outside the admin context and when one of its scopes was requested
+(<code dir="auto">UserProfile::with_requested_scopes</code>). Service accounts need nothing but a username. Scope
+selectors leave attributes out of the profile outside the admin context.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="validation">Validation</h2><a class="sl-anchor-link" href="#validation"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Validation”</span></a></div>
+<ul>
+<li>Every editable attribute is validated, changed or not, so incomplete profiles have to be
+completed in self-service (<code dir="auto">update-profile</code>, <code dir="auto">verify-profile</code>).</li>
+<li>Attributes the context may not edit must be left out or submitted unchanged (<code dir="auto">ReadOnly</code>);
+an empty attribute may receive its default value.</li>
+<li>Single-valued attributes take at most one value (<code dir="auto">ValueCount</code>, Keycloak’s implicit
+<code dir="auto">multivalued</code> validator); a configurable <code dir="auto">multivalued</code> validator is not ported.</li>
+<li>Attributes without a length validation are limited to 2048 characters (Keycloak’s
+<code dir="auto">DEFAULT_MAX_LENGTH_ATTRIBUTES</code>). The e-mail format check always applies to <code dir="auto">email</code>.</li>
+<li>Usernames and e-mail addresses must also fit <code dir="auto">Username</code> / <code dir="auto">Email</code>.</li>
+<li>Defaults fill every attribute that ends up empty, editable or not.</li>
+<li>Errors are collected over all attributes in display order, then the attributes outside the
+profile by name; duplicates per attribute are reported once.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="differences-per-validation">Differences per validation</h3><a class="sl-anchor-link" href="#differences-per-validation"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Differences per validation”</span></a></div>
+<ul>
+<li><code dir="auto">Length</code>: counts characters (Keycloak: UTF-16 units) of the trimmed value; <code dir="auto">trim-disabled</code>
+is not ported.</li>
+<li><code dir="auto">Email</code>: Keycloak’s local-part and domain grammar (64 / 255 characters); IP literals are
+parsed, international domains are measured without punycode conversion; the SMTP
+<code dir="auto">allowutf8</code> check for non-ASCII local parts is not ported.</li>
+<li><code dir="auto">Uri</code>: absolute <code dir="auto">http</code>/<code dir="auto">https</code> URLs, Keycloak’s defaults; <code dir="auto">allowedSchemes</code>, <code dir="auto">allowFragment</code>
+and <code dir="auto">requireValidUrl</code> are not configurable; whitespace is rejected.</li>
+<li><code dir="auto">Integer</code>: <code dir="auto">i64</code>. <code dir="auto">Double</code>: finite <code dir="auto">f64</code>; <code dir="auto">NaN</code> and infinities are not numbers.</li>
+<li><code dir="auto">Pattern</code>: whole-value match in Rust <code dir="auto">regex</code> syntax (no look-around or backreferences); an
+invalid pattern rejects every value.</li>
+<li><code dir="auto">UsernameNotIdnHomograph</code>: Latin and Common scripts only, as <code dir="auto">Validation.isUsernameValid</code>.</li>
+<li><code dir="auto">UsernameProhibitedCharacters</code>, <code dir="auto">PersonNameProhibitedCharacters</code>: Keycloak’s character sets;
+Java’s <code dir="auto">\s</code>/<code dir="auto">\h</code> whitespace classes become Unicode whitespace.</li>
+<li><code dir="auto">Custom</code>: looked up in the <code dir="auto">ValidatorRegistry</code>; an unregistered validator rejects every value
+(<code dir="auto">UnknownValidator</code>) instead of failing the request. Extensions register validators with
+<code dir="auto">Extensions::with_profile_validator(id, Arc&lt;dyn CustomValidator&gt;)</code> (Keycloak’s <code dir="auto">Validator</code>
+SPI). Every place that validates profiles gets them: the login (<code dir="auto">LoginService::with_validators</code>,
+<code dir="auto">FlowContext::validators</code>, e-mail change links included), the account API
+(<code dir="auto">AccountState::with_validators</code>), the admin API (<code dir="auto">AdminState::with_validators</code>) and
+imports of realm and tenant documents (<code dir="auto">ImportProviders</code>). The configuration check does not
+ask whether a custom validator is registered (Keycloak refuses unknown validators).</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="requested-scopes-and-verify-profile-m16">Requested scopes and <code dir="auto">verify-profile</code> (M16)</h2><a class="sl-anchor-link" href="#requested-scopes-and-verify-profile-m16"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Requested scopes and verify-profile (M16)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">AuthenticationManager.getRequestedScopes</code> + <code dir="auto">getRequestedClientScopes</code>: the client’s default scopes and the optional ones the <code dir="auto">scope</code> parameter names</td>
+<td><code dir="auto">kc_core::requested_scopes(tx, realm, client, scope)</code>; the login computes it once per request and hands it to every step and required action (<code dir="auto">FlowContext::scopes</code>, <code dir="auto">StepContext::scopes</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">VerifyUserProfile</code> (<code dir="auto">VERIFY_PROFILE</code>, enabled by default since Keycloak 24)</td>
+<td><code dir="auto">VerifyProfile</code> (<code dir="auto">verify-profile</code>, enabled in new realms)</td>
+</tr>
+<tr>
+<td><code dir="auto">VERIFY_PROFILE</code> event, detail <code dir="auto">fields_to_update</code></td>
+<td><code dir="auto">verify_profile</code> event with <code dir="auto">fields_to_update</code> (the attributes with errors, comma-separated), recorded when the page is shown</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Where scopes apply:</strong> registration, <code dir="auto">update-profile</code>, <code dir="auto">verify-profile</code> and the identity
+provider review page see the login’s requested scopes. Scope-dependent attributes appear,
+and scope-dependent requirements apply, only when the login asks for one of their scopes.</li>
+<li><strong>Account and admin:</strong> the account API passes no scopes, so attributes with a scope selector
+stay out of the account context (Keycloak’s account console requests none by default). The
+admin context sees every attribute.</li>
+<li><strong><code dir="auto">verify-profile</code>:</strong>
+<ul>
+<li>It is due whenever the user’s current values fail the realm’s profile in the update
+profile context with the login’s scopes.</li>
+<li>It shows the update profile page with the current values and their errors. Once the
+profile passes, it is done without a page.</li>
+<li>The answer is handled like <code dir="auto">update-profile</code> and records <code dir="auto">update_profile</code>. Clients cannot
+request it with <code dir="auto">kc_action</code>, as in Keycloak.</li>
+<li>Users without the attributes the default profile requires (e-mail, first and last name)
+complete them at their next login, as in Keycloak 24 and later.</li>
+</ul>
+</li>
+<li><strong>Triggers:</strong> <code dir="auto">RequiredActionProvider::triggered</code> is asynchronous and gets the
+<code dir="auto">ActionContext</code>. Every enabled action is checked, and the due one with the lowest priority
+runs. Challenges can record events (<code dir="auto">ActionOutcome::Challenge::events</code>).</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="groups-and-input-hints-m16">Groups and input hints (M16)</h2><a class="sl-anchor-link" href="#groups-and-input-hints-m16"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Groups and input hints (M16)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak</th>
+<th>keycloak-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>annotation <code dir="auto">inputType</code> (<code dir="auto">text</code>, <code dir="auto">textarea</code>, <code dir="auto">select</code>, <code dir="auto">select-radiobuttons</code>, <code dir="auto">html5-*</code>)</td>
+<td><code dir="auto">AttributeDefinition::input.kind</code>, an <code dir="auto">InputKind</code> (<code dir="auto">text</code>, <code dir="auto">textarea</code>, <code dir="auto">select</code>, <code dir="auto">select_radio_buttons</code>, <code dir="auto">email</code>, <code dir="auto">tel</code>, <code dir="auto">url</code>, <code dir="auto">number</code>, <code dir="auto">range</code>, <code dir="auto">date_time_local</code>, <code dir="auto">date</code>, <code dir="auto">month</code>, <code dir="auto">week</code>, <code dir="auto">time</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">inputTypePlaceholder</code>, <code dir="auto">inputHelperTextBefore</code>, <code dir="auto">inputHelperTextAfter</code></td>
+<td><code dir="auto">input.placeholder</code>, <code dir="auto">input.helper_text_before</code>, <code dir="auto">input.helper_text_after</code></td>
+</tr>
+<tr>
+<td><code dir="auto">inputOptionLabels</code></td>
+<td><code dir="auto">input.option_labels</code>: labels by option value</td>
+</tr>
+<tr>
+<td><code dir="auto">inputOptionsFromValidation</code> (default <code dir="auto">options</code>)</td>
+<td>always the attribute’s <code dir="auto">options</code> validation; <code dir="auto">select</code> and <code dir="auto">select_radio_buttons</code> without one are refused (<code dir="auto">error-input-without-options</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">multiselect</code>, <code dir="auto">multiselect-checkboxes</code>, <code dir="auto">inputTypeSize</code>/<code dir="auto">Cols</code>/<code dir="auto">Rows</code>/<code dir="auto">Minlength</code>/<code dir="auto">Maxlength</code>/<code dir="auto">Min</code>/<code dir="auto">Max</code>/<code dir="auto">Step</code>/<code dir="auto">Pattern</code>, <code dir="auto">kcNumberFormat</code></td>
+<td>not yet: login forms take one value per attribute; these stay free-form <code dir="auto">annotations</code></td>
+</tr>
+<tr>
+<td>other annotations</td>
+<td><code dir="auto">annotations</code>, passed on for themes</td>
+</tr>
+<tr>
+<td><code dir="auto">user-profile-commons.ftl</code> renders groups and input types</td>
+<td>the login pages (registration, update profile, review profile) render every input kind, its helper texts and options, and the group’s header and description above the first field of each run of a group</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Form fields:</strong> <code dir="auto">FormField</code> carries <code dir="auto">input</code> (<code dir="auto">FieldInput</code>: kind, placeholder, helper texts and
+the offered options with their labels) and its <code dir="auto">group</code> (<code dir="auto">FieldGroup</code>). Any renderer gets
+them, not only the built-in theme.</li>
+<li><strong>Texts:</strong> placeholder, helper texts, option labels, group headers and descriptions that are
+references (<code dir="auto">${key}</code>) take the theme’s or the realm’s text for the key, as Keycloak does.</li>
+<li><strong>Fallback:</strong> a <code dir="auto">select</code> without options renders as a text input.</li>
+<li><strong>Account API:</strong> the account representation lists each attribute’s <code dir="auto">input</code> (with its options)
+and the <code dir="auto">groups</code> the shown attributes use.</li>
+<li><strong>Compatibility profile:</strong> Keycloak’s input annotations become the native <code dir="auto">input</code> and back.
+Input types without a native kind stay annotations.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="configuration-checks-and-unmanaged-attributes-in-the-apis-m16">Configuration checks and unmanaged attributes in the APIs (M16)</h2><a class="sl-anchor-link" href="#configuration-checks-and-unmanaged-attributes-in-the-apis-m16"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Configuration checks and unmanaged attributes in the APIs (M16)”</span></a></div>
+<p><code dir="auto">PUT …/settings/user-profile</code> refuses, each at its path:</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Path</th>
+<th>Code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>an attribute or a group declared twice</td>
+<td><code dir="auto">attributes[i].name</code>, <code dir="auto">groups[i].name</code></td>
+<td><code dir="auto">error-duplicate</code></td>
+</tr>
+<tr>
+<td>an attribute in a group nobody declared</td>
+<td><code dir="auto">attributes[i].group</code></td>
+<td><code dir="auto">error-unknown-attribute-group</code></td>
+</tr>
+<tr>
+<td>a pattern that does not compile</td>
+<td><code dir="auto">attributes[i].validations</code></td>
+<td><code dir="auto">error-malformed</code></td>
+</tr>
+<tr>
+<td>a minimum above the maximum (<code dir="auto">length</code>, <code dir="auto">integer</code>, <code dir="auto">double</code>)</td>
+<td><code dir="auto">attributes[i].validations</code></td>
+<td><code dir="auto">error-inverted-bounds</code></td>
+</tr>
+<tr>
+<td>an <code dir="auto">options</code> validation without values</td>
+<td><code dir="auto">attributes[i].validations</code></td>
+<td><code dir="auto">error-empty</code></td>
+</tr>
+<tr>
+<td><code dir="auto">username</code> or <code dir="auto">email</code> declared multi-valued</td>
+<td><code dir="auto">attributes[i].multivalued</code></td>
+<td><code dir="auto">error-multivalued-identity</code></td>
+</tr>
+<tr>
+<td>a select without an <code dir="auto">options</code> validation</td>
+<td><code dir="auto">attributes[i].input</code></td>
+<td><code dir="auto">error-input-without-options</code></td>
+</tr>
+<tr>
+<td>option labels for values the <code dir="auto">options</code> validation does not offer</td>
+<td><code dir="auto">attributes[i].input</code></td>
+<td><code dir="auto">error-unknown-option-label</code></td>
+</tr>
+<tr>
+<td>a default value for username, e-mail, first or last name</td>
+<td><code dir="auto">attributes[i].defaultValue</code></td>
+<td><code dir="auto">error-default-for-root-attribute</code></td>
+</tr>
+<tr>
+<td>a default value the attribute’s validations refuse (custom validators aside)</td>
+<td><code dir="auto">attributes[i].defaultValue</code></td>
+<td><code dir="auto">error-invalid-default-value</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>As in Keycloak (<code dir="auto">UPConfigUtils.validate</code>):</strong> names, duplicates, unknown groups, default
+values and validator configurations.</li>
+<li><strong>This server’s own:</strong> the bounds, the empty options, the multi-valued identity and the
+labels.</li>
+<li><strong>Not checked:</strong> whether selector and requirement scopes exist as client scopes (Keycloak
+refuses unknown ones). The settings are checked without reading storage.</li>
+<li><strong>Username and e-mail</strong> need not be listed: they are part of every profile.</li>
+</ul>
+<p><code dir="auto">UserProfile::unmanaged</code> lists the attributes outside the configuration that a context may see
+under the realm’s policy (<code dir="auto">enabled</code>: everywhere; <code dir="auto">admin_view</code>: read-only for admins;
+<code dir="auto">admin_edit</code>: admins only; <code dir="auto">disabled</code>: nobody), as multi-valued attributes without
+validations.</p>
+<ul>
+<li><strong>Admin API:</strong> users are represented as the admin context sees them
+(<code dir="auto">UserRepresentation::of(user, realm)</code>). Attributes admins may not view (permissions without
+<code dir="auto">admin</code>) and unmanaged attributes the policy hides are left out of every user
+representation: reads, listings, searches, role holders, group members, organization
+members, service accounts and admin events. Leaving them out of an update keeps them.</li>
+<li><strong>Account API:</strong> with <code dir="auto">enabled</code>, the account shows its unmanaged attributes in <code dir="auto">attributes</code>
+and <code dir="auto">metadata</code> (multi-valued, optional); replacing the profile without one clears it, as for
+other editable attributes.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="e-mail-as-username">E-mail as username</h2><a class="sl-anchor-link" href="#e-mail-as-username"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “E-mail as username”</span></a></div>
+<p>The username follows the e-mail address whenever the e-mail is set; a submitted username must
+equal the current or the resulting one. Changing the e-mail in <code dir="auto">UpdateProfile</code> or <code dir="auto">Account</code>
+marks it unverified; <code dir="auto">Admin</code> keeps the flag; new users start unverified.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="attributes-outside-the-profile">Attributes outside the profile</h2><a class="sl-anchor-link" href="#attributes-outside-the-profile"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Attributes outside the profile”</span></a></div>
+<p>Keycloak drops attributes it does not support. Here, changing an attribute that is not part of
+the profile is an error:</p>
+<ul>
+<li>unmanaged, editable under the realm’s <code dir="auto">UnmanagedAttributes</code> policy: accepted (length-limited,
+multi-valued, the name must be a valid <code dir="auto">AttributeName</code>);</li>
+<li>unmanaged and only visible (<code dir="auto">AdminView</code> in the admin context): <code dir="auto">ReadOnly</code>;</li>
+<li>unmanaged and not visible, left out by a scope selector, or <code dir="auto">firstName</code>/<code dir="auto">lastName</code> without a
+definition: <code dir="auto">UnknownAttribute</code> (<code dir="auto">updateReadOnlyAttributesRejectedMessage</code>).</li>
+</ul>
+<p>Username, e-mail, first and last name are never unmanaged. Attributes that are not submitted
+keep their values. A realm with localization offers <code dir="auto">locale</code> in registration, account and
+admin unless the configuration defines it; its value must be a supported locale.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="not-ported">Not ported</h2><a class="sl-anchor-link" href="#not-ported"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Not ported”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Keycloak feature</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">UPDATE_EMAIL</code> context and the update-email feature’s e-mail rules</td>
+<td>the <code dir="auto">update-email</code> action comes with M11</td>
+</tr>
+<tr>
+<td><code dir="auto">SCIM</code> context</td>
+<td>no SCIM</td>
+</tr>
+<tr>
+<td>Internal read-only attribute patterns (<code dir="auto">kc.read.only</code>: <code dir="auto">LDAP_ID</code>, <code dir="auto">KERBEROS_PRINCIPAL</code>, …)</td>
+<td>typed fields instead of attributes: an imported user’s provider and id there are <code dir="auto">UserOrigin::Federated(FederationLink)</code> (M16)</td>
+</tr>
+<tr>
+<td><code dir="auto">user.attributes.</code> name prefix</td>
+<td>legacy forms</td>
+</tr>
+<tr>
+<td>Organization member e-mail domain check</td>
+<td>with organization flows (M15)</td>
+</tr>
+</tbody>
+</table>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/Kikkuroku/migration/m7-step-up/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M7 - Step-up and levels of authentication</span></span></a><a href="/Kikkuroku/migration/m8-admin-api/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M8 - Admin API</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

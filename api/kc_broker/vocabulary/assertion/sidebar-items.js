@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["JWT_ID_BYTES","LIFESPAN_SECS"]};

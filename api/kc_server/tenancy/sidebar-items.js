@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["TenantResolution"],"fn":["host_domain","origin"],"struct":["UrlTemplate"]};
