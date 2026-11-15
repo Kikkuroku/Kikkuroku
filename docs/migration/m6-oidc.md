@@ -1,4 +1,9 @@
-# M6 — OAuth 2.1 / OpenID Connect (`kc-oidc`)
+---
+title: "M6 — OAuth 2.1 / OpenID Connect (kc-oidc)"
+sidebar:
+  label: "M6 — OAuth 2.1 / OpenID Connect"
+  order: 6
+---
 
 | Keycloak | keycloak-rs |
 |----------|-------------|

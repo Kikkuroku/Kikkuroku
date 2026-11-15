@@ -20,7 +20,7 @@ use self::routing::route;
 /// Identity-first login in realms with organizations: asks who is signing in, then sends a
 /// member of an organization to the organization's identity provider when they sign in only
 /// there, or when the domain of their address is verified and redirects to one. Anyone else goes
-/// on to the next step with their name filled in. [`Routing`] widens or narrows who is sent.
+/// on to the next step with their name filled in. `Routing` widens or narrows who is sent.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OrganizationIdentityFirst;
 

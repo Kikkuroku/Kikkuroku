@@ -1,4 +1,6 @@
-# Connections
+---
+title: "Connections"
+---
 
 Every connection the server accepts or opens, who decides where it goes, and how it is protected (OWASP ASVS 13.1.1). The milestone documents in `docs/migration/` hold the details.
 

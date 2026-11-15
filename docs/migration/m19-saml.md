@@ -1,4 +1,9 @@
-# M19 — SAML 2.0
+---
+title: "M19 — SAML 2.0"
+sidebar:
+  label: "M19 — SAML 2.0"
+  order: 19
+---
 
 The realm is a SAML 2.0 identity provider for service providers (SAML clients), and a service
 provider of the SAML identity providers it brokers to. Both sides use Web Browser SSO and

@@ -1,4 +1,9 @@
-# M2 — cache (`kc-cache`)
+---
+title: "M2 — cache (kc-cache)"
+sidebar:
+  label: "M2 — Cache"
+  order: 2
+---
 
 Keycloak caches realms, clients, roles, groups and users in Infinispan (`RealmCacheSession`,
 `UserCacheSession`) with explicit, per-entity invalidation events. Here `CachedStore<S>` is a
@@ -23,6 +28,8 @@ How it stays correct:
   commit the epochs reflect; reading them afterwards could key an old snapshot under a new
   epoch.
 - Contexts of other tenants never reach the cache; storage rejects them.
+- Absences are cached too: a lookup that found nothing stores that, under the same epochs, so
+  repeated lookups of a missing client or user do not reach storage either.
 - Coarse invalidation is deliberate: configuration changes are rare, and a realm-wide bump
   cannot miss a cascade.
 
@@ -35,7 +42,11 @@ Instances that share one storage tell each other which scopes a commit outdated:
 - `Invalidation` names a scope: `All`, `Tenants` (tenant lookups), `Tenant(t)` (realm list and
   realms by name), `Realm(t, r)` (everything configured in a realm), `Users(t, r)` (the realm's
   users and their memberships; a realm bump outdates them too), `Revocations(t, r)` (tokens
-  known not to be revoked). After a commit,
+  known not to be revoked). Scopes nest: a key carries the epochs of `All`, then `Tenant(t)`,
+  then its own, so bumping an outer scope outdates everything below it. Creating, updating or
+  deleting a realm bumps `Tenant(t)` besides the realm (the realm list and the lookup by name
+  change), which outdates the cached configuration and users of every realm of the tenant.
+  After a commit,
   `CachedStore` bumps the epochs of its dirty scopes locally (read-your-writes) and publishes
   the same scopes on the bus; transactions that wrote nothing cached publish nothing.
 - `CachedStore::apply_invalidations` subscribes and bumps the epochs of every scope it hears
@@ -95,7 +106,7 @@ connection options, outside the store's pool.
 
 Caches outside `kc-cache` that hold what the storage holds follow the bus through it: a key
 ring (`CachedKeys`) or an LDAP connection is rebuilt when the key list, or the provider's
-settings, read through the cache differ from what it was built from. A key rotated on one
+connection settings, read through the cache differ from what it was built from. A key rotated on one
 instance therefore signs and verifies on every other once the invalidation arrived (tested
 with two instances, and without the bus, where the other keeps its keys). JWK Sets fetched
 from clients and providers are their documents, not ours: they expire after their TTL and are

@@ -1,0 +1,24 @@
+---
+// The steps of a flow, numbered like the diagram above them.
+---
+
+<ol class="flow">
+	<slot />
+</ol>
+
+<style>
+	.flow {
+		list-style: none;
+		padding: 0;
+		margin-block: 2rem;
+		position: relative;
+	}
+
+	.flow::before {
+		content: '';
+		position: absolute;
+		inset-block: 1rem;
+		inset-inline-start: 1rem;
+		border-inline-start: 2px solid var(--sl-color-gray-5);
+	}
+</style>

@@ -1,4 +1,6 @@
-# Supply chain
+---
+title: "Supply chain"
+---
 
 What the server is built from, how that is checked, and how fast findings are fixed (OWASP ASVS
 15.1.1, 15.1.2, 15.2.1).
@@ -39,6 +41,21 @@ Ignored advisories:
 | Advisory | Crate | Why |
 |---|---|---|
 | RUSTSEC-2026-0440 (unmaintained) | `astral-tokio-tar` | Reached only through `testcontainers` in tests; no release of it does without the crate. |
+
+### The documentation site
+
+The documentation site (`site/`) is built with npm packages. None of them is part of the server
+or its image, and the built site is static HTML with the JavaScript of Starlight and Mermaid.
+
+- `package-lock.json` pins every package, and `npm ci` installs exactly those.
+- Versions were picked from releases at least about two weeks old (`npm install --before`),
+  except where a security fix was newer.
+- `npm audit` reports no advisories against them.
+- The licenses are permissive, with a few exceptions:
+  - the OFL-1.1 fonts;
+  - MPL-2.0 and LGPL-3.0, both used unchanged, in the build tools (`lightningcss`, `sharp`'s
+    `libvips`);
+  - EPL-2.0 for `elkjs`, a layout engine Mermaid ships, also used unchanged.
 
 ## Remediation timeframes
 

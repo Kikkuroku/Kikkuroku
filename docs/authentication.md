@@ -1,4 +1,6 @@
-# Authentication
+---
+title: "Authentication"
+---
 
 Every way people and clients authenticate to the server, what protects each, and how strong each can be (OWASP ASVS 6.1.1, 6.1.3, 6.3.4). The milestone documents in `docs/migration/` hold the details; this page is the list. Pathways not listed here do not exist.
 

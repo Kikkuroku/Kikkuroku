@@ -1,10 +1,15 @@
-# M21 — several instances (performance and high availability)
+---
+title: "M21 — several instances (performance and high availability)"
+sidebar:
+  label: "M21 — Several instances"
+  order: 21
+---
 
 Keycloak clusters its instances: Infinispan holds sessions, caches and work items, replicated
 or distributed between the nodes (JGroups discovery), and multi-site setups add an external
 Infinispan per site. keycloak-rs instances are stateless: everything durable lives in the
 storage (PostgreSQL), every instance answers every request, and the instances only tell each
-other which cached configuration is outdated. Scaling out is adding instances behind a load
+other which cached data (configuration, users, revocations) is outdated. Scaling out is adding instances behind a load
 balancer; there is no cluster membership, no session affinity and no data held by an
 instance alone.
 
@@ -503,6 +508,10 @@ second with either tenant mix. kc-server now spends more CPU per request than th
 
 
 ### Against Keycloak
+
+These numbers were measured before the changes under [Closing the gap](#closing-the-gap):
+users and revocations were not cached yet, transactions opened on `begin`, and the pool held
+10 connections by default (40 now).
 
 `load/keycloak.sh` runs the same scenarios against Keycloak (26.8.2 by default; the numbers below
 were measured with 26.8.1) in a container: one realm per

@@ -1,4 +1,6 @@
-# Threat model
+---
+title: "Threat model"
+---
 
 One entry per surface (M22 in `ROADMAP.md`); how the server stands against RFC 9700 is in
 [security-checklist.md](security-checklist.md). An entry names what crosses the surface, what is

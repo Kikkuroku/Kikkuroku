@@ -1,4 +1,9 @@
-# M1 — domain model (`kc-model`)
+---
+title: "M1 — domain model (kc-model)"
+sidebar:
+  label: "M1 — Domain model"
+  order: 1
+---
 
 ## Tenancy
 

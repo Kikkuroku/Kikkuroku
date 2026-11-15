@@ -1,4 +1,6 @@
-# Moving applications from Keycloak
+---
+title: "Moving applications from Keycloak"
+---
 
 Applications that sign users in through Keycloak's OpenID Connect endpoints keep working against
 keycloak-rs: the paths (`/realms/{realm}/protocol/openid-connect/…`, below `/t/{tenant}` in path

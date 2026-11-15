@@ -42,8 +42,8 @@ const SHOWN: [&str; 26] = [
 const REPEATABLE: [&str; 3] = [param::AUDIENCE, param::RESOURCE, param::PERMISSION];
 
 /// Request parameters, each present at most once (RFC 6749 section 3.1) except the
-/// [`REPEATABLE`] ones. Empty values count as absent. `Debug` redacts the values of parameters
-/// outside [`SHOWN`]. Serialized as an object of strings, with an array for a parameter of
+/// `REPEATABLE` ones. Empty values count as absent. `Debug` redacts the values of parameters
+/// outside `SHOWN`. Serialized as an object of strings, with an array for a parameter of
 /// several values.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Params {
@@ -201,7 +201,7 @@ impl Params {
         self.first.get(name).map(String::as_str)
     }
 
-    /// Every value of `name` in the order sent; only [`REPEATABLE`] parameters have several.
+    /// Every value of `name` in the order sent; only `REPEATABLE` parameters have several.
     pub fn values(&self, name: &str) -> Vec<&str> {
         self.get(name)
             .into_iter()

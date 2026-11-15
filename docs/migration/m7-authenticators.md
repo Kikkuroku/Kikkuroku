@@ -1,4 +1,9 @@
-# M7 — Authenticators and conditions (`kc-authn`)
+---
+title: "M7 — Authenticators and conditions (kc-authn)"
+sidebar:
+  label: "M7 — Authenticators and conditions"
+  order: 7
+---
 
 How the built-in flow step providers relate to Keycloak's authenticators.
 

@@ -1,4 +1,9 @@
-# M18 — additional grants
+---
+title: "M18 — additional grants"
+sidebar:
+  label: "M18 — Additional grants"
+  order: 18
+---
 
 ## Token exchange (RFC 8693)
 

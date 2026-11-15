@@ -1,4 +1,6 @@
-# Security checklist
+---
+title: "Security checklist"
+---
 
 How Kikkuroku stands against the security best practices it follows: RFC 9700 and OWASP ASVS
 5.0 at levels 1 and 2 (M22 in `ROADMAP.md`). Each recommendation has its status, how the server meets it, and the

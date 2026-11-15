@@ -1,4 +1,9 @@
-# M3 — crypto & keys (`kc-crypto`)
+---
+title: "M3 — crypto & keys (kc-crypto)"
+sidebar:
+  label: "M3 — Crypto & keys"
+  order: 3
+---
 
 | Keycloak | keycloak-rs |
 |----------|-------------|

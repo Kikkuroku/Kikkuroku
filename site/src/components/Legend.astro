@@ -1,0 +1,75 @@
+---
+// What the coloured labels of a flow's steps mean.
+const kinds = [
+	{ kind: 'reads', label: 'Reads', meaning: 'rows read from PostgreSQL' },
+	{ kind: 'writes', label: 'Writes', meaning: 'rows written to PostgreSQL' },
+	{ kind: 'cache', label: 'Cache', meaning: 'served from the instance’s memory when it can' },
+	{ kind: 'cookie', label: 'Cookies', meaning: 'set in the browser' },
+	{ kind: 'event', label: 'Events', meaning: 'recorded and sent to event sinks' },
+];
+---
+
+<dl class="legend">
+	{
+		kinds.map(({ kind, label, meaning }) => (
+			<div class:list={['entry', kind]}>
+				<dt>{label}</dt>
+				<dd>{meaning}</dd>
+			</div>
+		))
+	}
+</dl>
+
+<style>
+	.legend {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+		gap: 0.5rem 1.5rem;
+		padding: 1rem 1.25rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.75rem;
+		background: var(--sl-color-bg-nav);
+	}
+
+	.entry {
+		display: flex;
+		align-items: baseline;
+		gap: 0.6rem;
+		margin: 0;
+	}
+
+	dt {
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--kk-fact);
+		min-width: 4.5rem;
+	}
+
+	dd {
+		margin: 0;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+
+	.reads {
+		--kk-fact: var(--kk-reads);
+	}
+
+	.writes {
+		--kk-fact: var(--kk-writes);
+	}
+
+	.cache {
+		--kk-fact: var(--kk-cache);
+	}
+
+	.cookie {
+		--kk-fact: var(--kk-cookie);
+	}
+
+	.event {
+		--kk-fact: var(--kk-event);
+	}
+</style>

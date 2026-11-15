@@ -1,4 +1,6 @@
-# Stability policy
+---
+title: "Stability policy"
+---
 
 What stays the same between releases of Kikkuroku, what may change, and how changes are made.
 It covers the surfaces operators, applications and extension authors build on; everything else

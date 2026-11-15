@@ -1,4 +1,9 @@
-# M7 — Logout (`kc-oidc`, `kc-login`, `kc-server`)
+---
+title: "M7 — Logout (kc-oidc, kc-login, kc-server)"
+sidebar:
+  label: "M7 — Logout"
+  order: 7
+---
 
 | Keycloak | keycloak-rs |
 |----------|-------------|

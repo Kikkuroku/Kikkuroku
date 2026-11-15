@@ -1,4 +1,9 @@
-# M1 — storage (`kc-storage`)
+---
+title: "M1 — storage (kc-storage)"
+sidebar:
+  label: "M1 — Storage"
+  order: 1
+---
 
 Replaces Keycloak's storage providers (`RealmProvider`, `ClientProvider`, `UserProvider`, ...)
 and the storage part of `KeycloakSession` / `KeycloakTransactionManager`.

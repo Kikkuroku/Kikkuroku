@@ -1,4 +1,9 @@
-# M4 — runtime & server (`kc-server`)
+---
+title: "M4 — runtime & server (kc-server)"
+sidebar:
+  label: "M4 — Runtime & server"
+  order: 4
+---
 
 | Keycloak | keycloak-rs |
 |----------|-------------|

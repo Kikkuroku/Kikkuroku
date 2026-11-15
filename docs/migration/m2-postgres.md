@@ -1,4 +1,9 @@
-# M2 — PostgreSQL (`kc-storage-postgres`)
+---
+title: "M2 — PostgreSQL (kc-storage-postgres)"
+sidebar:
+  label: "M2 — PostgreSQL"
+  order: 2
+---
 
 Replaces Keycloak's JPA/Hibernate storage and Liquibase changelogs. Schema and isolation details:
 [`crates/kc-storage-postgres/README.md`](../../crates/kc-storage-postgres/README.md).

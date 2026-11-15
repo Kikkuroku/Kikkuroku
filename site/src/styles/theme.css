@@ -1,0 +1,188 @@
+/* Kikkuroku's look, from its logo: a rust torii gate and a keyhole, on warm ink or cream. */
+
+:root {
+	--sl-font: 'Inter Variable', system-ui, sans-serif;
+	--sl-font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+	--sl-content-width: 50rem;
+	--kk-toc-width: 17rem;
+
+	--sl-color-accent-low: #3a1c0e;
+	--sl-color-accent: #e06a35;
+	--sl-color-accent-high: #ffd8c4;
+	--sl-color-white: #f5f2ec;
+	--sl-color-gray-1: #e9e3d9;
+	--sl-color-gray-2: #c6beb2;
+	--sl-color-gray-3: #968c80;
+	--sl-color-gray-4: #645b51;
+	--sl-color-gray-5: #403933;
+	--sl-color-gray-6: #29231f;
+	--sl-color-black: #16130f;
+
+	--kk-reads: #6cb2ff;
+	--kk-writes: #f2b13d;
+	--kk-cache: #4ad99b;
+	--kk-cookie: #c9a0ff;
+	--kk-event: #ff86b0;
+	--kk-code: var(--sl-color-gray-2);
+}
+
+:root[data-theme='light'] {
+	--sl-color-accent-low: #f6dfd2;
+	--sl-color-accent: #b7410e;
+	--sl-color-accent-high: #5a1f06;
+	--sl-color-white: #1a1614;
+	--sl-color-gray-1: #2b2521;
+	--sl-color-gray-2: #3f3732;
+	--sl-color-gray-3: #5f554d;
+	--sl-color-gray-4: #8f857b;
+	--sl-color-gray-5: #d8d0c5;
+	--sl-color-gray-6: #ece6dc;
+	--sl-color-gray-7: #f5f2ec;
+	--sl-color-black: #fcfbf8;
+
+	--kk-reads: #1d5fbf;
+	--kk-writes: #8c5a00;
+	--kk-cache: #0d7a4c;
+	--kk-cookie: #7537b8;
+	--kk-event: #ad2a5d;
+	--kk-code: var(--sl-color-gray-3);
+}
+
+/* Diagrams sit on a card, scroll sideways on narrow screens and fade in once drawn. */
+pre.mermaid {
+	margin-block: 1.5rem;
+	padding: 1.25rem;
+	border: 1px solid var(--sl-color-gray-5);
+	border-radius: 0.75rem;
+	background: var(--sl-color-bg-nav);
+	overflow-x: auto;
+	text-align: center;
+	white-space: pre;
+	color: transparent;
+	min-height: 6rem;
+}
+
+pre.mermaid[data-rendered='true'] {
+	color: inherit;
+	animation: kk-appear 200ms ease-out;
+}
+
+pre.mermaid[data-rendered='failed'] {
+	color: var(--sl-color-gray-2);
+	text-align: start;
+}
+
+pre.mermaid svg {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	margin-inline: auto;
+}
+
+pre.mermaid {
+	position: relative;
+}
+
+.diagram-expand {
+	position: absolute;
+	inset-block-start: 0.6rem;
+	inset-inline-end: 0.6rem;
+	display: grid;
+	place-items: center;
+	width: 2rem;
+	height: 2rem;
+	padding: 0;
+	border: 1px solid var(--sl-color-gray-5);
+	border-radius: 0.5rem;
+	background: var(--sl-color-bg);
+	color: var(--sl-color-gray-2);
+	cursor: zoom-in;
+	opacity: 0.7;
+	transition: opacity 150ms;
+}
+
+.diagram-expand:hover,
+.diagram-expand:focus-visible {
+	opacity: 1;
+	color: var(--sl-color-accent);
+}
+
+.diagram-expand svg {
+	width: 1rem;
+	height: 1rem;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+}
+
+.diagram-dialog {
+	width: min(96vw, 110rem);
+	max-height: 92vh;
+	padding: 3.5rem 1.5rem 1.5rem;
+	border: 1px solid var(--sl-color-gray-5);
+	border-radius: 1rem;
+	background: var(--sl-color-bg-nav);
+	overflow: auto;
+	text-align: center;
+}
+
+.diagram-dialog::backdrop {
+	background: rgb(0 0 0 / 0.6);
+	backdrop-filter: blur(2px);
+}
+
+.diagram-dialog svg {
+	height: auto;
+	max-width: none;
+}
+
+.diagram-close {
+	position: absolute;
+	inset-block-start: 1rem;
+	inset-inline-end: 1rem;
+	padding: 0.35rem 0.9rem;
+	border: 1px solid var(--sl-color-gray-5);
+	border-radius: 0.5rem;
+	background: var(--sl-color-bg);
+	color: var(--sl-color-white);
+	font: inherit;
+	font-size: var(--sl-text-sm);
+	cursor: pointer;
+}
+
+/* The landing page's logo is a mark, not an illustration. */
+.hero > img,
+.hero > .hero-html {
+	max-width: 14rem;
+	justify-self: center;
+}
+
+@keyframes kk-appear {
+	from {
+		opacity: 0;
+	}
+}
+
+/* The landing page's hero. */
+.hero .tagline {
+	color: var(--sl-color-gray-2);
+	max-width: 34rem;
+}
+
+/* The table of contents keeps one width; Starlight would give it half of every wider screen,
+   so the extra room goes to the margins around the content instead. */
+@media (min-width: 72rem) {
+	.right-sidebar-container {
+		width: var(--kk-toc-width);
+	}
+
+	.right-sidebar {
+		width: var(--kk-toc-width);
+	}
+
+	[data-has-sidebar][data-has-toc] .main-pane {
+		--sl-content-margin-inline: auto;
+		width: calc(100% - var(--kk-toc-width));
+	}
+}

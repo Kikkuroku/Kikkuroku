@@ -1,4 +1,6 @@
-# Sessions
+---
+title: "Sessions"
+---
 
 This page covers three things (OWASP ASVS 7.1.1–7.1.3, 7.6.1):
 - how long sessions and the tokens that stand for them last;

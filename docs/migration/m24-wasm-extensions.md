@@ -1,4 +1,9 @@
-# M24 — Extensions as WebAssembly components (design)
+---
+title: "M24 — Extensions as WebAssembly components (design)"
+sidebar:
+  label: "M24 — Extensions as WebAssembly components"
+  order: 24
+---
 
 Keycloak is extended with Java providers that run inside its JVM. keycloak-rs has compiled-in
 Rust extensions (m4-server.md), which need a binary of their own. This stage adds a second kind:

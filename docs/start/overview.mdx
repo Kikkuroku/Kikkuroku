@@ -1,0 +1,77 @@
+---
+title: Overview
+description: What Kikkuroku is, what a running installation looks like, and where to read next.
+---
+
+import { CardGrid, LinkCard, Steps } from '@components';
+
+Kikkuroku is an identity and access management server. Your applications send users to it to sign
+in; it checks who they are — with a password, a passkey, a one-time code, or another identity
+provider — and sends them back with tokens that say who they are and what they may do.
+
+It speaks the standards your applications already use: **OpenID Connect** and **OAuth 2.1** for
+web, mobile and service-to-service, **SAML 2.0** for enterprise software. It is a rewrite of
+Keycloak in Rust: the same concepts and the same endpoints, without the legacy, and with **tenants**
+on top so one installation can serve many customers.
+
+## An installation at a glance
+
+```mermaid
+flowchart LR
+    subgraph clients["Who calls it"]
+        browser(["Browsers"])
+        apps(["Applications<br/>and APIs"])
+        ops(["Operators<br/>and scripts"])
+    end
+    subgraph kk["Kikkuroku instances"]
+        public["Public port 8080<br/><small>login pages, OIDC, SAML,<br/>admin and account APIs</small>"]
+        mgmt["Management port 9000<br/><small>health and metrics</small>"]
+    end
+    pg[("PostgreSQL")]
+    subgraph out["What it calls, when configured"]
+        idp["Identity providers"]
+        ldap["LDAP directories"]
+        smtp["Mail servers"]
+        hooks["Event webhooks"]
+        kms["Key encryption service"]
+    end
+    browser --> public
+    apps --> public
+    ops --> public
+    ops -.-> mgmt
+    public --> pg
+    public --> out
+```
+
+- **Instances are stateless.** Run one, or as many as the load needs behind a load balancer;
+  they share one PostgreSQL database and agree through it.
+  [Where data lives](../how-it-works/data-and-caching.mdx) shows what is stored and cached where.
+- **Two ports.** The public port serves everything users and applications reach. The management
+  port serves the health probes and Prometheus metrics; keep it inside your network.
+- **Nothing else is required.** No separate cache cluster, no message broker. Mail servers,
+  directories, identity providers and the rest are only reached when you configure them; the
+  full list is in [Connections](../connections.md).
+
+## What happens when a user signs in
+
+<Steps>
+
+1. Your application redirects the browser to the realm’s **authorization endpoint**.
+2. Kikkuroku shows its login page and runs the realm’s **authentication flow**: password,
+   second factor, passkey, or a detour through another identity provider.
+3. It starts a **user session**, so the next application signs the user in without asking again.
+4. It sends the browser back with a one-time **code**, which your application exchanges for
+   **tokens** at the token endpoint.
+
+</Steps>
+
+Every step, with what is read and written where, is in [How a login works](../how-it-works/browser-login.mdx).
+
+## Where to go next
+
+<CardGrid>
+	<LinkCard title="Concepts" description="Tenants, realms, clients, sessions and tokens in five minutes." href="../concepts/" />
+	<LinkCard title="How a login works" description="Each step of a browser login, traced to the code and the database." href="../../how-it-works/browser-login/" />
+	<LinkCard title="Where data lives" description="What is in PostgreSQL, what each instance caches, and how they agree." href="../../how-it-works/data-and-caching/" />
+	<LinkCard title="Moving applications from Keycloak" description="What stays the same for your applications, and what changes." href="../../migrating-applications/" />
+</CardGrid>

@@ -1,4 +1,9 @@
-# M15 — organizations
+---
+title: "M15 — organizations"
+sidebar:
+  label: "M15 — Organizations"
+  order: 15
+---
 
 Organizations are the customers of a realm: they share its clients, roles, flows and settings,
 and bring their own members, e-mail domains and identity providers. Platform tenants stay the

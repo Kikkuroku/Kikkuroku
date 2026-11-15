@@ -1,4 +1,6 @@
-# Cryptography
+---
+title: "Cryptography"
+---
 
 This is the inventory of the server's keys and secrets (OWASP ASVS 11.1.1, 11.1.2). For each it gives:
 - the algorithm and size;
