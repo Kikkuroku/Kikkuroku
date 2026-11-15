@@ -943,7 +943,9 @@ Needs: everything planned for 1.0.
       `docs/migration` *(started in `site/`: overview, concepts, how a login works and where
       data lives with diagrams traced to the code, the existing pages, the API reference, the
       configuration guide, feature flags and the configuration reference generated from
-      `kc-server config-schema`; extension guides, deployment guides and OpenAPI follow)*
+      `kc-server config-schema`, extension guides with Rust, JavaScript and Scala examples;
+      published to GitHub Pages from the `gh-pages` branch by `site/scripts/publish.sh`, without
+      the internal pages; deployment guides and OpenAPI follow)*
 - [x] Stability policy: semver for `/v1` APIs, configuration and the export format
       *(`docs/stability.md`: every surface with what breaks it, rolling and skipping upgrades,
       the WIT package and the compatibility profile)*

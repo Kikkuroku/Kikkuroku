@@ -7,10 +7,17 @@ import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
 
 import { mermaidBlocks, repositoryLinks } from './src/plugins/markdown.mjs';
-import { repository } from './src/site.mjs';
+import { hiddenPages, repository } from './src/site.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const base = process.env.SITE_BASE ?? '/';
+
+/** The sidebar without the pages this build leaves out, and without groups left empty. */
+const shown = (items) =>
+	items
+		.filter((item) => typeof item !== 'string' || !hiddenPages.includes(item))
+		.map((item) => (item.items ? { ...item, items: shown(item.items) } : item))
+		.filter((item) => !item.items || item.items.length > 0);
 
 // The notes on Keycloak by milestone, M1 to M24: Starlight's `autogenerate` only looks inside
 // src/content/docs, and the pages live in the repository's docs/.
@@ -33,6 +40,7 @@ export default defineConfig({
 					root,
 					repository,
 					base: base.endsWith('/') ? base : `${base}/`,
+					hidden: hiddenPages,
 				}),
 			],
 		}),
@@ -58,7 +66,7 @@ export default defineConfig({
 			components: { Head: './src/components/Head.astro' },
 			// The pages live in the repository's docs/, outside src/content/docs.
 			markdown: { processedDirs: ['../docs'] },
-			sidebar: [
+			sidebar: shown([
 				{ label: 'Start here', items: ['start/overview', 'start/concepts'] },
 				{
 					label: 'Set up',
@@ -93,10 +101,8 @@ export default defineConfig({
 					],
 				},
 				{ label: 'Applications', items: ['migrating-applications'] },
-				{
-					label: 'Security',
-					items: ['security-checklist', 'threat-model', 'supply-chain', 'testing', 'stability'],
-				},
+				{ label: 'Security', items: ['security-checklist', 'threat-model', 'supply-chain'] },
+				{ label: 'Project', items: ['stability', 'testing'] },
 				{
 					label: 'Differences to Keycloak',
 					collapsed: true,
@@ -109,7 +115,7 @@ export default defineConfig({
 						'reference/api',
 					],
 				},
-			],
+			]),
 		}),
 	],
 });

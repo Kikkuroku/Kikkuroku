@@ -33,7 +33,11 @@ const problems = [];
 for (const { page, href } of links) {
 	if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//')) continue;
 	const url = new URL(href, `https://site${base}${page.slice(1)}`);
-	if (!url.pathname.startsWith(base)) continue;
+	if (url.host !== 'site') continue;
+	if (!url.pathname.startsWith(base)) {
+		problems.push(`${page}: ${href} - outside the site's base ${base}`);
+		continue;
+	}
 	const target = '/' + decodeURI(url.pathname.slice(base.length));
 	if (/^\/api\/.+\.html$/.test(target)) {
 		if (!existsSync(path.join(dist, target))) problems.push(`${page}: ${href} - not built`);
