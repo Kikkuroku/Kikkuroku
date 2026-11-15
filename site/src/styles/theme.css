@@ -62,6 +62,10 @@ pre.mermaid {
 	min-height: 6rem;
 }
 
+pre.mermaid:not([data-rendered]) {
+	overflow: hidden;
+}
+
 pre.mermaid[data-rendered='true'] {
 	color: inherit;
 	animation: kk-appear 200ms ease-out;

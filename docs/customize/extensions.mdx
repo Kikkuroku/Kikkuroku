@@ -1,0 +1,139 @@
+---
+title: Extensions
+description: What extensions can do, how the server loads and runs them, and why one cannot harm the server or another tenant.
+---
+
+import { Aside, Card, CardGrid, LinkCard } from '@components';
+
+Kikkuroku does a lot out of the box, but every organization has something of its own: a claim
+from an internal system, a rule for usernames, events for a data warehouse, a login step through
+a company app. Extensions add these without forking the server and without restarting it for
+every change.
+
+An extension is a **WebAssembly component**: a `.wasm` file built from Rust, JavaScript or any
+language that targets the
+[Component Model](https://component-model.bytecodealliance.org/). The server runs it in a
+sandbox, gives it only what a call needs, and limits its memory, time and network.
+
+## What an extension can do
+
+<CardGrid>
+	<Card title="Add claims to tokens" icon="seti:json">
+		**Protocol mapper.** Put what an application needs into its tokens: a user attribute, a
+		value from an internal system, a computed entitlement.
+	</Card>
+	<Card title="Shape brokered accounts" icon="random">
+		**Identity provider mapper.** When a user signs in through Google, Azure AD or a SAML
+		provider, decide what their local account looks like.
+	</Card>
+	<Card title="Check profile values" icon="approve-check">
+		**Profile validator.** Accept only company e-mail domains, valid VAT numbers, or employee
+		ids your HR system knows.
+	</Card>
+	<Card title="Send events anywhere" icon="rocket">
+		**Event sink.** Stream logins and admin changes to Kafka, a SIEM or an audit service,
+		delivered at least once.
+	</Card>
+	<Card title="Answer HTTP requests" icon="seti:html">
+		**Route.** Your own endpoints below the realm, e.g. a `whoami` for your applications, a
+		webhook receiver, a small API.
+	</Card>
+	<Card title="Add a login step" icon="setting">
+		**Authenticator.** A step in the login flow: approve on your phone, check a hardware token,
+		ask a risk engine.
+	</Card>
+	<Card title="Ask something after login" icon="pencil">
+		**Required action.** Before the user goes on: accept the new terms, confirm a phone number,
+		complete a profile.
+	</Card>
+</CardGrid>
+
+Every one of these has a complete, tested example on [Extension examples](./extension-examples.mdx).
+
+## From a file to a running extension
+
+```mermaid
+flowchart TB
+    build["You build a <code>.wasm</code> component"] --> operator["The operator installs it<br/><small>components.directory or an OCI registry</small>"]
+    build --> admin["Or a realm admin uploads it<br/><small>when the operator allows</small>"]
+    operator --> load["The server compiles it<br/>and asks it to describe itself"]
+    admin --> load
+    load --> use["A realm uses it<br/><small>mapper, validator, event sink, route, login step</small>"]
+    use --> call(["Each call runs in a fresh sandbox"])
+```
+
+1. **You build** a component for one of the worlds in the `wit/` package, e.g.
+   `protocol-mapper-component`.
+2. **Someone installs it.** The operator drops `<name>.wasm` into `components.directory` or
+   points `components.install` at an image in an OCI registry; it becomes the extension `<name>`
+   for every realm. If the operator turns on `components.realms.enabled`, a realm's
+   administrators may also upload their own, within tighter limits.
+3. **The server loads it**: compiles it once, and calls `describe` to learn its name, version,
+   the extension points it implements, the JSON Schema of its settings and the hosts it may call.
+   A component whose description does not match what it exports, or that imports anything
+   the server does not provide, is refused.
+4. **A realm uses it**: names it as a protocol mapper of a client, a validation of a profile
+   attribute, an event listener, and so on. Routes answer at `…/realms/{realm}/ext/<name>/` once
+   installed.
+5. **Each call** gets a fresh instance, the call's data, and nothing else.
+
+## What happens during a call
+
+The protocol mapper below runs while a token is being built: the server passes the token so far
+and the user it is about, and takes back the token with the component's claims.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant app as Application
+    participant kk as Kikkuroku
+    participant ext as Your component
+    app->>kk: POST /token
+    kk->>kk: Build the claims<br/>with the built-in mappers
+    kk->>ext: map-claims(token, user, settings)
+    ext-->>kk: The token with its claims
+    kk->>kk: Sign the token
+    kk-->>app: access_token, id_token
+```
+
+The component never sees the database, the signing keys or other users. If it fails, the
+failure says why: `invalid` (the input cannot be handled), `unavailable` (try again later; event
+sinks are retried) or `refused`.
+
+## Why an extension cannot hurt the server
+
+<CardGrid>
+	<Card title="A sandbox per call" icon="seti:lock">
+		No directories, no environment variables, no sockets or name lookups; standard output is
+		discarded. Each call starts from a fresh instance, so nothing leaks from one call or one
+		tenant to the next.
+	</Card>
+	<Card title="Hard limits" icon="warning">
+		Memory, CPU time and wall time per call, set by the operator in `[components]` and
+		tighter for realms' own components in `[components.realms]`. A component that loops
+		forever is stopped, not the server.
+	</Card>
+	<Card title="Declared network" icon="external">
+		HTTP only through the server, only `https`, only to the hosts the component declared,
+		and never to private networks for tenants' components.
+	</Card>
+	<Card title="Checked uploads" icon="document">
+		Realms' modules are size-limited, compiled once and cached by content, and scanned for
+		malware when `malware_scanning` is configured.
+	</Card>
+</CardGrid>
+
+<Aside type="tip" title="Settings, secrets and schemas">
+	A component describes its settings with JSON Schema. Settings marked `"writeOnly": true` are
+	secret: the admin API never answers them again, and the server's configuration may give them
+	as `env:` or `file:` references.
+</Aside>
+
+## Where to go next
+
+<CardGrid>
+	<LinkCard title="Extension examples" description="A tested example for every extension point, in Rust and JavaScript." href="../extension-examples/" />
+	<LinkCard title="Writing extensions" description="The reference: interfaces, metadata, failures, limits and installing." href="../../extensions/" />
+	<LinkCard title="Components settings" description="Every [components] setting, with its default." href="/reference/configuration/#section-components" />
+	<LinkCard title="M24, how it works inside" description="The engine, its limits and how it differs from Keycloak's SPIs." href="../../migration/m24-wasm-extensions/" />
+</CardGrid>
