@@ -1,7 +1,9 @@
 use std::thread;
 use std::time::Duration;
 
-use wasmtime::{Config, EngineWeak, InstanceAllocationStrategy, PoolingAllocationConfig};
+use wasmtime::{
+    Collector, Config, EngineWeak, InstanceAllocationStrategy, PoolingAllocationConfig,
+};
 
 use super::Limits;
 
@@ -13,8 +15,9 @@ const CORE_INSTANCES_PER_COMPONENT: u32 = 16;
 const MEMORIES_PER_COMPONENT: u32 = 4;
 const TABLES_PER_COMPONENT: u32 = 16;
 
-/// The engine's configuration: a pool of instance slots sized by `limits`, and epoch
-/// interruption.
+/// The engine's configuration: a pool of instance slots sized by `limits`, epoch interruption,
+/// and the garbage-collected heaps that languages compiled to Wasm GC (Scala, Kotlin, Dart)
+/// allocate in, one per call slot and bounded like linear memory.
 pub(super) fn config(limits: Limits) -> Config {
     let mut pool = PoolingAllocationConfig::default();
     pool.total_component_instances(limits.concurrency)
@@ -28,10 +31,15 @@ pub(super) fn config(limits: Limits) -> Config {
         .total_stacks(limits.concurrency)
         .max_memories_per_component(MEMORIES_PER_COMPONENT)
         .max_tables_per_component(TABLES_PER_COMPONENT)
-        .max_memory_size(limits.memory);
+        .max_memory_size(limits.memory)
+        .total_gc_heaps(limits.concurrency);
     let mut config = Config::new();
     config
         .wasm_component_model(true)
+        .wasm_gc(true)
+        .wasm_function_references(true)
+        .wasm_exceptions(true)
+        .collector(Collector::Copying)
         .epoch_interruption(true)
         .allocation_strategy(InstanceAllocationStrategy::Pooling(pool));
     config

@@ -298,6 +298,14 @@ ticks that pass while it runs: at each one it yields to tokio, and once the budg
 traps. Its wall time (waiting for a slot included) is a timeout around the whole call. Slots
 are the pool's size: calls beyond them wait.
 
+The engine also runs components compiled to Wasm GC, as scala-wasm compiles Scala: the GC,
+typed function references and exception handling proposals are on, with wasmtime's copying
+collector. Each slot has one garbage-collected heap (`total_gc_heaps` is the concurrency), which
+the pooling allocator sizes like linear memory, so `memory_mib` bounds it too. The copying
+collector keeps two halves, so live objects get about half of it; a call keeping more alive traps
+with "GC heap out of memory", and the next call runs (tested with
+`sdk/scala/fixtures/gc-hog`). Keycloak has no counterpart.
+
 | Limit | Tenants (default) | Operator (default) |
 |-------|-------------------|--------------------|
 | CPU per call: mappers and validators | 10 ms | 50 ms |

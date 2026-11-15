@@ -26,7 +26,9 @@ pub struct ComponentsConfig {
     pub cpu_millis: NonZeroU64,
     /// Time a call may take in all, waiting for a free slot included.
     pub wall_millis: NonZeroU64,
-    /// Linear memory of each instance; `concurrency` times this is what calls may hold at once.
+    /// Memory of each instance: its linear memory, and the garbage-collected heap of languages
+    /// compiled to Wasm GC (Scala), where live objects get about half; `concurrency` times this
+    /// is what calls may hold at once.
     pub memory_mib: NonZeroU32,
     /// Calls running at once on an instance; more wait.
     pub concurrency: NonZeroU32,
@@ -77,7 +79,7 @@ pub struct RealmComponentsConfig {
     pub cpu_millis: NonZeroU64,
     /// Time a call may take in all.
     pub wall_millis: NonZeroU64,
-    /// Linear memory of each instance.
+    /// Memory of each instance: its linear memory, and its garbage-collected heap.
     pub memory_mib: NonZeroU32,
     /// Calls of realms' components, and compilations of their modules, running at once on an
     /// instance; more wait.

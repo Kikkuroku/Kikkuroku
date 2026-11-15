@@ -10,8 +10,8 @@ from an internal system, a rule for usernames, events for a data warehouse, a lo
 a company app. Extensions add these without forking the server and without restarting it for
 every change.
 
-An extension is a **WebAssembly component**: a `.wasm` file built from Rust, JavaScript or any
-language that targets the
+An extension is a **WebAssembly component**: a `.wasm` file built from Rust, JavaScript, Scala
+or any language that targets the
 [Component Model](https://component-model.bytecodealliance.org/). The server runs it in a
 sandbox, gives it only what a call needs, and limits its memory, time and network.
 
@@ -132,7 +132,7 @@ sinks are retried) or `refused`.
 ## Where to go next
 
 <CardGrid>
-	<LinkCard title="Extension examples" description="A tested example for every extension point, in Rust and JavaScript." href="../extension-examples/" />
+	<LinkCard title="Extension examples" description="A tested example for every extension point, in Rust, JavaScript and Scala." href="../extension-examples/" />
 	<LinkCard title="Writing extensions" description="The reference: interfaces, metadata, failures, limits and installing." href="../../extensions/" />
 	<LinkCard title="Components settings" description="Every [components] setting, with its default." href="/reference/configuration/#section-components" />
 	<LinkCard title="M24, how it works inside" description="The engine, its limits and how it differs from Keycloak's SPIs." href="../../migration/m24-wasm-extensions/" />

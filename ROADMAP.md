@@ -1058,6 +1058,10 @@ Needs: M4 (extension wiring), M21 (invalidation bus, tenant limits). Design:
       realms' installations, registered in realms through the admin API, example
       `consent_record`
 - [x] Guest crate for Rust, examples in Rust and JavaScript, author documentation
+- [x] Components compiled to Wasm GC: GC, function references and exceptions on, the copying
+      collector, one heap per slot bounded by `memory_mib`; a Scala 2.13 example (scala-wasm, an
+      IBAN validator) and a fixture showing the bound *(Scala 3 does not build components yet:
+      scala-wasm reads WIT exports in its Scala 2 compiler plugin only)*
 - [x] Tenants' components in tenant documents (export/import)
 - [x] Fuzzing of the host boundary; threat model entry (M22) *(`component_schema`,
       `component_calls` and `component_load` targets; `docs/threat-model.md`)*
