@@ -11,7 +11,7 @@ hard isolation layer; a tenant owns realms, a realm holds organizations.
 
 ## Admin API
 
-| Keycloak | keycloak-rs (below `/admin/v1/realms/{realm}`) |
+| Keycloak | Kikkuroku (below `/admin/v1/realms/{realm}`) |
 |----------|-----------------------------------------------|
 | `GET /organizations` (`search`, `exact`, `q`, `first`, `max`, `briefRepresentation`), `GET /organizations/count` | `GET /organizations` (`search`: substring of name or alias), sorted by name, paged with `next`; no count, no attribute query |
 | `POST /organizations`, `GET/PUT/DELETE /organizations/{id}` | same; see [Permissions](#permissions) |
@@ -32,7 +32,7 @@ Groups of an organization use the same handlers as realm groups, below
 `/organizations/{id}`; an owner (the realm or one organization) decides which groups a route
 sees and which users may join them.
 
-| Keycloak | keycloak-rs (below `/admin/v1/realms/{realm}/organizations/{id}`) |
+| Keycloak | Kikkuroku (below `/admin/v1/realms/{realm}/organizations/{id}`) |
 |----------|-----------------------------------------------|
 | `GET /groups` (`search`, `q`, `exact`, `populateHierarchy`, `subGroupsCount`, `briefRepresentation`) | `GET /groups` (`search`, paged): top-level groups |
 | `POST /groups` (with an `id`: moves the group to the top level), `POST /groups/{group}/children` | `POST /groups`, with `parentId` for subgroups; moving is a `PUT` with another `parentId`, as for realm groups |
@@ -294,7 +294,7 @@ does this in the first broker login flow (`idp-add-organization-member`).
 
 ## Membership events and the account API
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `OrganizationMemberJoinEvent` / `OrganizationMemberLeaveEvent`, provider events for extensions fired whenever a membership is added or removed | login events `join_organization` and `leave_organization` with `org_id`, so listeners and the event store see every membership change: joining through an invitation, a brokered login with automatic membership or an administrator adding the user; leaving when an administrator or organization admin removes the member (also a managed one, who is deleted) or deletes the organization (every member leaves). Changing the membership type records none, nor do realm imports or deleting a user. The admin API records its admin events (`OrganizationMembership`) as well |
 | `GET /account/organizations` (`manage-account` or `view-profile`): `id`, `name`, `alias`, `description`, `enabled`, `domains` | `GET /realms/{realm}/account/v1/organizations`: the same, by alias, plus the user's `membershipType` and `admin` (`view`/`manage`); empty while the realm has organizations off |
@@ -308,7 +308,7 @@ members on the organization and the linked providers as full provider representa
 
 ## Member e-mail domains
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `OrganizationMemberValidator` on `email` in every user profile context | checked where profiles are stored: `PUT /account/v1` (400), the update-profile and update-email required actions, admin `PUT /users/{id}` (400 on `email`) and the profile review of the first broker login. Registration has no membership yet and is not checked, as in Keycloak |
 | managed members: the address must be in a domain the organization binds to one of the user's home brokers (its providers the user is linked to); one organization, resolved from the session, the membership or the domain | the address must be in a domain that an enabled organization managing the user binds to a provider the user is linked to; every managed membership counts, so no organization has to be resolved |

@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `ProtocolMapperModel` (`protocolMapper` id + `Map<String,String>` config) | `ProtocolMapper { mapping: Mapping, targets }` - a typed enum per built-in mapper, `Mapping::Custom` for registered extensions; keyed by a `MapperName` unique within its client or client scope instead of an id |
 | `id.token.claim`, `access.token.claim`, `userinfo.token.claim`, `introspection.token.claim`, `lightweight.claim` | `TokenTarget` set on the mapper |
@@ -141,7 +141,7 @@ revoke,userinfo}` below each realm. Token, introspection and userinfo responses 
 
 ## Encryption for clients (M22)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | client attributes `id.token.encrypted.response.alg`, `.enc` | `OidcSettings::encryption.id_token` (`oidc.encryption.idToken {keyManagement, content}`) |
 | `user.info.encrypted.response.alg`, `.enc` | `encryption.userinfo` |

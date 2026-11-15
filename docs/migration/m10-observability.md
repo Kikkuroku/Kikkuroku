@@ -5,7 +5,7 @@ sidebar:
   order: 10
 ---
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | Management interface, `http-management-port` (default `9000`), `http-management-host` | `[management] bind` (default `0.0.0.0:9000`); always on |
 | `metrics-enabled`, `health-enabled` (both off by default) | always served on the management listener; no switches |
@@ -17,7 +17,7 @@ sidebar:
 | (none) | intervals of the jobs (`jobs.purge_interval_secs`, `jobs.federation_sync_interval_secs`, `jobs.outbox.interval_secs`, `jobs.events.interval_secs`) and timeouts of outbound requests (`brokering`, `client_jwks`, `backchannel_logout`, `smtp_tokens`, `authentication_channel`, `event_webhook.delivery`) are `NonZeroU64` seconds: zero fails the configuration, where it would stop a job at startup or fail every request |
 | Micrometer + Quarkus Prometheus registry | `metrics` facade + `metrics-exporter-prometheus`, rendered on scrape |
 | `tracing-enabled`, `tracing-endpoint` (default `http://localhost:4317`), `tracing-protocol=grpc` | cargo feature `otel` + `[telemetry] otlp_endpoint` (unset: no export); OTLP/gRPC only |
-| `tracing-service-name` (default `keycloak`) | fixed `service.name = keycloak-rs` |
+| `tracing-service-name` (default `keycloak`) | fixed `service.name = kikkuroku` |
 | `tracing-sampler-type` (default `traceidratio`), `tracing-sampler-ratio` (default `1.0`) | `[telemetry] sample_ratio` (default `1`, from 0 to 1): a parent-based trace id ratio sampler, so a caller's decision carries over and only traces starting here are sampled by ratio; a ratio outside 0 to 1 fails the configuration |
 | `tracing-compression`, `tracing-header-*`, `tracing-resource-attributes` | not yet: no compression, headers or extra resource attributes |
 | W3C trace context in and out (Quarkus OpenTelemetry) | the same with the `otel` feature: `traceparent`/`tracestate` of a request make it a child of the caller's trace, and the JWKS fetches, back-channel logouts, identity provider calls and SMTP token requests carry the trace context of the current span |
@@ -58,7 +58,7 @@ drained by an upkeep job every 5 s. Duration histograms (`*_seconds`) use the bu
 0.005 … 10 s of the OpenTelemetry HTTP semantic conventions; the storage histograms
 (`kc_storage_*`) use 0.0005 … 5 s, since most statements take less than a millisecond.
 
-| keycloak-rs | Labels | Keycloak |
+| Kikkuroku | Labels | Keycloak |
 |-------------|--------|----------|
 | `http_server_requests_total` | `method`, `route`, `status` | `http_server_requests_seconds_count` (`method`, `uri`, `status`, `outcome`) |
 | `http_server_request_duration_seconds` (histogram) | `method`, `route`, `status` | `http_server_requests_seconds_sum`/`_bucket` (buckets only with `http-metrics-histograms-enabled`) |
@@ -181,7 +181,7 @@ repository operation and commit to a `kc_storage::StorageObserver`; the server's
 Realms name what receives their events in `/settings/events` (`listeners`). A name is either a
 listener or a sink. Besides the extensions' ones, the server has:
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `jboss-logging` (on by default) | listener `log`: one `INFO` line per event through `tracing` (kind, realm, user, client, error; for admin events operation, resource and path). Not named by default |
 | `email` | listener `email` (m11-email.md) |
@@ -249,7 +249,7 @@ adapt.
 
 ## Logs
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `log-console-include-trace` (trace and span ids in log lines when tracing is on) | the request span carries `request_id` always and `trace_id` when spans are exported; JSON logs (`log.format = "json"`) show the fields of the current span on every line |
 | no request id | `X-Request-Id`: taken from the request when it is printable ASCII without spaces and at most 128 characters, else a new UUIDv7; sent back on every answer of the public listener |

@@ -16,7 +16,7 @@ use super::collector_tls::collector_tls;
 use super::trace::field;
 use crate::outbound::HTTPS;
 
-const SERVICE_NAME: &str = "keycloak-rs";
+const SERVICE_NAME: &str = "kikkuroku";
 const TRACER: &str = env!("CARGO_PKG_NAME");
 const SERVER_KIND: &str = "server";
 const ERROR_STATUS: &str = "error";

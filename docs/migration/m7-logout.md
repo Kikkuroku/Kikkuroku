@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `LogoutEndpoint.logout` parameter checks | `LogoutRequest::validate`: a typed `LogoutRequest` or a `Reason` |
 | `confirmationNeeded` / `forcedConfirmation` | `LogoutRequest::decide(browser_session)` → `LogoutDecision::{LogOut, Confirm, NoSession}` |

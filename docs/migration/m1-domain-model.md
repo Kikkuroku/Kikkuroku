@@ -38,7 +38,7 @@ every entity stores `tenant_id` (realm-scoped ones also `realm_id`).
 
 ## Entity map
 
-| Keycloak | keycloak-rs | Notable changes |
+| Keycloak | Kikkuroku | Notable changes |
 |----------|-------------|-----------------|
 | `RealmModel` (+ `REALM_ATTRIBUTE`) | `Realm` + `realm::*` setting groups | see below |
 | `ClientModel` | `Client`, `ClientAuthentication`, `ClientProtocol::OpenIdConnect(OidcSettings)` | attribute bag replaced by typed settings |
@@ -68,7 +68,7 @@ every entity stores `tenant_id` (realm-scoped ones also `realm_id`).
 (CIBA, PAR, device), `SmtpSettings`, `Localization`, `EventSettings`, `SecurityHeaders`,
 `FlowBindings`, `RealmDefaults`.
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `registrationEmailAsUsername`, `loginWithEmailAllowed`, `duplicateEmailsAllowed` | `EmailUsage::{AsUsername, Unique { login_with_email }, Shared}` |
 | `rememberMe` + remember-me timeouts (0 = inherit) | `RememberMe::{Disabled, Enabled(SessionLimits)}` |

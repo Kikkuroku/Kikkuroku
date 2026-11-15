@@ -1,4 +1,4 @@
-# keycloak-rs - roadmap
+# Kikkuroku - roadmap
 
 A rewrite of [Keycloak](https://github.com/keycloak/keycloak) in Rust on `tokio`, multi-tenant
 from day one: a *tenant* sits above realms and every entity carries a `tenant_id`. We keep
@@ -859,7 +859,7 @@ Needs: M10; ideally M7-M13 in place.
 - [ ] Nightly load test runs against the thresholds (with CI)
 - [x] Comparison with Keycloak under the same load *(`load/keycloak.sh`, `KC_LOAD_SERVER=keycloak`;
       m21-ha.md: Keycloak answers more requests per second with a fraction of the statements,
-      keycloak-rs spends less CPU of its own)*
+      Kikkuroku spends less CPU of its own)*
 - [x] Users with their role and group mappings cached and invalidated through the bus; revoked
       tokens in memory; tenant transactions opened only on a cache miss; a default pool sized for
       the expected concurrency (from the Keycloak comparison) *(m21-ha.md "Closing the gap":
@@ -962,7 +962,7 @@ Needs: everything planned for 1.0.
 
 ### M23 - Keycloak compatibility profile (optional)
 
-Goal: existing Keycloak-based applications run against keycloak-rs without code changes, through
+Goal: existing Keycloak-based applications run against Kikkuroku without code changes, through
 an opt-in profile at the edges; the core and the own APIs stay as they are.
 Needs: M8 (admin services), M9 (import), M18 (impersonation).
 
@@ -984,7 +984,7 @@ Needs: M8 (admin services), M9 (import), M18 (impersonation).
       `IMPERSONATOR_USERNAME` on the impersonation session and a derived `impersonation.target`
       on the actor's, and `POST …/protocol/openid-connect/impersonate` behind
       `impersonation.endpoint`; the actor must supervise the target's roles
-- [ ] Differential tests: the same requests against Keycloak 26 (testcontainers) and keycloak-rs,
+- [ ] Differential tests: the same requests against Keycloak 26 (testcontainers) and Kikkuroku,
       responses compared
 - [x] Import of a Keycloak realm JSON subset (clients with given secrets, scopes and mappers, roles
       with attributes and composites, groups, service-account role mappings, user profile) -

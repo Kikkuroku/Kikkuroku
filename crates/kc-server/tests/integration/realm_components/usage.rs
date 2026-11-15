@@ -30,7 +30,7 @@ async fn written(admin: &Server, label: &str, config: &Value) -> [Vec<Value>; 3]
         "identity-providers",
         &json!({"alias": label,
                 "config": {"type": "oidc", "issuer": "https://idp.example.com",
-                           "clientId": "keycloak-rs",
+                           "clientId": "kikkuroku",
                            "clientAuthentication": {"method": "private_key_jwt",
                                                     "algorithm": "RS256"}}}),
     )

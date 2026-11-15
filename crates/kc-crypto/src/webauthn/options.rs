@@ -228,7 +228,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&options).unwrap(),
             json!({
-                "rp": {"id": "login.example", "name": "keycloak-rs"},
+                "rp": {"id": "login.example", "name": "Kikkuroku"},
                 "user": {"id": "AQID", "name": "jane", "displayName": "Jane Doe"},
                 "challenge": "AAEC",
                 "pubKeyCredParams": [

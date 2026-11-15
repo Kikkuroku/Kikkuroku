@@ -12,7 +12,7 @@ OpenSSL unconditionally (`openssl`, `openssl-sys`) and parses CBOR and X.509 wit
 the project's crypto is aws-lc-rs and rustls only. The ceremonies are therefore our own code in
 `kc_crypto::webauthn`:
 
-| Part | keycloak-rs |
+| Part | Kikkuroku |
 |------|-------------|
 | CBOR | strict decoder for the WebAuthn subset: definite lengths, no tags or floats, unique map keys, nesting ≤ 16, ≤ 256 entries per container, no trailing bytes |
 | COSE keys | EC2 P-256/P-384/P-521 (`ES256`/`ES384`/`ES512`, DER signatures), OKP Ed25519 (`EdDSA`), RSA (`RS256`, `PS256`); the key type, curve and algorithm must fit together; verification on aws-lc-rs |
@@ -30,7 +30,7 @@ inline, not in `spawn_blocking`.
 
 ## Mapping
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `webauthn-authenticator` (`WebAuthnAuthenticator`) | `SecurityKeyForm`: `Page::SecurityKey` with the user's security keys as `allowCredentials`; setup action `webauthn-register` |
 | `webauthn-authenticator-passwordless` | `PasskeyForm`: `Page::Passkey`, always discoverable (no `allowCredentials`, so the page is the same for every name an identity-first form took); after an identified user the passkey must be theirs, after a name nobody has no passkey is accepted; setup action `webauthn-register-passwordless` |

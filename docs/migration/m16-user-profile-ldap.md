@@ -16,7 +16,7 @@ in [m7-user-profile.md](m7-user-profile.md). This document covers user federatio
 `kc_federation_ldap::LdapDirectory` is its adapter on `ldap3` (tokio, rustls with `aws-lc-rs`)
 behind the `Directory` port (search, password check, connection check).
 
-| Keycloak (`LDAPConfig`, component config) | keycloak-rs |
+| Keycloak (`LDAPConfig`, component config) | Kikkuroku |
 |----------|-------------|
 | `connectionUrl`, several URLs separated by spaces | `urls: Vec<LdapUrl>` (`ldap://host[:port]`, `ldaps://host[:port]`), tried in order until one connects; each at a public address or in `outbound.allowed_networks` ([m4-server.md](m4-server.md#outbound-destinations-m22)), the first of its allowed addresses that answers, the certificate verified for the URL's host |
 | `startTls` | `transport: LdapTransport::{Plain, StartTls}`; StartTLS with an `ldaps://` URL is refused |
@@ -72,7 +72,7 @@ An LDAP provider is a component whose typed config is `ComponentConfig::LdapFede
 settings as a map (`ComponentConfig::Custom`); listings still filter by provider type, which
 storage derives from the config.
 
-| Keycloak (`LDAPStorageProviderFactory` config) | keycloak-rs (`LdapFederation`) |
+| Keycloak (`LDAPStorageProviderFactory` config) | Kikkuroku (`LdapFederation`) |
 |----------|-------------|
 | `enabled`, `priority` | `enabled`, `priority` (ascending) |
 | connection keys (see above) | `connection: LdapConnection` |
@@ -115,7 +115,7 @@ connection, and for writable providers writes profiles, passwords and grants and
 deletes users. The server registers `kc_federation_ldap::LdapUserFederation` as `ldap`; logins
 reach the registry through the flow context (`LoginService::with_federations`).
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `UserStorageProvider`, `UserLookupProvider`, `CredentialInputValidator` | `UserFederation` (`settings`, `find`, `get`, `authenticate`, `check`, `managed`) |
 | `ImportSynchronization` | `UserFederation::users` (see Sync) |
@@ -175,7 +175,7 @@ Mappers are components below their LDAP provider (provider type `ldap-mapper`), 
 import and refresh. Built-in ones have typed settings (`ComponentConfig::LdapMapper`), as
 `LdapMapper`:
 
-| Keycloak (`*-ldap-mapper` provider id, config) | keycloak-rs (`LdapMapper`, provider id) |
+| Keycloak (`*-ldap-mapper` provider id, config) | Kikkuroku (`LdapMapper`, provider id) |
 |----------|-------------|
 | `user-attribute-ldap-mapper` (`user.model.attribute`, `ldap.attribute`) | `Attribute { attribute, ldap_attribute }`, `user-attribute`: every value of the LDAP attribute, an absent one clearing the user attribute. Not for `username`, which the provider's `username_attribute` reads (Keycloak keeps a username mapper beside it) |
 | `full-name-ldap-mapper` (`ldap.full.name.attribute`) | `FullName { ldap_attribute }`, `full-name`: split at the last space; a value without one is the last name |
@@ -288,7 +288,7 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
 
 ## Admin API
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `GET/POST /components?type=org.keycloak.storage.UserStorageProvider` with string config lists | `GET/POST /user-federation`: typed `UserFederationRepresentation` (`connection`, `users`, `editMode`, `newUsers`, `vendor`, `trustEmail`, `adminRoles`, `sync` with `fullEverySeconds` and `changedEverySeconds`) |
 | `GET/PUT/DELETE /components/{id}` | `GET/PUT/DELETE /user-federation/{federationProvider}`, versioned (`ETag`/`If-Match`); deleting removes the mappers and the users imported from the provider |
@@ -356,7 +356,7 @@ providers are not synced.
 the user attributes the provider's mappers set (`UserFederation::managed`, LDAP mappers'
 `EntryMapper::sets`) and the password.
 
-| Keycloak `editMode` | keycloak-rs |
+| Keycloak `editMode` | Kikkuroku |
 |----------|-------------|
 | `READ_ONLY`: the user model is read-only where mappers map it; password updates fail | `ReadOnly`: the locked attributes are read-only wherever the user profile applies (admin API, account API, `update-profile`, `verify-profile`, `update-email` and its link), whatever the profile's permissions say; the password is not changed |
 | `WRITABLE`: changes go to the directory | `Writable`: the attributes the mappers write back (`EntryMapper::writes`: user attribute and full name mappers) are edited in the realm and written to the entry before the realm stores them (`Federations::write_profile`); the username and the attributes no mapper writes back (hardcoded, membership) stay locked. Passwords go to the directory (`Federations::write_password`): Password Modify, or `unicodePwd` for Active Directory, after the realm's policy accepted them; the realm keeps no hash. Role and group memberships go to group entries where a membership mapper's `edits` say so (see Membership translation); users are created and deleted there (below) |

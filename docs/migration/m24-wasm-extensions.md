@@ -5,7 +5,7 @@ sidebar:
   order: 24
 ---
 
-Keycloak is extended with Java providers that run inside its JVM. keycloak-rs has compiled-in
+Keycloak is extended with Java providers that run inside its JVM. Kikkuroku has compiled-in
 Rust extensions (m4-server.md), which need a binary of their own. This stage adds a second kind:
 WebAssembly components that the operator installs for the whole installation and that tenants
 install for themselves, at runtime, without a restart. Both kinds implement the same traits, so
@@ -17,7 +17,7 @@ tenants' components are design.
 
 ## Keycloak
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | Providers: `ProviderFactory` classes of an SPI in JARs under `providers/`, found through `META-INF/services` at `kc.sh build`, running in the server's JVM with its full rights | compiled-in `Extension`s (unchanged), and components: `.wasm` files implementing worlds of the WIT package `kikkuroku:extension`, run by wasmtime in a sandbox |
 | Installed by the operator only; adding or updating one needs a build and a restart of every node | the operator installs components from `components.directory`, read at startup; tenants install their own through the admin API, active on every instance without a restart |

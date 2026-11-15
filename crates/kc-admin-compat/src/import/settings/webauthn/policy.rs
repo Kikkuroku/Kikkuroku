@@ -28,7 +28,7 @@ pub(super) struct KcPolicy<'a> {
 
 impl KcPolicy<'_> {
     /// The native policy; what the export leaves out or does not specify is `defaults`'.
-    /// Algorithms keycloak-rs does not verify are left out.
+    /// Algorithms Kikkuroku does not verify are left out.
     pub(super) fn native(
         &self,
         defaults: WebAuthnPolicyRepresentation,

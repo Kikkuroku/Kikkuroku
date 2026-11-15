@@ -7,7 +7,7 @@ sidebar:
 
 ## Token exchange (RFC 8693)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | Standard token exchange (v2, 26.2+) | `TokenExchangeGrant` in the `TokenEndpoint` registry |
 | Legacy token exchange (v1, fine-grained permissions) | not ported |
@@ -71,7 +71,7 @@ A confidential client presents a JWT that a trusted identity provider issued abo
 users (`grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer`, `assertion`) and gets tokens
 for the user linked to that subject.
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `JWTAuthorizationGrantType`, feature `jwt-authorization-grant` | `JwtBearerGrant` in the `TokenEndpoint` registry, advertised in `grant_types_supported` |
 | client attribute `oauth2.jwt.authorization.grant.enabled` | the grant type in `OidcSettings::grant_types`; confidential clients only |
@@ -147,7 +147,7 @@ where noted.
   clients map `oauth2.jwt.authorization.grant.enabled` and `oauth2.jwt.authorization.grant.idp`.
 ## Resource indicators (RFC 8707)
 
-| Keycloak 26.8 | keycloak-rs |
+| Keycloak 26.8 | Kikkuroku |
 |---------------|-------------|
 | Experimental feature `resource-indicators`, off by default; without it `resource` is ignored | always on; `resource` names resources the client is allowed to ask for, others answer `invalid_target` |
 | One `resource` value: a repeated one is refused as a duplicated parameter, except in token exchange | `resource` may be repeated at the authorization, pushed authorization, device authorization and token endpoints, and be a JSON array in request objects |
@@ -197,7 +197,7 @@ where noted.
 
 ## Device authorization grant (RFC 8628)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `/protocol/openid-connect/auth/device` | same path; public or confidential clients with the device grant |
 | device verification page `/device` | `…/device`: asks for the user code, then runs the realm's browser flow for the device's client |
@@ -217,7 +217,7 @@ where noted.
 
 ## Client-initiated backchannel authentication (CIBA), poll and ping modes
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `BackchannelAuthenticationEndpoint`, `POST …/protocol/openid-connect/ext/ciba/auth` | same path; `ciba::start_authentication` (`kc-oidc`) |
 | `BackchannelAuthenticationCallbackEndpoint`, `POST …/ext/ciba/auth/callback` | same path; `ciba::decide_authentication` |
@@ -359,7 +359,7 @@ Keycloak 26.8's token exchange delegation (preview features `token-exchange-dele
 `parameterized-scopes`): a user consents at login to a delegate, and the delegate's token then
 exchanges the user's token for one naming the delegate in `act` (RFC 8693 sections 4.1 and 4.4).
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | client scopes `delegation:user` (`user-delegation`) and `delegation:client` (`client-delegation`), optional realm defaults | the same names, `ScopeParameter::UserDelegation` / `ClientDelegation`, optional realm defaults |
 | `DelegationScopeType.validateParameterWithUser`, `ClientDelegationScopeType` | `DelegateRequest::of` and `DelegateRequest::resolve` (`kc_oidc::delegation`), asked by the login's `DelegationChoice` question |

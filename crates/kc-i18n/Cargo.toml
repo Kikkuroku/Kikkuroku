@@ -4,6 +4,7 @@ description = "Message catalogs and the template engine the login pages and e-ma
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

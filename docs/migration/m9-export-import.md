@@ -7,10 +7,10 @@ sidebar:
 
 Keycloak moves realms as its `RealmRepresentation` JSON (`kc.sh export|import`, the admin
 console's partial import, `POST /admin/realms`), whose entities refer to each other by internal
-ids and by names mixed. keycloak-rs uses its own versioned *realm document* built on the admin
+ids and by names mixed. Kikkuroku uses its own versioned *realm document* built on the admin
 API's representations, in which entities refer to each other by natural keys only.
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `RealmRepresentation` with ids, `clientRoles`/`realmRoles` lists, `composites`, `protocolMappers` with string `config`; FGAP v2 permissions only through the hidden `admin-permissions` client's authorization settings; `identityProviders` and `identityProviderMappers` as separate lists with string `config`; texts only through `localizationTexts` | `RealmDocument` (`version: 1`): `realm`, `settings`, `localization`, `clientScopes`, `roles` (with `composites` and `supervises`), `clients` (with their `roles`, `protocolMappers`, `scopeMappings`, `serviceAccountRoles`), `groups` (with `subGroups`), `users`, `identityProviders` (with their `mappers`), `organizations` (with their `groups`), `policies`, `permissions` |
 | References by id (`id`, `containerId`) or by name, depending on the member | references by natural key only: scope names, `clientId`s, role names (`{"realm": [...], "clients": {"<clientId>": [...]}}`, or `{"client"?, "name"}` in mappers), group paths, usernames, flow aliases |

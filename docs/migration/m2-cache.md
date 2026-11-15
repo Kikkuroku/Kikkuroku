@@ -9,7 +9,7 @@ Keycloak caches realms, clients, roles, groups and users in Infinispan (`RealmCa
 `UserCacheSession`) with explicit, per-entity invalidation events. Here `CachedStore<S>` is a
 decorator over any `Store`.
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | Infinispan local + distributed caches | `moka` in-process cache |
 | Per-entity invalidation events, dependency tracking (e.g. role removal invalidating clients) | epoch per tenant and per realm, part of every cache key; a commit bumps the epochs of everything it wrote |

@@ -3,9 +3,9 @@ title: "Moving applications from Keycloak"
 ---
 
 Applications that sign users in through Keycloak's OpenID Connect endpoints keep working against
-keycloak-rs: the paths (`/realms/{realm}/protocol/openid-connect/…`, below `/t/{tenant}` in path
+Kikkuroku: the paths (`/realms/{realm}/protocol/openid-connect/…`, below `/t/{tenant}` in path
 mode), discovery, JWKS and the standard claims are the same. What changes is what Keycloak keeps
-for compatibility and keycloak-rs leaves out. This guide lists those changes with what to use
+for compatibility and Kikkuroku leaves out. This guide lists those changes with what to use
 instead. The per-milestone notes in `docs/migration/` hold the details.
 
 ## Checklist

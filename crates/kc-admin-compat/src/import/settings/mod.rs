@@ -69,7 +69,7 @@ pub(crate) struct KcRealmSettings {
 /// Why a realm setting of Keycloak's export was refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Unsettled {
-    /// A value keycloak-rs does not read, such as an unknown OTP algorithm.
+    /// A value Kikkuroku does not read, such as an unknown OTP algorithm.
     Invalid {
         setting: &'static str,
         value: String,
