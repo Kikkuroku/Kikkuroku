@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | Quarkus, `kc.sh start`, `keycloak.conf` + `KC_*` env | `axum` + `tokio`; defaults → TOML (`KC_CONFIG`) → `KC_*` env with `__` separators |
 | `KeycloakSession` per request | `RealmRequest` extractor: resolved tenant + realm + tenant-bound transaction |
@@ -126,7 +126,7 @@ publisher, the built-in `log` and `email` listeners and, when configured, the `w
 }
 ```
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | SPI | extension point: a trait, and an `ExtensionPoint` in the catalog |
 | `ProviderFactory` id | the `ProviderId` a provider is registered under; one registered under a built-in id replaces it |

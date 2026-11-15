@@ -1,9 +1,10 @@
 [package]
 name = "kc-load"
-description = "Load tests of keycloak-rs: tenant documents to seed a server with, and scenarios with regression thresholds"
+description = "Load tests of Kikkuroku: tenant documents to seed a server with, and scenarios with regression thresholds"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.88"
+license = "Apache-2.0"
 publish = false
 
 [workspace]

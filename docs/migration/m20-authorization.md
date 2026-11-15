@@ -13,7 +13,7 @@ permission tickets, sharing and requests) is not ported.
 
 ## Model
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `ResourceServer` (a separate entity whose id is the client's) with `policyEnforcementMode`, `decisionStrategy`, `allowRemoteResourceManagement` | `OidcSettings.authorization: Option<ResourceServer>`: `enforcement` (`enforcing`, `permissive`, `disabled`), `strategy` (how the permissions covering the same access combine), `registration` (`allowed`, `refused`: whether the server manages its resources through the resource registration endpoint). Only OpenID Connect clients act as resource servers; replacing a client through the admin API keeps the settings |
 | Enabling authorization creates the server and a default resource, policy and permission; disabling it deletes everything | Nothing is created or deleted with the settings; the resources, scopes, policies and permissions belong to the client and are deleted with it |
@@ -27,7 +27,7 @@ permission tickets, sharing and requests) is not ported.
 Resource servers use the policy rules of admin permissions (users, clients, roles, groups, time,
 aggregates, positive or negative logic) and three more:
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | Client scope policy: client scopes, each `required` or not | `client_scopes`: every required client scope was granted to the request and at least one of the scopes |
 | Organization policy | `organizations`: the user is a member of one of the organizations |
@@ -66,7 +66,7 @@ for:
 The token endpoint answers the `uma-ticket` grant without tickets: a client asks a resource
 server which of its resources and scopes who asks may use.
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `grant_type=urn:ietf:params:oauth:grant-type:uma-ticket` for any client | Only for clients whose grant types include it; client policies, DPoP and certificate binding apply as to every grant |
 | `audience`: the resource server's `client_id` | Same; without it the requesting client has to be the resource server |
@@ -83,7 +83,7 @@ server which of its resources and scopes who asks may use.
 Resource servers manage their resources at `/realms/{realm}/authz/protection/resource_set`
 (UMA 2.0 Federated Authorization section 3.2).
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | A protection API token: an access token of the resource server with the `uma_protection` role | A bearer access token of the resource server's own service account (client credentials); the server has to allow registration (`registration: allowed`), otherwise 403 `insufficient_scope` |
 | `POST` creates, `GET/PUT/DELETE /{id}` | Same; `POST` answers 201 with the resource, `PUT` 200 with it, `DELETE` 204; an unknown id answers 404 `not_found` |
@@ -99,7 +99,7 @@ Below `/admin/v1/realms/{realm}/clients/{client}/authorization`; whoever views o
 client views or manages its authorization (Keycloak has the separate `view-authorization` and
 `manage-authorization` roles).
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `authorizationServicesEnabled` on the client; `GET/PUT .../authz/resource-server` | `GET/PUT/DELETE` the path itself: `{"enforcement", "strategy", "registration"}`. `PUT` makes an OpenID Connect client a resource server (409 `error-not-openid-connect` for SAML clients), `DELETE` stops it and keeps its data; a client acting as none answers 404 below the path |
 | `.../authz/resource-server/scope`, `/resource` | `/scopes`, `/resources`: list by name, create, `GET/PUT/DELETE /{id}` with `ETag`/`If-Match`; resources name their scopes by id |

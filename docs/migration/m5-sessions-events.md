@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `UserSessionModel` (online), offline user session | `UserSession` with `SessionKind::Online` / `Offline` |
 | `AuthenticatedClientSessionModel` | `ClientSession`, at most one per (user session, client) |

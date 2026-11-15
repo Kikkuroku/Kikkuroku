@@ -15,7 +15,7 @@ M11 adds:
 
 ## E-mail (`kc-email`)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `EmailSenderProvider` / `DefaultEmailSenderProvider` on Jakarta Mail (blocking) | `EmailSender` async port; `SmtpSender` on `lettre` (tokio, rustls on `aws-lc-rs`) |
 | `smtpServer` string map (`host`, `port`, `ssl`, `starttls`, `auth`, `user`, `password`, `from`, `fromDisplayName`, `replyTo`, `envelopeFrom`) | typed `SmtpSettings`: `SmtpEncryption::{Tls, StartTls, None}`, `Option<SmtpAuth>`, validated addresses |
@@ -77,7 +77,7 @@ Decisions:
 
 ## Action tokens (`kc_login::action`)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `DefaultActionToken` (`typ` = token type id, `iss`, `aud`, `sub`, `azp`, `exp`, `nonce`, `asid`/`oasid`) | `ActionToken<K>`: `LinkClaims` (`iss`, `sub`, `azp`, `iat`, `exp`, `jti`, optional `asid`) flattened with the kind's claims `K` |
 | `typ` claim inside the token | JOSE `typ` header per kind: `verify-email+jwt`, `reset-credentials+jwt`, `execute-actions+jwt`; verified with the realm's HS512 key like every other internal token |
@@ -129,7 +129,7 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
 
 ## Update e-mail (`kc_authn::required_action::UpdateEmail`)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `UPDATE_EMAIL` (`UpdateEmail`, preview feature `update-email`), disabled by default | `update-email`, disabled in the blueprint; clients may ask for it (`kc_action=update-email`) |
 | `UserProfileContext.UPDATE_EMAIL` | `ProfileContext::UpdateEmail`: only the e-mail address is shown, editable and required, checked by the realm's user profile; other attributes are left as they are, so their problems do not block the change. Addresses other users have are refused on the field |
@@ -140,7 +140,7 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
 
 ## Credential reset (`kc_authn::builtin::reset`)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `reset-credentials-choose-user` (`ResetCredentialChooseUser`) | `ResetCredentialsChooseUser`: `Page::ResetCredentials`; unknown and disabled users go on as nobody (`Outcome::Identified { user: None }`) |
 | `reset-credential-email` (`ResetCredentialEmail`): sends, then `forkWithSuccessMessage` back to the login page | `ResetCredentialEmail`: shows `Page::EmailSent` to everybody and asks for the e-mail (`Outcome::Notify`) only for known users with an address, once per login; succeeds once the link was opened for the login (session note `link-user`) |
@@ -165,7 +165,7 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
 
 ## Registration (`kc_authn::builtin::registration`)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `FormAuthenticator` + `FormAction` (`buildPage`, `validate`, `success`) under a form flow | `FormPage` (`page`) and `FormAction` (`validate`, `success`) providers (`Provider::Form`, `Provider::FormAction`); the engine runs a sub-flow with `SubFlow::form` as one page: every required action validates, errors of all of them are shown together, then all act in step order |
 | `registration-page-form` | `RegistrationPage`: `Page::Register` with the attributes the realm's user profile lets new users edit (`ProfileContext::Registration`), their submitted values and the errors |
@@ -179,7 +179,7 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
 
 ## Bot protection (`kc_authn::human`)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `registration-recaptcha-action`, `registration-recaptcha-enterprise`: Google reCAPTCHA on the registration form, site key and secret in the step's configuration, the answer in `g-recaptcha-response` | `registration-human-check`, a form action of the registration form, and `human-check`, a step with a page of its own; Keycloak has nothing like the latter. Both are disabled in the blueprint: the first in the registration form, the second at the start of the reset-credentials flow, before a name is asked for. They run the `HumanCheck` named by the step's configuration key `human_check` |
 | Vendors built in (reCAPTCHA, reCAPTCHA Enterprise) | none. Extensions register theirs with `Extensions::with_human_check(id, check)` |
@@ -198,7 +198,7 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
 
 ## Flows of a login (`kc_login::LoginFlow`)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `/login-actions/registration`, `/login-actions/reset-credentials` (GET starts the flow), `/login-actions/authenticate` (GET re-renders or restarts) | `GET …/login-actions/{session}/{registration,reset-credentials,authenticate}` (`LoginService::switch`): shows the current page when the session runs that flow, else starts the flow over for the session (progress, user, pending actions and notes reset); forms of every flow post to `POST …/login-actions/{session}/{step}` (see [m7-browser-login.md](m7-browser-login.md)) |
 | `realm.isRegistrationAllowed()`, `realm.isResetPasswordAllowed()` | `LoginFlow::allowed`: switching to a flow the realm does not offer shows the invalid-request page; the login pages link to the offered flows only |
@@ -217,7 +217,7 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
 
 ## Outbox (decision 11)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | Sends inside the request, once; a failure is an error page or an `*_ERROR` event | `OutgoingEmail` queued in the request's transaction, sent by a job with retries |
 | `SEND_VERIFY_EMAIL_ERROR`, `SEND_RESET_PASSWORD_ERROR`, `EXECUTE_ACTIONS_ERROR` (error `email_send_failed`) | one `send_email` login event with the error `email_send_failed` and the details `email`, `attempts` and `reason`, recorded when the job gives an e-mail up |
@@ -271,7 +271,7 @@ render their key with the attribute's label as `{0}` (`fill` filter, single pass
 
 ## Event e-mails (`kc-server`)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `EmailEventListenerProvider` (`email`), after the transaction, in a transaction of its own; sends inside it | the built-in listener `email` (`EMAIL_LISTENER`), named in a realm's `events.listeners`. It renders the e-mail and queues it in the outbox in the transaction that records the event (`EventListener::within`), so nothing goes out for work that rolled back. After the commit it wakes the outbox job |
 | `include-events` / `exclude-events` (default `LOGIN_ERROR`, `UPDATE_PASSWORD`, `REMOVE_TOTP`, `UPDATE_TOTP`, `UPDATE_CREDENTIAL`, `REMOVE_CREDENTIAL`) | a fixed set: failed `login`s, and successful `update_password`, `update_totp`, `remove_totp`, `update_credential` and `remove_credential`. The lockouts `user_disabled_by_temporary_lockout` and `user_disabled_by_permanent_lockout` are added, for which Keycloak has templates but sends nothing by default. There is no setting to change the set |

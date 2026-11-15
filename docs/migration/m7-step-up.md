@@ -7,7 +7,7 @@ sidebar:
 
 How Keycloak's level-of-authentication (LoA) model maps to typed values.
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | LoA as `int`, `NO_LOA = -1`, `MINIMUM_LOA = 0` | `AuthenticationLevel(u32)`; "nothing reached yet" is an empty `AuthenticationLevels`, not a sentinel; `SINGLE_SIGN_ON` (0) and `AUTHENTICATED` (1) |
 | Realm attribute `acr.loa.map` (a JSON string) | `Realm::acr_levels: AcrLevels` (`AcrValue` → level) |

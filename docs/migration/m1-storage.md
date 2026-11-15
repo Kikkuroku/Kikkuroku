@@ -47,7 +47,7 @@ The full contract is in the trait docs (`crates/kc-storage/src/repository`) and 
 
 ## Differences to Keycloak
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | Live adapters writing through on every setter | load → new value → `update` |
 | `ModelDuplicateException` | `StorageError` with `ErrorKind::Duplicate` |

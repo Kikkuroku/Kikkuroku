@@ -4,6 +4,7 @@ description = "Routes registered together with their OpenAPI 3.1 description, fo
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

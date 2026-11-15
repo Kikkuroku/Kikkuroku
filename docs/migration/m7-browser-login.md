@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `RootAuthenticationSessionModel` + tabs | one `AuthenticationSession` per authorization request, bound to the browser by a cookie secret whose hash it stores |
 | `AuthenticationProcessor`, `DefaultAuthenticationFlow` | `FlowEngine`: interprets the step tree with Keycloak's requirement semantics over an immutable session value |

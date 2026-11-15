@@ -71,7 +71,7 @@ impl KcRealmImport {
         })
     }
 
-    /// The realm document of this export: what keycloak-rs can take, Keycloak's own clients,
+    /// The realm document of this export: what Kikkuroku can take, Keycloak's own clients,
     /// their roles and references to them left out. Service accounts become the roles of their
     /// clients.
     pub(crate) fn into_document(self) -> Result<RealmDocument, CompatError> {

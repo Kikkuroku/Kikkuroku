@@ -4,6 +4,7 @@ description = "OAuth 2.1 and OpenID Connect: scopes, claims, tokens, client auth
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

@@ -38,7 +38,7 @@ pub mod tag {
 
 /// What the account API's OpenAPI document says of itself and its operations.
 pub mod openapi {
-    pub const TITLE: &str = "keycloak-rs account API";
+    pub const TITLE: &str = "Kikkuroku account API";
     pub const API_VERSION: &str = "v1";
     /// The `account` roles any one of which allows an operation.
     pub const REQUIRED_ROLES: &str = "x-required-roles";

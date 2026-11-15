@@ -14,7 +14,7 @@ pub(crate) struct KcHeaders {
 
 impl KcHeaders {
     /// The native group, if the export sets the headers. An empty value sends no header, a
-    /// header the export leaves out keeps the native default; headers keycloak-rs does not send
+    /// header the export leaves out keeps the native default; headers Kikkuroku does not send
     /// (Keycloak's former `xXSSProtection`) are left out.
     pub(crate) fn group(&self) -> Option<SecurityHeadersRepresentation> {
         self.browser_security_headers.as_ref().map(|headers| {

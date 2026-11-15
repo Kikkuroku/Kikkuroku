@@ -7,7 +7,7 @@ sidebar:
 
 ## Dynamic client registration (RFC 7591, RFC 7592)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `/realms/{realm}/clients-registrations/openid-connect` | same path below the realm; `registration_endpoint` in discovery |
 | `/clients-registrations/default` (Keycloak representations), `install` (adapter config), SAML entity descriptors | not ported |
@@ -63,7 +63,7 @@ sidebar:
 
 ## Registration policies
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | components of type `ClientRegistrationPolicy`, sub-type `anonymous` or `authenticated` | `Realm::client_registration`: `RegistrationPolicies { anonymous, authenticated }` of typed `RegistrationPolicy` values; admin API `GET/PUT /settings/client-registration` |
 | `ClientRegistrationPolicy` providers (SPI) | `RegistrationRule` implementations in `kc-oidc`, one per policy; not an extension point |
@@ -109,7 +109,7 @@ sidebar:
 
 ## DPoP (RFC 9449)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `DPoPUtil`, a transient protocol mapper adding `cnf` | `kc_oidc::dpop::verify_proof`; `Issuance::confirmation` binds the tokens being signed |
 | client attribute `dpop.bound.access.tokens` | `OidcSettings::require_dpop` (compatibility profile: the same attribute) |
@@ -148,7 +148,7 @@ sidebar:
 
 ## Request objects (JAR, RFC 9101)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `AuthzEndpointRequestObjectParser`, request object values replacing query values one by one | `kc_oidc::authorize::unpacked`: only the request object's parameters count (RFC 9101 section 6.3) |
 | client attributes `request.object.required`, `request.object.signature.alg` | `OidcSettings::request_objects`: `requirement` (`optional`, `required`) and `signing_algorithm` |
@@ -187,7 +187,7 @@ sidebar:
 
 ## JWT-secured authorization responses (JARM)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `OIDCResponseMode` `jwt`, `query.jwt`, `fragment.jwt`, `form_post.jwt` | the same `response_mode` values; `OidcRequest::response_jwt` |
 | client attribute `authorization.signed.response.alg` | `OidcSettings::authorization_response_algorithm` |
@@ -207,7 +207,7 @@ sidebar:
 
 ## Client policies
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | realm attributes `client-policies.profiles` / `client-policies.policies` (JSON) | `Realm::client_policies: ClientPolicies { profiles, policies }`; admin API `GET/PUT /settings/client-policies` |
 | `ClientPolicyConditionProvider` / `ClientPolicyExecutorProvider` (SPI, configured by provider id and string maps) | typed `Condition` and `Executor` enums; `kc_oidc::client_policy` votes per condition and runs one `PolicyExecutor` per executor |
@@ -316,7 +316,7 @@ sidebar:
 
 ## Mutual TLS (RFC 8705)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `X509ClientCertificateLookup` providers (`default`, `haproxy`, `apache`, `nginx`, `envoy`, `rfc9440`) | `[client_certificates]`: `header = "rfc9440"` (`Client-Cert`, `Client-Cert-Chain`) or `"nginx"` (`ssl-client-cert`, URL-encoded PEM), honoured only from the trusted proxies (`http.proxies.trusted`, [m21-ha.md](m21-ha.md#client-addresses-behind-proxies)) |
 | TLS terminated by Keycloak with a truststore | not ported: the server terminates no TLS; a proxy passes the certificate on |
@@ -349,7 +349,7 @@ sidebar:
 
 ## X.509 user authentication (browser)
 
-| Keycloak | keycloak-rs |
+| Keycloak | Kikkuroku |
 |----------|-------------|
 | `auth-x509-client-username-form` | the same provider id, `X509Username` in the browser flow registry |
 | `x509-cert-auth.mapping-source-selection` | `mapping_source`: `subject_email` (default), `subject_common_name`, `san_email`, `subject_dn`, `serial_number` (hex), `thumbprint` |

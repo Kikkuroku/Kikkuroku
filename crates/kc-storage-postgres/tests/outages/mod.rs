@@ -146,5 +146,5 @@ async fn sessions_run_under_the_configured_limits() {
     assert_eq!(show("statement_timeout").await, "2s");
     assert_eq!(show("lock_timeout").await, "1500ms");
     assert_eq!(show("idle_in_transaction_session_timeout").await, "1min");
-    assert_eq!(show("application_name").await, "keycloak-rs");
+    assert_eq!(show("application_name").await, "kikkuroku");
 }

@@ -72,7 +72,7 @@ Applications that impersonate users through a widely used Keycloak extension exc
 actor's access token with `requested_subject` at the token endpoint and read two claims through
 session note mappers. The native impersonation (m18-grants.md) answers them unchanged:
 
-| The extension | keycloak-rs |
+| The extension | Kikkuroku |
 |---------------|-------------|
 | client attribute `impersonation.token-exchange.enabled` | `OidcSettings::impersonation` (above) |
 | `realm-management: impersonation` | the same role, and the target's roles supervised by the actor's |
@@ -177,6 +177,6 @@ Differences to the previous call-by-call import:
 Not imported yet: realm settings beyond the table above (SMTP, default client scopes and groups,
 per-action token lifespans `actionTokenGeneratedByUserLifespan.<action>`), identity providers,
 user federation, flows, other components, organizations, and the
-`realm-management` roles Keycloak has but keycloak-rs does not (`create-client`,
+`realm-management` roles Keycloak has but Kikkuroku does not (`create-client`,
 `view-identity-providers`, `manage-identity-providers`, `view-authorization`,
 `manage-authorization`): mappings to them fail the import.
