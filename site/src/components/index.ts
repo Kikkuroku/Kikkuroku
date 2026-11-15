@@ -5,6 +5,7 @@ export {
 	Badge,
 	Card,
 	CardGrid,
+	Code,
 	FileTree,
 	LinkButton,
 	LinkCard,

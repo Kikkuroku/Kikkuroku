@@ -1,0 +1,213 @@
+---
+title: Extension examples
+description: A complete, tested extension for every extension point, with its code, its settings, and how to build, install and use it.
+---
+
+import { Aside, Code, Steps, TabItem, Tabs } from '@components';
+import attributeClaimRs from '../../sdk/rust/examples/attribute_claim.rs?raw';
+import attributeClaimJs from '../../sdk/js/examples/attribute-claim.js?raw';
+import claimAttributes from '../../sdk/rust/examples/claim_attributes.rs?raw';
+import emailDomain from '../../sdk/rust/examples/email_domain.rs?raw';
+import adminAudit from '../../sdk/rust/examples/admin_audit.rs?raw';
+import kafkaEvents from '../../sdk/rust/examples/kafka_events.rs?raw';
+import whoami from '../../sdk/rust/examples/whoami.rs?raw';
+import pushApproval from '../../sdk/rust/examples/push_approval.rs?raw';
+import consentRecord from '../../sdk/rust/examples/consent_record.rs?raw';
+
+Each example below is a whole component, shown as it is in the repository: the server's tests
+build every one of them and run it, so the code on this page works. Start from the one closest
+to what you need. What the extension points are, and how the server runs components, is on
+[Extensions](./extensions.mdx).
+
+## Building and installing
+
+<Tabs>
+	<TabItem label="Rust">
+		The SDK (`sdk/rust`, crate `kikkuroku-extension`) generates the bindings of the extension
+		points with one macro, `kikkuroku_extension::bindings!(protocol_mapper)`, and reads the
+		documents the server passes into types.
+
+		```sh
+		rustup target add wasm32-wasip2
+		cd sdk/rust
+		cargo build --release --target wasm32-wasip2 --example attribute_claim
+		# target/wasm32-wasip2/release/examples/attribute_claim.wasm
+		```
+	</TabItem>
+	<TabItem label="JavaScript">
+		[jco](https://github.com/bytecodealliance/jco) turns a JavaScript module into a component,
+		with the QuickJS engine inside (about 1.4 MiB).
+
+		```sh
+		cd sdk/js
+		npm ci
+		npx jco componentize examples/attribute-claim.js \
+		  --wit ../../wit/extension.wit --world-name protocol-mapper-component \
+		  --backend qjs --backend-qjs-disable-async \
+		  -o attribute-claim.wasm
+		```
+	</TabItem>
+</Tabs>
+
+Then install it, here as the operator, for every realm. The file's name is the extension's name:
+
+<Steps>
+
+1. Copy the component into the components directory under the name you want:
+
+   ```sh
+   cp attribute_claim.wasm /etc/kikkuroku/components/attribute-claim.wasm
+   ```
+
+2. Point the server at the directory, and give the extension its installation settings, if it
+   has any:
+
+   ```toml
+   [components]
+   directory = "/etc/kikkuroku/components"
+
+   [extensions.attribute-claim]
+   prefix = "acme:"
+   ```
+
+   As environment variables: `KC_COMPONENTS__DIRECTORY` and `KC_EXTENSIONS__ATTRIBUTE_CLAIM__PREFIX`
+   (`_` stands for the `-` a variable cannot spell).
+
+3. Start the server (built with the `wasm` feature, as the container image is). The log names
+   every component it loaded.
+
+</Steps>
+
+## Protocol mapper: a user attribute as a claim
+
+**The case.** Your applications need the user's department in their tokens, as `dept`, with a
+prefix that tells which installation it came from.
+
+| Settings | Where | Values |
+|---|---|---|
+| `prefix` | installation | text put before every value |
+| `attribute`, `claim` | each use | the user attribute to read, the claim to write |
+
+**Use it** on a client (or a client scope, to share it between clients):
+
+```sh
+curl -X PUT "$KC/admin/v1/realms/main/clients/$CLIENT/protocol-mappers/department" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"mapping": {"type": "custom", "provider": "attribute-claim",
+       "config": {"attribute": "department", "claim": "dept"}},
+       "targets": ["access_token"]}'
+```
+
+The same mapper, in two languages:
+
+<Tabs>
+	<TabItem label="Rust">
+		<Code code={attributeClaimRs} lang="rust" title="sdk/rust/examples/attribute_claim.rs" />
+	</TabItem>
+	<TabItem label="JavaScript">
+		<Code code={attributeClaimJs} lang="js" title="sdk/js/examples/attribute-claim.js" />
+	</TabItem>
+</Tabs>
+
+## Identity provider mapper: provider claims as attributes
+
+**The case.** Users sign in through your company's identity provider, which sends a
+`cost_center` claim. Keep it in the local account, as the attribute `costCenter`, every time
+they sign in.
+
+| Settings | Where | Values |
+|---|---|---|
+| `claim`, `attribute` | each use | the provider's claim to read, the attribute to write; a list claim gives every text value |
+
+**Use it** as a mapper of the identity provider:
+`{"name": "cost center", "mapping": {"type": "custom", "provider": "claim-attributes", "config": {"claim": "cost_center", "attribute": "costCenter"}}}`.
+
+<Code code={claimAttributes} lang="rust" title="sdk/rust/examples/claim_attributes.rs" />
+
+## Profile validator: only company e-mail domains
+
+**The case.** Registration and profile changes may only use your company's e-mail domains.
+
+| Settings | Where | Values |
+|---|---|---|
+| `domains` | installation | the accepted domains, at least one |
+
+**Use it** as a validation of the `email` attribute in the realm's user profile:
+`{"type": "custom", "validator": "email-domain", "config": {}}`. A refused value shows the
+message key the component names, which the realm's texts translate.
+
+<Code code={emailDomain} lang="rust" title="sdk/rust/examples/email_domain.rs" />
+
+## Event sinks: an audit service, and Kafka
+
+**The case.** Your security team keeps every administrative change in its audit service; your
+data team wants every login event in Kafka. Events are delivered after the change committed, at
+least once each; a sink that answers `unavailable` gets the event again later.
+
+| Example | Settings (installation) |
+|---|---|
+| `admin-audit` | `url` of the audit service, `token` (secret) sent as bearer |
+| `kafka-events` | `url` of the Kafka REST API, `topic`, `topicPerTenant`, `authorization` (secret) |
+
+**Use it** by naming it among the realm's event listeners:
+`PUT …/settings/events` with `{"listeners": ["kafka-events"]}`. Both declare the host of their
+`url` setting, so they can reach exactly the service whoever installs them points them at.
+
+<Tabs>
+	<TabItem label="Audit service">
+		<Code code={adminAudit} lang="rust" title="sdk/rust/examples/admin_audit.rs" />
+	</TabItem>
+	<TabItem label="Kafka">
+		<Code code={kafkaEvents} lang="rust" title="sdk/rust/examples/kafka_events.rs" />
+	</TabItem>
+</Tabs>
+
+## Route: your own endpoint
+
+**The case.** Your single-page application wants to know who it is talking to, without decoding
+the token itself.
+
+Nothing to configure: once installed, it answers at `…/realms/{realm}/ext/whoami/`, with the
+user and client of the request's access token.
+
+```sh
+curl -H "Authorization: Bearer $ACCESS_TOKEN" "$KC/realms/main/ext/whoami/"
+```
+
+<Code code={whoami} lang="rust" title="sdk/rust/examples/whoami.rs" />
+
+## Authenticator: approve the login on your phone
+
+**The case.** After the password, the user approves the login in your company's mobile app.
+The step asks the approval service to notify the phone, shows a waiting page, and lets the user
+through once the service says yes.
+
+| Settings | Where | Values |
+|---|---|---|
+| `url`, `token` (secret) | installation | the approval service and its bearer token |
+
+**Use it** as a step of a login flow, named like the component, after the step that identifies
+the user.
+
+<Code code={pushApproval} lang="rust" title="sdk/rust/examples/push_approval.rs" />
+
+## Required action: accept the new terms
+
+**The case.** Your terms changed. At their next login, users accept the new version; your
+consent service records who accepted what and when.
+
+| Settings | Where | Values |
+|---|---|---|
+| `url`, `token` (secret) | installation | the consent service and its bearer token |
+| `version`, `notice` | installation | the current version of the terms, and the text shown |
+
+**Use it** by registering it as a required action of the realm:
+`POST …/authentication/required-actions` with the component's name as `provider`.
+
+<Code code={consentRecord} lang="rust" title="sdk/rust/examples/consent_record.rs" />
+
+<Aside type="note" title="More languages">
+	Any language that builds a WebAssembly component for the `wit/` package works. Examples in
+	Go and Scala are coming; how far each language's tooling is, is on
+	[Writing extensions](../extensions.md#other-languages).
+</Aside>

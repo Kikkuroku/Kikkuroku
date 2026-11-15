@@ -83,7 +83,15 @@ export default defineConfig({
 						'data-protection',
 					],
 				},
-				{ label: 'Customize', items: ['customize/login-pages', 'extensions'] },
+				{
+					label: 'Customize',
+					items: [
+						'customize/login-pages',
+						'customize/extensions',
+						'customize/extension-examples',
+						{ slug: 'extensions', label: 'Writing extensions' },
+					],
+				},
 				{ label: 'Applications', items: ['migrating-applications'] },
 				{
 					label: 'Security',
