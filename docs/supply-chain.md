@@ -57,6 +57,13 @@ or its image, and the built site is static HTML with the JavaScript of Starlight
     `libvips`);
   - EPL-2.0 for `elkjs`, a layout engine Mermaid ships, also used unchanged.
 
+### The Scala SDK
+
+The Scala example and test component (`sdk/scala`) are built with sbt, the scala-wasm compiler
+plugin and library (`io.github.scala-wasm`, Maven Central, pinned in `project/plugins.sbt`) and
+`wit-bindgen-scala` 0.1.0 (crates.io). Neither reaches the server: what the server's tests load
+are the components built from them, committed as fixtures.
+
 ## Remediation timeframes
 
 The clock starts when the advisory is published, or when it becomes known here if that is later.

@@ -421,7 +421,7 @@
         },
         "memory_mib": {
           "default": 64,
-          "description": "Linear memory of each instance; `concurrency` times this is what calls may hold at once.",
+          "description": "Memory of each instance: its linear memory, and the garbage-collected heap of languages\ncompiled to Wasm GC (Scala), where live objects get about half; `concurrency` times this\nis what calls may hold at once.",
           "format": "uint32",
           "minimum": 1,
           "type": "integer"
@@ -462,7 +462,7 @@
             },
             "memory_mib": {
               "default": 16,
-              "description": "Linear memory of each instance.",
+              "description": "Memory of each instance: its linear memory, and its garbage-collected heap.",
               "format": "uint32",
               "minimum": 1,
               "type": "integer"

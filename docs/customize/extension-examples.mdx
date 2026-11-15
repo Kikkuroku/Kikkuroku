@@ -13,6 +13,7 @@ import kafkaEvents from '../../sdk/rust/examples/kafka_events.rs?raw';
 import whoami from '../../sdk/rust/examples/whoami.rs?raw';
 import pushApproval from '../../sdk/rust/examples/push_approval.rs?raw';
 import consentRecord from '../../sdk/rust/examples/consent_record.rs?raw';
+import ibanScala from '../../sdk/scala/examples/iban/src/main/scala/iban/Iban.scala?raw';
 
 Each example below is a whole component, shown as it is in the repository: the server's tests
 build every one of them and run it, so the code on this page works. Start from the one closest
@@ -45,6 +46,18 @@ to what you need. What the extension points are, and how the server runs compone
 		  --wit ../../wit/extension.wit --world-name protocol-mapper-component \
 		  --backend qjs --backend-qjs-disable-async \
 		  -o attribute-claim.wasm
+		```
+	</TabItem>
+	<TabItem label="Scala">
+		[scala-wasm](https://github.com/scala-wasm/scala-wasm) compiles Scala 2.13 to a component;
+		the bindings of the world are generated from `wit/` while sbt compiles, by
+		`wit-bindgen-scala`.
+
+		```sh
+		cargo install wit-bindgen-scala --version 0.1.0
+		cd sdk/scala
+		sbt iban/fullLinkJS
+		# examples/iban/target/scala-2.13/iban-opt/main.wasm, about 470 KiB
 		```
 	</TabItem>
 </Tabs>
@@ -138,6 +151,36 @@ message key the component names, which the realm's texts translate.
 
 <Code code={emailDomain} lang="rust" title="sdk/rust/examples/email_domain.rs" />
 
+## Profile validator in Scala: bank account numbers
+
+**The case.** Users enter their IBAN in their profile; refuse numbers whose check digits do not
+hold, and, where a realm asks for it, numbers of other countries.
+
+| Settings | Where | Values |
+|---|---|---|
+| `countries` | each use | country codes taken, comma-separated, e.g. `PL,DE`; any when unset |
+
+**Use it** as a validation of an `iban` attribute in the realm's user profile:
+`{"type": "custom", "validator": "iban", "config": {"countries": "PL"}}`. A refused value gets the
+message key `invalidIban`.
+
+Exports are plain methods of an object, marked with the WIT interface and function they
+implement; records and variants of the WIT package are generated Scala classes. The
+`scala.scalajs.wit` package comes from Scala.js, which scala-wasm is a fork of: Scala.js's
+compiler and its WebAssembly backend turn Scala into Wasm, and scala-wasm writes that out as a
+standalone component. There is no JavaScript in it: the component imports nothing but the
+`kikkuroku:extension` package, and the linker refuses any JavaScript interop in this mode.
+
+<Code code={ibanScala} lang="scala" title="sdk/scala/examples/iban/src/main/scala/iban/Iban.scala" />
+
+<Aside type="note" title="Scala, memory and Scala 3">
+	Scala compiles to Wasm GC: objects live on a garbage-collected heap, which
+	`components.memory_mib` bounds like any memory; the copying collector keeps two halves, so
+	live objects get about half of it. Scala 3 does not build components yet: scala-wasm reads WIT
+	exports in its Scala 2 compiler plugin only. Built with Scala 3, the same code compiles but
+	exports nothing.
+</Aside>
+
 ## Event sinks: an audit service, and Kafka
 
 **The case.** Your security team keeps every administrative change in its audit service; your
@@ -207,7 +250,6 @@ consent service records who accepted what and when.
 <Code code={consentRecord} lang="rust" title="sdk/rust/examples/consent_record.rs" />
 
 <Aside type="note" title="More languages">
-	Any language that builds a WebAssembly component for the `wit/` package works. Examples in
-	Go and Scala are coming; how far each language's tooling is, is on
-	[Writing extensions](../extensions.md#other-languages).
+	Any language that builds a WebAssembly component for the `wit/` package works; how far each
+	language's tooling is, is on [Writing extensions](../extensions.md#other-languages).
 </Aside>

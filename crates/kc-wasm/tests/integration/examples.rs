@@ -212,3 +212,75 @@ async fn the_javascript_attribute_claim_maps_like_the_rust_one() {
     assert_eq!(token.claims()["department"], "acme-red");
     assert_eq!(token.claims()["sub"], "alice");
 }
+
+/// The Scala example, built by `sdk/scala/build.sh` with scala-wasm into a component that
+/// allocates on a Wasm GC heap, within the limits of realms' components by default.
+#[tokio::test]
+async fn the_scala_iban_validator_checks_check_digits_and_countries() {
+    let runtime = Runtime::new(Limits {
+        cpu: Duration::from_millis(10),
+        memory: 16 << 20,
+        ..limits()
+    })
+    .unwrap();
+    let component = example(&runtime, "scala_iban").await;
+    assert!(component.validates_values());
+    let validator = ComponentValidator::new(Arc::clone(&runtime), component, &json!({})).unwrap();
+    let anywhere = StringMap::new();
+
+    for valid in [
+        "PL61 1090 1014 0000 0712 1981 2874",
+        "DE89370400440532013000",
+        "gb82 west 1234 5698 7654 32",
+    ] {
+        assert_eq!(validator.check(realm(), &anywhere, valid).await, Ok(()));
+    }
+    let wrong = "DE89 3704 0044 0532 0130 01";
+    assert_eq!(
+        validator.check(realm(), &anywhere, wrong).await,
+        Err(CustomViolation::new("invalidIban").with_parameters([wrong.to_owned()]))
+    );
+    let polish = settings(&[("countries", "pl")]);
+    assert_eq!(
+        validator
+            .check(realm(), &polish, "PL61 1090 1014 0000 0712 1981 2874")
+            .await,
+        Ok(())
+    );
+    assert!(
+        validator
+            .check(realm(), &polish, "DE89370400440532013000")
+            .await
+            .is_err()
+    );
+}
+
+/// A component compiled to Wasm GC allocates on a garbage-collected heap, which the memory
+/// limit bounds like linear memory: a call keeping more alive than fits fails, the next one runs,
+/// and a larger limit takes what the smaller one refused. The copying collector keeps two halves,
+/// so live objects get about half of the limit.
+#[tokio::test]
+async fn the_garbage_collected_heap_is_bounded_by_the_memory_limit() {
+    let none = StringMap::new();
+    let hog = |memory: usize| async move {
+        let runtime = Runtime::new(Limits {
+            cpu: Duration::from_millis(500),
+            memory,
+            ..limits()
+        })
+        .unwrap();
+        let component = example(&runtime, "scala_gc_hog").await;
+        ComponentValidator::new(Arc::clone(&runtime), component, &json!({})).unwrap()
+    };
+
+    let tight = hog(16 << 20).await;
+    assert_eq!(tight.check(realm(), &none, "2").await, Ok(()));
+    assert_eq!(
+        tight.check(realm(), &none, "20").await,
+        Err(CustomViolation::invalid_value())
+    );
+    assert_eq!(tight.check(realm(), &none, "2").await, Ok(()));
+
+    let roomy = hog(128 << 20).await;
+    assert_eq!(roomy.check(realm(), &none, "20").await, Ok(()));
+}

@@ -204,6 +204,17 @@ and one of its worlds (`protocol-mapper-component`, `idp-mapper-component`,
 `authenticator-component`, `required-action-component`), or a world including
 several.
 
+| Language | Toolchain | State |
+|---|---|---|
+| Rust | `wasm32-wasip2`, the SDK in `sdk/rust` | every extension point, tested |
+| JavaScript | jco with QuickJS | tested (`sdk/js`) |
+| Scala 2.13 | scala-wasm, `wit-bindgen-scala` 0.1.0 | tested (`sdk/scala`); runs on Wasm GC |
+| Scala 3 | scala-wasm | not yet: WIT exports are read by the Scala 2 compiler plugin only, so a Scala 3 build exports nothing |
+
+Languages compiled to Wasm GC (Scala, Kotlin, Dart) keep their objects on a garbage-collected
+heap that `components.memory_mib` bounds; with the copying collector, live objects get about
+half of it.
+
 ## Authenticators
 
 A component exporting `authenticator` is a step of login flows, named like the component. The
