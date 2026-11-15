@@ -19,6 +19,19 @@ tabs back to the guides).
 Set `SITE_URL` (e.g. `https://docs.example.com`) for the sitemap, `SITE_BASE` when the site is
 served below a path (e.g. `/kikkuroku/`), and `SITE_REPOSITORY` (the repository's web address)
 for links to source files and edit pages; without it file paths are plain text.
+`SITE_PUBLIC=true` leaves out the internal pages (`internalPages` in `src/site.mjs`: the threat
+model, the security checklist, supply chain and testing notes); links to them become plain text.
+
+## Publishing
+
+`scripts/publish.sh` builds the public site with the API reference and commits it to the
+`gh-pages` branch, which GitHub Pages serves (Settings, Pages: deploy from the branch `gh-pages`):
+
+```sh
+SITE_URL=https://<owner>.github.io SITE_BASE=/<repository>/ ./scripts/publish.sh
+```
+
+The repository may be private; the published site is public.
 
 ## Writing pages
 

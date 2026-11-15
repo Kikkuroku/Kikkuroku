@@ -24,9 +24,10 @@ export const mermaidBlocks = () => ({
  * when the site knows no repository). The Markdown stays readable on GitHub, where the relative
  * links already work. A link to a missing file fails the build.
  */
-export const repositoryLinks = ({ docs, root, repository, base }) => {
+export const repositoryLinks = ({ docs, root, repository, base, hidden = [] }) => {
 	const rewrite = (url, file) => {
-		if (!url || SCHEME.test(url) || url.startsWith('#') || url.startsWith('/')) return;
+		if (!url || SCHEME.test(url) || url.startsWith('#') || url.startsWith('//')) return;
+		if (url.startsWith('/')) return base === '/' ? undefined : `${base}${url.slice(1)}`;
 		const [target, hash] = url.split('#');
 		const resolved = path.resolve(path.dirname(file), target);
 		if (!existsSync(resolved)) throw new Error(`${file} links to ${url}, which does not exist`);
@@ -34,6 +35,7 @@ export const repositoryLinks = ({ docs, root, repository, base }) => {
 		const fragment = hash ? `#${hash}` : '';
 		if (!page.startsWith('..') && PAGE.test(page)) {
 			const slug = page.replace(PAGE, '').toLowerCase().replace(INDEX, '$1').replace(/\/$/, '');
+			if (hidden.includes(slug)) return null;
 			return `${base}${slug}${slug ? '/' : ''}${fragment}`;
 		}
 		return repository ? `${repository}/blob/main/${path.relative(root, resolved)}${fragment}` : null;
