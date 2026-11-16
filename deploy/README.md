@@ -5,7 +5,10 @@ a load balancer. Design and the differences to Keycloak: `docs/migration/m21-ha.
 
 ## Image
 
-From the repository root:
+Each release publishes the image `ghcr.io/kikkuroku/kikkuroku:VERSION` for `linux/amd64` and
+`linux/arm64` with an SBOM and provenance, the chart at `oci://ghcr.io/kikkuroku/charts/kikkuroku`,
+and the static binaries on the GitHub release (`docs/releasing.md`). To build an image of your
+own, from the repository root:
 
 ```sh
 docker buildx build --file deploy/docker/Dockerfile \
@@ -23,7 +26,7 @@ WebAssembly components (`docs/migration/m24-wasm-extensions.md`) go into an imag
 this one, or a mounted volume (a ConfigMap holds at most 1 MiB):
 
 ```dockerfile
-FROM registry.example.com/kikkuroku:0.1.0
+FROM ghcr.io/kikkuroku/kikkuroku:0.1.0
 COPY --chown=65532:65532 components/*.wasm /components/
 ENV KC_COMPONENTS__DIRECTORY=/components
 ```
@@ -100,9 +103,6 @@ unknown keys and wrong types.
    configuration file):
 
    ```yaml
-   image:
-     repository: registry.example.com/kikkuroku
-     tag: 0.1.0
    secret:
      existingSecret: kikkuroku
    encryption:
@@ -120,18 +120,23 @@ unknown keys and wrong types.
      hosts:
        - host: id.example.com
    ```
-3. `helm upgrade --install kikkuroku deploy/helm/kikkuroku -n identity -f values.yaml`, the same
-   for every release. The release's migrate Job (named after its contents, so Argo CD and Flux
+   The image is `ghcr.io/kikkuroku/kikkuroku` at the chart's `appVersion`; `image.repository`,
+   `image.tag` or `image.digest` point elsewhere, e.g. at a mirror.
+3. `helm upgrade --install kikkuroku oci://ghcr.io/kikkuroku/charts/kikkuroku --version 0.1.0
+   -n identity -f values.yaml` (or `deploy/helm/kikkuroku` from a checkout), the same for every
+   release. The release's migrate Job (named after its contents, so Argo CD and Flux
    apply it as they render it) migrates the database while the new pods wait for it; the
    Deployment then replaces the pods one at a time, and the previous release serves until the
    new pods are ready. `helm test kikkuroku -n identity` asks a pod for readiness.
 
 ## VMs (systemd)
 
-1. Install `kc-server` to `/usr/local/bin` (the image's binary is static and runs on any Linux of
-   its architecture: `docker create --name kc registry.example.com/kikkuroku:0.1.0 && docker cp
-   kc:/usr/local/bin/kc-server . && docker rm kc`), `systemd/kikkuroku.toml` to `/etc/kikkuroku/`
-   (with your `public_url` and load balancers), and the units to `/etc/systemd/system/`.
+1. Install `kc-server` to `/usr/local/bin`: the binary is static and runs on any Linux of its
+   architecture, from the release's `kc-server-VERSION-linux-ARCH.tar.gz` (checked against its
+   `SHA256SUMS`) or from the image (`docker create --name kc ghcr.io/kikkuroku/kikkuroku:0.1.0 &&
+   docker cp kc:/usr/local/bin/kc-server . && docker rm kc`); then `systemd/kikkuroku.toml` to
+   `/etc/kikkuroku/` (with your `public_url` and load balancers), and the units to
+   `/etc/systemd/system/`.
 2. Put the secrets into `/etc/kikkuroku/credentials/` (owned by root, mode 0600):
    `database-url` and `key-encryption-key` (`openssl rand -base64 32`).
 3. For the first start, write the bootstrap admin into `/etc/kikkuroku/bootstrap.env` (owned by

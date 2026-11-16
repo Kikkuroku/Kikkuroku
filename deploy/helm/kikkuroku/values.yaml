@@ -1,7 +1,7 @@
 # Values of the kikkuroku chart. The server's own settings go under `config`.
 
 image:
-  repository: registry.example.com/kikkuroku
+  repository: ghcr.io/kikkuroku/kikkuroku
   # Defaults to the chart's appVersion.
   tag: ""
   # Pins the image (sha256:...); takes precedence over the tag.

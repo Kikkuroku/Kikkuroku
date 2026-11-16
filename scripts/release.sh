@@ -1,10 +1,11 @@
 #!/bin/sh
 # Builds a release of Kikkuroku from the checked-out commit and publishes it: the checks, the
-# gate, static binaries, the image, the Helm chart, the OpenAPI documents and JSON Schemas,
-# checksums, the tag and the GitHub release. The steps around it: docs/releasing.md.
+# gate, static binaries, the image and the Helm chart (to ghcr.io/kikkuroku, or
+# RELEASE_REGISTRY), the OpenAPI documents and JSON Schemas, checksums, the tag and the GitHub
+# release. The steps around it: docs/releasing.md.
 #
 #   scripts/release.sh --dry-run 0.1.0     # builds into dist/release/, publishes nothing
-#   RELEASE_REGISTRY=registry.example.com scripts/release.sh 0.1.0
+#   scripts/release.sh 0.1.0
 set -eu
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo"
@@ -23,8 +24,8 @@ version="${1:-}"
 echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' ||
 	fail "usage: scripts/release.sh [--dry-run] MAJOR.MINOR.PATCH"
 tag="v$version"
-registry="${RELEASE_REGISTRY:-}"
-placeholder="registry.example.com/kikkuroku"
+published="ghcr.io/kikkuroku"
+registry="${RELEASE_REGISTRY:-$published}"
 chart="deploy/helm/kikkuroku"
 out="$repo/dist/release"
 work="$out/work"
@@ -53,7 +54,7 @@ for tool in cargo docker helm jq sha256sum; do
 done
 cargo deny --version >/dev/null 2>&1 || fail "cargo-deny is missing"
 $dry_run || command -v gh >/dev/null || fail "gh is missing"
-if [ -n "$registry" ] && [ "$(docker buildx inspect | sed -n 's/^Driver: *//p')" = docker ]; then
+if [ "$(docker buildx inspect | sed -n 's/^Driver: *//p')" = docker ]; then
 	fail "the buildx builder cannot build both architectures; docs/releasing.md"
 fi
 escaped="$(echo "$version" | sed 's/\./\\./g')"
@@ -77,6 +78,7 @@ aarch64 | arm64) host=arm64 ;;
 *) fail "no release binary runs on $(uname -m)" ;;
 esac
 commit="$(git rev-parse HEAD)"
+chart_version="$(sed -n 's/^version: //p' "$chart/Chart.yaml")"
 epoch="$(git log -1 --format=%ct "$commit")"
 
 echo "== gate"
@@ -118,11 +120,11 @@ document schema >"$out/realm-document-schema.json"
 
 echo "== chart"
 git archive --format=tar "$commit" "$chart" | tar -x -C "$work"
-if [ -n "$registry" ]; then
+if [ "$registry" != "$published" ]; then
 	values="$work/$chart/values.yaml"
-	sed -i "s|^  repository: $placeholder\$|  repository: $registry/kikkuroku|" "$values"
+	sed -i "s|^  repository: $published/kikkuroku\$|  repository: $registry/kikkuroku|" "$values"
 	grep -q "^  repository: $registry/kikkuroku\$" "$values" ||
-		fail "$chart/values.yaml has no image repository $placeholder to replace"
+		fail "$chart/values.yaml has no image repository $published/kikkuroku to replace"
 fi
 helm lint --quiet "$work/$chart"
 helm package --destination "$out" "$work/$chart"
@@ -142,25 +144,23 @@ git show "$commit:CHANGELOG.md" |
 		{ sub(/^ +/, ""); pending = pending == "" ? $0 : pending " " $0 }
 		END { flush() }' >"$out/notes.md"
 
-if [ -n "$registry" ]; then
-	image="$registry/kikkuroku:$version"
-	echo "== image $image"
-	if $dry_run; then output=type=cacheonly; else output=type=image,push=true; fi
-	build --platform linux/amd64,linux/arm64 --sbom=true --provenance=mode=max \
-		--tag "$image" --metadata-file "$work/image.json" --output "$output"
-	if ! $dry_run; then
-		digest="$(jq -r '."containerimage.digest"' "$work/image.json")"
-		printf '\n### Image\n\n`%s@%s`\n' "$image" "$digest" >>"$out/notes.md"
-	fi
-else
-	echo "== no image: RELEASE_REGISTRY is not set"
-fi
+image="$registry/kikkuroku:$version"
+echo "== image $image"
+if $dry_run; then output=type=cacheonly; else output=type=image,push=true; fi
+build --platform linux/amd64,linux/arm64 --sbom=true --provenance=mode=max \
+	--tag "$image" --metadata-file "$work/image.json" --output "$output"
 
 if $dry_run; then
 	rm -rf "$work"
 	echo "== dry run done: $commit built into dist/release/, nothing tagged or published"
 	exit 0
 fi
+
+echo "== chart oci://$registry/charts/kikkuroku"
+helm push "$out/kikkuroku-$chart_version.tgz" "oci://$registry/charts"
+digest="$(jq -r '."containerimage.digest"' "$work/image.json")"
+printf '\n### Image and chart\n\n- `%s@%s`\n- `helm install kikkuroku oci://%s/charts/kikkuroku --version %s`\n' \
+	"$image" "$digest" "$registry" "$chart_version" >>"$out/notes.md"
 
 echo "== $tag"
 # Links into the repository point at the tag's files, as the notes live outside it.

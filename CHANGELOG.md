@@ -60,7 +60,8 @@ in Rust on tokio, with tenants above realms.
 ### Artifacts
 
 - `kc-server` as a static binary for Linux on amd64 and arm64, with `SHA256SUMS`.
-- The container image for both architectures, with an SBOM and provenance attached.
-- The Helm chart `kikkuroku-0.1.0.tgz`.
+- The container image `ghcr.io/kikkuroku/kikkuroku:0.1.0` for both architectures, with an SBOM
+  and provenance attached.
+- The Helm chart `kikkuroku-0.1.0.tgz`, also at `oci://ghcr.io/kikkuroku/charts/kikkuroku`.
 - The OpenAPI documents of the admin and the account API, and the JSON Schemas of the
   configuration and of realm documents.
