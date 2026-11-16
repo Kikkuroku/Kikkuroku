@@ -10,7 +10,9 @@
 #
 # Every architecture is cross-compiled for musl on the build platform, with zig as the C
 # compiler and linker. FEATURES selects the server's features: postgres and wasm (the default),
-# otel, keycloak-compat. The in-memory development storage (memory) stays out of images.
+# otel, keycloak-compat. The in-memory development storage (memory) stays out of images. JOBS
+# limits cargo's parallel jobs. The target `binary` holds the binary alone, for
+# `--output type=local`.
 
 ARG RUST_IMAGE=rust:1.99.1-slim-trixie@sha256:b8e062b1c3a80183df83d9ba187cadd2b5ab84bc78d453dbfeb2fccd5f982247
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian13:nonroot@sha256:18f4cc26c9ffa7f20a359298be7deadac5c607c8e03a02b8119f1a5fc2f82c99
@@ -50,15 +52,19 @@ ENV RUST_TARGET=aarch64-unknown-linux-musl
 FROM toolchain-${TARGETARCH} AS build
 ARG TARGETARCH
 ARG FEATURES="postgres wasm"
+ARG JOBS
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry,id=kikkuroku-cargo-registry-${TARGETARCH},sharing=locked \
     --mount=type=cache,target=/root/.cache,id=kikkuroku-zig-cache-${TARGETARCH},sharing=locked \
     --mount=type=cache,target=/src/target,id=kikkuroku-musl-target-${TARGETARCH},sharing=locked \
     ulimit -n "$(ulimit -H -n)" \
-    && cargo auditable zigbuild --locked --release --target "${RUST_TARGET}" \
+    && cargo auditable zigbuild --locked --release --target "${RUST_TARGET}" ${JOBS:+--jobs "${JOBS}"} \
         --package kc-server --no-default-features --features "${FEATURES}" \
     && install -D "target/${RUST_TARGET}/release/kc-server" /out/kc-server
+
+FROM scratch AS binary
+COPY --from=build /out/kc-server /kc-server
 
 FROM ${RUNTIME_IMAGE}
 ARG VERSION=0.1.0

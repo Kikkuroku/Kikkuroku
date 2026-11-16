@@ -624,6 +624,9 @@ token (Swagger UI's "Authorize"), which the page keeps only while it is open, ne
 browser's storage. Every answer of the admin and account APIs carries `Cache-Control: no-store`
 unless it names its own caching.
 
+`kc-server openapi admin` (and `openapi account`) prints the same document without `servers`,
+which is how releases carry it (`docs/releasing.md`).
+
 - The document is built from the same table as the router: every route is registered with its
   summary, query types, body type and responses, so routes and document cannot drift apart.
   Paths keep the router's captures (`{*path}` becomes `{path}`); captures holding ids are

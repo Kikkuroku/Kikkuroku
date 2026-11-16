@@ -11,7 +11,13 @@ export const root = path.resolve(process.cwd(), '..');
 
 /** Pages of `docs/` that only the project's own builds show: its security assessment and its
  * engineering notes. */
-export const internalPages = ['threat-model', 'security-checklist', 'supply-chain', 'testing'];
+export const internalPages = [
+	'threat-model',
+	'security-checklist',
+	'supply-chain',
+	'testing',
+	'releasing',
+];
 
 /** The pages this build leaves out: the internal ones when it is public (`SITE_PUBLIC=true`). */
 export const hiddenPages = process.env.SITE_PUBLIC === 'true' ? internalPages : [];

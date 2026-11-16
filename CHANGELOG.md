@@ -1,0 +1,66 @@
+# Changelog
+
+What changed in each release of Kikkuroku, newest first. Before 1.0, a minor release may break
+a surface; each such change is listed under **Breaking** with what to do about it. What counts
+as a surface and what breaks one: [docs/stability.md](docs/stability.md).
+
+## 0.1.0 - 2026-11-16
+
+The first release: an identity and access management server with Keycloak's concepts, rewritten
+in Rust on tokio, with tenants above realms.
+
+### What it does
+
+- **OpenID Connect and OAuth 2.1:** authorization code with PKCE, client credentials, refresh
+  tokens, the device grant, CIBA, token exchange, JWT bearer assertions and resource
+  indicators; PAR, JAR, JARM, DPoP and mTLS-bound tokens; discovery, JWKS, userinfo,
+  introspection, revocation and logout.
+- **Clients that register themselves:** dynamic client registration, client policies and the
+  FAPI 2.0 security profile.
+- **SAML 2.0:** Kikkuroku as the identity provider of SAML service providers, and SAML
+  identity providers to broker.
+- **Signing in:**
+  - login flows built from steps and conditions, with passwords, one-time codes, passkeys and
+    WebAuthn, recovery codes and step-up;
+  - registration, e-mail verification, password reset and required actions;
+  - login pages themed per realm and per organization, in the users' languages.
+- **Users from elsewhere:** brokering through OpenID Connect, OAuth 2.0 and SAML providers;
+  LDAP and Active Directory federation, with group memberships translated by table and pattern.
+- **Tenants and organizations:** tenants above realms, isolated by PostgreSQL row-level
+  security, with request rates and quotas per tenant; organizations inside a realm for B2B.
+- **Authorization Services** for clients acting as resource servers, without user-managed
+  access (UMA).
+- **APIs:**
+  - the admin API `/admin/v1` and the account API `/account/v1`, described by OpenAPI 3.1
+    (`kc-server openapi`);
+  - realm and tenant documents to export, import and keep in git (`kc-server export`,
+    `import`, `schema`).
+- **Extensions:** WebAssembly components written in Rust, JavaScript, Scala or any language
+  with component tooling, run sandboxed with memory, time and network limits.
+- **Operations:**
+  - stateless instances behind a load balancer, with rolling upgrades;
+  - Prometheus metrics and OpenTelemetry traces;
+  - secrets sealed at rest with key files, Vault or OpenBao, AWS KMS, Google Cloud KMS or
+    Azure Key Vault;
+  - a container image, a Helm chart and systemd units (`deploy/`).
+- **Coming from Keycloak:** an optional compatibility profile (the `keycloak-compat` feature)
+  with Keycloak's admin REST API, the import of Keycloak realm exports and Keycloak-shaped
+  tokens per client. What differs from Keycloak, stage by stage:
+  [docs/migration](docs/migration/README.md).
+
+### Known limitations
+
+- No external security review has been done yet.
+- The OpenID conformance suite has not been run against this release, and no profile is
+  certified.
+- There is no admin console: realms are managed through the admin API, the `kc-server`
+  commands and documents.
+- Keycloak's deprecated and legacy features are not ported, nor is user-managed access (UMA).
+
+### Artifacts
+
+- `kc-server` as a static binary for Linux on amd64 and arm64, with `SHA256SUMS`.
+- The container image for both architectures, with an SBOM and provenance attached.
+- The Helm chart `kikkuroku-0.1.0.tgz`.
+- The OpenAPI documents of the admin and the account API, and the JSON Schemas of the
+  configuration and of realm documents.

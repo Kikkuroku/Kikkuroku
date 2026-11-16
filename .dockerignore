@@ -1,0 +1,12 @@
+# Kept out of the image build's context: what a checkout gathers besides the sources.
+.git
+.reference
+.claude
+.idea
+.vscode
+.playwright-mcp
+dist
+target
+**/target
+**/node_modules
+site/dist

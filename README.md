@@ -33,7 +33,7 @@ above realms so one installation serves many customers, each isolated down to th
 ## Status
 
 Kikkuroku is at **0.x**: the features above work and are tested, but a minor release may still
-change a surface (each such change is in the changelog with what to do), and no external
+change a surface (each such change is in the [changelog](CHANGELOG.md) with what to do), and no external
 security review has been done yet. What stays stable and when: [docs/stability.md](docs/stability.md).
 
 ## Try it
@@ -96,6 +96,7 @@ configuration:
 | `migrate` | apply the schema migrations alone, for instances started with `storage.migrations = "verify"` |
 | `export`, `import` | realm and tenant documents in JSON or YAML, with `--dry-run` and import strategies |
 | `schema`, `config-schema` | the JSON Schema of the documents, and of the configuration |
+| `openapi` | the OpenAPI document of the admin or the account API |
 | `rekey` | seal secrets stored in the open and move data keys onto a new key encryption key |
 | `theme` | list the built-in theme's files, or copy some into the operator's theme directory to change them |
 
@@ -108,7 +109,9 @@ configuration:
 | `deploy/` | the container image, the Helm chart, systemd units |
 | `docs/`, `site/` | the guides, and the documentation site built from them |
 | `fuzz/`, `load/` | fuzz targets, and load tests against Kikkuroku and Keycloak |
+| `scripts/` | the release script: [docs/releasing.md](docs/releasing.md) |
 | [ROADMAP.md](ROADMAP.md) | what is done and what comes next, milestone by milestone |
+| [CHANGELOG.md](CHANGELOG.md) | what changed in each release |
 
 ## Development
 

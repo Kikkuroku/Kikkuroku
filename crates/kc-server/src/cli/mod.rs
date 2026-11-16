@@ -1,8 +1,9 @@
-//! The server's command line: serve, import, export, schema, config-schema, migrate, rekey. The stock binary
-//! runs it without extensions; servers with compiled-in extensions run [`main`] from their own
-//! binary.
+//! The server's command line: serve, import, export, schema, config-schema, openapi, migrate,
+//! rekey, theme. The stock binary runs it without extensions; servers with compiled-in extensions
+//! run [`main`] from their own binary.
 
 mod migrate;
+mod openapi;
 mod rekey;
 mod serve;
 mod theme;
@@ -21,6 +22,7 @@ use tokio::io::AsyncWriteExt;
 use tracing_appender::non_blocking::NonBlocking;
 
 use self::migrate::migrate;
+use self::openapi::{OpenapiArgs, openapi};
 use self::rekey::{RekeyArgs, rekey};
 use self::serve::serve;
 use self::theme::{ThemeArgs, theme};
@@ -55,6 +57,8 @@ enum Command {
     Schema,
     /// Print the JSON Schema of this configuration, every setting with its default.
     ConfigSchema,
+    /// Print the OpenAPI document of the admin or the account API.
+    Openapi(OpenapiArgs),
     /// Wrap the stored data keys with the current key encryption key and seal every stored
     /// secret with its tenant's newest data key.
     Rekey(RekeyArgs),
@@ -77,6 +81,7 @@ pub fn main(extensions: &[Box<dyn Extension>]) -> ExitCode {
                 | Command::Export(_)
                 | Command::Schema
                 | Command::ConfigSchema
+                | Command::Openapi(_)
                 | Command::Rekey(_)
                 | Command::Migrate
                 | Command::Theme(_) => tracing_appender::non_blocking(io::stderr()),
@@ -172,6 +177,7 @@ async fn run_command(
         Command::Export(args) => Box::pin(export(config, args)).await,
         Command::Schema => print(&document_schema()).await,
         Command::ConfigSchema => print(&crate::config::schema()?).await,
+        Command::Openapi(args) => openapi(args).await,
         Command::Rekey(args) => rekey(config, args).await,
         Command::Migrate => migrate(config).await,
         Command::Theme(args) => theme(&config, args).await,

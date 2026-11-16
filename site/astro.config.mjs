@@ -102,7 +102,7 @@ export default defineConfig({
 				},
 				{ label: 'Applications', items: ['migrating-applications'] },
 				{ label: 'Security', items: ['security-checklist', 'threat-model', 'supply-chain'] },
-				{ label: 'Project', items: ['stability', 'testing'] },
+				{ label: 'Project', items: ['stability', 'testing', 'releasing'] },
 				{
 					label: 'Differences to Keycloak',
 					collapsed: true,

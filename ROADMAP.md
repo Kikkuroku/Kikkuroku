@@ -949,8 +949,10 @@ Needs: everything planned for 1.0.
 - [x] Stability policy: semver for `/v1` APIs, configuration and the export format
       *(`docs/stability.md`: every surface with what breaks it, rolling and skipping upgrades,
       the WIT package and the compatibility profile)*
-- [ ] Release automation: changelog, tagged binaries and images, the admin API's OpenAPI
-      document as a release asset
+- [x] Release automation: changelog, tagged binaries and images, the admin API's OpenAPI
+      document as a release asset *(`scripts/release.sh`, run by hand until CI: the gate, static
+      binaries and the image from one build of the commit, the chart, the OpenAPI documents and
+      JSON Schemas, checksums, the tag and the GitHub release; `docs/releasing.md`)*
 - [ ] OpenID certification of the passing profiles
 - [x] Server guarantees: no 3xx on token, userinfo, JWKS, admin and extension endpoints; NUL and
       other hostile input rejected in validated newtypes; JWKS keeps passive keys during rotation;
