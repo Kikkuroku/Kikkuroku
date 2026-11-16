@@ -987,6 +987,8 @@ configuration asks for them (<code dir="auto">[admin]</code> in <code dir="auto"
 token (Swagger UI’s “Authorize”), which the page keeps only while it is open, never in the
 browser’s storage. Every answer of the admin and account APIs carries <code dir="auto">Cache-Control: no-store</code>
 unless it names its own caching.</p>
+<p><code dir="auto">kc-server openapi admin</code> (and <code dir="auto">openapi account</code>) prints the same document without <code dir="auto">servers</code>,
+which is how releases carry it (<code dir="auto">docs/releasing.md</code>).</p>
 <ul>
 <li>The document is built from the same table as the router: every route is registered with its
 summary, query types, body type and responses, so routes and document cannot drift apart.
