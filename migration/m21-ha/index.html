@@ -73,7 +73,7 @@
 	StarlightThemeProvider.updatePickers();
 </script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#instances-and-the-storage" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Instances and the storage</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#periodic-jobs" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Periodic jobs</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#database-outages" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Database outages</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#client-addresses-behind-proxies" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Client addresses behind proxies</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#health-and-probes" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Health and probes</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#instances-that-stop" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Instances that stop</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#several-sites" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Several sites</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#request-rates-per-tenant" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Request rates per tenant</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#quotas-per-tenant" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Quotas per tenant</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#upgrades-without-downtime" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Upgrades without downtime</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#deployment" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Deployment</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#load-tests" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Load tests</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#first-measurements" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">First measurements</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#fixes" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Fixes</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#against-keycloak" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Against Keycloak</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#closing-the-gap" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Closing the gap</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#session-storage" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Session storage</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#instances-and-the-storage" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Instances and the storage</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#periodic-jobs" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Periodic jobs</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#database-outages" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Database outages</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#client-addresses-behind-proxies" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Client addresses behind proxies</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#health-and-probes" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Health and probes</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#instances-that-stop" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Instances that stop</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#several-sites" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Several sites</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#request-rates-per-tenant" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Request rates per tenant</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#quotas-per-tenant" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Quotas per tenant</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#upgrades-without-downtime" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Upgrades without downtime</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#deployment" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Deployment</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#load-tests" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Load tests</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#first-measurements" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">First measurements</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#fixes" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Fixes</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#against-keycloak" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Against Keycloak</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#closing-the-gap" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Closing the gap</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#session-storage" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Session storage</span></a></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">M21 - several instances (performance and high availability)</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><p>Keycloak clusters its instances: Infinispan holds sessions, caches and work items, replicated
 or distributed between the nodes (JGroups discovery), and multi-site setups add an external
-Infinispan per site. keycloak-rs instances are stateless: everything durable lives in the
+Infinispan per site. Kikkuroku instances are stateless: everything durable lives in the
 storage (PostgreSQL), every instance answers every request, and the instances only tell each
 other which cached data (configuration, users, revocations) is outdated. Scaling out is adding instances behind a load
 balancer; there is no cluster membership, no session affinity and no data held by an
@@ -82,7 +82,7 @@ instance alone.</p>
 <thead>
 <tr>
 <th>Keycloak</th>
-<th>keycloak-rs</th>
+<th>Kikkuroku</th>
 </tr>
 </thead>
 <tbody>
@@ -189,7 +189,7 @@ connection, which the pool would have to keep out of rotation for the job’s li
 transaction-mode connection poolers (PgBouncer) do not keep session state at all. A row works
 with any backend, is covered by the storage contract and is visible in the database.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="database-outages">Database outages</h2><a class="sl-anchor-link" href="#database-outages"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Database outages”</span></a></div>
-<p>Keycloak relies on its JDBC pool (Agroal) and Infinispan here. In keycloak-rs every layer
+<p>Keycloak relies on its JDBC pool (Agroal) and Infinispan here. In Kikkuroku every layer
 answers a database that cannot do the work now the same way: the work fails as <code dir="auto">ErrorKind::Unavailable</code>, which is retryable, and nothing in
 the instance needs a restart afterwards.</p>
 <table>
@@ -249,7 +249,7 @@ pooling for it, or point the instances at PostgreSQL directly.</p>
 <thead>
 <tr>
 <th>Keycloak</th>
-<th>keycloak-rs</th>
+<th>Kikkuroku</th>
 </tr>
 </thead>
 <tbody>
@@ -385,7 +385,7 @@ waits up to five polling intervals for the other clusters to consume the message
 that lost its database connection clears its caches, and cached realm data expires after an
 hour. It requires a commit latency below 10 ms (5 ms suggested) and clocks within 10 s.</li>
 </ul>
-<p>keycloak-rs instances keep nothing a site would have to replicate, so several sites are one
+<p>Kikkuroku instances keep nothing a site would have to replicate, so several sites are one
 deployment spread over them: instances in every site, behind a load balancer that routes by
 their readiness, and one PostgreSQL primary with a synchronous standby in another site.</p>
 <ul>
@@ -678,18 +678,18 @@ users and revocations were not cached yet, transactions opened on <code dir="aut
 were measured with 26.8.1) in a container: one realm per
 tenant with the same clients, service accounts and users, imported with <code dir="auto">--import-realm</code>, on the
 same PostgreSQL and host, after a 60-second warm-up of the JIT. Keycloak signs users in through
-its login form (the page, the credentials, the redirect with the code), keycloak-rs through the
+its login form (the page, the credentials, the redirect with the code), Kikkuroku through the
 headless API; the client keeps no cookies, so every Keycloak login checks the password.</p>
-<p>Each scenario alone, 50 users, requests per second (keycloak-rs with its default pool of 10
+<p>Each scenario alone, 50 users, requests per second (Kikkuroku with its default pool of 10
 connections and with 50; Keycloak’s default is 100):</p>
 <table>
 <thead>
 <tr>
 <th>scenario</th>
 <th>Keycloak</th>
-<th>keycloak-rs, pool 10</th>
-<th>keycloak-rs, pool 50</th>
-<th>statements per request, Keycloak / keycloak-rs</th>
+<th>Kikkuroku, pool 10</th>
+<th>Kikkuroku, pool 50</th>
+<th>statements per request, Keycloak / Kikkuroku</th>
 </tr>
 </thead>
 <tbody>
@@ -737,14 +737,14 @@ connections and with 50; Keycloak’s default is 100):</p>
 </tr>
 </tbody>
 </table>
-<p>The mixed workload: Keycloak about 2,900-3,000 requests per second, keycloak-rs 2,200 with 50
+<p>The mixed workload: Keycloak about 2,900-3,000 requests per second, Kikkuroku 2,200 with 50
 connections and 1,700 with 10, with either tenant mix and no failures.</p>
 <ul>
 <li>Keycloak caches users, their role and group mappings and revoked tokens in Infinispan besides
 the configuration, and goes to the database only for what it misses there: PostgreSQL spends
-0.03-0.6 ms of CPU per request for it, 1-3.5 ms for keycloak-rs, which reads users, mappings
+0.03-0.6 ms of CPU per request for it, 1-3.5 ms for Kikkuroku, which reads users, mappings
 and revocations on every request and binds each transaction to its tenant.</li>
-<li>keycloak-rs spends less CPU of its own: client credentials 2.2 against 3.3 ms, UMA decisions
+<li>Kikkuroku spends less CPU of its own: client credentials 2.2 against 3.3 ms, UMA decisions
 1.4 against 3.7 ms, refresh 4.0 against 5.9 ms, a login request 18 against 25 ms; the p95 of
 the password step under the mixed workload is 87 against 167 ms.</li>
 <li>A request holds its transaction from the first to the last step, so the pool bounds the
@@ -752,7 +752,7 @@ requests in flight: with 50 concurrent users, 50 connections serve 6-27 % more p
 and 30 % more mixed than the default 10.</li>
 </ul>
 <div class="sl-heading-wrapper level-h3"><h3 id="closing-the-gap">Closing the gap</h3><a class="sl-anchor-link" href="#closing-the-gap"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Closing the gap”</span></a></div>
-<p>What Keycloak skipped and keycloak-rs did on every request:</p>
+<p>What Keycloak skipped and Kikkuroku did on every request:</p>
 <ul>
 <li><strong>Transactions open on their first miss.</strong> <code dir="auto">Store::begin</code> and <code dir="auto">begin_system</code> take no connection;
 the PostgreSQL backend opens the transaction (and binds it to its tenant) when the first
@@ -782,8 +782,8 @@ Keycloak’s <code dir="auto">IDX_*</code> do; client sessions have dependency s
 <tr>
 <th>scenario</th>
 <th>Keycloak 26.8.1</th>
-<th>keycloak-rs</th>
-<th>statements per request, Keycloak / keycloak-rs</th>
+<th>Kikkuroku</th>
+<th>statements per request, Keycloak / Kikkuroku</th>
 </tr>
 </thead>
 <tbody>

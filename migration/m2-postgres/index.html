@@ -77,7 +77,7 @@
 <thead>
 <tr>
 <th>Keycloak</th>
-<th>keycloak-rs</th>
+<th>Kikkuroku</th>
 </tr>
 </thead>
 <tbody>
@@ -135,7 +135,7 @@ holder’s, and returns a row when it did; a concurrent taker fails with a seria
 (<code dir="auto">PgStore::with_encryption</code>, <a href="/Kikkuroku/migration/m3-crypto/#secrets-at-rest-m22">m3-crypto.md</a>).</li>
 <li><code dir="auto">PgStore::connect(url, &amp;PoolSettings)</code>: pool size, acquire, idle and lifetime timeouts, and
 per session <code dir="auto">statement_timeout</code>, <code dir="auto">lock_timeout</code>, <code dir="auto">idle_in_transaction_session_timeout</code>,
-server-side TCP keepalives and <code dir="auto">application_name = keycloak-rs</code>. A new connection that leads
+server-side TCP keepalives and <code dir="auto">application_name = kikkuroku</code>. A new connection that leads
 to a standby (<code dir="auto">pg_is_in_recovery()</code>) is closed, and the pool connects again. Connection-level
 failures (I/O, pool timeout, class 08, <code dir="auto">57P01</code>-<code dir="auto">57P03</code>, <code dir="auto">25006</code>, class 53, <code dir="auto">57014</code>) are
 <code dir="auto">Unavailable</code>; see <a href="/Kikkuroku/migration/m21-ha/#database-outages">m21-ha.md</a>.</li>
