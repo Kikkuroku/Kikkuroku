@@ -51,8 +51,8 @@ networks.
   (`health.interval_secs`) and never reach the database; `/health/live` fails only when that
   monitor stalls, `/health/ready` when this instance cannot serve (storage, draining, clock
   skew), not when one tenant has a problem. See `docs/migration/m21-ha.md` "Health and probes".
-- Command: `serve` by default; `migrate`, `import`, `export`, `rekey`, `schema`, `config-schema`
-  as arguments.
+- Command: `serve` by default; `migrate`, `import`, `export`, `rekey`, `schema`, `config-schema`,
+  `openapi` as arguments.
 - Runs with a read-only root file system and no capabilities.
 
 ## The database
