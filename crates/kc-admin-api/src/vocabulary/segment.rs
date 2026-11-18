@@ -74,6 +74,8 @@ pub const SERVER_INFO: &str = "server-info";
 pub const USAGE: &str = "usage";
 /// Below a realm: who calls and what they hold there.
 pub const ME: &str = "me";
+/// Below a realm: whether the caller may perform operations, without performing them.
+pub const PERMISSION_CHECKS: &str = "permission-checks";
 pub const IDENTITY_PROVIDERS: &str = "identity-providers";
 pub const MAPPERS: &str = "mappers";
 pub const FEDERATED_IDENTITIES: &str = "federated-identities";

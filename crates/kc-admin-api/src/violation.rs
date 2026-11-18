@@ -29,6 +29,8 @@ kc_model::violations! {
         ClientFlow = CLIENT_FLOW,
         WrongKind = WRONG_KIND,
         UnknownProvider = UNKNOWN_PROVIDER,
+        /// Permission checks name operations of the API addressing a realm.
+        UnknownOperation = UNKNOWN_OPERATION,
         FormAsStep = FORM_AS_STEP,
         ConditionOutside = CONDITION_OUTSIDE,
         FormActionOutside = FORM_ACTION_OUTSIDE,

@@ -14,7 +14,7 @@ mod identity;
 mod policy;
 pub mod protection;
 
-pub use self::admin::{AccessRequest, AdminPermissions, Applicable};
+pub use self::admin::{AccessRequest, AdminPermissions, Applicable, Covering, Explanation};
 pub use self::decision::{Decision, decide_by};
 pub use self::identity::Identity;
 pub use self::policy::{CompileError, CompileErrorKind, Policies, Policy};

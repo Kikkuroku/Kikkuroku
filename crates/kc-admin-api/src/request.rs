@@ -58,6 +58,7 @@ impl<P: Permission> Guard for AdminRequest<P> {
             [Target::Organization, ..] => Addressing::Organization,
             _ => Addressing::Realm,
         },
+        targets: P::TARGETS,
     };
 }
 
@@ -66,6 +67,7 @@ impl<P: Permission> Guard for TenantRequest<P, Tenant> {
     const REQUIREMENT: Requirement = Requirement {
         actions: P::ACTIONS,
         addressing: Addressing::Tenant,
+        targets: P::TARGETS,
     };
 }
 
@@ -74,6 +76,7 @@ impl<P: Permission> Guard for TenantRequest<P, Installation> {
     const REQUIREMENT: Requirement = Requirement {
         actions: P::ACTIONS,
         addressing: Addressing::Installation,
+        targets: P::TARGETS,
     };
 }
 
@@ -93,7 +96,8 @@ pub(crate) enum Target {
 }
 
 impl Target {
-    fn resolve(
+    /// The target within `scope` that `params`, the path's captures, name.
+    pub(crate) fn resolve(
         self,
         scope: AdminTarget,
         params: &BTreeMap<String, String>,
@@ -146,6 +150,10 @@ permissions! {
         AdminAction::Manage(AdminArea::Users)
     ];
     ViewOrganizations => [AdminAction::View(AdminArea::Organizations)];
+    EvaluateAdminPermissions => [
+        AdminAction::View(AdminArea::Realm),
+        AdminAction::View(AdminArea::Users)
+    ];
     ViewIdentityProviders => [AdminAction::View(AdminArea::IdentityProviders)];
     ManageIdentityProviders => [AdminAction::Manage(AdminArea::IdentityProviders)];
     ManageOrganizations => [AdminAction::Manage(AdminArea::Organizations)];
@@ -315,7 +323,7 @@ struct Authorized<S> {
 
 /// Fails unless `actor` may perform every one of `actions` on every one of `targets`, guards
 /// included; answers what allowed it.
-async fn allowed(
+pub(crate) async fn allowed(
     state: &AdminState,
     tx: &dyn TenantTransaction,
     actor: &AdminActor,

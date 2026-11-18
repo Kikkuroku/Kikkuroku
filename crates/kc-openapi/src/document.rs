@@ -80,7 +80,7 @@ fn with_operation(
 }
 
 /// The route path as OpenAPI writes it: `{*path}` becomes `{path}`.
-fn document_path(path: &str) -> String {
+pub fn document_path(path: &str) -> String {
     path.replace(path::REST_OPEN, path::OPEN)
 }
 

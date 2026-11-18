@@ -212,6 +212,8 @@ pub mod entity_tag {
 
 pub mod separator {
     pub const PATH: &str = "/";
+    /// Between an operation's method and path, as `PUT /admin/v1/realms/{realm}`.
+    pub const OPERATION: &str = " ";
     /// Between an attribute's name and value in the `q` filter of user listings.
     pub const ATTRIBUTE: char = ':';
     /// Between the names a message lists.

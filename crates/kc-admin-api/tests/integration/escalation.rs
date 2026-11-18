@@ -272,3 +272,43 @@ async fn imports_into_existing_realms_need_realm_admins() {
         .await;
     assert_eq!(imported.status, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn permission_checks_report_the_guards_refusals() {
+    let fixture = Fixture::new().await;
+    let boss = fixture.create("/users", json!({"username": BOSS})).await;
+    let jane = fixture.create("/users", json!({"username": JANE})).await;
+    let (granted, _) = fixture
+        .put(
+            &fixture.realm_admin,
+            &format!("/users/{boss}/role-mappings/{}", fixture.realm_admin_role),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(granted, StatusCode::NO_CONTENT);
+    let update = |user: &str| json!({"operation": "PUT /admin/v1/realms/{realm}/users/{user}", "target": {"user": user}});
+    let checked = fixture
+        .harness
+        .post(
+            &admin_path("/permission-checks"),
+            &fixture.manager,
+            json!([update(&jane), update(&boss)]),
+        )
+        .await;
+    assert_eq!(checked.status, StatusCode::OK, "{}", checked.body);
+    assert_eq!(
+        checked.body,
+        json!([
+            {"allowed": true},
+            {"allowed": false, "status": 403, "kind": "forbidden", "code": SUPERIOR},
+        ])
+    );
+    let (status, code) = fixture
+        .put(
+            &fixture.manager,
+            &format!("/users/{boss}"),
+            json!({"username": BOSS, "firstName": "Big"}),
+        )
+        .await;
+    assert_eq!((status, code), (StatusCode::FORBIDDEN, json!(SUPERIOR)));
+}

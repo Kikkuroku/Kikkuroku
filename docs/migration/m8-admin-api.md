@@ -446,6 +446,30 @@ may view the group, and each page keeps the subgroups they may view (so it may h
 `max`). Keycloak's `impersonate` and `reset-password` accesses and the `Roles` grants are stored
 but not yet consulted.
 
+Two endpoints answer questions before anyone clicks (neither exists in Keycloak):
+
+- **`POST …/realms/{realm}/permission-checks`** (any token reaching the realm) takes up to 100
+  `{"operation": "PUT /admin/v1/realms/{realm}/users/{user}", "target": {"user": "…"}}` and
+  answers, in order, `{"allowed": true}` or the refusal the operation would give before
+  running: `status`, `kind` and `code` (`error-superior`, `error-admin-role-not-held`, …). The
+  operation is the method and the path as the OpenAPI document writes them, among the
+  operations addressing a realm or an organization; `target` holds the ids of the path's
+  captures, the realm being the addressed one. Each check runs the operation's own
+  authorization: roles or fine-grained permissions, role supervision, the guards on its target
+  and the step-up (401 when the session lacks it); a missing target is 404. What an operation
+  decides from its body (which role a grant hands out, a built-in client's `clientId`) only the
+  operation decides. An unknown operation is a field error at `[n].operation`
+  (`error-unknown-operation`).
+- **`POST …/realms/{realm}/permissions/evaluations`** (`view-realm` and `view-users`) takes
+  `{"admin": "<user>", "client"?: "<client>", "access": {"type": "user", "user": "…", "access":
+  "manage"}}` (also `group`, `client`, `role`, `organization`, with their accesses) and answers
+  what the realm's permissions decide for that administrator (`decision`, absent when none
+  applies), every permission covering the access at its most specific `level` with whether its
+  policies select the administrator (`applies`), whether it `decided`, and each policy's
+  decision, plus the administrator's `realm-management` roles, which allow operations by
+  themselves. Keycloak evaluates resource servers' permissions
+  (`clients/{client}/authorization/evaluations`, here too) but not its admin permissions.
+
 ## Subtree delegation
 
 A permission on `{"subtrees": [ids]}` delegates whole branches of the group tree: an admin

@@ -18,6 +18,7 @@ mod extract;
 pub mod invitation;
 mod negotiation;
 mod openapi;
+mod operations;
 mod paging;
 mod quota;
 pub mod representation;

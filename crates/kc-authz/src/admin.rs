@@ -251,5 +251,8 @@ fn user_levels(user: UserId, lineage: &[BTreeSet<GroupId>], access: UserAccess) 
         .collect()
 }
 
+mod explanation;
 #[cfg(test)]
 mod tests;
+
+pub use self::explanation::{Covering, Explanation};

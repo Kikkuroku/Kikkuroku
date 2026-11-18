@@ -1,3 +1,4 @@
+mod evaluation;
 mod permissions;
 mod refusals;
 
@@ -12,6 +13,11 @@ use crate::vocabulary::authz::{
     AGGREGATE, CLIENT_SCOPES, CLIENTS, GROUPS, ORGANIZATIONS, POLICIES, ROLES, RULE, USERS,
 };
 
+pub(crate) use self::evaluation::access_request;
+pub use self::evaluation::{
+    AdminEvaluationRepresentation, AdminEvaluationRequest, EvaluatedAccess,
+    EvaluatedPermissionRepresentation, EvaluatedPolicyRepresentation,
+};
 pub use self::permissions::AdminPermissionRepresentation;
 pub use self::refusals::aggregate_members;
 use self::refusals::{owner_refusal, rule_refusals};

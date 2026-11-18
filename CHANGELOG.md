@@ -17,6 +17,12 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   the issuer and reach, the `realm-management` roles, the organizations they administer, and
   the step-up with the session's authentication time
   ([m8](docs/migration/m8-admin-api.md#the-caller-get-me)).
+- **Permission checks:** `POST …/permission-checks` answers whether the caller may perform
+  operations of the API, and the refusal they would get, without performing them
+  ([m8](docs/migration/m8-admin-api.md#fine-grained-permissions-evaluation)).
+- **Explained admin permissions:** `POST …/permissions/evaluations` shows what the realm's
+  fine-grained admin permissions decide for one administrator and one entity, and which
+  permissions and policies decided it.
 - **Tenant usage:** `GET /t/{tenant}/admin/v1/usage` answers what a tenant holds against each
   quota, for its administrators and for operators
   ([m8](docs/migration/m8-admin-api.md#tenants-operators)).

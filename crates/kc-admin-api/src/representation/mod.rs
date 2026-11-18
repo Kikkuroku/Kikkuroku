@@ -24,6 +24,7 @@ mod localization;
 mod organization;
 mod organization_theme;
 mod password_check;
+mod permission_check;
 mod protocol_mapper;
 mod realm;
 mod required_action;
@@ -57,7 +58,12 @@ pub use self::authentication::{
     ProviderKindRepresentation, ProviderRepresentation, RequirementRepresentation,
     StepRepresentation, renumbered,
 };
-pub use self::authz::{AdminPermissionRepresentation, PolicyRepresentation, aggregate_members};
+pub(crate) use self::authz::access_request;
+pub use self::authz::{
+    AdminEvaluationRepresentation, AdminEvaluationRequest, AdminPermissionRepresentation,
+    EvaluatedAccess, EvaluatedPermissionRepresentation, EvaluatedPolicyRepresentation,
+    PolicyRepresentation, aggregate_members,
+};
 pub use self::caller::{
     AdministeredOrganizationRepresentation, CallerRepresentation, CallerStepUpRepresentation,
     CallerUserRepresentation, IssuerRepresentation, ReachRepresentation,
@@ -111,6 +117,7 @@ pub use self::organization_theme::OrganizationThemeRepresentation;
 pub use self::password_check::{
     PasswordCheck, PasswordPolicyCheck, PasswordVerdict, UncheckedRuleRepresentation,
 };
+pub use self::permission_check::{PermissionCheck, PermissionCheckResult};
 pub use self::protocol_mapper::{
     ClaimRepresentation, ClaimTypeRepresentation, MappingRepresentation,
     OrganizationDetailRepresentation, OrganizationFormatRepresentation,

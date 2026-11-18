@@ -7,7 +7,7 @@ pub(crate) use kc_openapi::{Doc, delete, get, post, put};
 use kc_media::MediaType;
 
 use crate::auth::{AdminAction, AdminRole};
-use crate::request::Addressing;
+use crate::request::{Addressing, Target};
 use crate::state::AdminState;
 use crate::vocabulary::openapi;
 
@@ -54,6 +54,8 @@ impl schemars::JsonSchema for Binary {
 pub(crate) struct Requirement {
     pub(crate) actions: &'static [AdminAction],
     pub(crate) addressing: Addressing,
+    /// What the actions are authorized on.
+    pub(crate) targets: &'static [Target],
 }
 
 impl kc_openapi::Requirement for Requirement {

@@ -18,6 +18,7 @@ use crate::auth::{AdminAuthorizer, PermissionAuthorizer};
 use crate::components::{NoRealmComponents, RealmComponents};
 use crate::error::AdminError;
 use crate::invitation::{InvitationDelivery, NoDelivery};
+use crate::operations::Operations;
 use crate::representation::ProviderCatalog;
 use crate::user_mail::{NoUserMail, UserMailDelivery};
 use crate::vocabulary::limit;
@@ -84,6 +85,7 @@ pub struct AdminState {
     document_limit: usize,
     providers: ProviderCatalog,
     scanner: Option<Arc<dyn MalwareScanner>>,
+    operations: Arc<Operations>,
 }
 
 impl AdminState {
@@ -112,6 +114,7 @@ impl AdminState {
             document_limit: limit::DOCUMENT_BYTES,
             providers: ProviderCatalog::default(),
             scanner: None,
+            operations: Arc::default(),
         }
     }
 
@@ -147,6 +150,18 @@ impl AdminState {
 
     pub(crate) fn components(&self) -> &dyn RealmComponents {
         self.components.as_ref()
+    }
+
+    /// Knows `operations`, the router's own, to check permissions for them.
+    pub(crate) fn with_operations(self, operations: Operations) -> Self {
+        Self {
+            operations: Arc::new(operations),
+            ..self
+        }
+    }
+
+    pub(crate) fn operations(&self) -> &Operations {
+        &self.operations
     }
 
     /// Takes realm and tenant documents of at most `document_limit` bytes.
