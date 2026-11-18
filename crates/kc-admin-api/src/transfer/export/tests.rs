@@ -60,6 +60,25 @@ fn a_new_realm_exports_as_its_settings_alone() {
 }
 
 #[test]
+fn the_admin_ui_clients_configured_uris_are_not_exported() {
+    let base = contents();
+    let admin = RealmBlueprint::administering(base.realm.clone(), kc_core::Administration::Tenant)
+        .with_admin_ui(&kc_core::AdminUi {
+            redirect_uris: BTreeSet::from([
+                url::Url::parse("https://admin.example.com/cb").unwrap()
+            ]),
+            ..kc_core::AdminUi::default()
+        });
+    let admin = Contents {
+        administration: kc_core::Administration::Tenant,
+        clients: admin.clients,
+        roles: admin.roles,
+        ..base
+    };
+    assert_eq!(exported(&admin), exported(&contents()));
+}
+
+#[test]
 fn changed_built_in_entities_are_exported() {
     let base = contents();
     let changed = |role: &Role| role.name.as_str() == "default-roles-shop";

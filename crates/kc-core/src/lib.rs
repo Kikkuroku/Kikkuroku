@@ -4,6 +4,7 @@
 )]
 
 mod admin_grants;
+mod admin_ui;
 pub mod authorization;
 pub mod blueprint;
 pub mod breached_passwords;
@@ -31,10 +32,11 @@ pub mod user_profile;
 mod vocabulary;
 
 pub use admin_grants::{admin_groups_among, admin_roles_among};
+pub use admin_ui::{AdminUiChange, configure_admin_ui};
 pub use authorization::{AuthorizationFacts, StoredFacts, lineage_of, may_delegate};
 pub use blueprint::{
-    Administration, RealmBlueprint, built_in_client, built_in_client_role, built_in_role,
-    built_in_scope, first_broker_login_flow,
+    AdminUi, Administration, RealmBlueprint, built_in_client, built_in_client_role, built_in_role,
+    built_in_scope, first_broker_login_flow, is_admin_ui,
 };
 pub use breached_passwords::{BreachSource, BreachedPasswords, NoBreachSource, breach_violation};
 pub use brute_force::{Factor, Verdict, after_success, counted_since, record_failure};

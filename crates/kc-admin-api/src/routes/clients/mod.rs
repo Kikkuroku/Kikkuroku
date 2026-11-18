@@ -3,6 +3,7 @@ mod entries;
 mod secrets;
 
 use axum::Json;
+use kc_core::is_admin_ui;
 use kc_model::vocabulary::admin_cli;
 use kc_model::{Client, ClientId, GrantType};
 use kc_saml::ServiceProvider;
@@ -123,7 +124,10 @@ pub(super) async fn find<P>(request: &AdminRequest<P>, id: ClientId) -> Result<C
         .ok_or_else(AdminError::not_found)
 }
 
-/// `realm-management` holds the admin roles and `admin-cli` lets administrators sign in.
+/// `realm-management` holds the admin roles, `admin-cli` and `admin-ui` let administrators sign
+/// in.
 pub(super) fn is_built_in(client: &Client) -> bool {
-    client.client_id == management_client_id() || client.client_id.as_str() == admin_cli::CLIENT_ID
+    client.client_id == management_client_id()
+        || client.client_id.as_str() == admin_cli::CLIENT_ID
+        || is_admin_ui(client)
 }

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use axum::Json;
 use axum::http::StatusCode;
-use kc_core::service_account;
+use kc_core::{is_admin_ui, service_account};
 use kc_crypto::generate_secret;
 use kc_model::validation::Refused;
 use kc_model::{AdminResource, Client, ClientId, GrantType, Quota, UserId};
@@ -94,6 +94,10 @@ pub(super) async fn update(
 ) -> Result<Versioned<ClientResponse>, AdminError> {
     let existing = find(&request, path.client).await?;
     precondition.check(&ClientRepresentation::from(&existing))?;
+    // The server's configuration sets the admin UI's client, the same in every admin realm.
+    if is_admin_ui(&existing) {
+        return Err(AdminError::conflict(&Refusal::BuiltIn));
+    }
     if is_built_in(&existing) {
         if body.client_id != existing.client_id {
             return Err(AdminError::conflict(&Refusal::BuiltIn));

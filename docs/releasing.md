@@ -14,7 +14,8 @@ the checked-out commit; what counts as a breaking change, and so which number go
    when the chart changes. Then `cargo update --workspace` so `Cargo.lock` follows.
 2. **The changelog:** a section `## MAJOR.MINOR.PATCH - YYYY-MM-DD` in `CHANGELOG.md`, dated the
    day of the release, with what changed and, under **Breaking**, what to do about each
-   breaking change. The section becomes the release notes.
+   breaking change: the section `## Unreleased` that changes add to along the way, renamed.
+   The section becomes the release notes.
 3. Both through a pull request, merged into `main`.
 
 ## The run

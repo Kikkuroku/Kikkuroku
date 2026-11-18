@@ -133,7 +133,7 @@ Tokens must be for the admin API, or they are invalid (401): their `aud` must co
 `admin-api`, and their client must be bound to the issuing realm's built-in `admin-api` scope
 when the request comes (as a default scope, or as an optional one the token was issued for).
 The scope adds the audience; it is no realm default, so applications never get it by default.
-`admin-cli` and the bootstrap admin client have it as a default scope, and automation clients
+`admin-cli`, `admin-ui` and the bootstrap admin client have it as a default scope, and automation clients
 get it when a realm admin binds the scope to them. The binding is checked by the scope's id on
 every request, so unbinding the scope cuts off tokens already issued, and neither renaming the
 scope nor another scope or mapper adding the audience reaches the API.
@@ -142,7 +142,7 @@ Only realm admins let clients reach the admin API, since every administrator who
 such a client hands it their admin roles: they bind the `admin-api` scope to a client (a binding
 kept by an update needs nobody), make it a realm default scope or allow it to dynamic
 registrations, change or delete the scope, and change the mappers and scope mappings of the
-scope and of the built-in clients (`admin-cli`, `realm-management`).
+scope and of the built-in clients (`admin-cli`, `admin-ui`, `realm-management`).
 
 Keycloak's admin REST API took any access token of the realm until 26.8.2, so an application
 holding an administrator's token (a full-scope client the administrator signed in to) could call
@@ -230,6 +230,29 @@ grant):
   browser, poll the token endpoint). Approving a device always shows a confirmation page, so a
   `verification_uri_complete` link opened in a signed-in browser never approves on its own
   (RFC 8628 section 5.4).
+- Browser admin UIs: the built-in public `admin-ui` client of every admin realm (the system
+  tenant's `master` and each tenant's `master`), with the authorization code grant and PKCE,
+  also through headless login (m7-browser-login.md) for the UI's own sign-in form. Its redirect
+  URIs come from the server's configuration, the same in every admin realm, and nobody changes
+  them through the API (409 `error-built-in` for any change of the client):
+
+  | Setting | Effect |
+  |---------|--------|
+  | `admin.ui.redirect_uris` (`KC_ADMIN__UI__REDIRECT_URIS='["https://admin.example.com/ds/prod/callback"]'`) | where the client sends authorization codes, compared exactly; their origins may call the admin API from browsers (CORS below). Unset, the client signs nobody in |
+  | `admin.ui.post_logout_redirect_uris` | where browsers may go after signing out of the admin UI |
+
+  Every start makes the client of each admin realm what the configuration says, and creates it
+  in admin realms from before it existed; a client with the `client_id` `admin-ui` that is not
+  the built-in one is left alone, with a warning. New tenants get the client as configured.
+  Exports leave it out, as the configuration, not the realm, holds its URIs.
+
+  **CORS:** for the origins of `admin.ui.redirect_uris` only, the admin API answers preflight
+  requests (`GET, POST, PUT, DELETE`; `Authorization`, `Content-Type`, `If-Match`) and lets the
+  answers be read, exposing `ETag`, `Location`, `Retry-After` and `WWW-Authenticate`. No
+  credentials mode: the API reads bearer tokens, never cookies. Other origins get no CORS
+  headers at all. The headless login endpoints answer preflights like the token endpoint, and
+  let the login's client's web origins read their answers. Keycloak's admin console is served
+  from the server's own origin and needs none of this.
 - Automation: `KC_BOOTSTRAP__ADMIN_CLIENT__CLIENT_ID` and `KC_BOOTSTRAP__ADMIN_CLIENT__SECRET`
   create a confidential client in the system tenant's `master` realm whose service account holds
   `realm-admin`; it uses the client credentials grant. The operator chooses this secret, so,
@@ -237,7 +260,7 @@ grant):
   configuration loads), and the built-in client ids are refused. Like the bootstrap administrator it is created once and never
   changed by later starts.
 
-Protected built-ins: the `realm-management` and `admin-cli` clients cannot be deleted or renamed, its roles and
+Protected built-ins: the `realm-management`, `admin-cli` and `admin-ui` clients cannot be deleted or renamed, `admin-ui` not changed at all, the roles of `realm-management` and
 the realm's default role cannot be deleted or renamed, service accounts are deleted only with
 their client and have no password.
 
@@ -268,7 +291,7 @@ than they hold (`kc_admin_api` module `escalation`, checked after authorization)
   would sign in as its linked users), any change to a provider that may grant admin roles,
   exporting with `secrets=true` (secrets and password hashes,
   from `…/document` and `…/document/users` alike),
-  and changing a built-in client (`admin-cli`, `realm-management`), whose redirect URIs could
+  and changing a built-in client (`admin-cli`, `realm-management`; `admin-ui` nobody changes), whose redirect URIs could
   send admins' codes elsewhere. A provider's trust a realm admin gave stays when lesser admins
   change the provider otherwise.
 - Organization admins remove only members whose admin roles they hold, and take away only

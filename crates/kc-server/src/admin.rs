@@ -7,6 +7,7 @@ use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use axum::response::Html;
 use axum::routing::{MethodRouter, get};
 use kc_admin_api::{AdminState, Tenancy};
+use kc_core::AdminUi;
 use kc_media::MediaType;
 use kc_model::{DomainName, RealmName, Tenant, TenantAddress, TenantName};
 use serde::Serialize;
@@ -28,6 +29,7 @@ struct ServerTenancy {
     public_url: PublicUrl,
     system_tenant: TenantName,
     admin_realm: RealmName,
+    admin_ui: AdminUi,
 }
 
 impl Tenancy for ServerTenancy {
@@ -55,6 +57,10 @@ impl Tenancy for ServerTenancy {
     fn admin_realm(&self) -> &RealmName {
         &self.admin_realm
     }
+
+    fn admin_ui(&self) -> AdminUi {
+        self.admin_ui.clone()
+    }
 }
 
 /// The tenancy `config` describes.
@@ -64,6 +70,7 @@ pub(crate) fn tenancy(config: &ServerConfig) -> impl Tenancy + 'static {
         public_url: config.http.public_url.clone(),
         system_tenant: config.tenancy.system_tenant.clone(),
         admin_realm: RealmName::from_builtin(MASTER_REALM),
+        admin_ui: config.admin.ui.admin_ui(),
     }
 }
 

@@ -10,14 +10,15 @@ use axum::Router;
 use chrono::Utc;
 use futures::future::OptionFuture;
 use kc_email::TrustAnchors;
-use kc_model::InstanceId;
+use kc_model::{InstanceId, RealmName};
 use kc_storage::Store;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use super::BoxError;
-use crate::bootstrap::bootstrap;
+use crate::admin_ui::configure_admin_uis;
+use crate::bootstrap::{MASTER_REALM, bootstrap};
 use crate::client_certificates::ClientCertificates;
 use crate::components::{self, RealmProviders, StoredShares};
 use crate::extension::{ExtensionError, Extensions};
@@ -25,7 +26,7 @@ use crate::health::{Draining, HealthMonitor};
 use crate::jobs::FollowsInvalidations;
 use crate::telemetry::{Metrics, PoolStatistics};
 use crate::theme::{self, ThemeCell};
-use crate::transfer;
+use crate::transfer::{self, ImportProviders};
 use crate::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_storage};
 
 mod job {
@@ -46,28 +47,41 @@ fn realm_components(
     components::realms(config, extensions, Arc::new(shares))
 }
 
+/// What one instance at a time does before serving: the system tenant, the startup import and
+/// the admin realms' `admin-ui` client.
+async fn prepare(
+    store: &dyn Store,
+    config: &ServerConfig,
+    providers: &ImportProviders,
+) -> Result<(), BoxError> {
+    bootstrap(
+        store,
+        &config.tenancy.system_tenant,
+        &config.bootstrap,
+        Utc::now(),
+    )
+    .await?;
+    transfer::import_directory(store, &config.import, providers, Utc::now()).await?;
+    configure_admin_uis(
+        store,
+        &RealmName::from_builtin(MASTER_REALM),
+        &config.admin.ui.admin_ui(),
+    )
+    .await?;
+    Ok(())
+}
+
 pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxError> {
     let metrics = Metrics::install()?;
     let storage = open_storage(&config.storage, config.cache).await?;
     let realm_components = realm_components(&config, &extensions, storage.store.clone())?;
     let instance = InstanceId::generate();
-    Box::pin(jobs::at_startup(storage.store.clone(), instance, async {
-        bootstrap(
-            storage.store.as_ref(),
-            &config.tenancy.system_tenant,
-            &config.bootstrap,
-            Utc::now(),
-        )
-        .await?;
-        transfer::import_directory(
-            storage.store.as_ref(),
-            &config.import,
-            &super::import_providers(&config, &realm_components, &extensions),
-            Utc::now(),
-        )
-        .await?;
-        Ok::<_, BoxError>(())
-    }))
+    let providers = super::import_providers(&config, &realm_components, &extensions);
+    Box::pin(jobs::at_startup(
+        storage.store.clone(),
+        instance,
+        prepare(storage.store.as_ref(), &config, &providers),
+    ))
     .await??;
     let metrics = metrics.sampling(&storage);
     let theme = Arc::new(theme::initial(&config.theme).await?);

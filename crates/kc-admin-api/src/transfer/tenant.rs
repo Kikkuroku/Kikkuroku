@@ -140,7 +140,8 @@ pub async fn import_tenant(
         realm: RealmBlueprint::administering(
             admin,
             tenancy.administration(&tenant.name, admin_name),
-        ),
+        )
+        .with_admin_ui(&tenancy.admin_ui()),
         admin: None,
         tenant,
     };

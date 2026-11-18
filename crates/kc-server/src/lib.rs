@@ -5,6 +5,7 @@
 
 mod account;
 mod admin;
+pub mod admin_ui;
 mod answer_headers;
 mod authentication_channel;
 mod backchannel;
@@ -312,13 +313,13 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
         )
         .route(
             &protocol(paths::oidc::HEADLESS_START),
-            post(login::headless_start),
+            post(login::headless_start).options(cors::preflight),
         )
         .merge(registration_routes())
         .merge(impersonation_routes(state))
         .route(
             &protocol(paths::oidc::HEADLESS_CONTINUE),
-            post(login::headless_continue),
+            post(login::headless_continue).options(cors::preflight),
         )
         .route(
             &realm_route(&[

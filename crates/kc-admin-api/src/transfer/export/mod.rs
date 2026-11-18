@@ -10,7 +10,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
 
-use kc_core::{Administration, RealmBlueprint};
+use kc_core::{AdminUi, Administration, RealmBlueprint};
 use kc_model::{Client, ClientScope, Realm, Role, RoleContainer, TenantContext, Violation};
 
 pub use self::authorization::ServerContents;
@@ -285,8 +285,12 @@ impl Pristine {
         self.blueprint.roles.contains(role)
     }
 
+    /// The server's configuration sets the URIs of the `admin-ui` client, so they never count
+    /// as a change.
     fn client(&self, client: &Client) -> bool {
-        self.blueprint.clients.contains(client)
+        self.blueprint
+            .clients
+            .contains(&AdminUi::default().configure(client.clone()))
     }
 }
 

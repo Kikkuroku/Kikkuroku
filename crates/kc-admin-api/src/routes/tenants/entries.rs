@@ -56,7 +56,8 @@ pub(super) async fn create(
     };
     let provisioning = TenantProvisioning {
         keys: default_keys(realm.context(), request.now).await?,
-        realm: RealmBlueprint::administering(realm, Administration::Tenant),
+        realm: RealmBlueprint::administering(realm, Administration::Tenant)
+            .with_admin_ui(&request.state.tenancy().admin_ui()),
         admin,
         tenant,
     };

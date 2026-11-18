@@ -11,6 +11,7 @@ mod admin_scope;
 mod api;
 pub mod auth;
 pub mod components;
+mod cors;
 mod error;
 mod escalation;
 mod extract;
