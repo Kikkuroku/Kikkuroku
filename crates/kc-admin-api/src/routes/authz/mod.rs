@@ -1,3 +1,4 @@
+mod evaluation;
 mod permissions;
 mod policies;
 
@@ -31,6 +32,7 @@ pub(super) struct PermissionPath {
 
 pub(super) fn routes() -> Api {
     Api::new(tag::PERMISSIONS)
+        .merge(evaluation::routes())
         .route(
             &realm_route(&[segment::POLICIES]),
             get(

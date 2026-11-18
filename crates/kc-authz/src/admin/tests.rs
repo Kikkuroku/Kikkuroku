@@ -402,3 +402,59 @@ fn delegating_for_group_members_is_its_own_access() {
         None
     );
 }
+
+#[test]
+fn explanations_name_the_permissions_and_policies_that_decided() {
+    let admins = Admins::new();
+    let bob = UserId::generate();
+    let everyone = admins.permission(
+        admins.alice,
+        users(Targets::All, UserAccess::View),
+        Effect::Permit,
+    );
+    let not_bob = admins.permission(
+        admins.alice,
+        users(Targets::Only(BTreeSet::from([bob])), UserAccess::View),
+        Effect::Deny,
+    );
+    let carols = admins.permission(
+        admins.carol,
+        users(Targets::Only(BTreeSet::from([bob])), UserAccess::View),
+        Effect::Permit,
+    );
+    let unrelated = admins.permission(
+        admins.alice,
+        users(Targets::All, UserAccess::Manage),
+        Effect::Permit,
+    );
+    let permissions = AdminPermissions::compile(
+        &admins.policies,
+        vec![everyone.clone(), not_bob.clone(), carols.clone(), unrelated],
+    )
+    .unwrap();
+    let alice = Identity::new(Utc::now()).with_user(admins.alice);
+    let explained = permissions.explain(&alice, &view(bob, vec![]));
+    assert_eq!(explained.decision, Some(Decision::Deny));
+    let summary: Vec<(AdminPermissionId, usize, bool, bool)> = explained
+        .covering
+        .iter()
+        .map(|covering| {
+            (
+                covering.permission.id,
+                covering.level,
+                covering.applies,
+                covering.decided,
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            (not_bob.id, 0, true, true),
+            (carols.id, 0, false, false),
+            (everyone.id, 1, true, false),
+        ]
+    );
+    let carols_policy = &explained.covering[1].policies;
+    assert_eq!(carols_policy, &[(admins.of(admins.carol), Decision::Deny)]);
+}

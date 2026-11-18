@@ -7,8 +7,8 @@ use kc_model::Timestamp;
 use kc_storage::Page;
 use sea_query::{
     Asterisk, CommonTableExpression, Condition, DeleteStatement, Expr, ExprTrait, Func,
-    FunctionCall, InsertStatement, OnConflict, Order, PostgresQueryBuilder, Query, SelectStatement,
-    UnionType, UpdateStatement, WithClause, WithQuery,
+    FunctionCall, InsertStatement, LikeExpr, OnConflict, Order, PostgresQueryBuilder, Query,
+    SelectStatement, UnionType, UpdateStatement, WithClause, WithQuery,
 };
 use sea_query_sqlx::SqlxBinder;
 use serde::Serialize;
@@ -21,7 +21,7 @@ use crate::rows::result;
 use crate::schema::{Derived, Function, Keyed, RealmTable, Table, Tree};
 use crate::sealing::sealed_serde;
 use crate::tx::Scope;
-use crate::vocabulary::{depth, encoding, search};
+use crate::vocabulary::{depth, encoding, pattern, search};
 
 /// Executes statements on a connection. The SQL is rendered before the returned future runs,
 /// so the future only borrows the connection.
@@ -384,6 +384,21 @@ pub(crate) fn contains_ignoring_case(haystack: impl Into<Expr>, needle: &str) ->
             .arg(Func::lower(Expr::val(needle))),
     )
     .gt(search::NOT_FOUND)
+}
+
+/// `LIKE` matching the texts that start with `prefix`.
+pub(crate) fn starting_with(prefix: &str) -> LikeExpr {
+    let escaped: String = prefix
+        .chars()
+        .flat_map(|c| {
+            pattern::SPECIAL
+                .contains(&c)
+                .then_some(pattern::ESCAPE)
+                .into_iter()
+                .chain([c])
+        })
+        .collect();
+    LikeExpr::new([escaped.as_str(), pattern::REST].concat()).escape(pattern::ESCAPE)
 }
 
 pub(crate) fn equals_ignoring_case(column: impl Into<Expr>, value: &str) -> Expr {

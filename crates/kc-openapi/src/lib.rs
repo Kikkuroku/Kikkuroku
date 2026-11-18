@@ -20,5 +20,5 @@ pub use api::{
     Api, Content, Doc, Endpoint, Guard, GuardedArgs, Media, Operation, Requirement, SchemaOf,
     delete, get, post, put,
 };
-pub use document::{Spec, document};
+pub use document::{Spec, document, document_path};
 pub use swagger::{swagger_ui, swagger_ui_init, swagger_ui_policy};

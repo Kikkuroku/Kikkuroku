@@ -7,6 +7,7 @@
 mod assertion_grants;
 mod authentication;
 mod authz;
+mod caller;
 mod client;
 mod client_scope;
 mod credential;
@@ -23,11 +24,13 @@ mod localization;
 mod organization;
 mod organization_theme;
 mod password_check;
+mod permission_check;
 mod protocol_mapper;
 mod realm;
 mod required_action;
 mod resource_server;
 mod role;
+mod role_origin;
 mod saml;
 mod saml_mapper;
 mod saml_provider;
@@ -35,6 +38,7 @@ mod server_info;
 mod session;
 pub mod settings;
 mod tenant;
+mod usage;
 mod user;
 mod user_federation;
 mod user_mail;
@@ -54,7 +58,16 @@ pub use self::authentication::{
     ProviderKindRepresentation, ProviderRepresentation, RequirementRepresentation,
     StepRepresentation, renumbered,
 };
-pub use self::authz::{AdminPermissionRepresentation, PolicyRepresentation, aggregate_members};
+pub(crate) use self::authz::access_request;
+pub use self::authz::{
+    AdminEvaluationRepresentation, AdminEvaluationRequest, AdminPermissionRepresentation,
+    EvaluatedAccess, EvaluatedPermissionRepresentation, EvaluatedPolicyRepresentation,
+    PolicyRepresentation, aggregate_members,
+};
+pub use self::caller::{
+    AdministeredOrganizationRepresentation, CallerRepresentation, CallerStepUpRepresentation,
+    CallerUserRepresentation, IssuerRepresentation, ReachRepresentation,
+};
 pub use self::client::{
     AccessTokenFormatRepresentation, AccessTokenProfileRepresentation,
     BackchannelLogoutRepresentation, ClientAuthenticationRepresentation, ClientCibaRepresentation,
@@ -104,6 +117,7 @@ pub use self::organization_theme::OrganizationThemeRepresentation;
 pub use self::password_check::{
     PasswordCheck, PasswordPolicyCheck, PasswordVerdict, UncheckedRuleRepresentation,
 };
+pub use self::permission_check::{PermissionCheck, PermissionCheckResult};
 pub use self::protocol_mapper::{
     ClaimRepresentation, ClaimTypeRepresentation, MappingRepresentation,
     OrganizationDetailRepresentation, OrganizationFormatRepresentation,
@@ -120,6 +134,9 @@ pub use self::resource_server::{
     ResourceScopeRepresentation, ResourceServerRepresentation,
 };
 pub use self::role::RoleRepresentation;
+pub use self::role_origin::{
+    GroupReference, HeldRoleRepresentation, RoleOriginRepresentation, RoleSourceRepresentation,
+};
 pub use self::saml::{
     AssertionEncryptionRepresentation, IdpInitiatedRepresentation, NameIdPolicyRepresentation,
     RequestSigningRepresentation, SamlEndpointsRepresentation, SamlRepresentation,
@@ -136,6 +153,7 @@ pub use self::session::{
 pub use self::tenant::{
     AliasModeRepresentation, DomainsRepresentation, NewTenant, TenantAdmin, TenantRepresentation,
 };
+pub use self::usage::{QuotaUsageRepresentation, TenantUsageRepresentation};
 pub use self::user::{
     AttributeAccessRepresentation, AttributeMetadataRepresentation, Count, PasswordHashImport,
     PasswordReset, ProfileMetadataRepresentation, UserOriginRepresentation, UserRepresentation,

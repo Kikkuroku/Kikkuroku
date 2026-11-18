@@ -7,7 +7,9 @@ use kc_model::{
 };
 
 use super::{Fixture, assert_kind, at, pages, parse};
-use crate::{AdminEventQuery, ErrorKind, LoginEventQuery, Page, Position, Store};
+use crate::{
+    AdminEventQuery, ErrorKind, LoginEventQuery, Page, Position, ResourcePathPrefix, Store,
+};
 
 pub async fn login_events(store: &dyn Store) {
     let f = Fixture::new(store, "acme").await;
@@ -213,6 +215,63 @@ pub async fn admin_events(store: &dyn Store) {
             .len(),
         1
     );
+}
+
+/// The history of an entity: its resource path and the paths below it, whole segments only, and
+/// characters a pattern would read otherwise standing for themselves.
+pub async fn admin_event_resource_paths(store: &dyn Store) {
+    let f = Fixture::new(store, "acme").await;
+    let tx = f.tx(store).await;
+    let paths = [
+        "clients/1",
+        "clients/1/roles/a",
+        "clients/10",
+        "clients",
+        "users/a_b%",
+        "users/aXbY",
+    ];
+    for (minutes, path) in (0_i64..).zip(paths) {
+        tx.events()
+            .store_admin(AdminEvent {
+                id: EventId::generate(),
+                tenant_id: f.tenant.tenant_id(),
+                realm_id: f.realm.realm_id(),
+                time: at() + Duration::minutes(minutes),
+                operation: AdminOperation::Update,
+                resource: AdminResource::Client,
+                resource_path: path.to_owned(),
+                representation: None,
+                actor: AdminActor {
+                    realm_id: f.realm.realm_id(),
+                    client_id: None,
+                    user_id: None,
+                    ip_address: None,
+                },
+                error: None,
+            })
+            .await
+            .unwrap();
+    }
+    let below = |prefix: &str| {
+        let query = AdminEventQuery {
+            resource_path: ResourcePathPrefix::new(prefix),
+            ..AdminEventQuery::default()
+        };
+        let events = tx.events();
+        async move {
+            events
+                .admin_events(f.realm, &query, Page::ALL)
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|event| event.resource_path)
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(below("clients/1").await, ["clients/1/roles/a", "clients/1"]);
+    assert_eq!(below("clients").await.len(), 4);
+    assert_eq!(below("users/a_b%").await, ["users/a_b%"]);
+    assert_eq!(below("users/a").await, Vec::<String>::new());
 }
 
 mod listing_names {

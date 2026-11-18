@@ -173,6 +173,10 @@ async fn verify(
         organizations,
         ip_address: None,
         pending_step_up: step_up::pending(&realm, &active, now),
+        authenticated_at: active
+            .session
+            .as_ref()
+            .map(|(session, _)| session.authenticated_at),
     })
 }
 

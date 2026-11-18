@@ -130,6 +130,7 @@ macro_rules! conformance_tests {
             login_failures,
             login_events,
             admin_events,
+            admin_event_resource_paths,
             event_listings,
             authentication_sessions,
             policies,

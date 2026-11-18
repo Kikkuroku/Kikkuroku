@@ -248,6 +248,11 @@ impl AdminError {
         Self::new(AdminErrorKind::Internal, detail::INTERNAL)
     }
 
+    /// The message key of a refusal, e.g. `error-superior`.
+    pub fn code(&self) -> Option<&str> {
+        self.0.code.as_deref()
+    }
+
     pub fn kind(&self) -> AdminErrorKind {
         self.0.kind
     }

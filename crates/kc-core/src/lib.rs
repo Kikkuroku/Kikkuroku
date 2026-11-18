@@ -24,6 +24,7 @@ pub mod provisioning;
 pub mod quotas;
 pub mod references;
 pub mod registration;
+mod role_origins;
 pub mod roles;
 pub mod security_log;
 pub mod service_account;
@@ -59,9 +60,10 @@ pub use provisioning::{
     FirstAdmin, TenantProvisioning, appoint_admin, create_realm, default_keys, provision,
     provision_tenant,
 };
-pub use quotas::{QuotaReached, within_quota};
+pub use quotas::{QuotaReached, Usage, usage, within_quota};
 pub use references::{Reference, References, unknown};
 pub use registration::redeem;
+pub use role_origins::{ORIGINS_PER_ROLE, RoleOrigin, RoleSource, role_origins};
 pub use roles::{
     conferred_roles, effective_roles, expand_composites, expand_roles, group_roles,
     supervised_roles,

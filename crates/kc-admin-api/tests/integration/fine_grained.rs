@@ -379,3 +379,155 @@ async fn user_queries_show_query_only_admins_the_users_they_may_view() {
     );
     assert_eq!(count, u64::try_from(everyone.len()).unwrap());
 }
+
+#[tokio::test]
+async fn permission_checks_answer_as_the_operations_would() {
+    let fixture = Fixture::new().await;
+    let alice = user(&fixture.harness, &fixture.admin, ALICE).await;
+    let bob = user(&fixture.harness, &fixture.admin, BOB).await;
+    fixture
+        .permit(vec![(
+            users(
+                Targets::Only(BTreeSet::from([alice.parse().unwrap()])),
+                UserAccess::View,
+            ),
+            Effect::Permit,
+        )])
+        .await;
+    let read = "GET /admin/v1/realms/{realm}/users/{user}";
+    let checks = json!([
+        {"operation": read, "target": {"user": alice}},
+        {"operation": read, "target": {"user": bob}},
+        {"operation": "put /admin/v1/realms/{realm}/users/{user}", "target": {"user": alice}},
+        {"operation": read},
+    ]);
+    let checked = fixture
+        .harness
+        .post(&admin_path("/permission-checks"), &fixture.auditor, checks)
+        .await;
+    assert_eq!(checked.status, StatusCode::OK, "{}", checked.body);
+    let forbidden = json!({"allowed": false, "status": 403, "kind": "forbidden"});
+    assert_eq!(
+        checked.body,
+        json!([
+            {"allowed": true},
+            forbidden,
+            forbidden,
+            {"allowed": false, "status": 404, "kind": "not_found"},
+        ])
+    );
+    assert_eq!(
+        fixture.status(&format!("/users/{alice}")).await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        fixture.status(&format!("/users/{bob}")).await,
+        StatusCode::FORBIDDEN
+    );
+
+    let unknown = fixture
+        .harness
+        .post(
+            &admin_path("/permission-checks"),
+            &fixture.auditor,
+            json!([{"operation": "GET /admin/v1/realms/{realm}/nowhere"}]),
+        )
+        .await;
+    assert_eq!(unknown.status, StatusCode::BAD_REQUEST, "{}", unknown.body);
+    let tenant_level = fixture
+        .harness
+        .post(
+            &admin_path("/permission-checks"),
+            &fixture.auditor,
+            json!([{"operation": "GET /admin/v1/realms"}]),
+        )
+        .await;
+    assert_eq!(tenant_level.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn evaluations_explain_which_permission_and_policy_decided() {
+    let fixture = Fixture::new().await;
+    let alice: UserId = user(&fixture.harness, &fixture.admin, ALICE)
+        .await
+        .parse()
+        .unwrap();
+    let carol: UserId = user(&fixture.harness, &fixture.admin, CAROL)
+        .await
+        .parse()
+        .unwrap();
+    fixture
+        .permit(vec![
+            (users(Targets::All, UserAccess::Manage), Effect::Permit),
+            (
+                users(Targets::Only(BTreeSet::from([alice])), UserAccess::Manage),
+                Effect::Deny,
+            ),
+        ])
+        .await;
+    let evaluate = async |admin: UserId, target: UserId| {
+        let answer = fixture
+            .harness
+            .post(
+                &admin_path("/permissions/evaluations"),
+                &fixture.admin,
+                json!({
+                    "admin": admin,
+                    "access": {"type": "user", "user": target, "access": "manage"},
+                }),
+            )
+            .await;
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+        answer.body
+    };
+    let refused = evaluate(fixture.auditor_id, alice).await;
+    assert_eq!(refused["decision"], "deny");
+    assert_eq!(refused["roles"], json!([]));
+    let summary: Vec<(&str, u64, bool, bool)> = refused["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|permission| {
+            (
+                permission["effect"].as_str().unwrap(),
+                permission["level"].as_u64().unwrap(),
+                permission["applies"].as_bool().unwrap(),
+                permission["decided"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [("deny", 0, true, true), ("permit", 1, true, false)]
+    );
+    assert_eq!(
+        refused["permissions"][0]["policies"],
+        json!([{"id": fixture.policy, "name": SELECTS_AUDITOR, "decision": "permit"}])
+    );
+    assert_eq!(
+        evaluate(fixture.auditor_id, carol).await["decision"],
+        "permit"
+    );
+
+    let unselected = evaluate(carol, alice).await;
+    assert!(unselected.get("decision").is_none(), "{unselected}");
+    assert_eq!(unselected["permissions"][0]["applies"], false);
+    assert_eq!(
+        unselected["permissions"][0]["policies"][0]["decision"],
+        "deny"
+    );
+
+    let viewer = fixture
+        .harness
+        .token(TENANT, REALM, &[management::role::VIEW_REALM])
+        .await;
+    let without_users = fixture
+        .harness
+        .post(
+            &admin_path("/permissions/evaluations"),
+            &viewer,
+            json!({"admin": carol, "access": {"type": "user", "user": alice, "access": "view"}}),
+        )
+        .await;
+    assert_eq!(without_users.status, StatusCode::FORBIDDEN);
+}

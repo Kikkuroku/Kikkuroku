@@ -1,13 +1,15 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use axum::Json;
 use axum::http::StatusCode;
-use kc_core::effective_roles;
+use kc_core::{RoleSource, effective_roles, role_origins};
 use kc_federation::{GrantChange, GrantRef, RoleRef};
-use kc_model::AdminResource;
+use kc_model::{AdminResource, Group, GroupId, RoleId};
 
 use super::super::roles::{RolePath, find_any as find_role};
 use crate::error::AdminError;
 use crate::extract::Ids;
-use crate::representation::RoleRepresentation;
+use crate::representation::{HeldRoleRepresentation, RoleOriginRepresentation, RoleRepresentation};
 use crate::request::{AdminRequest, Change, MapUserRoles, ViewUser};
 use crate::vocabulary::segment;
 
@@ -40,6 +42,49 @@ pub(super) async fn effective_role_mappings(
     let roles = request.tx.roles().get_many(request.context(), &ids).await?;
     request.close().await?;
     Ok(Json(roles.iter().map(RoleRepresentation::from).collect()))
+}
+
+/// The effective roles, each with the ways the user holds it.
+pub(super) async fn effective_role_origins(
+    request: AdminRequest<ViewUser>,
+    Ids(path): Ids<UserPath>,
+) -> Result<Json<Vec<HeldRoleRepresentation>>, AdminError> {
+    let user = find(&request, path.user).await?;
+    let ctx = request.context();
+    let origins = role_origins(request.tx.as_ref(), ctx, user.id).await?;
+    let held: BTreeSet<RoleId> = origins.keys().copied().collect();
+    let roles = request.tx.roles().get_many(ctx, &held).await?;
+    let groups: BTreeSet<GroupId> = origins
+        .values()
+        .flatten()
+        .filter_map(|origin| match origin.source {
+            RoleSource::Group(group) => Some(group),
+            RoleSource::Direct | RoleSource::Default => None,
+        })
+        .collect();
+    let groups: BTreeMap<GroupId, Group> = request
+        .tx
+        .groups()
+        .get_many(ctx, &groups)
+        .await?
+        .into_iter()
+        .map(|group| (group.id, group))
+        .collect();
+    request.close().await?;
+    Ok(Json(
+        roles
+            .iter()
+            .map(|role| HeldRoleRepresentation {
+                role: RoleRepresentation::from(role),
+                origins: origins
+                    .get(&role.id)
+                    .into_iter()
+                    .flatten()
+                    .map(|origin| RoleOriginRepresentation::of(origin, &groups))
+                    .collect(),
+            })
+            .collect(),
+    ))
 }
 
 /// Idempotent.

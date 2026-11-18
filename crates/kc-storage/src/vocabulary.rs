@@ -21,6 +21,8 @@ pub mod field {
 pub mod separator {
     /// Between the parts of a composite id in errors, e.g. `<user id>/<client id>`.
     pub const COMPOSITE_ID: &str = "/";
+    /// Between the segments of admin events' resource paths.
+    pub const RESOURCE_PATH: char = '/';
 }
 
 /// Names of the keys transactions guard.

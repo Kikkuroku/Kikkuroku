@@ -96,6 +96,8 @@ pub struct AdminActor {
     /// The step-up the issuing realm asks before changes and the token's session lacks;
     /// changes answer with its challenge while set.
     pub pending_step_up: Option<StepUpPolicy>,
+    /// When the user last authenticated in the token's session; `None` without a session.
+    pub authenticated_at: Option<Timestamp>,
 }
 
 impl AdminActor {

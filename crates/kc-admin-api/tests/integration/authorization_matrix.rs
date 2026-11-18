@@ -1,5 +1,6 @@
 //! Every operation of the OpenAPI document against callers without a token, without roles,
-//! with a role of another area and with exactly the roles the document requires.
+//! with a role of another area and with exactly the roles the document requires. Operations
+//! requiring no role answer every caller whose token reaches them.
 
 use crate::common::{ADMIN_REALM, Harness, REALM, SYSTEM, TENANT};
 use axum::http::{Method, StatusCode};
@@ -165,11 +166,13 @@ impl Case {
             ("with an unrelated role", send(Some(unrelated)).await),
             ("with the required roles", send(Some(allowed)).await),
         ];
+        let reached = |status: StatusCode| {
+            status != StatusCode::UNAUTHORIZED && status != StatusCode::FORBIDDEN
+        };
         let expected = |caller: &str, status: StatusCode| match caller {
             "without a token" => status == StatusCode::UNAUTHORIZED,
-            "with the required roles" => {
-                status != StatusCode::UNAUTHORIZED && status != StatusCode::FORBIDDEN
-            }
+            "with the required roles" => reached(status),
+            _ if self.roles.is_empty() => reached(status),
             _ => status == StatusCode::FORBIDDEN,
         };
         observed

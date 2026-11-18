@@ -13,6 +13,26 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   redirect URIs come from the new setting `admin.ui`, and every start applies them to the
   admin realms, including those from 0.1.0
   ([m8](docs/migration/m8-admin-api.md#authorization)).
+- **`GET /admin/v1/realms/{realm}/me`:** who calls and what they hold in the realm: the user,
+  the issuer and reach, the `realm-management` roles, the organizations they administer, and
+  the step-up with the session's authentication time
+  ([m8](docs/migration/m8-admin-api.md#the-caller-get-me)).
+- **Permission checks:** `POST …/permission-checks` answers whether the caller may perform
+  operations of the API, and the refusal they would get, without performing them
+  ([m8](docs/migration/m8-admin-api.md#fine-grained-permissions-evaluation)).
+- **Explained admin permissions:** `POST …/permissions/evaluations` shows what the realm's
+  fine-grained admin permissions decide for one administrator and one entity, and which
+  permissions and policies decided it.
+- **Tenant usage:** `GET /t/{tenant}/admin/v1/usage` answers what a tenant holds against each
+  quota, for its administrators and for operators
+  ([m8](docs/migration/m8-admin-api.md#tenants-operators)).
+- **Where effective roles come from:** `GET …/users/{id}/role-mappings/effective/origins` lists
+  each effective role with the ways the user holds it: directly, through a group, or through
+  the default role, and the composites in between
+  ([m8](docs/migration/m8-admin-api.md#user-queries)).
+- **Entity history:** admin events filter by `resourcePath`, the events of one entity and of
+  what lies below it, e.g. `resourcePath=clients/{id}`
+  ([m8](docs/migration/m8-admin-api.md#admin-events)).
 - **CORS on the admin API** for the origins of `admin.ui.redirect_uris` only, without
   credentials. The headless login endpoints answer preflights and let their client's web
   origins read the answers.

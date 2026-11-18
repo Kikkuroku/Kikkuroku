@@ -9,6 +9,8 @@ pub const DOCUMENT_BYTES: usize = 16 * 1024 * 1024;
 /// The largest image of a realm's theme: room for a panel's picture.
 pub const THEME_IMAGE_BYTES: usize = 2 * 1024 * 1024;
 pub const DEFAULT_PAGE_SIZE: u32 = 100;
+/// Operations one permission check request asks about: a page of a listing.
+pub const PERMISSION_CHECKS: usize = 100;
 pub const MIN_PAGE_SIZE: u32 = 1;
 pub const MAX_PAGE_SIZE: u32 = 1_000;
 pub const DEFAULT_QUERY_PAGE_SIZE: u32 = 20;

@@ -264,6 +264,27 @@ Protected built-ins: the `realm-management`, `admin-cli` and `admin-ui` clients 
 the realm's default role cannot be deleted or renamed, service accounts are deleted only with
 their client and have no password.
 
+## The caller (`GET …/me`)
+
+Keycloak's admin console learns what an administrator may do from `whoami`
+(`/admin/{realm}/console/whoami`: the user, the realm and every realm's admin roles). Here
+`GET /admin/v1/realms/{realm}/me` answers, for any token that reaches the realm:
+
+- the user (`id`, `username`, names, whether a service account) and the token's `clientId`;
+- the `issuer` (`tenant`, `realm`) and so the `reach`: `realm`, `tenant` (a tenant's admin
+  realm) or `installation` (the system tenant's admin realm);
+- the `realm-management` roles held through the token's client, composites expanded, which
+  apply to every realm within reach;
+- the `organizations` of the issuing realm the user administers as a member, with their names
+  and `access` (`view`, `manage`);
+- `stepUp`, the issuing realm's step-up before changes and whether the token's session meets it
+  now (absent when the realm asks none, and for service accounts), and `authenticatedAt`, the
+  session's last authentication.
+
+It needs no role, so organization admins and fine-grained admins use it too. A client hides or
+disables actions from it; every request is still decided by the server, and fine-grained
+permissions may allow more on single users, groups and clients than the roles say.
+
 ## Escalation guards
 
 Whatever authorized a request (roles or fine-grained permissions), an admin cannot hand out more
@@ -424,6 +445,30 @@ scope mappings. A group's subgroups are listed to admins acting through permissi
 may view the group, and each page keeps the subgroups they may view (so it may hold fewer than
 `max`). Keycloak's `impersonate` and `reset-password` accesses and the `Roles` grants are stored
 but not yet consulted.
+
+Two endpoints answer questions before anyone clicks (neither exists in Keycloak):
+
+- **`POST …/realms/{realm}/permission-checks`** (any token reaching the realm) takes up to 100
+  `{"operation": "PUT /admin/v1/realms/{realm}/users/{user}", "target": {"user": "…"}}` and
+  answers, in order, `{"allowed": true}` or the refusal the operation would give before
+  running: `status`, `kind` and `code` (`error-superior`, `error-admin-role-not-held`, …). The
+  operation is the method and the path as the OpenAPI document writes them, among the
+  operations addressing a realm or an organization; `target` holds the ids of the path's
+  captures, the realm being the addressed one. Each check runs the operation's own
+  authorization: roles or fine-grained permissions, role supervision, the guards on its target
+  and the step-up (401 when the session lacks it); a missing target is 404. What an operation
+  decides from its body (which role a grant hands out, a built-in client's `clientId`) only the
+  operation decides. An unknown operation is a field error at `[n].operation`
+  (`error-unknown-operation`).
+- **`POST …/realms/{realm}/permissions/evaluations`** (`view-realm` and `view-users`) takes
+  `{"admin": "<user>", "client"?: "<client>", "access": {"type": "user", "user": "…", "access":
+  "manage"}}` (also `group`, `client`, `role`, `organization`, with their accesses) and answers
+  what the realm's permissions decide for that administrator (`decision`, absent when none
+  applies), every permission covering the access at its most specific `level` with whether its
+  policies select the administrator (`applies`), whether it `decided`, and each policy's
+  decision, plus the administrator's `realm-management` roles, which allow operations by
+  themselves. Keycloak evaluates resource servers' permissions
+  (`clients/{client}/authorization/evaluations`, here too) but not its admin permissions.
 
 ## Subtree delegation
 
@@ -709,6 +754,15 @@ identity providers, organizations and components, more than 16 attribute filters
 cursors. Keycloak's `GET /users` offers some of these filters as query parameters, with offsets
 and no effective-role or subtree queries.
 
+`GET /users/{id}/role-mappings/effective/origins` answers the same roles as
+`role-mappings/effective`, each with the ways the user holds it, shortest first: the `source`
+(`direct`, `group` with the group holding the mapping, which the user is a member of or below,
+or `default` for the realm's default role) and the `path` of role ids from the role the source
+grants down to the role held, each containing the next as a composite. Paths never visit a role
+twice; at most 20 are listed per role, and at most 10 000 partial paths are followed, so a role
+of a composite graph with very many diamonds may list none (`kc_core::role_origins`). Keycloak
+has no such view: its admin console shows effective roles without where they come from.
+
 ## Initial access tokens
 
 Dynamic client registration (RFC 7591, M17) takes an initial access token as a bearer token.
@@ -785,6 +839,14 @@ fails; the first administrator is created in the realm's transaction (`appoint_a
 by the server's bootstrap). Changes are recorded as `Tenant` admin events with the path
 `tenants/{name}` in the system tenant's admin realm, after the tenant itself is committed.
 
+`GET /t/{tenant}/admin/v1/usage` (`view-realms`) answers what the tenant holds against each
+quota: `realms`, `clients` (built-in ones included), `users` (service accounts not counted),
+`extensions` and `extensionModuleBytes`, each as `{"used": n, "limit": m}` with the tenant's own
+limit or the server's default, and no `limit` when unlimited. Tenant administrators read their
+own tenant, operators any; tokens of other realms do not reach it (401). The counts are taken
+when asked, as quota checks take them, so a client warning before a create may still be refused
+(409 `error-quota-reached`) when someone else created in between.
+
 ## Admin events
 
 Every mutation records an `AdminEvent` through `EventPublisher::record_admin` in the mutating
@@ -793,6 +855,13 @@ transaction (operation, resource, resource path below the realm such as
 the commit. The representation is the normalized response body, never a secret or password,
 and is dropped unless the realm stores representations. Role mappings and group memberships
 have their own resources (`RoleMapping`, `GroupMembership`).
+
+`GET …/admin-events` filters by `operation`, `resource`, `actor`, `from` and `to`, and by
+`resourcePath`: the events of that path and of the paths below it, whole segments only, so
+`resourcePath=clients/{id}` is the history of one client, its secret, roles and mappers
+included, and never another client whose id starts the same way. Keycloak's
+`resourcePath` takes `*` wildcards anywhere; here it is a prefix by segments, which an index on
+`(tenant, realm, resource path)` answers in PostgreSQL (migration `0038`).
 
 Realm creation and deletion are tenant-level changes: they are recorded as `Realm` events with
 the path `realms/{name}` in the tenant's admin realm, under its event settings and in the same

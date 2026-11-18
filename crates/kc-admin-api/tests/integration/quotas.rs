@@ -154,3 +154,37 @@ async fn imports_count_what_they_would_create() {
         .await;
     assert_eq!(jane.status, StatusCode::OK, "{}", jane.body);
 }
+
+#[tokio::test]
+async fn tenant_admins_and_operators_read_the_tenant_s_usage() {
+    let harness = Harness::new().await;
+    harness.add_realm(TENANT, MASTER).await;
+    let usage = format!("/t/{TENANT}/admin/v1/usage");
+    let tenant_admin = harness
+        .token(TENANT, MASTER, &[management::role::VIEW_REALMS])
+        .await;
+    let unlimited = harness.get(&usage, &tenant_admin).await;
+    assert_eq!(unlimited.status, StatusCode::OK, "{}", unlimited.body);
+    assert_eq!(unlimited.body["realms"], json!({"used": 2}));
+    assert_eq!(unlimited.body["users"], json!({"used": 0}));
+    assert_eq!(
+        unlimited.body["clients"]["used"].as_u64(),
+        Some(clients(&harness).await)
+    );
+
+    limit_acme(&harness, json!({"realms": 3, "users": 10})).await;
+    let operator = harness
+        .token(SYSTEM, ADMIN_REALM, &[management::role::VIEW_REALMS])
+        .await;
+    let limited = harness.get(&usage, &operator).await;
+    assert_eq!(limited.status, StatusCode::OK, "{}", limited.body);
+    assert_eq!(limited.body["realms"], json!({"used": 2, "limit": 3}));
+    assert_eq!(limited.body["users"], json!({"used": 0, "limit": 10}));
+
+    let realm_admin = harness.admin().await;
+    assert_eq!(
+        harness.get(&usage, &realm_admin).await.status,
+        StatusCode::UNAUTHORIZED,
+        "a realm's own tokens do not reach the tenant"
+    );
+}

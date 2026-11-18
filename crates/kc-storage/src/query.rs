@@ -6,6 +6,8 @@ use kc_model::{
     Timestamp, UserId, UserOrigin, UserSessionId, Username,
 };
 
+use crate::ResourcePathPrefix;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Page {
     pub offset: u32,
@@ -163,6 +165,8 @@ pub struct LoginEventQuery {
 pub struct AdminEventQuery {
     pub operations: BTreeSet<AdminOperation>,
     pub resources: BTreeSet<AdminResource>,
+    /// Only events of this resource path or below it.
+    pub resource_path: Option<ResourcePathPrefix>,
     pub actor: Option<UserId>,
     pub from: Option<Timestamp>,
     pub to: Option<Timestamp>,

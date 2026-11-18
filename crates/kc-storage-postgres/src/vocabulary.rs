@@ -75,6 +75,21 @@ pub(crate) mod search {
     pub(crate) const NOT_FOUND: i32 = 0;
 }
 
+/// `LIKE` patterns.
+pub(crate) mod pattern {
+    /// Any text, to the end.
+    pub(crate) const REST: &str = "%";
+    /// Makes the character after it stand for itself.
+    pub(crate) const ESCAPE: char = '\\';
+    /// What stands for something else unless escaped.
+    pub(crate) const SPECIAL: [char; 3] = ['%', '_', ESCAPE];
+}
+
+/// Members of the admin events' data JSON.
+pub(crate) mod admin_event_data {
+    pub(crate) const RESOURCE_PATH: &str = "resource_path";
+}
+
 /// SQLSTATE error codes.
 pub(crate) mod sqlstate {
     pub(crate) const UNIQUE_VIOLATION: &str = "23505";

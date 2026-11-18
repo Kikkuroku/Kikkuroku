@@ -10,6 +10,7 @@ mod observe;
 mod query;
 mod rekeying;
 mod repository;
+mod resource_path;
 mod store;
 pub mod vocabulary;
 
@@ -30,4 +31,5 @@ pub use query::{
 };
 pub use rekeying::{DataKeyRotation, Rekeyed, Rekeying};
 pub use repository::*;
+pub use resource_path::ResourcePathPrefix;
 pub use store::{Store, SystemTransaction, TenantTransaction};

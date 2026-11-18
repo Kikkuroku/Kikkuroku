@@ -174,3 +174,4 @@ pub const VALIDATOR: &str = "validator";
 pub const MISSING_MODULE: &str = "neither the document nor the realm holds a module of this hash";
 /// Why an imported module is refused.
 pub const HASH_MISMATCH: &str = "not the SHA-256 of the module's bytes";
+pub const OPERATION: &str = "operation";

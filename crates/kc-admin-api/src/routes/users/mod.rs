@@ -13,7 +13,8 @@ use crate::api::{Api, Doc, get, put};
 use crate::error::AdminError;
 use crate::paging::{PageParams, Paged};
 use crate::representation::{
-    Count, ProfileMetadataRepresentation, RoleRepresentation, UserRepresentation,
+    Count, HeldRoleRepresentation, ProfileMetadataRepresentation, RoleRepresentation,
+    UserRepresentation,
 };
 use crate::request::AdminRequest;
 use crate::vocabulary::{capture, segment, tag};
@@ -22,7 +23,9 @@ use self::changes::{create, remove, update};
 pub(super) use self::federation::{locked, provider_grant};
 use self::filter::UserFilter;
 use self::queries::{count, list, profile, read};
-use self::role_mappings::{effective_role_mappings, grant_role, revoke_role, role_mappings};
+use self::role_mappings::{
+    effective_role_mappings, effective_role_origins, grant_role, revoke_role, role_mappings,
+};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(super) struct UserPath {
@@ -97,6 +100,14 @@ pub(super) fn routes() -> Api {
             get(
                 effective_role_mappings,
                 Doc::new("List the user's effective roles").ok::<Vec<RoleRepresentation>>(),
+            ),
+        )
+        .route(
+            &user(&[segment::ROLE_MAPPINGS, segment::EFFECTIVE, segment::ORIGINS]),
+            get(
+                effective_role_origins,
+                Doc::new("List the user's effective roles with the ways they hold each")
+                    .ok::<Vec<HeldRoleRepresentation>>(),
             ),
         )
         .route(

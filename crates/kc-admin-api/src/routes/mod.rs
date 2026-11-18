@@ -1,5 +1,6 @@
 mod authentication;
 mod authz;
+mod caller;
 mod client_scopes;
 mod clients;
 mod credentials;
@@ -20,6 +21,7 @@ mod organizations;
 mod owners;
 mod password_policy;
 mod passwords;
+mod permission_checks;
 mod protocol_mappers;
 mod realm;
 mod realms;
@@ -29,6 +31,7 @@ mod roles;
 mod scope_mappings;
 mod sessions;
 mod settings;
+mod tenant_usage;
 mod tenants;
 mod theme;
 mod transfers;
@@ -45,6 +48,7 @@ use kc_model::{Client, ClientScope, Organization, Realm};
 use serde_json::Value;
 
 use crate::api::Api;
+use crate::operations::Operations;
 use crate::state::AdminState;
 use crate::vocabulary::{capture, segment, separator};
 
@@ -52,11 +56,10 @@ use crate::vocabulary::{capture, segment, separator};
 /// routes, i.e. below the tenant prefix when tenants are resolved from the path.
 pub fn router<S: Clone + Send + Sync + 'static>(state: AdminState) -> Router<S> {
     let origins = Arc::new(state.tenancy().admin_ui().origins());
-    api()
-        .into_parts()
-        .0
+    let (routes, operations) = api().into_parts();
+    routes
         .layer(from_fn_with_state(origins, crate::cors::cors))
-        .with_state(state)
+        .with_state(state.with_operations(Operations::of(&operations)))
 }
 
 /// The OpenAPI 3.1 document of [`router`], without servers: they depend on how the server
@@ -67,9 +70,12 @@ pub fn openapi() -> Result<Value, serde_json::Error> {
 
 fn api() -> Api {
     realm::routes()
+        .merge(caller::routes())
+        .merge(permission_checks::routes())
         .merge(realms::routes())
         .merge(transfers::routes())
         .merge(tenants::routes())
+        .merge(tenant_usage::routes())
         .merge(settings::routes())
         .merge(theme::routes())
         .merge(clients::routes())
