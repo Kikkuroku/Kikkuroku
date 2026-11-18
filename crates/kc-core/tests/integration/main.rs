@@ -9,6 +9,7 @@
     reason = "tests fail by panicking"
 )]
 
+mod admin_ui;
 mod events;
 mod holders;
 mod password_change;

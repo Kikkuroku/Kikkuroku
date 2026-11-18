@@ -228,3 +228,13 @@ pub mod media_type {
     /// The weight of a media range without one.
     pub const FULL_QUALITY: f32 = 1.0;
 }
+
+/// CORS (Fetch standard): browsers call the API from the origins of the browser admin UI.
+pub mod cors {
+    pub const ALLOWED_METHODS: &str = "GET, POST, PUT, DELETE";
+    pub const ALLOWED_HEADERS: &str = "Authorization, Content-Type, If-Match";
+    /// What the admin UI reads of answers besides the CORS-safelisted headers.
+    pub const EXPOSED_HEADERS: &str = "ETag, Location, Retry-After, WWW-Authenticate";
+    /// How long browsers may keep a preflight answer, in seconds.
+    pub const MAX_AGE: &str = "3600";
+}

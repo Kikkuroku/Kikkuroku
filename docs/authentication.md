@@ -80,7 +80,7 @@ Not implemented, so not a way in:
 ## APIs and operators
 
 - **Admin API:** bearer tokens with the `admin-api` audience whose client is bound to the realm's `admin-api` scope ([m8](migration/m8-admin-api.md)).
-  - People get them through `admin-cli` with the device grant, so the admin realm's browser flow and brute-force settings apply.
+  - People get them through `admin-cli` with the device grant, or through `admin-ui` from a browser admin UI at the redirect URIs the server's configuration names (`admin.ui`), so the admin realm's flows and brute-force settings apply.
   - Automation uses client credentials.
   - A realm may ask its administrators for a recent authentication, and a level, before every change (`settings/admin`, `stepUp`). A token of an older session gets 401 with an `insufficient_user_authentication` challenge (RFC 9470), and only a login of this server counts. Reading needs nothing more, and service accounts are never asked. Off by default.
 - **Account API:** bearer tokens with the `account` audience, of users, not service accounts ([m12](migration/m12-account-api.md)).

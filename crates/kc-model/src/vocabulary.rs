@@ -308,6 +308,11 @@ pub mod admin_cli {
     pub const CLIENT_ID: &str = "admin-cli";
 }
 
+/// The built-in public client of admin realms that browser admin UIs sign in with.
+pub mod admin_ui {
+    pub const CLIENT_ID: &str = "admin-ui";
+}
+
 /// The client whose roles let users manage their own account, and those roles.
 pub mod account {
     pub const CLIENT_ID: &str = "account";

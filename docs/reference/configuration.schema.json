@@ -32,6 +32,32 @@
           "default": false,
           "description": "Serve Swagger UI for that document at `/admin/v1/swagger-ui`; serves the document too.",
           "type": "boolean"
+        },
+        "ui": {
+          "description": "The browser admin UI.",
+          "properties": {
+            "post_logout_redirect_uris": {
+              "default": [],
+              "description": "Where browsers may go after signing out of the admin UI.",
+              "items": {
+                "description": "An `http` or `https` URL without a fragment, written as `url` writes it.",
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "redirect_uris": {
+              "default": [],
+              "description": "Where the admin UI receives authorization codes, compared exactly, e.g.\n`https://admin.example.com/ds/prod/callback`. Their origins may call the admin API from\nbrowsers. Empty, the `admin-ui` client signs nobody in.",
+              "items": {
+                "description": "An `http` or `https` URL without a fragment, written as `url` writes it.",
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          "type": "object"
         }
       },
       "type": "object"

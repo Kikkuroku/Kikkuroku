@@ -7,7 +7,7 @@ use std::sync::Arc;
 use kc_authn::{Registry, RequiredActions, builtin};
 use kc_broker::Presets;
 use kc_core::malware::MalwareScanner;
-use kc_core::{Administration, BreachSource, BreachedPasswords, EventPublisher};
+use kc_core::{AdminUi, Administration, BreachSource, BreachedPasswords, EventPublisher};
 use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::{DomainName, Quotas, RealmName, Tenant, TenantAddress, TenantLimits, TenantName};
 use kc_oidc::KeySource;
@@ -43,6 +43,12 @@ pub trait Tenancy: Send + Sync + fmt::Debug {
 
     /// The name of the realm in each tenant whose admins administer the whole tenant.
     fn admin_realm(&self) -> &RealmName;
+
+    /// Where the browser admin UI runs, which signs in with the `admin-ui` client of admin
+    /// realms; nowhere by default.
+    fn admin_ui(&self) -> AdminUi {
+        AdminUi::default()
+    }
 
     /// What the admins of the realm `realm` of `tenant` administer.
     fn administration(&self, tenant: &TenantName, realm: &RealmName) -> Administration {

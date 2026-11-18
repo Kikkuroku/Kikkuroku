@@ -11,6 +11,7 @@
 
 mod account_api;
 mod admin;
+mod admin_ui;
 #[cfg(feature = "postgres")]
 mod aws_kms;
 #[cfg(feature = "postgres")]

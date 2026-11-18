@@ -4,11 +4,11 @@ use kc_model::{ClientIdentifier, ProvidedSecret, Secret, Username};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{defaults, reference};
+use super::{AdminUiConfig, defaults, reference};
 
-/// What the server publishes about its admin API, nothing by default, and how large the
-/// documents it imports may be.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// What the server publishes about its admin API, nothing by default, how large the documents
+/// it imports may be, and where its browser admin UI runs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct AdminConfig {
     /// Serve the admin API's OpenAPI document at `/admin/v1/openapi.json` and the JSON Schema of
@@ -19,6 +19,8 @@ pub struct AdminConfig {
     /// The largest realm or tenant document the import endpoints take, in bytes; modules of
     /// WebAssembly components count in base64.
     pub document_max_bytes: usize,
+    /// The browser admin UI.
+    pub ui: AdminUiConfig,
 }
 
 impl Default for AdminConfig {
@@ -27,6 +29,7 @@ impl Default for AdminConfig {
             openapi: false,
             swagger_ui: false,
             document_max_bytes: defaults::ADMIN_DOCUMENT_MAX_BYTES,
+            ui: AdminUiConfig::default(),
         }
     }
 }

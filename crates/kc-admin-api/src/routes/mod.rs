@@ -37,7 +37,10 @@ mod user_mails;
 mod user_queries;
 mod users;
 
+use std::sync::Arc;
+
 use axum::Router;
+use axum::middleware::from_fn_with_state;
 use kc_model::{Client, ClientScope, Organization, Realm};
 use serde_json::Value;
 
@@ -48,7 +51,12 @@ use crate::vocabulary::{capture, segment, separator};
 /// The admin API, below `/admin/v1/realms/{realm}`. Mount it next to the server's realm
 /// routes, i.e. below the tenant prefix when tenants are resolved from the path.
 pub fn router<S: Clone + Send + Sync + 'static>(state: AdminState) -> Router<S> {
-    api().into_parts().0.with_state(state)
+    let origins = Arc::new(state.tenancy().admin_ui().origins());
+    api()
+        .into_parts()
+        .0
+        .layer(from_fn_with_state(origins, crate::cors::cors))
+        .with_state(state)
 }
 
 /// The OpenAPI 3.1 document of [`router`], without servers: they depend on how the server

@@ -254,6 +254,8 @@ Challenges are typed (`credentials`, `username`, `password`, `otp`, `update_pass
 Clients opt in with `OidcSettings::headless_login` (off by default): the app sees the user's
 credentials, so only first-party clients should enable it. The `session_token` replaces the
 browser binding cookie; no single sign-on cookie is set.
+Single-page apps call both endpoints from the client's web origins: they answer preflights,
+and their answers are readable from those origins only, as the token endpoint's.
 
 ## Not ported
 

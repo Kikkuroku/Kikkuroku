@@ -1,3 +1,4 @@
+mod admin_ui;
 mod administration;
 mod aws_kms;
 mod azure_key_vault;
@@ -35,6 +36,7 @@ use kc_model::TenantLimits;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub use self::admin_ui::{AdminUiConfig, BrowserUrl};
 pub use self::administration::{
     AccountConfig, AdminClientConfig, AdminConfig, BootstrapConfig, ExistingRealms, ImportConfig,
 };

@@ -7,7 +7,7 @@ use kc_core::{
     built_in_client_role, built_in_scope, default_keys, hash_password, provision, service_account,
 };
 use kc_crypto::{CryptoError, PasswordHashing, hash_secret};
-use kc_model::vocabulary::{admin_cli, management, scope};
+use kc_model::vocabulary::{admin_cli, admin_ui, management, scope};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, Credential, CredentialData, CredentialId,
     GrantType, OidcSettings, Realm, RealmId, RealmName, ScopeBinding, Secret, StoredSecret, Tenant,
@@ -114,7 +114,13 @@ async fn create_admin_client(
     AdminClientConfig { client_id, secret }: &AdminClientConfig,
     now: Timestamp,
 ) -> Result<(), BootstrapError> {
-    if [management::CLIENT_ID, admin_cli::CLIENT_ID].contains(&client_id.as_str()) {
+    if [
+        management::CLIENT_ID,
+        admin_cli::CLIENT_ID,
+        admin_ui::CLIENT_ID,
+    ]
+    .contains(&client_id.as_str())
+    {
         return Err(BootstrapError(BUILT_IN_ADMIN_CLIENT.into()));
     }
     let tx = store.begin(realm.context().tenant()).await?;

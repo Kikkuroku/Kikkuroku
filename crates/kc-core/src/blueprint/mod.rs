@@ -1,5 +1,6 @@
 mod account;
 mod actions;
+mod admin_ui;
 mod flows;
 mod management;
 mod mappers;
@@ -13,6 +14,7 @@ use kc_model::{
     AuthenticationFlow, Client, ClientScope, Realm, RealmId, RequiredAction, Role, RoleId, RoleName,
 };
 
+pub use self::admin_ui::{AdminUi, is_admin_ui};
 pub use self::flows::first_broker_login_flow;
 pub use self::management::{built_in_client, built_in_client_role};
 pub use self::scopes::built_in_scope;
@@ -92,13 +94,22 @@ impl RealmBlueprint {
             },
             ..realm
         };
+        let admin_ui = match administration {
+            Administration::Realm => None,
+            Administration::Tenant | Administration::AllTenants => {
+                Some(AdminUi::default().client(context))
+            }
+        };
         Self {
             required_actions: actions::built_in_actions(context),
-            clients: vec![
+            clients: [
                 management.client,
                 management::admin_cli(context),
                 account.client,
-            ],
+            ]
+            .into_iter()
+            .chain(admin_ui)
+            .collect(),
             roles: [offline_access]
                 .into_iter()
                 .chain(account.roles)
@@ -108,6 +119,19 @@ impl RealmBlueprint {
             client_scopes: scopes.into_iter().map(|s| s.scope).collect(),
             flows: flows.flows,
             realm,
+        }
+    }
+
+    /// The blueprint with `ui`'s URIs on the `admin-ui` client of admin realms.
+    #[must_use]
+    pub fn with_admin_ui(self, ui: &AdminUi) -> Self {
+        Self {
+            clients: self
+                .clients
+                .into_iter()
+                .map(|client| ui.configure(client))
+                .collect(),
+            ..self
         }
     }
 
@@ -274,6 +298,31 @@ mod tests {
                 .iter()
                 .any(|r| r.name == format!("{DEFAULT_ROLES_PREFIX}acme").as_str())
         );
+    }
+
+    #[test]
+    fn only_admin_realms_hold_the_admin_ui_client() {
+        let admin_ui = |administration| {
+            RealmBlueprint::administering(blueprint().realm, administration)
+                .clients
+                .into_iter()
+                .find(is_admin_ui)
+        };
+        assert!(admin_ui(Administration::Realm).is_none());
+        for administration in [Administration::Tenant, Administration::AllTenants] {
+            let client = admin_ui(administration).unwrap();
+            assert!(client.oidc().unwrap().redirect_uris.is_empty());
+        }
+        let ui = AdminUi {
+            redirect_uris: BTreeSet::from([
+                url::Url::parse("https://admin.example.com/callback").unwrap()
+            ]),
+            ..AdminUi::default()
+        };
+        let configured = RealmBlueprint::administering(blueprint().realm, Administration::Tenant)
+            .with_admin_ui(&ui);
+        let client = configured.clients.iter().find(|c| is_admin_ui(c)).unwrap();
+        assert_eq!(client.oidc().unwrap().redirect_uris, ui.redirect_uris);
     }
 
     #[test]

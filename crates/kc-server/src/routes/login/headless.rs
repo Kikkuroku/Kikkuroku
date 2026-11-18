@@ -1,17 +1,19 @@
 use axum::extract::State;
 use axum::http::header::CACHE_CONTROL;
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use chrono::Utc;
 use kc_authn::Form;
 use kc_core::Dispatch;
 use kc_login::headless::HeadlessStep;
-use kc_model::{AuthenticationSessionId, Secret};
-use kc_oidc::Params;
+use kc_model::{AuthenticationSessionId, Client, Secret};
 use kc_oidc::vocabulary::param;
+use kc_oidc::{Params, allowed_origins};
 
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::routes::cookies::BrowserCookies;
+use crate::routes::cors;
 use crate::state::AppState;
 
 use super::{Site, content};
@@ -52,9 +54,11 @@ fn headless_failure(status: StatusCode, error: &str) -> Response {
         .into_response()
 }
 
-/// Starts a login through the JSON API for a client that allows it; PKCE is mandatory.
+/// Starts a login through the JSON API for a client that allows it; PKCE is mandatory. The
+/// client's origins may read the answer.
 pub(crate) async fn headless_start(
     State(state): State<AppState>,
+    headers: HeaderMap,
     request: RealmRequest,
     body: Result<
         axum::Json<std::collections::BTreeMap<String, String>>,
@@ -86,9 +90,18 @@ pub(crate) async fn headless_start(
         }
         None => None,
     };
+    let started = Box::pin(start(&state, request, &params, client.as_ref())).await;
+    Ok(granted(&headers, client.as_ref(), started))
+}
+
+async fn start(
+    state: &AppState,
+    request: RealmRequest,
+    params: &Params,
+    client: Option<&Client>,
+) -> Result<Response, ApiError> {
     let enabled = client
-        .as_ref()
-        .and_then(kc_model::Client::oidc)
+        .and_then(Client::oidc)
         .is_some_and(|settings| settings.headless_login == kc_model::HeadlessLogin::Enabled);
     if !enabled {
         return Ok(headless_failure(
@@ -102,7 +115,7 @@ pub(crate) async fn headless_start(
             headless_error::PKCE_REQUIRED,
         ));
     }
-    let site = Site::load(&state, &request).await?;
+    let site = Site::load(state, &request).await?;
     let token = kc_crypto::random_token(HEADLESS_TOKEN_BYTES).map_err(ApiError::from)?;
     let cookies = BrowserCookies {
         binding: Some(token.clone()),
@@ -112,7 +125,7 @@ pub(crate) async fn headless_start(
         state
             .oidc()
             .login
-            .authorize(site.browser(request.tx.as_ref(), &cookies), &params),
+            .authorize(site.browser(request.tx.as_ref(), &cookies), params),
     )
     .await?;
     request.tx.commit().await?;
@@ -124,9 +137,11 @@ pub(crate) async fn headless_start(
     }))
 }
 
-/// Answers the current challenge of a headless login.
+/// Answers the current challenge of a headless login; the login's client's origins may read
+/// the answer.
 pub(crate) async fn headless_continue(
     State(state): State<AppState>,
+    headers: HeaderMap,
     request: RealmRequest,
     body: Result<axum::Json<HeadlessAnswer>, axum::extract::rejection::JsonRejection>,
 ) -> Result<Response, ApiError> {
@@ -136,7 +151,17 @@ pub(crate) async fn headless_continue(
             headless_error::MALFORMED,
         ));
     };
-    let site = Site::load(&state, &request).await?;
+    let client = login_client(&request, answer.session).await?;
+    let answered = Box::pin(answer_challenge(&state, request, answer)).await;
+    Ok(granted(&headers, client.as_ref(), answered))
+}
+
+async fn answer_challenge(
+    state: &AppState,
+    request: RealmRequest,
+    answer: HeadlessAnswer,
+) -> Result<Response, ApiError> {
+    let site = Site::load(state, &request).await?;
     let cookies = BrowserCookies {
         binding: Some(Secret::new(answer.session_token)),
         ..BrowserCookies::default()
@@ -151,6 +176,34 @@ pub(crate) async fn headless_continue(
     let step = HeadlessStep::of(&login);
     futures::future::join_all(login.events.into_iter().map(Dispatch::send)).await;
     Ok(no_store_json(step))
+}
+
+/// The client of the login `session`, while it lasts.
+async fn login_client(
+    request: &RealmRequest,
+    session: AuthenticationSessionId,
+) -> Result<Option<Client>, ApiError> {
+    let context = request.realm.context();
+    match request
+        .tx
+        .authentication_sessions()
+        .get(context, session, Utc::now())
+        .await?
+    {
+        Some(session) => Ok(request.tx.clients().get(context, session.client_id).await?),
+        None => Ok(None),
+    }
+}
+
+/// `answer`, readable from `client`'s origins.
+fn granted(
+    headers: &HeaderMap,
+    client: Option<&Client>,
+    answer: Result<Response, ApiError>,
+) -> Response {
+    let allowed = client.map(allowed_origins).unwrap_or_default();
+    let response = answer.unwrap_or_else(IntoResponse::into_response);
+    cors::with_headers(response, cors::grant(headers, &allowed))
 }
 
 fn no_store_json(body: impl serde::Serialize) -> Response {

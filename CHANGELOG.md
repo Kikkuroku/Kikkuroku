@@ -4,6 +4,19 @@ What changed in each release of Kikkuroku, newest first. Before 1.0, a minor rel
 a surface; each such change is listed under **Breaking** with what to do about it. What counts
 as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 
+## Unreleased
+
+### Added
+
+- **Browser admin UIs:** the built-in public client `admin-ui` in every admin realm signs
+  people in with the authorization code grant and PKCE, also through headless login. Its
+  redirect URIs come from the new setting `admin.ui`, and every start applies them to the
+  admin realms, including those from 0.1.0
+  ([m8](docs/migration/m8-admin-api.md#authorization)).
+- **CORS on the admin API** for the origins of `admin.ui.redirect_uris` only, without
+  credentials. The headless login endpoints answer preflights and let their client's web
+  origins read the answers.
+
 ## 0.1.0 - 2026-11-16
 
 The first release: an identity and access management server with Keycloak's concepts, rewritten
