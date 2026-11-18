@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use super::board::HealthBoard;
 use super::checks::{self, StorageCheck};
 use super::clock::ClockSkew;
+use super::instance::InstanceReporter;
 use super::report::{CheckReport, Gate, HealthReport};
 use super::{HealthCheck, vocabulary};
 use crate::components::{ComponentCalls, ComponentOrigin};
@@ -34,6 +35,7 @@ pub struct HealthMonitor {
     jobs: Vec<(&'static str, AbortHandle)>,
     event_rounds_every: Option<Duration>,
     components: Option<ComponentCalls>,
+    reporter: Option<InstanceReporter>,
     board: HealthBoard,
     config: HealthConfig,
 }
@@ -59,8 +61,18 @@ impl HealthMonitor {
             jobs: Vec::new(),
             event_rounds_every: None,
             components: None,
+            reporter: None,
             board,
             config,
+        }
+    }
+
+    /// Stores every round's report as the instance's, for operators to see the cluster.
+    #[must_use]
+    pub fn with_reporter(self, reporter: InstanceReporter) -> Self {
+        Self {
+            reporter: Some(reporter),
+            ..self
         }
     }
 
@@ -127,6 +139,9 @@ impl HealthMonitor {
 
     pub async fn round(&self, stopping: bool) {
         let report = self.probe(stopping).await;
+        if let Some(reporter) = &self.reporter {
+            reporter.report(&report);
+        }
         self.board.publish(report, Instant::now());
     }
 

@@ -92,6 +92,7 @@ macro_rules! conformance_tests {
             guarded_transactions_take_turns,
             job_leases,
             concurrent_lease_takers_conflict,
+            instance_reports,
             storage_clock,
             realm_crud_and_cascade,
             clients,

@@ -734,3 +734,34 @@ fn malware_scanning_is_off_until_clamd_is_named() {
         Ok(())
     });
 }
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn key_ids_that_look_like_numbers_are_refused_with_how_to_give_them() {
+    Jail::expect_with(|jail| {
+        jail.set_env("KC_STORAGE__KIND", "postgres");
+        jail.set_env("KC_STORAGE__URL", "postgres://db");
+        jail.set_env("KC_STORAGE__ENCRYPTION__KEY__FILE", "/run/keys/1");
+        jail.set_env("KC_STORAGE__ENCRYPTION__KEY__ID", "1");
+        let refused = ServerConfig::figment(None)
+            .extract::<ServerConfig>()
+            .map(|_| ())
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("looks like a number"), "{refused}");
+        jail.set_env("KC_STORAGE__ENCRYPTION__KEY__ID", "\"1\"");
+        let quoted: ServerConfig = ServerConfig::figment(None).extract()?;
+        let StorageConfig::Postgres {
+            encryption: Some(encryption),
+            ..
+        } = quoted.storage
+        else {
+            return Err("no encryption".into());
+        };
+        assert_eq!(encryption.key.id.as_str(), "1");
+        Ok(())
+    });
+}

@@ -20,6 +20,7 @@ mod negotiation;
 mod openapi;
 mod operations;
 mod paging;
+mod preconditions;
 mod quota;
 pub mod representation;
 mod request;

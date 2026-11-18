@@ -102,11 +102,13 @@ sidebar:
   - `Strict-Transport-Security` from `http.strict_transport_security` when `http.public_url` is
     https. The default is a year, subdomains included; `null` leaves it to the proxy in front.
 
-  That covers the APIs, the protocol endpoints, theme files and unknown paths. In Keycloak,
-  only pages carry the realm's headers. A realm that drops `nosniff` or HSTS from its pages
-  gets the server's there too, since both act on the whole host.
+  That covers the APIs, the protocol endpoints, theme files and unknown paths, and HSTS covers
+  the pages too: it acts on the whole host, so the realm's `strictTransportSecurity` is kept
+  but never sent, and a page over plain HTTP carries none. In Keycloak, only pages carry the
+  realm's headers, HSTS included. A realm that drops `nosniff` from its pages gets the
+  server's there too.
 - Every page is `Cache-Control: no-store` and carries the realm's security headers
-  (`SecurityHeaders`: Content Security Policy with `frame-ancestors`, HSTS, `X-Frame-Options`,
+  (`SecurityHeaders`: Content Security Policy with `frame-ancestors`, `X-Frame-Options`,
   `Referrer-Policy`, …), as do the redirects. Pages also get a second policy of their own:
   `script-src` allows only the response's nonce, which the theme's scripts carry (the inline
   ones and the WebAuthn script it loads), `style-src` only the page's own origin, where its
@@ -250,7 +252,12 @@ service - same flows, brute-force protection, required actions and consent:
 3. Exchange the code at the token endpoint with the PKCE verifier, as in the browser flow.
 
 Challenges are typed (`credentials`, `username`, `password`, `otp`, `update_password`,
-`configure_totp`, `consent`, `terms`); steps that need a browser answer `browser_required`.
+`configure_totp`, `consent`, `terms`, `update_profile`); steps that need a browser answer
+`browser_required`. `update_profile` comes when the user's profile misses what the realm's user
+profile asks for (`verify-profile`, `update-profile`), as for a first administrator created
+without an e-mail address or names: it lists the `attributes` (`name`, `label`, `required`,
+the current `value`, the `input` kind and its `options`) and, after a refused answer, the
+`errors` (`field`, message key, `parameters`); the answer sends each attribute by its name.
 Clients opt in with `OidcSettings::headless_login` (off by default): the app sees the user's
 credentials, so only first-party clients should enable it. The `session_token` replaces the
 browser binding cookie; no single sign-on cookie is set.

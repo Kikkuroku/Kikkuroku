@@ -13,7 +13,7 @@ use http_body_util::BodyExt;
 use kc_crypto::s256_challenge;
 use kc_media::MediaType;
 use kc_model::vocabulary::admin_ui;
-use kc_model::{RealmName, Secret};
+use kc_model::{RealmName, Secret, User};
 use kc_oidc::vocabulary::param;
 use kc_server::admin_ui::configure_admin_uis;
 use kc_server::bootstrap::{MASTER_REALM, bootstrap};
@@ -52,6 +52,11 @@ async fn send(app: &Router, request: Request<Body>) -> Answer {
 }
 
 async fn server() -> Router {
+    server_with(complete_profile).await
+}
+
+/// The server, its first administrator's profile changed by `profile`.
+async fn server_with(profile: impl FnOnce(User) -> User) -> Router {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
     let config = ServerConfig {
         bootstrap: BootstrapConfig {
@@ -81,7 +86,7 @@ async fn server() -> Router {
         .await
         .unwrap()
         .unwrap();
-    tx.users().update(complete_profile(admin)).await.unwrap();
+    tx.users().update(profile(admin)).await.unwrap();
     tx.commit().await.unwrap();
     configure_admin_uis(
         store.as_ref(),
@@ -270,4 +275,81 @@ async fn the_admin_ui_client_is_the_servers_and_new_tenants_get_it() {
     .await;
     assert_eq!(started.status, StatusCode::OK, "{}", started.body);
     assert_eq!(started.body["status"], "challenge");
+}
+
+#[tokio::test]
+async fn the_first_administrator_completes_their_profile_without_a_browser() {
+    let app = server_with(|admin| admin).await;
+    let started = send(
+        &app,
+        json_post(
+            &format!("{PROTOCOL}/headless/start"),
+            &json!({
+                "client_id": admin_ui::CLIENT_ID,
+                "response_type": "code",
+                "redirect_uri": CALLBACK,
+                "scope": "openid",
+                "code_challenge": s256_challenge(VERIFIER),
+                "code_challenge_method": "S256",
+            }),
+        ),
+    )
+    .await;
+    let answer = |fields: Value| {
+        json_post(
+            &format!("{PROTOCOL}/headless/continue"),
+            &json!({
+                "session": started.body["session"],
+                "session_token": started.body["session_token"],
+                "fields": fields,
+            }),
+        )
+    };
+    let profile = send(
+        &app,
+        answer(json!({ "username": "admin", "password": PASSWORD })),
+    )
+    .await;
+    assert_eq!(
+        profile.body["challenge"]["type"], "update_profile",
+        "{}",
+        profile.body
+    );
+    let asked: Vec<&str> = profile.body["challenge"]["attributes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|attribute| attribute["required"] == true)
+        .filter_map(|attribute| attribute["name"].as_str())
+        .collect();
+    for name in ["email", "firstName", "lastName"] {
+        assert!(asked.contains(&name), "{name} in {asked:?}");
+    }
+    let incomplete = send(&app, answer(json!({ "email": "admin@example.com" }))).await;
+    assert_eq!(incomplete.body["challenge"]["type"], "update_profile");
+    assert!(
+        incomplete.body["challenge"]["errors"]
+            .as_array()
+            .is_some_and(|errors| !errors.is_empty()),
+        "{}",
+        incomplete.body
+    );
+    let filled: serde_json::Map<String, Value> = profile.body["challenge"]["attributes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|attribute| {
+            let name = attribute["name"].as_str()?;
+            let value = match name {
+                "email" => json!("admin@example.com"),
+                "firstName" => json!("Ada"),
+                "lastName" => json!("Admin"),
+                _ => attribute["value"].clone(),
+            };
+            Some((name.to_owned(), value))
+        })
+        .filter(|(_, value)| value.is_string())
+        .collect();
+    let done = send(&app, answer(Value::Object(filled))).await;
+    assert_eq!(done.body["status"], "authorized", "{}", done.body);
 }

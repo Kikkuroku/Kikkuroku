@@ -1,7 +1,8 @@
-//! Job leases are system data: tenants' transactions neither see nor write them.
+//! Job leases and instance reports are system data: tenants' transactions neither see nor
+//! write them.
 
 use chrono::{TimeDelta, Utc};
-use kc_model::{InstanceId, JobLease, JobName};
+use kc_model::{InstanceId, InstanceReport, JobLease, JobName};
 use kc_storage::Store;
 use sea_query::{Alias, PostgresQueryBuilder, Query};
 use sea_query_sqlx::SqlxBinder;
@@ -9,7 +10,10 @@ use sqlx::AssertSqlSafe;
 use sqlx::error::DatabaseError;
 use uuid::Uuid;
 
-use super::{INSUFFICIENT_PRIVILEGE_CODE, JOB_LEASES_TABLE, bind_system, bind_tenant, count, seed};
+use super::{
+    INSTANCE_REPORTS_TABLE, INSUFFICIENT_PRIVILEGE_CODE, JOB_LEASES_TABLE, bind_system,
+    bind_tenant, count, seed,
+};
 use crate::support::fresh_store;
 
 const JOB: &str = "job";
@@ -61,4 +65,32 @@ async fn job_leases_are_seen_and_written_by_system_transactions_only() {
     let mut tx = store.pool().begin().await.unwrap();
     bind_system(&mut tx).await;
     assert_eq!(count(&mut tx, JOB_LEASES_TABLE).await, 1);
+}
+
+#[tokio::test]
+async fn instance_reports_are_seen_by_system_transactions_only() {
+    let store = fresh_store().await;
+    let tenant = seed(&store, "tenant-a").await;
+    let now = Utc::now();
+    let sys = store.begin_system().await.unwrap();
+    sys.instance_reports()
+        .put(InstanceReport {
+            instance: InstanceId::generate(),
+            version: "0.1.1".to_owned(),
+            started_at: now,
+            reported_at: now,
+            checks: Vec::new(),
+        })
+        .await
+        .unwrap();
+    sys.commit().await.unwrap();
+
+    let mut tx = store.pool().begin().await.unwrap();
+    bind_tenant(&mut tx, tenant).await;
+    assert_eq!(count(&mut tx, INSTANCE_REPORTS_TABLE).await, 0);
+    tx.rollback().await.unwrap();
+    let mut tx = store.pool().begin().await.unwrap();
+    bind_system(&mut tx).await;
+    assert_eq!(count(&mut tx, INSTANCE_REPORTS_TABLE).await, 1);
+    tx.rollback().await.unwrap();
 }

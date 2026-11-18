@@ -10,8 +10,8 @@ use crate::repository::{
     ClientInitialAccessRepository, ClientRepository, ClientScopeRepository,
     ClientSessionRepository, ComponentRepository, CredentialRepository, EventRepository,
     ExtensionRepository, FederatedIdentityRepository, GroupRepository,
-    IdentityProviderMapperRepository, IdentityProviderRepository, JobLeaseRepository,
-    KeyRepository, LocalizationRepository, LoginFailureRepository,
+    IdentityProviderMapperRepository, IdentityProviderRepository, InstanceReportRepository,
+    JobLeaseRepository, KeyRepository, LocalizationRepository, LoginFailureRepository,
     OrganizationInvitationRepository, OrganizationRepository, OutgoingEmailRepository,
     OutgoingEventRepository, PolicyRepository, RealmRepository, RequiredActionRepository,
     ResourcePermissionRepository, ResourceRepository, ResourceScopeRepository,
@@ -83,6 +83,7 @@ pub trait TenantTransaction: Send + Sync + Debug {
 pub trait SystemTransaction: Send + Sync + Debug {
     fn tenants(&self) -> &dyn TenantRepository;
     fn job_leases(&self) -> &dyn JobLeaseRepository;
+    fn instance_reports(&self) -> &dyn InstanceReportRepository;
 
     /// The storage's clock, which every instance sharing it compares its own with; the
     /// memory store's is the process clock.

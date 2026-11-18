@@ -7,8 +7,8 @@ use kc_storage::{
     AuthenticationSessionRepository, ClientInitialAccessRepository, ClientRepository,
     ClientScopeRepository, ClientSessionRepository, ComponentRepository, CredentialRepository,
     EventRepository, ExtensionRepository, FederatedIdentityRepository, GroupRepository, GuardKey,
-    IdentityProviderMapperRepository, IdentityProviderRepository, JobLeaseRepository,
-    KeyRepository, LocalizationRepository, LoginFailureRepository,
+    IdentityProviderMapperRepository, IdentityProviderRepository, InstanceReportRepository,
+    JobLeaseRepository, KeyRepository, LocalizationRepository, LoginFailureRepository,
     OrganizationInvitationRepository, OrganizationRepository, OutgoingEmailRepository,
     OutgoingEventRepository, PolicyRepository, RealmRepository, RequiredActionRepository,
     ResourcePermissionRepository, ResourceRepository, ResourceScopeRepository,
@@ -322,6 +322,10 @@ impl SystemTransaction for PgSystemTransaction {
     }
 
     fn job_leases(&self) -> &dyn JobLeaseRepository {
+        self
+    }
+
+    fn instance_reports(&self) -> &dyn InstanceReportRepository {
         self
     }
 

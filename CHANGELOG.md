@@ -37,6 +37,32 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   credentials. The headless login endpoints answer preflights and let their client's web
   origins read the answers.
 
+- **Cluster status for operators:** every instance stores its health report after each round,
+  and `GET /t/system/admin/v1/cluster` lists the instances that reported recently with their
+  version, checks and the jobs they hold
+  ([m21](docs/migration/m21-ha.md#health-and-probes)).
+
+### Changed
+
+- **Headless login asks for a missing profile:** a user whose profile misses what the realm's
+  user profile asks for gets an `update_profile` challenge instead of `browser_required`, so a
+  first administrator created without an e-mail address or names signs in from an admin UI's
+  own form ([m7](docs/migration/m7-browser-login.md#headless-login-not-in-keycloak)).
+- **HSTS is the server's on every answer:** login pages no longer send their realm's
+  `Strict-Transport-Security`; the server's `http.strict_transport_security` applies, over
+  https only. A realm's `strictTransportSecurity` is kept but not sent.
+
+### Fixed
+
+- The admin API answers `503` with `Retry-After: 5` during storage outages, and `Retry-After:
+  1` after a concurrent modification.
+- A change sent with `If-Match` that loses to a concurrent change answers `412`, not `409`
+  telling to retry.
+- The cache stops trusting a silent invalidation listener after 6 s instead of 35 s; the
+  listener's connection is named `kikkuroku-invalidations` in `pg_stat_activity`.
+- A storage key id that looks like a number is refused with how to give it, instead of a
+  generic error.
+
 ## 0.1.0 - 2026-11-16
 
 The first release: an identity and access management server with Keycloak's concepts, rewritten

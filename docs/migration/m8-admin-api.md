@@ -808,7 +808,9 @@ changes (settings groups each have their own: changing the password policy leave
 settings' version alone). The check runs inside the change's transaction against the state it
 then writes; a concurrent writer of the same rows makes the later commit fail as a concurrent
 modification (Postgres `REPEATABLE READ`, the memory store's snapshot isolation), so no change is
-lost between the check and the commit. Tenants are checked inside the system transaction that
+lost between the check and the commit. A change sent with `If-Match` answers that as 412
+(`error-outdated`), since the version it was made against is gone; without `If-Match` it is a
+409 with `Retry-After: 1`, to send again. Tenants are checked inside the system transaction that
 writes them.
 
 ## Tenants (operators)

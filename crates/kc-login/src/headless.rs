@@ -1,11 +1,15 @@
 use kc_authn::vocabulary::field;
 use kc_authn::{ConsentLasting, CredentialChoice, CurrentPassword, Message, Page};
-use kc_model::{AuthenticationSessionId, CredentialId, FlowStepId};
+use kc_model::{AuthenticationSessionId, CredentialId, FlowStepId, Secret};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::param;
 use serde::Serialize;
 
 use crate::service::{Login, Outcome};
+
+mod profile;
+
+pub use self::profile::{ProfileAttribute, ProfileError};
 use crate::vocabulary::consent;
 
 /// A headless login's state after a request, as the JSON API returns it.
@@ -66,6 +70,13 @@ pub enum Challenge {
     },
     Terms {
         fields: Vec<&'static str>,
+    },
+    /// The user's profile misses what the realm's user profile asks for: send every attribute
+    /// by its `name`.
+    UpdateProfile {
+        attributes: Vec<ProfileAttribute>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        errors: Vec<ProfileError>,
     },
     /// Choose one of `options`, another way to authenticate, by its `step`.
     SelectAuthenticator {
@@ -218,14 +229,7 @@ fn challenge(page: &Page) -> (Challenge, Option<Message>) {
             secret,
             provisioning_uri,
             message,
-        } => (
-            Challenge::ConfigureTotp {
-                secret: secret.expose().to_owned(),
-                provisioning_uri: provisioning_uri.clone(),
-                fields: vec![field::OTP, field::LOGOUT_SESSIONS],
-            },
-            *message,
-        ),
+        } => (configure_totp(secret, provisioning_uri), *message),
         Page::Consent {
             client,
             scopes,
@@ -251,7 +255,19 @@ fn challenge(page: &Page) -> (Challenge, Option<Message>) {
             },
             None,
         ),
+        Page::UpdateProfile { attributes, errors } => {
+            (profile::challenge(attributes, errors), None)
+        }
         _ => (Challenge::BrowserRequired, None),
+    }
+}
+
+/// A new TOTP credential to set up from `secret`, which `provisioning_uri` also carries.
+fn configure_totp(secret: &Secret, provisioning_uri: &str) -> Challenge {
+    Challenge::ConfigureTotp {
+        secret: secret.expose().to_owned(),
+        provisioning_uri: provisioning_uri.to_owned(),
+        fields: vec![field::OTP, field::LOGOUT_SESSIONS],
     }
 }
 

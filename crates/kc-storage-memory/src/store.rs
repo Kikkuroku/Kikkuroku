@@ -3,7 +3,9 @@ use std::sync::Arc;
 use arc_swap::ArcSwap;
 use async_trait::async_trait;
 use imbl::OrdMap;
-use kc_model::{EntityKind, JobLease, JobName, Tenant, TenantContext, TenantId};
+use kc_model::{
+    EntityKind, InstanceId, InstanceReport, JobLease, JobName, Tenant, TenantContext, TenantId,
+};
 use kc_storage::{StorageError, StorageResult, Store, SystemTransaction, TenantTransaction};
 
 use crate::state::{TenantState, ensure};
@@ -31,6 +33,9 @@ pub(crate) struct StoreState {
     /// Versioned apart from the tenants: taking a lease does not conflict with tenant changes.
     leases_version: u64,
     leases: Leases,
+    /// Versioned apart too: an instance's report conflicts with nothing else.
+    reports_version: u64,
+    reports: Reports,
 }
 
 #[derive(Debug, Clone)]
@@ -42,6 +47,7 @@ struct TenantEntry {
 
 pub(crate) type Tenants = OrdMap<TenantId, Tenant>;
 pub(crate) type Leases = OrdMap<JobName, JobLease>;
+pub(crate) type Reports = OrdMap<InstanceId, InstanceReport>;
 
 impl StoreState {
     /// The state after publishing `data` as the new state of `tenant`; `Conflict` if the
@@ -115,6 +121,19 @@ impl StoreState {
         })
     }
 
+    /// The state with `reports` as the new instance reports; `Conflict` if another system
+    /// transaction changed them since `base_version`.
+    pub(crate) fn with_reports(&self, base_version: u64, reports: &Reports) -> StorageResult<Self> {
+        ensure(self.reports_version == base_version, || {
+            StorageError::conflict("instance reports changed in a concurrent transaction")
+        })?;
+        Ok(Self {
+            reports_version: base_version.saturating_add(1),
+            reports: reports.clone(),
+            ..self.clone()
+        })
+    }
+
     fn tenants(&self) -> Tenants {
         self.tenants
             .iter()
@@ -144,6 +163,7 @@ impl Store for MemoryStore {
         Ok(Box::new(MemorySystemTransaction::new(
             (root.tenants(), root.system_version),
             (root.leases.clone(), root.leases_version),
+            (root.reports.clone(), root.reports_version),
             Arc::clone(&self.root),
         )))
     }

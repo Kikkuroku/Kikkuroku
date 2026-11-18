@@ -551,6 +551,8 @@ const MIGRATIONS_TABLE: &str = "_sqlx_migrations";
 const TENANTS_TABLE: &str = "tenants";
 /// Leases of jobs: system data like the tenants, seen by system transactions only.
 pub(crate) const JOB_LEASES_TABLE: &str = "job_leases";
+/// Instances' reports of themselves: system data too.
+pub(crate) const INSTANCE_REPORTS_TABLE: &str = "instance_reports";
 pub(crate) const INSUFFICIENT_PRIVILEGE_CODE: &str = INSUFFICIENT_PRIVILEGE;
 const ORDINARY_TABLE: &str = "r";
 const NAMESPACE_TYPE: &str = "regnamespace";
@@ -658,6 +660,7 @@ pub(crate) async fn tenant_tables(conn: &mut PgConnection) -> Vec<String> {
         .and_where(Expr::col(PgTables::Tablename).is_not_in([
             TENANTS_TABLE,
             JOB_LEASES_TABLE,
+            INSTANCE_REPORTS_TABLE,
             MIGRATIONS_TABLE,
         ]))
         .order_by(PgTables::Tablename, Order::Asc)
@@ -724,7 +727,7 @@ async fn nothing_is_visible_without_a_tenant() {
         .await
         .iter()
         .map(String::as_str)
-        .chain([TENANTS_TABLE, JOB_LEASES_TABLE])
+        .chain([TENANTS_TABLE, JOB_LEASES_TABLE, INSTANCE_REPORTS_TABLE])
     {
         assert_eq!(count(&mut conn, table).await, 0, "{table} leaks rows");
     }

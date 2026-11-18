@@ -97,6 +97,19 @@ impl Table for JobLeases {
     const TABLE: Self = Self::Table;
 }
 
+/// What the instances last reported of themselves (`0039_instance_reports`).
+#[derive(Debug, Clone, Copy, Iden)]
+pub(crate) enum InstanceReports {
+    Table,
+    Instance,
+    ReportedAt,
+    Data,
+}
+
+impl Table for InstanceReports {
+    const TABLE: Self = Self::Table;
+}
+
 #[derive(Debug, Clone, Copy, Iden)]
 pub(crate) enum Tenants {
     Table,

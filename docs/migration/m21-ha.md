@@ -98,7 +98,7 @@ the instance needs a restart afterwards.
 | fails over while its address still leads to a standby (a cached DNS answer, as after an Aurora or RDS failover, or a replica's address configured by mistake) | a new connection that leads to a standby (`pg_is_in_recovery()`) is closed, and the pool connects again, for at most `acquire_timeout_secs`, until the address leads to the primary; until then work fails as `Unavailable` and readiness fails, rather than reads going on while every write fails. A server cannot turn from primary into standby without a restart, which ends its connections, so connections are checked when they open only |
 | refuses writes as the primary (`default_transaction_read_only`, a managed service whose disk is full: `25006`) | the write fails as `Unavailable`, reads go on; connecting again would reach the same server, so connections stay. They live at most `max_lifetime_secs` (default 1800) |
 | runs out of connections or resources, or a statement passes `statement_timeout` | `Unavailable` |
-| does not answer (partition, frozen) | a request waits for a connection at most `acquire_timeout_secs` (default 5), then fails as `Unavailable`; the invalidation listener notices the silence through heartbeats within 35 s; reads bypass the cache until it reconnects and flushes it |
+| does not answer (partition, frozen) | a request waits for a connection at most `acquire_timeout_secs` (default 5), then fails as `Unavailable`; the invalidation listener sends a heartbeat every 2 s and notices a silence of 6 s, so a cache serves what another instance changed for at most that long; reads bypass the cache until it reconnects and flushes it. The listener's connection is named `kikkuroku-invalidations` in `pg_stat_activity` (the pool's `application_name` followed by `-invalidations`) |
 
 Every API answers `Unavailable` with `503` and `Retry-After: 5` (`1` after a conflict):
 `temporarily_unavailable` on the protocol endpoints, `unavailable` problem details on the
@@ -193,6 +193,15 @@ balancer at once. Report-only checks are `DEGRADED` and leave the instance in ro
 The management port says why a check fails; with `management.health_on_public_port` the public
 port answers the statuses and check names only.
 
+After every round an instance also stores its report in the storage (`instance_reports`,
+migration `0039`): its id, version, start, the time of the report and every check with its
+status and reason. Operators read them all through the admin API, `GET
+/t/system/admin/v1/cluster` (`view-tenants`): every instance that reported in the last 5 minutes,
+with the periodic jobs whose lease it holds. A load balancer shows one instance at a time and a
+browser cannot reach the management ports, so this is where an admin UI shows the cluster,
+mixed versions during a rolling upgrade, and an instance whose cache stopped hearing
+invalidations. Reports of instances silent for an hour are deleted. Keycloak has no such view.
+
 ## Instances that stop
 
 Keycloak keeps logins in progress only in memory, in its distributed `authenticationSessions`
@@ -200,7 +209,9 @@ cache with at least two owners (`CacheConfigurator.ensureMinimumOwners`), and ro
 the owner node through the `AUTH_SESSION_ID` cookie (sticky sessions); a login is lost when both
 owners fail or the whole cluster restarts. Here an instance keeps nothing a login needs: the
 authentication session, the browser binding, user and SSO sessions, codes and refresh tokens are
-in the storage, and caches only hold what the storage has. No stickiness is needed.
+in the storage, and caches only hold what the storage has. No stickiness is needed: every step
+of a login may land on another instance. The browser's own cookie, `KC_BINDING` (m7), binds it
+to its login; it is not a routing hint, and a load balancer may keep it sticky or not.
 
 - **Stopped gracefully** (`SIGTERM`: rolling update, scale-in, node drain): the instance fails
   readiness for `shutdown.delay_secs` while it still serves, then finishes the requests in

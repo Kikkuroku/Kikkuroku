@@ -3,6 +3,7 @@ mod authz;
 mod caller;
 mod client_scopes;
 mod clients;
+mod cluster;
 mod credentials;
 mod events;
 mod extensions;
@@ -43,7 +44,7 @@ mod users;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::middleware::from_fn_with_state;
+use axum::middleware::{from_fn, from_fn_with_state};
 use kc_model::{Client, ClientScope, Organization, Realm};
 use serde_json::Value;
 
@@ -58,6 +59,7 @@ pub fn router<S: Clone + Send + Sync + 'static>(state: AdminState) -> Router<S> 
     let origins = Arc::new(state.tenancy().admin_ui().origins());
     let (routes, operations) = api().into_parts();
     routes
+        .layer(from_fn(crate::preconditions::preconditions))
         .layer(from_fn_with_state(origins, crate::cors::cors))
         .with_state(state.with_operations(Operations::of(&operations)))
 }
@@ -76,6 +78,7 @@ fn api() -> Api {
         .merge(transfers::routes())
         .merge(tenants::routes())
         .merge(tenant_usage::routes())
+        .merge(cluster::routes())
         .merge(settings::routes())
         .merge(theme::routes())
         .merge(clients::routes())

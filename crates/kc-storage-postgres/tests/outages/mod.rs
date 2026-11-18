@@ -8,12 +8,12 @@ use kc_model::{Tenant, TenantId};
 use kc_storage::{ErrorKind, StorageError, Store};
 use sea_query::{Expr, ExprTrait, Func, Iden, PostgresQueryBuilder, Query};
 use sea_query_sqlx::SqlxBinder;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use kc_storage_postgres::{PgStore, PoolSettings};
 use sqlx::{AssertSqlSafe, PgPool};
 
-use crate::support::{fresh_database, fresh_store};
+use crate::support::{database_on, fresh_database, fresh_store, own_server};
 
 #[derive(Iden)]
 enum PgStatActivity {
@@ -147,4 +147,41 @@ async fn sessions_run_under_the_configured_limits() {
     assert_eq!(show("lock_timeout").await, "1500ms");
     assert_eq!(show("idle_in_transaction_session_timeout").await, "1min");
     assert_eq!(show("application_name").await, "kikkuroku");
+}
+
+/// How much longer than its acquire timeout a request on a frozen server may take: the work
+/// that fails, not a second wait.
+const FROZEN_MARGIN: Duration = Duration::from_millis(1500);
+
+#[tokio::test]
+async fn a_frozen_server_fails_work_as_unavailable_within_the_acquire_timeout() {
+    if std::env::var(crate::support::SHARED_SERVER).is_ok() {
+        return;
+    }
+    let (admin_url, server) = own_server().await;
+    let settings = PoolSettings {
+        acquire_timeout: Duration::from_secs(2),
+        ..PoolSettings::default()
+    };
+    let store = PgStore::connect(&database_on(&admin_url).await, &settings)
+        .await
+        .unwrap();
+    store.migrate().await.unwrap();
+    let tenant = create_tenant(&store, "acme").await.unwrap();
+
+    assert!(server.pause().await.is_ok(), "freeze the server");
+    let started = Instant::now();
+    let failed = async {
+        let tx = store.begin(tenant.context()).await?;
+        tx.realms().list().await
+    }
+    .await;
+    let elapsed = started.elapsed();
+    assert!(server.unpause().await.is_ok(), "thaw the server");
+
+    assert_unavailable(&failed.unwrap_err());
+    assert!(
+        elapsed < settings.acquire_timeout + FROZEN_MARGIN,
+        "failed after {elapsed:?}"
+    );
 }

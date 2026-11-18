@@ -25,6 +25,7 @@ mod federation;
 mod group;
 mod identity_provider;
 mod ids;
+mod instance;
 mod job;
 mod jwe;
 mod key;
@@ -117,6 +118,7 @@ pub use identity_provider::{
     UsernameTemplate, ValueMatching,
 };
 pub use ids::*;
+pub use instance::{CheckStatus, InstanceCheck, InstanceReport};
 pub use job::{JobLease, JobName};
 pub use jwe::{ContentEncryptionAlgorithm, JweAlgorithms, KeyManagementAlgorithm};
 pub use key::{

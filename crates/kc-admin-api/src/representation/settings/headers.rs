@@ -14,6 +14,8 @@ use crate::vocabulary::{field, settings};
 pub struct SecurityHeadersRepresentation {
     pub content_security_policy: Option<String>,
     pub content_security_policy_report_only: Option<String>,
+    /// Kept for documents that carry it, but not sent: HSTS acts on the whole host, so the
+    /// server's `http.strict_transport_security` decides it for every answer.
     pub strict_transport_security: Option<String>,
     pub x_frame_options: Option<String>,
     pub x_content_type_options: Option<String>,

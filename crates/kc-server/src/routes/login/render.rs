@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 
-use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, LOCATION, SET_COOKIE};
+use axum::http::header::{
+    CACHE_CONTROL, CONTENT_SECURITY_POLICY, LOCATION, SET_COOKIE, STRICT_TRANSPORT_SECURITY,
+};
 use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use kc_login::{Login, Outcome};
@@ -128,11 +130,17 @@ pub(super) fn framed_page_headers<'a>(
     .chain(security_headers(realm).map(framing))
 }
 
+/// The realm's security headers but HSTS, which acts on the whole host: the server's
+/// `http.strict_transport_security` sets it on every answer.
 fn security_headers(realm: &Realm) -> impl Iterator<Item = (HeaderName, HeaderValue)> + '_ {
-    realm.headers.iter().filter_map(|(name, value)| {
-        Some((
-            HeaderName::from_bytes(name.as_bytes()).ok()?,
-            HeaderValue::from_str(value).ok()?,
-        ))
-    })
+    realm
+        .headers
+        .iter()
+        .filter_map(|(name, value)| {
+            Some((
+                HeaderName::from_bytes(name.as_bytes()).ok()?,
+                HeaderValue::from_str(value).ok()?,
+            ))
+        })
+        .filter(|(name, _)| *name != STRICT_TRANSPORT_SECURITY)
 }
