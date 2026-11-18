@@ -22,7 +22,7 @@ use crate::bootstrap::{MASTER_REALM, bootstrap};
 use crate::client_certificates::ClientCertificates;
 use crate::components::{self, RealmProviders, StoredShares};
 use crate::extension::{ExtensionError, Extensions};
-use crate::health::{Draining, HealthMonitor};
+use crate::health::{Draining, HealthMonitor, InstanceReporter};
 use crate::jobs::FollowsInvalidations;
 use crate::telemetry::{Metrics, PoolStatistics};
 use crate::theme::{self, ThemeCell};
@@ -76,6 +76,7 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     let storage = open_storage(&config.storage, config.cache).await?;
     let realm_components = realm_components(&config, &extensions, storage.store.clone())?;
     let instance = InstanceId::generate();
+    let started_at = Utc::now();
     let providers = super::import_providers(&config, &realm_components, &extensions);
     Box::pin(jobs::at_startup(
         storage.store.clone(),
@@ -133,6 +134,7 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
         Duration::from_secs(state.config().jobs.federation_sync_interval_secs.get()),
         shutdown.clone(),
     );
+    let reporter = InstanceReporter::new(state.shared_store(), instance, started_at);
     let monitor = monitor(
         &state,
         storage.invalidations,
@@ -140,6 +142,7 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
         [&purge, &outbox, &event_outbox, &federation_sync],
         invalidations.as_ref(),
     )
+    .with_reporter(reporter)
     .spawn(shutdown.clone());
     let drain = Duration::from_secs(stopping.timeout_secs);
     let (public, management) = tokio::join!(

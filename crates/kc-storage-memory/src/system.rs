@@ -6,12 +6,13 @@ use chrono::Utc;
 use kc_model::{DomainName, EntityKind, Tenant, TenantId, TenantName, Timestamp};
 use kc_storage::vocabulary::field;
 use kc_storage::{
-    JobLeaseRepository, Page, StorageError, StorageResult, SystemTransaction, TenantRepository,
+    InstanceReportRepository, JobLeaseRepository, Page, StorageError, StorageResult,
+    SystemTransaction, TenantRepository,
 };
 
 use crate::atomic::transition;
 use crate::state::{ensure, sorted_by};
-use crate::store::{Leases, StoreState, Tenants};
+use crate::store::{Leases, Reports, StoreState, Tenants};
 
 #[derive(Debug)]
 pub(crate) struct MemorySystemTransaction {
@@ -21,18 +22,23 @@ pub(crate) struct MemorySystemTransaction {
     leases_base: Arc<Leases>,
     leases_base_version: u64,
     pub(crate) leases: ArcSwap<Leases>,
+    reports_base: Arc<Reports>,
+    reports_base_version: u64,
+    pub(crate) reports: ArcSwap<Reports>,
     store: Arc<ArcSwap<StoreState>>,
 }
 
 impl MemorySystemTransaction {
-    /// Over `tenants` and `leases`, each with the version it was read at.
+    /// Over `tenants`, `leases` and `reports`, each with the version it was read at.
     pub(crate) fn new(
         (tenants, base_version): (Tenants, u64),
         (leases, leases_base_version): (Leases, u64),
+        (reports, reports_base_version): (Reports, u64),
         store: Arc<ArcSwap<StoreState>>,
     ) -> Self {
         let base = Arc::new(tenants);
         let leases_base = Arc::new(leases);
+        let reports_base = Arc::new(reports);
         Self {
             working: ArcSwap::new(Arc::clone(&base)),
             base,
@@ -40,6 +46,9 @@ impl MemorySystemTransaction {
             leases: ArcSwap::new(Arc::clone(&leases_base)),
             leases_base,
             leases_base_version,
+            reports: ArcSwap::new(Arc::clone(&reports_base)),
+            reports_base,
+            reports_base_version,
             store,
         }
     }
@@ -144,6 +153,10 @@ impl SystemTransaction for MemorySystemTransaction {
         self
     }
 
+    fn instance_reports(&self) -> &dyn InstanceReportRepository {
+        self
+    }
+
     async fn clock(&self) -> StorageResult<Timestamp> {
         Ok(Utc::now())
     }
@@ -153,7 +166,9 @@ impl SystemTransaction for MemorySystemTransaction {
         let leases = self.leases.load_full();
         let tenants_changed = !Arc::ptr_eq(&tenants, &self.base);
         let leases_changed = !Arc::ptr_eq(&leases, &self.leases_base);
-        if !tenants_changed && !leases_changed {
+        let reports = self.reports.load_full();
+        let reports_changed = !Arc::ptr_eq(&reports, &self.reports_base);
+        if !tenants_changed && !leases_changed && !reports_changed {
             return Ok(());
         }
         transition(&self.store, |root| {
@@ -164,6 +179,11 @@ impl SystemTransaction for MemorySystemTransaction {
             };
             let next = if leases_changed {
                 next.with_leases(self.leases_base_version, &leases)?
+            } else {
+                next
+            };
+            let next = if reports_changed {
+                next.with_reports(self.reports_base_version, &reports)?
             } else {
                 next
             };

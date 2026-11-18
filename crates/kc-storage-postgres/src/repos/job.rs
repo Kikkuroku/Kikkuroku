@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use kc_model::{EntityKind, InstanceId, JobLease, JobName, Timestamp};
 use kc_storage::{Access, JobLeaseRepository, StorageResult};
-use sea_query::{Condition, Expr, ExprTrait, OnConflict};
+use sea_query::{Condition, Expr, ExprTrait, OnConflict, Order};
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
@@ -67,6 +67,21 @@ impl JobLeaseRepository for PgSystemTransaction {
                     .as_ref()
                     .map(lease)
                     .transpose()
+            })
+            .await
+    }
+
+    async fn list(&self) -> StorageResult<Vec<JobLease>> {
+        self.session
+            .read(KIND, async |conn| {
+                select(&COLUMNS)
+                    .order_by(Table::Job, Order::Asc)
+                    .to_owned()
+                    .fetch_all(conn)
+                    .await?
+                    .iter()
+                    .map(lease)
+                    .collect()
             })
             .await
     }

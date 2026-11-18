@@ -3,8 +3,8 @@ use std::error::Error;
 use std::fmt;
 use std::time::Duration;
 
-use axum::http::header::{CONTENT_TYPE, WWW_AUTHENTICATE};
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::header::{CONTENT_TYPE, RETRY_AFTER, WWW_AUTHENTICATE};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use kc_core::PasswordChangeError;
@@ -37,6 +37,19 @@ mod detail {
     pub(super) const INSUFFICIENT_AUTHENTICATION: &str =
         "the operation needs a more recent or stronger authentication";
 }
+
+/// Seconds clients are asked to wait (`Retry-After`) before trying again.
+mod retry_after {
+    /// After a concurrent modification: at once.
+    pub(super) const CONFLICT: &str = "1";
+    /// While the storage or the malware scanner cannot be reached.
+    pub(super) const OUTAGE: &str = "5";
+}
+
+/// Marks the answer to a request whose transaction lost to a concurrent one, so that a request
+/// made against a version can answer as outdated instead (`preconditions`).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ConcurrentModification;
 
 /// `WWW-Authenticate` challenges (RFC 6750 section 3).
 mod challenge {
@@ -134,6 +147,8 @@ struct Repr {
     code: Option<String>,
     errors: Refusals,
     challenge: Option<Cow<'static, str>>,
+    /// The transaction lost to a concurrent one; retrying may succeed.
+    concurrent: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -159,6 +174,7 @@ impl AdminError {
             code: None,
             errors: Vec::new(),
             challenge: None,
+            concurrent: false,
         }))
     }
 
@@ -297,7 +313,11 @@ impl From<StorageError> for AdminError {
             ErrorKind::Constraint => Self::new(AdminErrorKind::Conflict, err.to_string()),
             ErrorKind::InvalidReference => Self::invalid_request(err.to_string()),
             ErrorKind::StaleVersion | ErrorKind::Conflict => {
-                Self::new(AdminErrorKind::Conflict, detail::RETRY)
+                let conflict = Self::new(AdminErrorKind::Conflict, detail::RETRY);
+                Self(Box::new(Repr {
+                    concurrent: true,
+                    ..*conflict.0
+                }))
             }
             ErrorKind::Unavailable => {
                 tracing::warn!(error = %err, "storage unavailable");
@@ -374,20 +394,26 @@ impl IntoResponse for AdminError {
             CONTENT_TYPE,
             const { HeaderValue::from_static(MediaType::ProblemJson.as_str()) },
         );
-        match self
+        let challenge = self
             .0
             .challenge
             .as_deref()
             .and_then(|challenge| HeaderValue::from_str(challenge).ok())
-        {
-            Some(challenge) => (
-                status,
-                refusal,
-                [content_type, (WWW_AUTHENTICATE, challenge)],
-                body,
-            )
-                .into_response(),
-            None => (status, refusal, [content_type], body).into_response(),
+            .map(|challenge| (WWW_AUTHENTICATE, challenge));
+        let retry_after = match self.0.kind {
+            AdminErrorKind::Unavailable => Some(retry_after::OUTAGE),
+            _ if self.0.concurrent => Some(retry_after::CONFLICT),
+            _ => None,
         }
+        .map(|seconds| (RETRY_AFTER, HeaderValue::from_static(seconds)));
+        let concurrent = self
+            .0
+            .concurrent
+            .then_some(Extension(ConcurrentModification));
+        let headers: HeaderMap = [Some(content_type), challenge, retry_after]
+            .into_iter()
+            .flatten()
+            .collect();
+        (status, refusal, concurrent, headers, body).into_response()
     }
 }

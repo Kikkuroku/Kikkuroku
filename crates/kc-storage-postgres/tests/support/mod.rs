@@ -187,7 +187,7 @@ async fn shared_server() -> Url {
 }
 
 /// A server of the caller's own, removed when the container is dropped.
-async fn own_server() -> (Url, ContainerAsync<Postgres>) {
+pub(crate) async fn own_server() -> (Url, ContainerAsync<Postgres>) {
     let container = Postgres::default()
         .with_tag(POSTGRES_TAG)
         .with_label(LABEL, LABEL_VALUE)

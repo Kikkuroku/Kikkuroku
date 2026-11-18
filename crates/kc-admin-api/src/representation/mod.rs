@@ -10,6 +10,7 @@ mod authz;
 mod caller;
 mod client;
 mod client_scope;
+mod cluster;
 mod credential;
 mod event;
 mod extension;
@@ -77,6 +78,10 @@ pub use self::client::{
 };
 pub use self::client_scope::{
     ClientScopeRepresentation, ConsentRepresentation, ScopeParameterRepresentation,
+};
+pub use self::cluster::{
+    CheckStatusRepresentation, ClusterRepresentation, InstanceCheckRepresentation,
+    InstanceRepresentation,
 };
 pub use self::credential::{
     CredentialLabel, CredentialRepresentation, LoginFailuresRepresentation,

@@ -290,7 +290,9 @@ reads it at startup and warns when others than the file's owner may access it; a
 PostgreSQL's key files, a root-owned file may be readable by its group, which is how Kubernetes
 mounts a secret for a pod's `fsGroup`. A key's id is
 stored next to every data key it wraps, so a key keeps its id: up to 128 printable ASCII
-characters other than space, unique among the configured keys. New data keys are wrapped with
+characters other than space, unique among the configured keys. An id that looks like a number
+is refused, since the environment hands it over as a number (`007` would become 7): give it a
+letter (`kek-1`) or quote it (`KC_STORAGE__ENCRYPTION__KEY__ID='"1"'`). New data keys are wrapped with
 `key`; `previous` keys still unwrap the data keys they wrapped. At startup the current key wraps
 and unwraps a random key, and the server does not start when it cannot.
 

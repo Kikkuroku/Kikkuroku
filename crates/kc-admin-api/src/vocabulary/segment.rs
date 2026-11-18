@@ -72,6 +72,8 @@ pub const LOCALIZATION: &str = "localization";
 pub const SERVER_INFO: &str = "server-info";
 /// Below a tenant: what it holds against its quotas.
 pub const USAGE: &str = "usage";
+/// Below the system tenant: the instances sharing the storage.
+pub const CLUSTER: &str = "cluster";
 /// Below a realm: who calls and what they hold there.
 pub const ME: &str = "me";
 /// Below a realm: whether the caller may perform operations, without performing them.

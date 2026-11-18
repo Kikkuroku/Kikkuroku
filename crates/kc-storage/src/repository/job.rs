@@ -13,6 +13,8 @@ pub trait JobLeaseRepository: Send + Sync {
     /// `lease.holder` holds it once the transaction commits.
     async fn acquire(&self, lease: JobLease, now: Timestamp) -> StorageResult<bool>;
     async fn get(&self, job: &JobName) -> StorageResult<Option<JobLease>>;
+    /// Every lease, expired ones included, by job.
+    async fn list(&self) -> StorageResult<Vec<JobLease>>;
     /// Ends the lease of `job` if `holder` holds it, so another instance may take it at once;
     /// whether it did.
     async fn release(&self, job: &JobName, holder: InstanceId) -> StorageResult<bool>;

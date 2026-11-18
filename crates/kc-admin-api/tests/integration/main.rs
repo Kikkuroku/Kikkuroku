@@ -17,6 +17,7 @@ mod authorization_matrix;
 mod authorization_transfers;
 mod caller;
 mod clients;
+mod cluster;
 mod common;
 mod credentials;
 mod document_schema;

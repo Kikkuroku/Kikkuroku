@@ -182,8 +182,30 @@ const INVALID_TRANSIT_PATH: &str = "a Transit mount, key or role is segments of 
 /// Names a key encryption key next to every data key it wraps, so a key keeps its id: up to
 /// [`MAX_KEY_ID_CHARS`] printable ASCII characters other than space.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
-#[serde(try_from = "String", into = "String")]
+#[serde(try_from = "GivenKeyId", into = "String")]
+#[schemars(with = "String")]
 pub struct KeyId(String);
+
+/// A key id as the configuration gives it. The environment hands a value that looks like a
+/// number over as one, which would lose leading zeros (`007` is 7) and so the id of the data
+/// keys a key wrapped: refused, with how to give it.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum GivenKeyId {
+    Text(String),
+    Number(serde_json::Number),
+}
+
+impl TryFrom<GivenKeyId> for KeyId {
+    type Error = String;
+
+    fn try_from(given: GivenKeyId) -> Result<Self, Self::Error> {
+        match given {
+            GivenKeyId::Text(id) => Self::try_from(id),
+            GivenKeyId::Number(number) => Err(format!("{NUMERIC_KEY_ID} ('\"{number}\"')")),
+        }
+    }
+}
 
 impl KeyId {
     pub fn as_str(&self) -> &str {
@@ -223,6 +245,8 @@ pub const MAX_KEY_ID_CHARS: usize = 128;
 const UNPRINTABLE_KEY_ID: &str =
     "a key id is printable ASCII characters other than space, at least one";
 const LONG_KEY_ID: &str = "a key id has at most";
+const NUMERIC_KEY_ID: &str = "a key id that looks like a number reaches the configuration as a \
+                              number: give it a letter, as kek-1, or quote it in the environment";
 
 #[cfg(test)]
 mod tests {

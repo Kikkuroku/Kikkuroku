@@ -6,6 +6,7 @@
 mod board;
 mod checks;
 mod clock;
+mod instance;
 mod monitor;
 mod report;
 mod rounds;
@@ -18,6 +19,7 @@ use async_trait::async_trait;
 
 pub use self::board::{HealthBoard, stalled};
 pub use self::clock::{ClockSkew, DatabaseClock, StorageClock};
+pub use self::instance::InstanceReporter;
 pub use self::monitor::HealthMonitor;
 pub use self::report::{CheckReport, Gate, HealthReport, Status};
 pub use self::rounds::{Round, Rounds};

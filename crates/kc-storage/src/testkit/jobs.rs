@@ -1,5 +1,7 @@
 use chrono::{TimeDelta, Utc};
-use kc_model::{InstanceId, JobLease, JobName, Tenant, TenantId};
+use kc_model::{
+    CheckStatus, InstanceCheck, InstanceId, InstanceReport, JobLease, JobName, Tenant, TenantId,
+};
 
 use super::{at, expect_err, parse};
 use crate::Store;
@@ -62,6 +64,12 @@ pub async fn job_leases(store: &dyn Store) {
     );
 
     let sys = store.begin_system().await.unwrap();
+    let listed = sys.job_leases().list().await.unwrap();
+    assert_eq!(
+        listed,
+        [lease(&job, first, 20), lease(&other, first, 5)],
+        "every lease, by job"
+    );
     sys.job_leases()
         .acquire(lease(&other, second, 30), at())
         .await
@@ -134,4 +142,76 @@ pub async fn storage_clock(store: &dyn Store) {
         clock >= before - leeway && clock <= after + leeway,
         "{clock} is not between {before} and {after}"
     );
+}
+
+fn report(instance: InstanceId, version: &str, minutes: i64) -> InstanceReport {
+    InstanceReport {
+        instance,
+        version: version.to_owned(),
+        started_at: at(),
+        reported_at: at() + TimeDelta::minutes(minutes),
+        checks: vec![InstanceCheck {
+            name: "storage".to_owned(),
+            status: CheckStatus::Up,
+            detail: None,
+        }],
+    }
+}
+
+async fn reports_since(store: &dyn Store, minutes: i64) -> Vec<InstanceReport> {
+    let sys = store.begin_system().await.unwrap();
+    let reports = sys
+        .instance_reports()
+        .list(at() + TimeDelta::minutes(minutes))
+        .await
+        .unwrap();
+    sys.rollback().await.unwrap();
+    reports
+}
+
+/// One report per instance, the newest; old ones listed only when asked for and purged.
+pub async fn instance_reports(store: &dyn Store) {
+    let (first, second) = (InstanceId::generate(), InstanceId::generate());
+    let put = async |report: InstanceReport| {
+        let sys = store.begin_system().await.unwrap();
+        sys.instance_reports().put(report).await.unwrap();
+        sys.commit().await.unwrap();
+    };
+    put(report(first, "0.1.0", 0)).await;
+    put(report(second, "0.1.1", 1)).await;
+    put(report(first, "0.1.1", 2)).await;
+    let by_instance = |reports: Vec<InstanceReport>| {
+        reports
+            .into_iter()
+            .map(|report| (report.instance, report))
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    assert_eq!(
+        by_instance(reports_since(store, 0).await),
+        by_instance(vec![report(first, "0.1.1", 2), report(second, "0.1.1", 1)]),
+        "the newest report of each instance"
+    );
+    assert_eq!(
+        reports_since(store, 2).await,
+        [report(first, "0.1.1", 2)],
+        "reports made since"
+    );
+
+    let sys = store.begin_system().await.unwrap();
+    assert_eq!(
+        sys.instance_reports()
+            .purge(at() + TimeDelta::minutes(2))
+            .await
+            .unwrap(),
+        1
+    );
+    sys.rollback().await.unwrap();
+    assert_eq!(reports_since(store, 0).await.len(), 2, "rolled back");
+    let sys = store.begin_system().await.unwrap();
+    sys.instance_reports()
+        .purge(at() + TimeDelta::minutes(2))
+        .await
+        .unwrap();
+    sys.commit().await.unwrap();
+    assert_eq!(reports_since(store, 0).await, [report(first, "0.1.1", 2)]);
 }

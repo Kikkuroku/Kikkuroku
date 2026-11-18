@@ -15,7 +15,7 @@ use crate::invalidation::payload::Notice;
 use crate::invalidation::reconnect::Attempt;
 use crate::schema::Function;
 use crate::sql::Run;
-use crate::vocabulary::channel;
+use crate::vocabulary::{channel, session};
 
 /// [`InvalidationBus`] over PostgreSQL `LISTEN/NOTIFY` in the store's database.
 ///
@@ -32,7 +32,9 @@ pub struct PgInvalidationBus {
     liveness: Liveness,
 }
 
-/// How a subscription tells a live connection from one that went silent.
+/// How a subscription tells a live connection from one that went silent. A silent connection
+/// may have missed invalidations, so the silence limit bounds how long the cache may serve
+/// what another instance changed meanwhile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Liveness {
     pub heartbeat_every: Duration,
@@ -43,8 +45,8 @@ pub struct Liveness {
 impl Default for Liveness {
     fn default() -> Self {
         Self {
-            heartbeat_every: Duration::from_secs(10),
-            silence_limit: Duration::from_secs(35),
+            heartbeat_every: Duration::from_secs(2),
+            silence_limit: Duration::from_secs(6),
         }
     }
 }
@@ -221,9 +223,17 @@ impl Drop for Heartbeat {
 /// of `pool`, and a listener dropped mid-read takes its connection along instead of handing it
 /// back to `pool`.
 async fn listen(pool: &PgPool) -> Result<Box<PgListener>, sqlx::Error> {
+    let options = PgPool::connect_options(pool).as_ref().clone();
+    let name = [
+        options
+            .get_application_name()
+            .unwrap_or(session::APPLICATION_NAME),
+        session::LISTENER_SUFFIX,
+    ]
+    .concat();
     let own = PgPoolOptions::new()
         .max_connections(LISTENER_CONNECTIONS)
-        .connect_with(PgPool::connect_options(pool).as_ref().clone())
+        .connect_with(options.application_name(&name))
         .await?;
     subscribed(Box::new(PgListener::connect_with(&own).await?)).await
 }

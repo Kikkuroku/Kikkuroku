@@ -24,7 +24,7 @@ use kc_model::{
 use kc_server::bootstrap::{MASTER_REALM, bootstrap};
 use kc_server::config::{
     AdminConfig, BootstrapConfig, BreachedPasswordsConfig, HttpConfig, PublicUrl, StorageConfig,
-    TenancyConfig,
+    StrictTransportConfig, TenancyConfig,
 };
 use kc_server::tenancy::TenantResolution;
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
@@ -563,6 +563,47 @@ async fn answers_are_not_sniffed_framed_or_fetched_over_http_again() {
             "{path}"
         );
     }
+}
+
+#[tokio::test]
+async fn pages_carry_the_server_s_hsts_not_the_realm_s() {
+    const PAGE: &str = "/t/acme/realms/main/protocol/openid-connect/auth?client_id=nobody";
+    let hsts = |public_url: &str| {
+        let public_url = PublicUrl::parse(public_url).unwrap();
+        async move {
+            let server = configured(TenantResolution::Path, |config| ServerConfig {
+                http: HttpConfig {
+                    public_url,
+                    strict_transport_security: Some(StrictTransportConfig {
+                        max_age_secs: 600,
+                        include_subdomains: false,
+                    }),
+                    ..HttpConfig::default()
+                },
+                ..config
+            })
+            .await;
+            let request = Request::get(PAGE).body(Body::empty()).unwrap();
+            let response = server.app.clone().oneshot(request).await.unwrap();
+            assert!(
+                response.headers().contains_key(CONTENT_SECURITY_POLICY),
+                "a page with the realm's headers"
+            );
+            response
+                .headers()
+                .get(STRICT_TRANSPORT_SECURITY)
+                .map(|value| value.to_str().unwrap().to_owned())
+        }
+    };
+    assert_eq!(
+        Box::pin(hsts("https://auth.example")).await.as_deref(),
+        Some("max-age=600")
+    );
+    assert_eq!(
+        Box::pin(hsts("http://auth.example")).await,
+        None,
+        "never over plain http"
+    );
 }
 
 const LEAKED: &str = "Leaked-but-long-enough-1";

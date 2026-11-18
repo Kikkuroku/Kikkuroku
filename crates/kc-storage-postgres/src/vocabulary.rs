@@ -17,6 +17,9 @@ pub mod setting {
 /// Server settings of every session (`PoolSettings`).
 pub(crate) mod session {
     pub(crate) const APPLICATION_NAME: &str = "kikkuroku";
+    /// After the pool's application name, the name of the connection listening for cache
+    /// invalidations, told apart from the pool's in `pg_stat_activity`.
+    pub(crate) const LISTENER_SUFFIX: &str = "-invalidations";
     pub(crate) const STATEMENT_TIMEOUT: &str = "statement_timeout";
     pub(crate) const LOCK_TIMEOUT: &str = "lock_timeout";
     pub(crate) const IDLE_IN_TRANSACTION_TIMEOUT: &str = "idle_in_transaction_session_timeout";
