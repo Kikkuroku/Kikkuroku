@@ -11,7 +11,7 @@ use kc_core::EventPublisher;
 use kc_core::user_profile::ValidatorRegistry;
 use kc_email::{EmailRenderer, EmailTemplates, UnavailableTemplates};
 use kc_model::{ProviderId, Quotas, Realm, Tenant, TenantAddress, TenantLimits};
-use kc_storage::Store;
+use kc_storage::{StorageResult, Store};
 
 use crate::components::RealmProviders;
 use crate::config::ServerConfig;
@@ -192,14 +192,22 @@ impl AppState {
 
     /// The enabled tenant `address` names.
     pub(crate) async fn tenant(&self, address: &TenantAddress) -> Result<Tenant, ApiError> {
+        self.enabled_tenant(address)
+            .await?
+            .ok_or_else(ApiError::not_found)
+    }
+
+    /// The enabled tenant `address` names, if one does.
+    pub(crate) async fn enabled_tenant(
+        &self,
+        address: &TenantAddress,
+    ) -> StorageResult<Option<Tenant>> {
         let sys = self.store.begin_system().await?;
         let tenant = match address {
             TenantAddress::Name(name) => sys.tenants().get_by_name(name).await?,
             TenantAddress::Domain(domain) => sys.tenants().get_by_domain(domain).await?,
         };
         sys.rollback().await?;
-        tenant
-            .filter(|tenant| tenant.enabled)
-            .ok_or_else(ApiError::not_found)
+        Ok(tenant.filter(|tenant| tenant.enabled))
     }
 }

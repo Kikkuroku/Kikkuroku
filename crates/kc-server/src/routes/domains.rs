@@ -4,7 +4,9 @@ use axum::http::uri::PathAndQuery;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
 use kc_model::{DomainName, TenantAddress};
+use kc_storage::{ErrorKind, StorageResult};
 
+use crate::limits::RequestClass;
 use crate::paths::separator;
 use crate::state::AppState;
 use crate::tenancy::{host_domain, origin};
@@ -27,7 +29,10 @@ pub(crate) async fn canonical_host(
         .map_or(separator::PATH, PathAndQuery::as_str)
         .to_owned();
     let location = match domain {
-        Some(domain) => elsewhere(&state, domain, &path).await,
+        Some(domain) => match elsewhere(&state, domain, &path).await {
+            Ok(location) => location,
+            Err(error) => return RequestClass::Realm.failed(error),
+        },
         None => None,
     };
     match location {
@@ -36,18 +41,29 @@ pub(crate) async fn canonical_host(
     }
 }
 
-/// The URL on the canonical domain, when `domain` is an alias redirecting there.
-async fn elsewhere(state: &AppState, domain: DomainName, path: &str) -> Option<String> {
-    let tenant = state
-        .tenant(&TenantAddress::Domain(domain.clone()))
+/// The URL on the canonical domain, when `domain` is an alias redirecting there; a storage
+/// that cannot tell fails the request at once.
+async fn elsewhere(
+    state: &AppState,
+    domain: DomainName,
+    path: &str,
+) -> StorageResult<Option<String>> {
+    let tenant = match state
+        .enabled_tenant(&TenantAddress::Domain(domain.clone()))
         .await
-        .ok()?;
-    let canonical = tenant.domains.redirect(&domain)?;
-    Some(
-        [
-            origin(&state.config().http.public_url, canonical.as_str()).as_str(),
-            path,
-        ]
-        .concat(),
-    )
+    {
+        Ok(tenant) => tenant,
+        Err(error) if error.kind() == ErrorKind::Unavailable => return Err(error),
+        Err(_) => None,
+    };
+    Ok(tenant.and_then(|tenant| {
+        let canonical = tenant.domains.redirect(&domain)?;
+        Some(
+            [
+                origin(&state.config().http.public_url, canonical.as_str()).as_str(),
+                path,
+            ]
+            .concat(),
+        )
+    }))
 }

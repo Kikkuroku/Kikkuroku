@@ -54,6 +54,7 @@ mod saml;
 mod saml_brokering;
 mod saml_interop;
 mod storage;
+mod storage_outage;
 mod tls_requirement;
 mod transfer;
 mod upstream_tenant;

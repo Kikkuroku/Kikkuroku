@@ -14,9 +14,11 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use kc_model::realm::TlsRequirement;
 use kc_model::{RealmName, ResolvedTenant, Tenant};
+use kc_storage::{ErrorKind, StorageResult};
 use serde::Serialize;
 
 use crate::config::ProxyConfig;
+use crate::limits::RequestClass;
 use crate::paths::param;
 use crate::state::AppState;
 
@@ -85,7 +87,7 @@ impl Transport {
 /// Refuses requests to a realm that do not meet its `tls` setting with 403. Requests without a
 /// known transport (no peer address), tenant or realm pass on to be answered as such.
 pub(crate) async fn require_tls(
-    State(state): State<AppState>,
+    State((state, class)): State<(AppState, RequestClass)>,
     params: Result<Path<BTreeMap<String, String>>, PathRejection>,
     request: Request,
     next: Next,
@@ -102,9 +104,15 @@ pub(crate) async fn require_tls(
         .and_then(|name| name.parse::<RealmName>().ok());
     let refused = match (transport, tenant, realm) {
         (Some(transport), Some(tenant), Some(realm)) if transport.scheme == Scheme::Http => {
-            requirement(&state, tenant, &realm)
-                .await
-                .is_some_and(|requirement| !transport.meets(requirement))
+            match requirement(&state, tenant, &realm).await {
+                Ok(requirement) => {
+                    requirement.is_some_and(|requirement| !transport.meets(requirement))
+                }
+                Err(error) if error.kind() == ErrorKind::Unavailable => {
+                    return class.failed(error);
+                }
+                Err(_) => false,
+            }
         }
         _ => false,
     };
@@ -120,11 +128,11 @@ async fn requirement(
     state: &AppState,
     tenant: &Tenant,
     name: &RealmName,
-) -> Option<TlsRequirement> {
-    let tx = state.store().begin(tenant.context()).await.ok()?;
-    let realm = tx.realms().get_by_name(name).await.ok().flatten();
-    tx.rollback().await.ok()?;
-    realm.filter(|realm| realm.enabled).map(|realm| realm.tls)
+) -> StorageResult<Option<TlsRequirement>> {
+    let tx = state.store().begin(tenant.context()).await?;
+    let realm = tx.realms().get_by_name(name).await?;
+    tx.rollback().await?;
+    Ok(realm.filter(|realm| realm.enabled).map(|realm| realm.tls))
 }
 
 #[derive(Serialize)]
