@@ -186,7 +186,10 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
             state.clone(),
             routes::domains::canonical_host,
         ))
-        .route_layer(from_fn_with_state(state.clone(), transport::require_tls))
+        .route_layer(from_fn_with_state(
+            (state.clone(), RequestClass::Realm),
+            transport::require_tls,
+        ))
         .route_layer(from_fn_with_state(
             (state.clone(), RequestClass::Realm),
             limits::limit_requests,
@@ -345,7 +348,10 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
         )
         .merge(state.extensions().realm_routes())
         .merge(routes::component_routes())
-        .route_layer(from_fn_with_state(state.clone(), transport::require_tls))
+        .route_layer(from_fn_with_state(
+            (state.clone(), RequestClass::Realm),
+            transport::require_tls,
+        ))
         .route_layer(from_fn_with_state(
             (state.clone(), RequestClass::Realm),
             limits::limit_requests,
@@ -359,7 +365,10 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
 fn api(routes: Router<AppState>, state: &AppState, class: RequestClass) -> Router<AppState> {
     routes
         .route_layer(caching::no_store())
-        .route_layer(from_fn_with_state(state.clone(), transport::require_tls))
+        .route_layer(from_fn_with_state(
+            (state.clone(), class),
+            transport::require_tls,
+        ))
         .route_layer(from_fn_with_state(
             (state.clone(), class),
             limits::limit_requests,

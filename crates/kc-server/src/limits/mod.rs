@@ -19,8 +19,11 @@ use axum::response::{IntoResponse, Response};
 use kc_model::{ClientAddress, Limit, RequestRate, ResolvedTenant, TenantLimits};
 use serde::Serialize;
 
+use kc_storage::{ErrorKind, StorageError};
+
 use self::limiter::Counted;
 pub use self::limiter::RequestLimiter;
+use crate::error::ApiError;
 use crate::paths::param;
 use crate::state::AppState;
 use crate::telemetry;
@@ -52,10 +55,21 @@ impl RequestClass {
             Some(Limit::Unlimited) | None => None,
         }
     }
+
+    /// The answer to a request of this class whose storage failed before its handler ran:
+    /// problem details for the admin API, an OAuth error otherwise, both with `Retry-After`
+    /// when the storage is unavailable.
+    pub(crate) fn failed(self, error: StorageError) -> Response {
+        match self {
+            Self::Admin => kc_admin_api::AdminError::from(error).into_response(),
+            Self::Realm => ApiError::from(error).into_response(),
+        }
+    }
 }
 
 /// Refuses requests of `class` beyond their tenant's rate with 429 and `Retry-After`. Requests
-/// whose tenant is unknown pass on to be answered as such. Admin requests count once answered:
+/// whose tenant is unknown pass on to be answered as such; when the storage cannot tell, they
+/// are answered as unavailable at once rather than waiting for it again. Admin requests count once answered:
 /// against the tenant when they were authenticated, so anonymous traffic cannot use up the
 /// rate of the tenant's admins; else against their address, beyond whose rate their 401
 /// becomes a 429. Addresses are often shared (a proxy not trusted), so they never hold up an
@@ -81,11 +95,11 @@ pub(crate) async fn limit_requests(
         .resolution
         .address(host, tenant_param);
     let resolved = match address {
-        Some(address) => state
-            .tenant(&address)
-            .await
-            .ok()
-            .map(|tenant| ResolvedTenant::new(address, tenant)),
+        Some(address) => match state.enabled_tenant(&address).await {
+            Ok(tenant) => tenant.map(|tenant| ResolvedTenant::new(address, tenant)),
+            Err(error) if error.kind() == ErrorKind::Unavailable => return class.failed(error),
+            Err(_) => None,
+        },
         None => None,
     };
     let rated = resolved

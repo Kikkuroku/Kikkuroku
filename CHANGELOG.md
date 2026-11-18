@@ -54,6 +54,9 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 
 ### Fixed
 
+- During a storage outage requests fail after `acquire_timeout_secs` once, not two or three
+  times over: the tenant's rate limit, the realm's TLS requirement and alias redirects answer
+  `503` at the first unavailable storage instead of passing the request on.
 - The admin API answers `503` with `Retry-After: 5` during storage outages, and `Retry-After:
   1` after a concurrent modification.
 - A change sent with `If-Match` that loses to a concurrent change answers `412`, not `409`

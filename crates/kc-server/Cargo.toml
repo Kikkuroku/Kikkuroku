@@ -95,7 +95,7 @@ kc-storage-memory.workspace = true
 kc-openapi = { workspace = true, features = ["testkit"] }
 proptest.workspace = true
 rustls.workspace = true
-testcontainers-modules = { workspace = true, features = ["ring"] }
+testcontainers-modules = { workspace = true, features = ["postgres", "ring"] }
 tokio = { workspace = true, features = ["test-util"] }
 tower.workspace = true
 
