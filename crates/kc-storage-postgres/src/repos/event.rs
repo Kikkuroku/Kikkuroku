@@ -8,6 +8,7 @@ use kc_model::{
 use kc_storage::{
     AdminEventQuery, EventRepository, LoginEventQuery, Page, Position, StorageResult,
 };
+use sea_query::extension::postgres::PgExpr;
 use sea_query::{Condition, Expr, ExprTrait, Order, SelectStatement};
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgRow;
@@ -17,9 +18,10 @@ use crate::rows::{id, json, optional_id, optional_parsed, uuid, value};
 use crate::schema::{AdminEvents, LoginEvents, RealmTable};
 use crate::sql::{
     Paged, Run, col, delete, insert, json as to_json, json_in, position, position_of, scope_fields,
-    scoped, select,
+    scoped, select, starting_with,
 };
 use crate::tx::{PgTenantTransaction, Scope};
+use crate::vocabulary::admin_event_data;
 
 const LOGIN: EntityKind = EntityKind::LoginEvent;
 const ADMIN: EntityKind = EntityKind::AdminEvent;
@@ -172,6 +174,12 @@ fn admin_filter(scope: Scope, query: &AdminEventQuery) -> OpResult<Condition> {
     Ok(window(scope, AdminEvents::Time, query.from, query.to)
         .add_option(json_in(col(AdminEvents::Operation), &query.operations)?)
         .add_option(json_in(col(AdminEvents::Resource), &query.resources)?)
+        .add_option(query.resource_path.as_ref().map(|prefix| {
+            let path = || col(AdminEvents::Data).cast_json_field(admin_event_data::RESOURCE_PATH);
+            Condition::any()
+                .add(path().eq(prefix.as_str()))
+                .add(path().like(starting_with(&prefix.below())))
+        }))
         .add_option(
             query
                 .actor

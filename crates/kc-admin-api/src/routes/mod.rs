@@ -1,5 +1,6 @@
 mod authentication;
 mod authz;
+mod caller;
 mod client_scopes;
 mod clients;
 mod credentials;
@@ -29,6 +30,7 @@ mod roles;
 mod scope_mappings;
 mod sessions;
 mod settings;
+mod tenant_usage;
 mod tenants;
 mod theme;
 mod transfers;
@@ -67,9 +69,11 @@ pub fn openapi() -> Result<Value, serde_json::Error> {
 
 fn api() -> Api {
     realm::routes()
+        .merge(caller::routes())
         .merge(realms::routes())
         .merge(transfers::routes())
         .merge(tenants::routes())
+        .merge(tenant_usage::routes())
         .merge(settings::routes())
         .merge(theme::routes())
         .merge(clients::routes())

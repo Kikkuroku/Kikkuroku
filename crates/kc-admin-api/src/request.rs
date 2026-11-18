@@ -168,6 +168,13 @@ permissions! {
     ] on Organization;
 }
 
+/// Nothing beyond a token that reaches the addressed realm.
+pub(crate) enum Caller {}
+
+impl Permission for Caller {
+    const ACTIONS: &'static [AdminAction] = &[];
+}
+
 /// What an admin request addresses. Every scope goes through the same pipeline: the caller is
 /// authenticated before anything is looked up (so unauthenticated callers cannot tell which
 /// tenants and realms exist), then the scope is loaded within its tenant's transaction and the

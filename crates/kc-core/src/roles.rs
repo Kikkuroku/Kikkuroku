@@ -148,7 +148,7 @@ fn role_closure(
     })
 }
 
-fn with_ancestors(
+pub(crate) fn with_ancestors(
     tx: &dyn TenantTransaction,
     realm: RealmContext,
     groups: BTreeSet<GroupId>,

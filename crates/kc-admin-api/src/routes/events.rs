@@ -3,7 +3,7 @@ use kc_model::{
     AdminEvent, AdminOperation, AdminResource, ClientIdentifier, EventId, EventKind, LoginEvent,
     Timestamp, UserId,
 };
-use kc_storage::{AdminEventQuery, LoginEventQuery, Position};
+use kc_storage::{AdminEventQuery, LoginEventQuery, Position, ResourcePathPrefix};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -97,6 +97,10 @@ async fn login_events(
 struct AdminEventFilter {
     operation: Option<AdminOperation>,
     resource: Option<AdminResource>,
+    /// The events of this resource path and of the paths below it, whole segments only:
+    /// `clients/{id}` matches `clients/{id}/roles/admin`, not another client's id starting the
+    /// same way. The history of one entity.
+    resource_path: Option<String>,
     actor: Option<UserId>,
     from: Option<Timestamp>,
     to: Option<Timestamp>,
@@ -107,6 +111,10 @@ impl From<AdminEventFilter> for AdminEventQuery {
         Self {
             operations: filter.operation.into_iter().collect(),
             resources: filter.resource.into_iter().collect(),
+            resource_path: filter
+                .resource_path
+                .as_deref()
+                .and_then(ResourcePathPrefix::new),
             actor: filter.actor,
             from: filter.from,
             to: filter.to,

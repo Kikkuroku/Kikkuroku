@@ -25,6 +25,8 @@ pub const CHILDREN: &str = "children";
 pub const MEMBERS: &str = "members";
 pub const ROLE_MAPPINGS: &str = "role-mappings";
 pub const EFFECTIVE: &str = "effective";
+/// Below effective role mappings: the ways each role is held.
+pub const ORIGINS: &str = "origins";
 pub const USERS: &str = "users";
 pub const COUNT: &str = "count";
 pub const PASSWORD: &str = "password";
@@ -68,6 +70,10 @@ pub const SCOPES: &str = "scopes";
 pub const EVALUATIONS: &str = "evaluations";
 pub const LOCALIZATION: &str = "localization";
 pub const SERVER_INFO: &str = "server-info";
+/// Below a tenant: what it holds against its quotas.
+pub const USAGE: &str = "usage";
+/// Below a realm: who calls and what they hold there.
+pub const ME: &str = "me";
 pub const IDENTITY_PROVIDERS: &str = "identity-providers";
 pub const MAPPERS: &str = "mappers";
 pub const FEDERATED_IDENTITIES: &str = "federated-identities";

@@ -33,6 +33,10 @@ fn admin_matches(event: &AdminEvent, query: &AdminEventQuery) -> bool {
     (query.operations.is_empty() || query.operations.contains(&event.operation))
         && (query.resources.is_empty() || query.resources.contains(&event.resource))
         && query
+            .resource_path
+            .as_ref()
+            .is_none_or(|prefix| prefix.covers(&event.resource_path))
+        && query
             .actor
             .is_none_or(|actor| event.actor.user_id == Some(actor))
         && within(event.time, query.from, query.to)

@@ -7,6 +7,7 @@
 mod assertion_grants;
 mod authentication;
 mod authz;
+mod caller;
 mod client;
 mod client_scope;
 mod credential;
@@ -28,6 +29,7 @@ mod realm;
 mod required_action;
 mod resource_server;
 mod role;
+mod role_origin;
 mod saml;
 mod saml_mapper;
 mod saml_provider;
@@ -35,6 +37,7 @@ mod server_info;
 mod session;
 pub mod settings;
 mod tenant;
+mod usage;
 mod user;
 mod user_federation;
 mod user_mail;
@@ -55,6 +58,10 @@ pub use self::authentication::{
     StepRepresentation, renumbered,
 };
 pub use self::authz::{AdminPermissionRepresentation, PolicyRepresentation, aggregate_members};
+pub use self::caller::{
+    AdministeredOrganizationRepresentation, CallerRepresentation, CallerStepUpRepresentation,
+    CallerUserRepresentation, IssuerRepresentation, ReachRepresentation,
+};
 pub use self::client::{
     AccessTokenFormatRepresentation, AccessTokenProfileRepresentation,
     BackchannelLogoutRepresentation, ClientAuthenticationRepresentation, ClientCibaRepresentation,
@@ -120,6 +127,9 @@ pub use self::resource_server::{
     ResourceScopeRepresentation, ResourceServerRepresentation,
 };
 pub use self::role::RoleRepresentation;
+pub use self::role_origin::{
+    GroupReference, HeldRoleRepresentation, RoleOriginRepresentation, RoleSourceRepresentation,
+};
 pub use self::saml::{
     AssertionEncryptionRepresentation, IdpInitiatedRepresentation, NameIdPolicyRepresentation,
     RequestSigningRepresentation, SamlEndpointsRepresentation, SamlRepresentation,
@@ -136,6 +146,7 @@ pub use self::session::{
 pub use self::tenant::{
     AliasModeRepresentation, DomainsRepresentation, NewTenant, TenantAdmin, TenantRepresentation,
 };
+pub use self::usage::{QuotaUsageRepresentation, TenantUsageRepresentation};
 pub use self::user::{
     AttributeAccessRepresentation, AttributeMetadataRepresentation, Count, PasswordHashImport,
     PasswordReset, ProfileMetadataRepresentation, UserOriginRepresentation, UserRepresentation,
