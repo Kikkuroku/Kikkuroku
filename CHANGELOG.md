@@ -72,6 +72,15 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - A storage key id that looks like a number is refused with how to give it, instead of a
   generic error.
 
+### Security
+
+- lettre 0.11.24 (RUSTSEC-2026-0560 to 0565): SMTP replies forged through STARTTLS, command
+  injection through bare line endings, messages to a quoted local part sent elsewhere, and
+  panics or unbounded memory on what a mail server or a display name holds.
+- Wasmtime 50.0.3 (RUSTSEC-2026-0566 to 0573): extensions could grow host memory without
+  bound through empty writes, or abort or crash the server through stale GC pointers and
+  cancelled streams.
+
 ## 0.1.0 - 2026-11-16
 
 The first release: an identity and access management server with Keycloak's concepts, rewritten
