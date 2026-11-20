@@ -13,7 +13,7 @@ use kc_crypto::CryptoError;
 use kc_media::MediaType;
 use kc_model::{AcrValue, FieldPath, Invalid, Refusals, Refused, Violation};
 use kc_oidc::step_up;
-use kc_oidc::{OAuthError, OAuthErrorKind};
+use kc_oidc::{OAuthError, OAuthErrorKind, Reason};
 use kc_storage::{ErrorKind, StorageError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -352,9 +352,14 @@ impl From<OAuthError> for AdminError {
     fn from(err: OAuthError) -> Self {
         match err.kind() {
             OAuthErrorKind::ServerError => Self::internal(),
-            OAuthErrorKind::TemporarilyUnavailable => {
-                Self::new(AdminErrorKind::Unavailable, detail::RETRY)
-            }
+            OAuthErrorKind::TemporarilyUnavailable => Self::new(
+                AdminErrorKind::Unavailable,
+                match err.reason() {
+                    Reason::StorageUnavailable => Cow::Borrowed(detail::STORAGE_UNAVAILABLE),
+                    Reason::ConcurrentRequest => Cow::Borrowed(detail::RETRY),
+                    _ => Cow::Owned(err.description()),
+                },
+            ),
             _ => Self::invalid_token(),
         }
     }
@@ -415,5 +420,34 @@ impl IntoResponse for AdminError {
             .flatten()
             .collect();
         (status, refusal, concurrent, headers, body).into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn answer(reason: Reason) -> (AdminErrorKind, String) {
+        let error = AdminError::from(OAuthError::from(reason));
+        (error.kind(), error.0.detail.into_owned())
+    }
+
+    #[test]
+    fn an_outage_while_verifying_the_token_is_not_a_conflict() {
+        assert_eq!(
+            answer(Reason::StorageUnavailable),
+            (
+                AdminErrorKind::Unavailable,
+                detail::STORAGE_UNAVAILABLE.to_owned()
+            )
+        );
+        assert_eq!(
+            answer(Reason::ConcurrentRequest),
+            (AdminErrorKind::Unavailable, detail::RETRY.to_owned())
+        );
+        assert_eq!(
+            answer(Reason::InvalidToken).0,
+            AdminErrorKind::Unauthenticated
+        );
     }
 }

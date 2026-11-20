@@ -59,6 +59,12 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   `503` at the first unavailable storage instead of passing the request on.
 - The admin API answers `503` with `Retry-After: 5` during storage outages, and `Retry-After:
   1` after a concurrent modification.
+- The admin and account APIs report a storage outage met while verifying the bearer token as
+  "the storage is unavailable", not as a concurrent modification; this showed while the cache
+  still served the tenant and the realm, as on the instances of a cluster in the seconds after
+  the database froze. The account API sends `Retry-After` as the admin API does.
+- Logouts and other login steps that meet a storage outage inside the protocol answer `503`
+  with `Retry-After` instead of `500`.
 - A change sent with `If-Match` that loses to a concurrent change answers `412`, not `409`
   telling to retry.
 - The cache stops trusting a silent invalidation listener after 6 s instead of 35 s; the

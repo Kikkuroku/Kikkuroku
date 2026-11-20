@@ -4,7 +4,7 @@ use std::fmt;
 use kc_authn::AuthError;
 use kc_broker::BrokerError;
 use kc_crypto::CryptoError;
-use kc_oidc::OAuthError;
+use kc_oidc::{OAuthError, Reason};
 use kc_storage::StorageError;
 
 /// An infrastructure failure during a login; what the user did wrong is an outcome instead.
@@ -24,6 +24,14 @@ pub enum LoginErrorKind {
     Brokering,
     Crypto,
     Internal,
+}
+
+/// How the storage failed behind a login error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StorageFailure {
+    Unavailable,
+    Conflict,
+    Other,
 }
 
 impl LoginError {
@@ -48,20 +56,43 @@ impl LoginError {
     /// Retrying the request may succeed: after a concurrent modification at once, while the
     /// storage is unavailable later.
     pub fn is_retryable(&self) -> bool {
-        self.storage().is_some_and(StorageError::is_retryable)
+        matches!(
+            self.storage(),
+            Some(StorageFailure::Unavailable | StorageFailure::Conflict)
+        )
     }
 
     /// Whether the storage could not do the work now.
     pub fn is_unavailable(&self) -> bool {
-        self.storage().is_some_and(StorageError::is_unavailable)
+        self.storage() == Some(StorageFailure::Unavailable)
     }
 
     /// The storage failure behind this error, also through the errors of flow steps,
-    /// brokering and federation that carry one.
-    fn storage(&self) -> Option<&StorageError> {
+    /// brokering and federation that carry one, and as protocol errors classify it.
+    fn storage(&self) -> Option<StorageFailure> {
         let first: &(dyn Error + 'static) = self.source.as_ref();
-        std::iter::successors(Some(first), |&error| error.source())
-            .find_map(|error| error.downcast_ref::<StorageError>())
+        std::iter::successors(Some(first), |&error| error.source()).find_map(|error| {
+            error
+                .downcast_ref::<StorageError>()
+                .map(|err| {
+                    if err.is_unavailable() {
+                        StorageFailure::Unavailable
+                    } else if err.is_retryable() {
+                        StorageFailure::Conflict
+                    } else {
+                        StorageFailure::Other
+                    }
+                })
+                .or_else(|| {
+                    error
+                        .downcast_ref::<OAuthError>()
+                        .and_then(|err| match err.reason() {
+                            Reason::StorageUnavailable => Some(StorageFailure::Unavailable),
+                            Reason::ConcurrentRequest => Some(StorageFailure::Conflict),
+                            _ => None,
+                        })
+                })
+        })
     }
 }
 
@@ -108,3 +139,26 @@ impl From<CryptoError> for LoginError {
 }
 
 pub type LoginResult<T> = Result<T, LoginError>;
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    use super::*;
+
+    #[test]
+    fn protocol_errors_keep_the_storage_s_failure() {
+        let outage = LoginError::from(OAuthError::from(Reason::StorageUnavailable));
+        assert!(outage.is_unavailable() && outage.is_retryable());
+        let conflict = LoginError::from(OAuthError::from(Reason::ConcurrentRequest));
+        assert!(!conflict.is_unavailable() && conflict.is_retryable());
+        let refused = LoginError::from(OAuthError::from(Reason::Internal));
+        assert!(!refused.is_unavailable() && !refused.is_retryable());
+        let stored = LoginError::from(StorageError::unavailable(io::Error::from(
+            io::ErrorKind::ConnectionReset,
+        )));
+        assert!(stored.is_unavailable());
+        let broken = LoginError::from(StorageError::backend(io::Error::other("broken")));
+        assert!(!broken.is_retryable());
+    }
+}
