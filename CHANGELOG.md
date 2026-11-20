@@ -59,12 +59,27 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   `503` at the first unavailable storage instead of passing the request on.
 - The admin API answers `503` with `Retry-After: 5` during storage outages, and `Retry-After:
   1` after a concurrent modification.
+- The admin and account APIs report a storage outage met while verifying the bearer token as
+  "the storage is unavailable", not as a concurrent modification; this showed while the cache
+  still served the tenant and the realm, as on the instances of a cluster in the seconds after
+  the database froze. The account API sends `Retry-After` as the admin API does.
+- Logouts and other login steps that meet a storage outage inside the protocol answer `503`
+  with `Retry-After` instead of `500`.
 - A change sent with `If-Match` that loses to a concurrent change answers `412`, not `409`
   telling to retry.
 - The cache stops trusting a silent invalidation listener after 6 s instead of 35 s; the
   listener's connection is named `kikkuroku-invalidations` in `pg_stat_activity`.
 - A storage key id that looks like a number is refused with how to give it, instead of a
   generic error.
+
+### Security
+
+- lettre 0.11.24 (RUSTSEC-2026-0560 to 0565): SMTP replies forged through STARTTLS, command
+  injection through bare line endings, messages to a quoted local part sent elsewhere, and
+  panics or unbounded memory on what a mail server or a display name holds.
+- Wasmtime 50.0.3 (RUSTSEC-2026-0566 to 0573): extensions could grow host memory without
+  bound through empty writes, or abort or crash the server through stale GC pointers and
+  cancelled streams.
 
 ## 0.1.0 - 2026-11-16
 

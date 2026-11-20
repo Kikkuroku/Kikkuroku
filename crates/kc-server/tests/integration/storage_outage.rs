@@ -1,7 +1,9 @@
 //! A server whose PostgreSQL stops or freezes: every request answers within the pool's acquire
 //! timeout, as unavailable with `Retry-After`, never as a conflict. Without a cache, as when the
 //! cache stops trusting itself because its invalidation listener lost the database, every step
-//! of a request asks the storage.
+//! of a request asks the storage; with one that still trusts itself, as in the seconds before
+//! its listener notices the silence, the tenant and the realm come from the cache and the
+//! bearer token's session is the first read that fails.
 
 use std::num::NonZeroU64;
 use std::path::Path;
@@ -18,8 +20,8 @@ use kc_media::MediaType;
 use kc_model::{ProvidedSecret, Secret};
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{
-    AdminClientConfig, BootstrapConfig, EncryptionConfig, KeyConfig, KeyId, KeySource, Migrations,
-    PoolConfig, StorageConfig,
+    AdminClientConfig, BootstrapConfig, CacheConfig, EncryptionConfig, KeyConfig, KeyId, KeySource,
+    Migrations, PoolConfig, StorageConfig,
 };
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_storage};
 use serde_json::Value;
@@ -42,6 +44,8 @@ const DISCOVERY: &str = "/t/system/realms/master/.well-known/openid-configuratio
 const ADMIN: &str = "/t/system/admin/v1/realms/master/settings/sessions";
 /// The key encryption key's bytes.
 const KEY: [u8; 32] = [7; 32];
+/// What an answer says when the storage is gone: no word of a conflicting writer.
+const CONFLICT: &str = "concurrent";
 
 struct Answer {
     status: StatusCode,
@@ -78,7 +82,11 @@ fn token_request() -> Request<Body> {
 }
 
 /// The server on `database`, sealing secrets with the key in `key_file`, as installations do.
-async fn server(database: &ContainerAsync<Postgres>, key_file: &Path) -> (Router, String) {
+async fn server(
+    database: &ContainerAsync<Postgres>,
+    key_file: &Path,
+    cache: Option<CacheConfig>,
+) -> (Router, String) {
     let host = database.get_host().await.unwrap();
     let port = database.get_host_port_ipv4(5432).await.unwrap();
     let config = ServerConfig {
@@ -108,7 +116,7 @@ async fn server(database: &ContainerAsync<Postgres>, key_file: &Path) -> (Router
             }),
             ..BootstrapConfig::default()
         },
-        cache: None,
+        cache,
         ..ServerConfig::default()
     };
     let storage = open_storage(&config.storage, config.cache).await.unwrap();
@@ -166,11 +174,20 @@ async fn answers_within_the_timeout(app: &Router, token: &str, phase: &str) {
             "{phase}: {name}: {}",
             answer.body
         );
+        let description = answer.body["detail"]
+            .as_str()
+            .or_else(|| answer.body["error_description"].as_str())
+            .unwrap_or_default();
+        assert!(
+            !description.contains(CONFLICT),
+            "{phase}: {name}: {}",
+            answer.body
+        );
     }
 }
 
-#[tokio::test]
-async fn a_frozen_or_stopped_database_is_unavailable_within_the_acquire_timeout() {
+/// Freezes, then stops the database under a server with `cache`.
+async fn outage(cache: Option<CacheConfig>) {
     let database = Postgres::default()
         .with_tag(POSTGRES_TAG)
         .with_label(LABEL, LABEL_VALUE)
@@ -179,7 +196,7 @@ async fn a_frozen_or_stopped_database_is_unavailable_within_the_acquire_timeout(
         .unwrap();
     let key_file = std::env::temp_dir().join(format!("kikkuroku-kek-{}", Uuid::now_v7()));
     std::fs::write(&key_file, base64(&KEY)).unwrap();
-    let (app, token) = server(&database, &key_file).await;
+    let (app, token) = server(&database, &key_file, cache).await;
     std::fs::remove_file(&key_file).unwrap();
 
     database.pause().await.unwrap();
@@ -188,4 +205,14 @@ async fn a_frozen_or_stopped_database_is_unavailable_within_the_acquire_timeout(
 
     database.stop().await.unwrap();
     answers_within_the_timeout(&app, &token, "stopped").await;
+}
+
+#[tokio::test]
+async fn a_frozen_or_stopped_database_is_unavailable_within_the_acquire_timeout() {
+    outage(None).await;
+}
+
+#[tokio::test]
+async fn a_cache_that_still_trusts_itself_does_not_turn_the_outage_into_a_conflict() {
+    outage(Some(CacheConfig::default())).await;
 }

@@ -233,6 +233,7 @@ mod tests {
             answered(outage()),
             answered(OAuthError::from(outage())),
             answered(LoginError::from(outage())),
+            answered(LoginError::from(OAuthError::from(outage()))),
         ] {
             assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
             assert_eq!(response.headers()[RETRY_AFTER], retry_after::OUTAGE);
