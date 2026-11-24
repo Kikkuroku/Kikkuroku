@@ -459,4 +459,10 @@ fn encrypted_assertions_are_decrypted_with_the_realms_keys() {
         check(&corrupted, std::slice::from_ref(&ours), false),
         Err(SamlErrorKind::Malformed)
     );
+    let unsigned_response = ExpectedResponse {
+        decryption: std::slice::from_ref(&ours),
+        ..expected(&idp, ProviderSignatures::ResponseAndAssertion, now)
+    }
+    .asserted(&corrupted);
+    assert_eq!(kind(unsigned_response), SamlErrorKind::Signature);
 }

@@ -16,7 +16,8 @@ impl ExpectedResponse<'_> {
     /// - with exactly one assertion, encrypted for one of the decryption keys when `encrypted`
     ///   asks for it;
     /// - signed as `signatures` asks by one of the certificates' keys, every signature present
-    ///   verifying (else refused as `Signature`), the assertion's within its decrypted form;
+    ///   verifying (else refused as `Signature`), the assertion's within its decrypted form,
+    ///   which is not decrypted when the response lacks a signature the provider gives;
     /// - whose assertion the provider issued, with a bearer subject confirmation for the
     ///   recipient, the request and a time not passed, and conditions naming the audience,
     ///   with times the clock skew allows.
@@ -76,6 +77,7 @@ impl ExpectedResponse<'_> {
                 self.checked(assertion)
             }
             ([], [container]) => {
+                self.given(response_signed, true)?;
                 let decrypted = decrypt_element(container, self.decryption, &Limits::default())
                     .map_err(|_| {
                         SamlError::malformed(

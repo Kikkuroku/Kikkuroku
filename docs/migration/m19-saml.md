@@ -171,7 +171,10 @@ see [testing](../testing.md#fuzzing)).
   it is decrypted alone.
 - **Decrypting:** `decrypt_element` takes the wrapper (`EncryptedAssertion`, `EncryptedID`,
   `EncryptedAttribute`) with exactly one `xenc:EncryptedData`; the key may be in its
-  `ds:KeyInfo` or an `xenc:EncryptedKey` beside it, as SAML allows. Every encrypted key is
+  `ds:KeyInfo` or an `xenc:EncryptedKey` beside it, as SAML allows. At most four encrypted
+  keys are taken (`MAX_ENCRYPTED_KEYS`; more are refused as `TooLarge` before any is tried,
+  as each costs an RSA private-key operation per given key, and one per recipient is the
+  norm; Keycloak has no such limit). Every encrypted key is
   tried with every given key; the plaintext is parsed with the same strict parser and limits.
   `CipherReference`, OAEP parameters (`OAEPparams`) and encrypted content (type Content) are
   refused. Every failure to decrypt gives the same `Decryption` error, so failures tell
@@ -563,7 +566,9 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
   exactly one assertion, plain or encrypted for one of the realm's active or passive
   encryption keys (`EncryptedAssertion`; only encrypted ones with `encrypted_assertions`),
   signed as `signatures` asks, every signature present verified against the provider's
-  certificates, an encrypted assertion's own signature within its decrypted form; issued by
+  certificates, an encrypted assertion's own signature within its decrypted form (a provider
+  that signs response and assertion gets nothing decrypted for a response without its
+  signature); issued by
   the provider, with a bearer
   `SubjectConfirmation` for the endpoint whose `NotOnOrAfter` has not passed and whose
   `InResponseTo` names the request (required, as the Web Browser SSO profile asks of answers
