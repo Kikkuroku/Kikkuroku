@@ -1,11 +1,9 @@
-use std::sync::Arc;
-
 use quick_xml::escape::resolve_predefined_entity;
 use quick_xml::events::BytesRef;
 
 use crate::error::{XmlError, XmlResult};
 use crate::tree::{Attribute, Name, Namespaces};
-use crate::vocabulary::{XML_NAMESPACE, XMLNS_NAMESPACE, prefix, separator};
+use crate::vocabulary::{XML_NAMESPACE, prefix, separator};
 
 /// The text a character reference or predefined entity stands for.
 pub(super) fn resolved(reference: &BytesRef<'_>) -> XmlResult<String> {
@@ -22,51 +20,9 @@ pub(super) fn resolved(reference: &BytesRef<'_>) -> XmlResult<String> {
         .ok_or_else(|| XmlError::forbidden(format!("the entity &{name};")))
 }
 
-/// The namespaces in scope at an element with the raw attributes `raw`: `inherited` and its
-/// own declarations, which may not bind `xmlns`, bind `xml` elsewhere, bind anything to the
-/// `xml` or `xmlns` namespaces, or undeclare a prefix.
-pub(super) fn scoped(
-    inherited: Arc<Namespaces>,
-    raw: &[(String, String)],
-) -> XmlResult<Arc<Namespaces>> {
-    let declared: Vec<(&str, &str)> = raw
-        .iter()
-        .filter_map(|(key, value)| declared_prefix(key).map(|prefix| (prefix, value.as_str())))
-        .collect();
-    if declared.is_empty() {
-        return Ok(inherited);
-    }
-    for (declared, namespace) in &declared {
-        let reserved = *namespace == XML_NAMESPACE || *namespace == XMLNS_NAMESPACE;
-        let valid = match *declared {
-            prefix::XMLNS => false,
-            prefix::XML => *namespace == XML_NAMESPACE,
-            prefix::DEFAULT => !reserved,
-            _ => !reserved && !namespace.is_empty() && ncname(declared),
-        };
-        if !valid {
-            return Err(XmlError::namespace(format!(
-                "the prefix {declared:?} cannot be bound to {namespace:?}"
-            )));
-        }
-    }
-    Ok(Arc::new(
-        inherited
-            .iter()
-            .map(|(prefix, namespace)| (prefix.clone(), namespace.clone()))
-            .chain(
-                declared
-                    .into_iter()
-                    .filter(|(declared, _)| *declared != prefix::XML)
-                    .map(|(prefix, namespace)| (prefix.to_owned(), namespace.to_owned())),
-            )
-            .collect(),
-    ))
-}
-
 /// The prefix `key` declares when it is a namespace declaration; the empty prefix for the
 /// default namespace.
-fn declared_prefix(key: &str) -> Option<&str> {
+pub(super) fn declared_prefix(key: &str) -> Option<&str> {
     if key == prefix::XMLNS {
         return Some(prefix::DEFAULT);
     }
@@ -153,7 +109,7 @@ fn qualified(raw: &str) -> XmlResult<(Option<&str>, &str)> {
 }
 
 /// A name without colons (Namespaces in XML 1.0 `NCName`).
-fn ncname(name: &str) -> bool {
+pub(super) fn ncname(name: &str) -> bool {
     let mut characters = name.chars();
     characters.next().is_some_and(|first| {
         (first.is_alphabetic() || first == '_' || !first.is_ascii())

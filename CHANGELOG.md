@@ -85,6 +85,10 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   matches. Before, a realm's administrator could store a hash that made every login attempt
   for its user exhaust the server's memory or hold a hashing slot without end
   ([m8](docs/migration/m8-admin-api.md)).
+- **XML documents are bounded in namespaces:** at most 32 namespace prefixes are in scope at
+  an element. Before, a SAML message of a few kilobytes, which anyone may send, could make
+  the parser hold gigabytes: every element declaring a namespace kept a copy of its whole
+  scope ([m19](docs/migration/m19-saml.md)).
 
 ## 0.1.0 - 2026-11-16
 

@@ -7,7 +7,8 @@ use crate::error::{XmlError, XmlResult};
 use crate::tree::Namespaces;
 use crate::vocabulary::declaration;
 
-use super::names::{attributes, element_name, legal, scoped};
+use super::names::{attributes, element_name, legal};
+use super::scope::scoped;
 use super::{Open, Parser};
 
 impl Parser<'_> {
@@ -66,7 +67,7 @@ impl Parser<'_> {
             || Arc::new(Namespaces::new()),
             |parent| Arc::clone(&parent.namespaces),
         );
-        let namespaces = scoped(inherited, &raw)?;
+        let namespaces = scoped(inherited, &raw, self.limits.max_namespaces)?;
         let name = element_name(start.name().into_inner(), &namespaces)?;
         let attributes = attributes(&raw, &namespaces)?;
         Ok(Open {

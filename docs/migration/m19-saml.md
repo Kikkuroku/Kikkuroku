@@ -85,8 +85,11 @@ see [testing](../testing.md#fuzzing)).
   (`xmlns:p=""`, not allowed in Namespaces in XML 1.0). Two attributes with one expanded name
   are refused.
 - **Limits** (`Limits`, defaults): 1 MiB, 64 levels of nesting, 10 000 elements, 64
-  attributes and namespace declarations per element. Keycloak bounds nothing besides the
-  JAXP secure-processing defaults.
+  attributes and namespace declarations per element, 32 namespace prefixes in scope at an
+  element. Every element that declares a namespace keeps its scope, so the last limit bounds
+  the memory a document of many small elements takes; an element that only repeats inherited
+  declarations shares its parent's scope. Keycloak bounds nothing besides the JAXP
+  secure-processing defaults.
 - **The tree:** elements carry their name with its resolved namespace, every namespace in scope
   (inherited ones shared), their attributes besides namespace declarations (values normalized
   as XML 1.0 section 3.3.3 asks) and their children. Text is kept with references resolved and
