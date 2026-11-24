@@ -10,7 +10,7 @@ use crate::representation::UserFederationRepresentation;
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
 use crate::version::{Precondition, Versioned};
 
-use super::lookup::{find, ldap, may_change};
+use super::lookup::{find, ldap, may_change, may_repoint};
 use super::{ProviderPath, mapper_path, provider_path};
 
 /// Sorted by name.
@@ -103,6 +103,7 @@ pub(super) async fn update(
     precondition.check(&representation(&existing)?)?;
     let settings = body.settings(ldap(&existing))?;
     may_change(&request, &[ldap(&existing), Some(&settings)])?;
+    may_repoint(&request, ldap(&existing), &settings)?;
     let updated = request
         .tx
         .components()

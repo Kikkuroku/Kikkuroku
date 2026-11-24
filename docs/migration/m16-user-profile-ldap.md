@@ -304,6 +304,14 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
   admin, since they decide who gets admin roles; so do deleting it, which deletes the admins
   it imported, and removing or unlinking its users. Hardcoded role and group mappers need roles and
   groups the acting admin may hand out, as identity provider mappers do.
+- **Pointing a provider elsewhere** (not guarded in Keycloak) takes a realm admin whatever
+  `adminRoles` says: other URLs, another transport, other trusted certificates, another vendor,
+  or anything of `users` (base, scope, object classes, filter, username, RDN and UUID
+  attributes). The directory decides the passwords of the users already imported from it, so
+  whoever chooses the directory, or the entry a stored id finds there, signs in as them
+  (`LdapFederation::same_source`, as `IdentityProviderConfig::same_source` for identity
+  providers). `manage-realm` still creates providers and changes everything else: the bind,
+  timeouts, paging, pool, priority, edit mode and sync periods.
 - **Secrets:** the bind password is write-only; an update or a check without one keeps the
   stored password only while the bind name, the URLs, the transport and the trusted
   certificates stay the same, and needs a new one otherwise, so a stored password goes to no

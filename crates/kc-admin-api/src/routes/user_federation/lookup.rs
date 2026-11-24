@@ -62,3 +62,17 @@ pub(super) fn may_change<P>(
         Ok(())
     }
 }
+
+/// Fails with 403 unless the actor administers the realm when `changed` finds or binds the
+/// users imported through `existing` elsewhere: their passwords are what its directory accepts.
+pub(super) fn may_repoint<P>(
+    request: &AdminRequest<P>,
+    existing: Option<&LdapFederation>,
+    changed: &LdapFederation,
+) -> Result<(), AdminError> {
+    if existing.is_some_and(|existing| !existing.same_source(changed)) {
+        request.only_realm_admins()
+    } else {
+        Ok(())
+    }
+}
