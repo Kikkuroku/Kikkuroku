@@ -80,6 +80,10 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - Wasmtime 50.0.3 (RUSTSEC-2026-0566 to 0573): extensions could grow host memory without
   bound through empty writes, or abort or crash the server through stale GC pointers and
   cancelled streams.
+- **XML documents are bounded in namespaces:** at most 32 namespace prefixes are in scope at
+  an element. Before, a SAML message of a few kilobytes, which anyone may send, could make
+  the parser hold gigabytes: every element declaring a namespace kept a copy of its whole
+  scope ([m19](docs/migration/m19-saml.md)).
 
 ## 0.1.0 - 2026-11-16
 

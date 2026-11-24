@@ -1,5 +1,6 @@
 mod elements;
 mod names;
+mod scope;
 
 use std::sync::Arc;
 

@@ -119,6 +119,7 @@ fn limits_bound_documents() {
         max_depth: 3,
         max_elements: 4,
         max_attributes: 2,
+        max_namespaces: 2,
     };
     let refused = |xml: &str| parse(xml.as_bytes(), &tight).unwrap_err().kind();
     assert_eq!(refused(&"<a/>".repeat(20)), XmlErrorKind::TooLarge);
@@ -128,5 +129,35 @@ fn limits_bound_documents() {
         refused("<a x=\"1\" y=\"2\" z=\"3\"/>"),
         XmlErrorKind::TooLarge
     );
+    assert_eq!(
+        refused("<a xmlns:p=\"u\" xmlns:q=\"u\"><b xmlns:r=\"u\"/></a>"),
+        XmlErrorKind::TooLarge
+    );
+    assert!(
+        parse(
+            b"<a xmlns:p=\"u\"><b xmlns:q=\"u\"/><b xmlns:r=\"u\"/></a>",
+            &tight
+        )
+        .is_ok()
+    );
     assert!(parse(b"<a><b><c/></b><b/></a>", &tight).is_ok());
+}
+
+/// Each element declaring a namespace holds its whole scope, so a wide scope repeated by many
+/// small elements would cost their product in memory.
+#[test]
+fn scopes_of_the_default_limits_stay_small() {
+    let declarations = |count: usize| {
+        (0..count).fold(String::new(), |declared, index| {
+            declared + &format!(" xmlns:p{index}=\"u\"")
+        })
+    };
+    let limits = Limits::default();
+    let within = format!("<a{}><b xmlns:q=\"u\"/></a>", declarations(31));
+    assert!(parse(within.as_bytes(), &limits).is_ok());
+    let beyond = format!("<a{}><b xmlns:q=\"u\"/></a>", declarations(32));
+    assert_eq!(
+        parse(beyond.as_bytes(), &limits).unwrap_err().kind(),
+        XmlErrorKind::TooLarge
+    );
 }
