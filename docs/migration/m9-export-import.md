@@ -196,7 +196,8 @@ Rules:
   `$sha256$` hash). Without one, a client the realm holds keeps its secret, and a new client is
   refused: imports never generate secrets nobody would see. Unlike the admin API's
   representation, a document keeps the secret when it is written.
-- Passwords move as `{"hash"}`, a PHC hash a built-in verifier takes, or as `{"value"}` in plain
+- Passwords move as `{"hash"}`, a PHC hash a built-in verifier takes (within the cost bounds
+  of [m8-admin-api.md](m8-admin-api.md)), or as `{"value"}` in plain
   text, which the realm's password policy checks while planning and the server hashes with its
   configured parameters while applying; `temporary` adds `update-password`. Imported users get
   neither the realm's default required actions nor its default groups: the document says what

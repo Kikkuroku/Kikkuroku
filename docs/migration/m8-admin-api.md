@@ -90,7 +90,7 @@ tenant routes.
 | `POST /testSMTPConnection` (settings as a map, sent to the admin's address) | `POST /email-tests` (`{"to"}`): the realm's stored mail settings, sent at once; 204, or 502 (`bad_gateway`) with what the mail server said. A user without an address, or a realm without mail settings, is a 409 conflict (`error-no-email`, `error-undeliverable`) |
 | - | `POST /users/{id}/password/validate` (`{"password"}`): `{"violations": [...], "unchecked": [...]}` with the same field errors, nothing stored; needs `manage-users`. `unchecked` names the rules the check leaves undecided by Keycloak's policy ids: `notEmail` for an account without an address, and `passwordHistory`, which only setting the password checks (comparing the candidate with the stored hashes would tell whether it is one of them) |
 | - | `POST /settings/password-policy/validate` (`{"password", "username"?}`): the same answer for a login no account need have, e.g. before a registration; the login is not looked up, so the rules about it see `username` (blank: none, `notUsername` unchecked) and `notEmail` is unchecked; needs `query-users` |
-| `credentials` with `secretData`/`credentialData` on user import | `PUT /users/{id}/password-hash` (`{"hash", "temporary"}`): a PHC hash one of the server's verifiers takes (built in: Argon2 with any parameters, PBKDF2-SHA-256/512; extensions may add others, m3-crypto.md), else `unsupportedPasswordHashMessage` on `hash` |
+| `credentials` with `secretData`/`credentialData` on user import | `PUT /users/{id}/password-hash` (`{"hash", "temporary"}`): a PHC hash one of the server's verifiers takes (built in: Argon2 with at most 64 MiB of memory, 16 passes and 16 lanes, PBKDF2-SHA-256/512 with at most 10,000,000 iterations; extensions may add others, m3-crypto.md), else `unsupportedPasswordHashMessage` on `hash` |
 
 Collection items, role mappings and memberships are added with `PUT` and removed with
 `DELETE` on their own path; no `DELETE` carries a body.
@@ -585,6 +585,11 @@ is stated once per level instead of repeating every lower role at every level ab
 - Imported password hashes bypass the policy, which cannot look into a hash; the replaced
   password still joins the history. Hashes of other algorithms than Argon2id are replaced with
   Argon2id at the next successful login.
+- A hash is checked at every login of its user, so whoever imports one chooses what a login
+  costs the server. The built-in verifiers therefore take Argon2 hashes of at most 64 MiB of
+  memory, 16 passes and 16 lanes (Keycloak's default is 7 MiB and 5 passes) and PBKDF2 hashes
+  of at most 10,000,000 iterations. A hash beyond that is refused when imported, and one
+  already stored never matches a password: its user resets the password.
 
 ## Protocol mappers
 

@@ -1,11 +1,13 @@
-use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use argon2::{Argon2, PasswordHash, PasswordVerifier};
-use aws_lc_rs::pbkdf2;
+use argon2::PasswordHash;
 use kc_model::SecretHash;
 
-use crate::vocabulary::phc;
+mod argon2id;
+mod pbkdf2;
+
+pub use argon2id::Argon2Verifier;
+pub use pbkdf2::Pbkdf2Verifier;
 
 /// Checks passwords against the hashes of one algorithm family; only Argon2id is ever used to
 /// hash new passwords.
@@ -14,90 +16,12 @@ pub trait HashVerifier: Send + Sync {
     fn handles(&self, algorithm: &str) -> bool;
 
     /// Whether `hash`, of an algorithm this verifier handles, has everything needed to check
-    /// passwords against it.
+    /// passwords against it, at a cost one login may spend: hashes come from imports, so
+    /// whoever writes one chooses its parameters.
     fn accepts(&self, hash: &PasswordHash) -> bool;
 
     /// Whether `password` matches `hash`. Runs in constant time with respect to the hash.
     fn verify(&self, hash: &PasswordHash, password: &str) -> bool;
-}
-
-/// Every Argon2 variant and version, whatever its parameters.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Argon2Verifier;
-
-impl HashVerifier for Argon2Verifier {
-    fn handles(&self, algorithm: &str) -> bool {
-        algorithm.starts_with(phc::ARGON2)
-    }
-
-    fn accepts(&self, hash: &PasswordHash) -> bool {
-        hash.salt.is_some() && hash.hash.is_some() && argon2::Params::try_from(hash).is_ok()
-    }
-
-    fn verify(&self, hash: &PasswordHash, password: &str) -> bool {
-        Argon2::default()
-            .verify_password(password.as_bytes(), hash)
-            .is_ok()
-    }
-}
-
-/// PBKDF2 with HMAC-SHA-256 or HMAC-SHA-512 (`$pbkdf2-sha512$i=…$salt$hash`), the hashes
-/// Keycloak stores.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Pbkdf2Verifier;
-
-impl Pbkdf2Verifier {
-    pub(crate) fn algorithm(algorithm: &str) -> Option<pbkdf2::Algorithm> {
-        match algorithm {
-            phc::PBKDF2_SHA256 => Some(pbkdf2::PBKDF2_HMAC_SHA256),
-            phc::PBKDF2_SHA512 => Some(pbkdf2::PBKDF2_HMAC_SHA512),
-            _ => None,
-        }
-    }
-
-    fn parts(hash: &PasswordHash) -> Option<Pbkdf2Parts> {
-        let iterations = hash
-            .params
-            .get_decimal(phc::ITERATIONS)
-            .filter(|iterations| *iterations <= MAX_PBKDF2_ITERATIONS)
-            .and_then(NonZeroU32::new)?;
-        Some(Pbkdf2Parts {
-            algorithm: Self::algorithm(hash.algorithm.as_str())?,
-            iterations,
-            salt: hash.salt.as_ref()?.as_ref().to_vec(),
-            derived: hash.hash?.as_bytes().to_vec(),
-        })
-    }
-}
-
-struct Pbkdf2Parts {
-    algorithm: pbkdf2::Algorithm,
-    iterations: NonZeroU32,
-    salt: Vec<u8>,
-    derived: Vec<u8>,
-}
-
-impl HashVerifier for Pbkdf2Verifier {
-    fn handles(&self, algorithm: &str) -> bool {
-        Self::algorithm(algorithm).is_some()
-    }
-
-    fn accepts(&self, hash: &PasswordHash) -> bool {
-        Self::parts(hash).is_some()
-    }
-
-    fn verify(&self, hash: &PasswordHash, password: &str) -> bool {
-        Self::parts(hash).is_some_and(|parts| {
-            pbkdf2::verify(
-                parts.algorithm,
-                parts.iterations,
-                &parts.salt,
-                password.as_bytes(),
-                &parts.derived,
-            )
-            .is_ok()
-        })
-    }
 }
 
 /// The verifiers passwords are checked with, by the algorithm of the stored hash; the first
@@ -161,14 +85,14 @@ impl HashVerifiers {
     }
 }
 
-/// More iterations would let a stored hash stall every login of its user.
-const MAX_PBKDF2_ITERATIONS: u32 = 10_000_000;
-
 #[cfg(test)]
 mod tests {
     use data_encoding::BASE64_NOPAD;
 
+    use std::num::NonZeroU32;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use aws_lc_rs::pbkdf2;
 
     use super::*;
     use crate::encoding::base64url;
