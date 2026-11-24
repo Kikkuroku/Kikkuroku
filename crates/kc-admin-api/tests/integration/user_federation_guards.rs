@@ -66,3 +66,40 @@ async fn only_realm_admins_point_providers_elsewhere() {
         .await;
     assert_eq!(moved.status, StatusCode::OK, "{}", moved.body);
 }
+
+#[tokio::test]
+async fn only_realm_admins_delete_mappers_of_and_sync_providers_granting_admin_roles() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    let manager = manager(&harness).await;
+    let mut allowing = provider("corp", "other");
+    allowing["adminRoles"] = json!("allowed");
+    let created = harness.post(&path(""), &admin, allowing).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let id = created.body["id"].as_str().unwrap();
+    let mappers = harness.get(&path(&format!("/{id}/mappers")), &admin).await;
+    let mapper = path(&format!(
+        "/{id}/mappers/{}",
+        mappers.body[0]["id"].as_str().unwrap()
+    ));
+    let syncs = path(&format!("/{id}/syncs"));
+
+    let kept = harness.delete(&mapper, &manager).await;
+    assert_eq!(kept.status, StatusCode::FORBIDDEN, "{}", kept.body);
+    for mode in ["full", "changed"] {
+        let refused = harness
+            .post(&syncs, &manager, json!({"mode": mode}))
+            .await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{mode}");
+    }
+    assert_eq!(
+        harness.get(&mapper, &admin).await.status,
+        StatusCode::OK,
+        "a refused delete leaves the mapper"
+    );
+
+    let synced = harness.post(&syncs, &admin, json!({"mode": "full"})).await;
+    assert_eq!(synced.status, StatusCode::OK, "{}", synced.body);
+    let deleted = harness.delete(&mapper, &admin).await;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT, "{}", deleted.body);
+}

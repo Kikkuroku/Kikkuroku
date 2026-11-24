@@ -20,6 +20,17 @@ pub(super) async fn find<P>(
         .ok_or_else(AdminError::not_found)
 }
 
+/// The LDAP provider `id` of the realm, for a change of it, of its mappers or of what its users
+/// get from them: guarded by [`may_change`].
+pub(super) async fn find_to_change<P>(
+    request: &AdminRequest<P>,
+    id: ComponentId,
+) -> Result<Component, AdminError> {
+    let provider = find(request, id).await?;
+    may_change(request, &[ldap(&provider)])?;
+    Ok(provider)
+}
+
 /// The mapper `id` below `provider`.
 pub(super) async fn find_mapper<P>(
     request: &AdminRequest<P>,
@@ -47,7 +58,7 @@ fn allows_admin_roles(federation: Option<&LdapFederation>) -> bool {
 }
 
 /// Fails with 403 unless the actor administers the realm when any of `providers` may grant
-/// admin roles: changing such a provider or its mappers changes who gets them.
+/// admin roles: changing such a provider or its mappers, or syncing it, changes who gets them.
 pub(super) fn may_change<P>(
     request: &AdminRequest<P>,
     providers: &[Option<&LdapFederation>],

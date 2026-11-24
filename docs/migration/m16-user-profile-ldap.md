@@ -301,8 +301,10 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
 
 - **Permissions:** `view-realm` reads, `manage-realm` writes and checks, as in Keycloak. Writes to
   a provider whose `adminRoles` is (or becomes) `allowed`, and to its mappers, take a realm
-  admin, since they decide who gets admin roles; so do deleting it, which deletes the admins
-  it imported, and removing or unlinking its users. Hardcoded role and group mappers need roles and
+  admin, since they decide who gets admin roles; so do deleting one of its mappers and syncing
+  it, which take the roles the mapper granted away at once, deleting it, which deletes the
+  admins it imported, and removing or unlinking its users. Every handler that changes a provider
+  reads it through one guarded lookup (`find_to_change`). Hardcoded role and group mappers need roles and
   groups the acting admin may hand out, as identity provider mappers do.
 - **Pointing a provider elsewhere** (not guarded in Keycloak) takes a realm admin whatever
   `adminRoles` says: other URLs, another transport, other trusted certificates, another vendor,

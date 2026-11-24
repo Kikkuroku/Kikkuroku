@@ -9,7 +9,7 @@ use crate::extract::{Body, Ids};
 use crate::representation::{Count, UserFederationRepresentation};
 use crate::request::{AdminRequest, ManageRealm};
 
-use super::lookup::{find, ldap, may_change};
+use super::lookup::{find, find_to_change, ldap};
 use super::{
     CHANGED_SYNC_LOOKBACK, CheckOutcome, FederationCheck, ProviderPath, SyncReport, SyncRequest,
 };
@@ -68,7 +68,7 @@ pub(super) async fn sync(
     Ids(path): Ids<ProviderPath>,
     Body(body): Body<SyncRequest>,
 ) -> Result<Json<SyncReport>, AdminError> {
-    let provider = find(&request, path.federation_provider).await?;
+    let provider = find_to_change(&request, path.federation_provider).await?;
     let (state, realm, now) = (request.state.clone(), request.realm.clone(), request.now);
     request.close().await?;
     let mode = match body {
@@ -101,8 +101,7 @@ pub(super) async fn remove_users(
     request: AdminRequest<ManageRealm>,
     Ids(path): Ids<ProviderPath>,
 ) -> Result<Json<Count>, AdminError> {
-    let provider = find(&request, path.federation_provider).await?;
-    may_change(&request, &[ldap(&provider)])?;
+    let provider = find_to_change(&request, path.federation_provider).await?;
     let (state, realm) = (request.state.clone(), request.realm.clone());
     request.close().await?;
     let count = remove_imported(state.store(), &realm, provider.id)
@@ -115,8 +114,7 @@ pub(super) async fn unlink_users(
     request: AdminRequest<ManageRealm>,
     Ids(path): Ids<ProviderPath>,
 ) -> Result<Json<Count>, AdminError> {
-    let provider = find(&request, path.federation_provider).await?;
-    may_change(&request, &[ldap(&provider)])?;
+    let provider = find_to_change(&request, path.federation_provider).await?;
     let (state, realm) = (request.state.clone(), request.realm.clone());
     request.close().await?;
     let count = unlink_imported(state.store(), &realm, provider.id)
