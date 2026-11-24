@@ -387,6 +387,15 @@ async fn password_hashes_are_imported_when_a_verifier_takes_them() {
         .await;
     assert_eq!(read.body["requiredActions"], json!([UPDATE_PASSWORD]));
 
+    let costly = harness
+        .put(
+            &path,
+            &admin,
+            json!({"hash": "$argon2id$v=19$m=4194304,t=1,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA"}),
+        )
+        .await;
+    assert_eq!(costly.status, StatusCode::BAD_REQUEST, "{}", costly.body);
+
     let unsupported = harness.put(&path, &admin, json!({"hash": "$md5$eA"})).await;
     assert_eq!(unsupported.status, StatusCode::BAD_REQUEST);
     assert_eq!(

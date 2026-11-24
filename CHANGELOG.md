@@ -80,6 +80,11 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - Wasmtime 50.0.3 (RUSTSEC-2026-0566 to 0573): extensions could grow host memory without
   bound through empty writes, or abort or crash the server through stale GC pointers and
   cancelled streams.
+- **Imported password hashes are bounded:** an Argon2 hash asking for more than 64 MiB of
+  memory, 16 passes or 16 lanes is refused when imported, and one already stored never
+  matches. Before, a realm's administrator could store a hash that made every login attempt
+  for its user exhaust the server's memory or hold a hashing slot without end
+  ([m8](docs/migration/m8-admin-api.md)).
 
 ## 0.1.0 - 2026-11-16
 
