@@ -757,6 +757,19 @@ fn unknown_references_and_invalid_entities_are_field_errors() {
 }
 
 #[test]
+fn password_hashes_costing_more_than_a_login_may_spend_are_refused() {
+    let errors = planned(
+        &json!({"users": [{"username": "jane", "password": {
+            "hash": "$argon2id$v=19$m=4194304,t=1,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA",
+        }}]}),
+        &snapshot(),
+        ImportStrategy::Fail,
+    )
+    .unwrap_err();
+    assert_eq!(fields(&errors), ["users[0].password.hash"]);
+}
+
+#[test]
 fn repeated_keys_are_refused_before_anything_is_planned() {
     let errors = planned(
         &json!({

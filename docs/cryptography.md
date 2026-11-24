@@ -65,6 +65,7 @@ Users' secrets live as long as their users; client secrets until rotated, which 
 - **JWE:** `RSA-OAEP` and `RSA-OAEP-256`, with `A128CBC-HS256`, `A256CBC-HS512`, `A128GCM` or `A256GCM`. `RSA1_5` and compression are refused.
 - **SAML:** RSA-SHA256 or stronger; RSA-SHA1 and unexpected transforms are refused.
 - **Passwords imported from Keycloak:** PBKDF2 hashes are accepted and replaced by Argon2id at the first login.
+- **Imported password hashes are bounded:** Argon2 up to 64 MiB, 16 passes and 16 lanes, PBKDF2 up to 10,000,000 iterations, so an imported hash cannot make a login exhaust the server.
 
 ## Not done
 

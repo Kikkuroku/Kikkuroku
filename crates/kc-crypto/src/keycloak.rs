@@ -215,6 +215,11 @@ mod tests {
             with("type", "x"),
             with("version", "2.0"),
             with("memory", "1"),
+            with("memory", "4194304"),
+            KeycloakPassword {
+                iterations: u32::MAX,
+                ..argon2.clone()
+            },
             with("parallelism", "1$"),
             KeycloakPassword {
                 parameters: BTreeMap::new(),
