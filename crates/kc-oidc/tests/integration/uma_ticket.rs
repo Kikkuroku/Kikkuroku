@@ -1,14 +1,15 @@
 use std::collections::BTreeSet;
 
 use chrono::Utc;
-use kc_model::authz::{Policy, PolicyRule};
+use kc_model::authz::{ClaimMatch, Policy, PolicyRule};
 use kc_model::resource_server::{
     Protects, Resource, ResourcePermission, ResourceScope, ResourceSelection, ResourceServer,
     ServerContext,
 };
 use kc_model::{
-    Client, ClientProtocol, GrantType, OidcSettings, PolicyId, ResourceId, ResourcePermissionId,
-    ResourceScopeId, Timestamp, UserId,
+    Claim, ClaimType, Client, ClientProtocol, GrantType, HardcodedClaim, MapperContainer, Mapping,
+    NamePattern, OidcSettings, PolicyId, ProtocolMapper, ResourceId, ResourcePermissionId,
+    ResourceScopeId, Timestamp, TokenTarget, UserId,
 };
 use kc_oidc::grant::{DecisionAnswer, TokenAnswer, TokenEndpoint};
 use kc_oidc::vocabulary::{param, uma_response_mode};
@@ -23,6 +24,9 @@ const ORDERS: &str = "orders";
 const REPORTS: &str = "reports";
 const VIEW: &str = "view";
 const DELETE: &str = "delete";
+const LEDGER: &str = "ledger";
+const DEPARTMENT: &str = "department";
+const FINANCE: &str = "finance";
 
 impl Fixture {
     /// What the token endpoint answers `client` for `params`.
@@ -153,14 +157,19 @@ async fn shop(f: &Fixture, users: &[UserId]) -> Shop {
 
 /// Jane's access token from the `spa`, which may ask for permissions.
 async fn jane(f: &Fixture, now: Timestamp) -> (Login, String) {
+    jane_through(f, now, |spa| spa).await
+}
+
+/// Jane's access token from the `spa` after `change`, which may ask for permissions.
+async fn jane_through(
+    f: &Fixture,
+    now: Timestamp,
+    change: impl FnOnce(Client) -> Client,
+) -> (Login, String) {
     let login = login(f, now, &[]).await;
+    let spa = change(asking_permissions(&login.client));
     let spa = f
-        .create(async |tx| {
-            tx.clients()
-                .update(asking_permissions(&login.client))
-                .await
-                .unwrap()
-        })
+        .create(async |tx| tx.clients().update(spa).await.unwrap())
         .await;
     let login = Login {
         client: spa,
@@ -448,4 +457,143 @@ fn decisions_are_written_as_their_result() {
         serde_json::to_value(TokenAnswer::Decision(DecisionAnswer { result: true })).unwrap(),
         serde_json::json!({"result": true})
     );
+}
+
+/// `client` saying in access tokens that everybody's department is finance.
+fn in_finance(client: Client) -> Client {
+    client.with_mapper(
+        DEPARTMENT.parse().unwrap(),
+        ProtocolMapper::new(
+            Mapping::Hardcoded(HardcodedClaim {
+                value: FINANCE.to_owned(),
+                claim: Claim::new(DEPARTMENT.parse().unwrap(), ClaimType::String),
+            }),
+            [TokenTarget::AccessToken],
+        ),
+    )
+}
+
+/// Gives the resource server `client_id` the resource `ledger`, for the finance department.
+async fn ledger(f: &Fixture, client_id: &str) {
+    f.create(async |tx| {
+        let client = tx
+            .clients()
+            .get_by_client_id(f.realm.context(), &client_id.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        let server = ServerContext::new(f.realm.context(), client.id);
+        let ledger = tx
+            .resources()
+            .create(Resource::new(
+                ResourceId::generate(),
+                server,
+                LEDGER.parse().unwrap(),
+            ))
+            .await
+            .unwrap();
+        let finance = tx
+            .policies()
+            .create(
+                Policy::new(
+                    PolicyId::generate(),
+                    f.realm.context(),
+                    FINANCE.parse().unwrap(),
+                    PolicyRule::Claim(ClaimMatch {
+                        claim: DEPARTMENT.parse().unwrap(),
+                        pattern: NamePattern::parse(FINANCE).unwrap(),
+                    }),
+                )
+                .with_owner(server.owner()),
+            )
+            .await
+            .unwrap();
+        tx.resource_permissions()
+            .create(ResourcePermission::new(
+                ResourcePermissionId::generate(),
+                server,
+                LEDGER.parse().unwrap(),
+                Protects::Resources(ResourceSelection::Only([ledger.id].into())),
+                [finance.id],
+            ))
+            .await
+            .unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn claim_policies_ignore_what_another_clients_mappers_say() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let (login, subject) = jane_through(&f, now, in_finance).await;
+    shop(&f, &[]).await;
+    ledger(&f, SERVER).await;
+    let token: AccessToken = verify(&subject, f.keys().await.as_ref()).unwrap();
+    assert_eq!(token.claims[DEPARTMENT], FINANCE);
+
+    let answer = f
+        .answer(&login.client, &refs(&uma(&subject, &[LEDGER], &[])), now)
+        .await;
+    assert_eq!(reason(answer), Reason::RequestDenied);
+}
+
+#[tokio::test]
+async fn claim_policies_read_what_the_resource_servers_mappers_say() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let (login, subject) = jane(&f, now).await;
+    shop(&f, &[]).await;
+    ledger(&f, SERVER).await;
+    let params = uma(
+        &subject,
+        &[LEDGER],
+        &[(param::RESPONSE_MODE, uma_response_mode::PERMISSIONS)],
+    );
+    let answer = f.answer(&login.client, &refs(&params), now).await;
+    assert_eq!(reason(answer), Reason::RequestDenied);
+
+    f.create(async |tx| {
+        let server = tx
+            .clients()
+            .get_by_client_id(f.realm.context(), &SERVER.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        tx.clients().update(in_finance(server)).await.unwrap();
+    })
+    .await;
+    let granted = permissions(f.answer(&login.client, &refs(&params), now).await);
+    assert_eq!(granted.len(), 1);
+    assert_eq!(granted[0].rsname, Some(LEDGER.parse().unwrap()));
+}
+
+#[tokio::test]
+async fn claim_policies_read_the_tokens_the_resource_server_was_issued() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let (login, subject) = jane_through(&f, now, |spa| {
+        let settings = spa.oidc().cloned().unwrap_or_default();
+        in_finance(spa.with_oidc(OidcSettings {
+            authorization: Some(ResourceServer::default()),
+            ..settings
+        }))
+    })
+    .await;
+    ledger(&f, login.client.client_id.as_str()).await;
+
+    let granted = permissions(
+        f.answer(
+            &login.client,
+            &[
+                (param::GRANT_TYPE, GrantType::UmaTicket.as_str()),
+                (param::SUBJECT_TOKEN, &subject),
+                (param::PERMISSION, LEDGER),
+                (param::RESPONSE_MODE, uma_response_mode::PERMISSIONS),
+            ],
+            now,
+        )
+        .await,
+    );
+    assert_eq!(granted[0].rsname, Some(LEDGER.parse().unwrap()));
 }
