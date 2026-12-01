@@ -4,7 +4,7 @@ use kc_core::Dispatch;
 use kc_model::{Alias, AuthenticationFlow, AuthenticationSession, Client, User};
 
 use crate::error::{LoginError, LoginResult};
-use crate::membership;
+use crate::membership::{self, Account};
 use crate::service::{Browser, Login, LoginService};
 
 use super::{arrived, context, provider, ready};
@@ -86,13 +86,23 @@ impl LoginService {
                 .await
                 .map(Err);
         };
+        let linked = browser
+            .tx
+            .federated_identities()
+            .get(browser.realm.context(), user.id, &provider.alias)
+            .await?;
+        let account = if linked.is_some_and(|link| link.subject == first.identity.subject) {
+            Account::Created
+        } else {
+            Account::Existing
+        };
         match self
             .broker
             .complete(context(browser), &provider, first, user)
             .await?
         {
             Ok(user) => {
-                let joined = membership::join_through(browser, &provider, &user).await?;
+                let joined = membership::join_through(browser, &provider, &user, account).await?;
                 let events = self
                     .joined(browser, &client.client_id, user.id, None, &joined)
                     .await?;
