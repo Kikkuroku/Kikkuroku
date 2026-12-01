@@ -333,10 +333,9 @@ The analysis behind this entry found and fixed the following.
 - **Quotas under concurrency.** Creations racing in other transactions may pass a quota by the
   few that race.
 - **`If-Match` is optional.** A change without it applies to whatever version is current.
-- **Audit.** Reads, failures and exports (with secrets too) leave no admin event, nor do
-  federation syncs, removals and unlinks. Refusals are security events in the log, not admin
-  events. An admin acting in an impersonation session is
-  recorded as the impersonated user.
+- **Audit.** Reads, failures and exports (with secrets too) leave no admin event. Refusals are
+  security events in the log, not admin events. An admin acting in an impersonation session
+  is recorded as the impersonated user.
 - **Outbound requests** go direct, without a proxy; SMTP tries only the first allowed address of
   its server.
 
@@ -374,9 +373,12 @@ login, imports, syncs, and writes back to writable directories (`kc-federation`,
 | Eavesdropping, impostor servers | <ul><li>Certificates are verified against the given authorities or the web's roots; a refused StartTLS is an error, never a fall back to plain; StartTLS with `ldaps://` is refused.</li><li>Connections go only to public addresses and `outbound.allowed_networks`; referrals are not followed.</li></ul> | `directory::tls_connections_trust_the_given_certificates`, `directories_outside_the_allowed_networks_are_not_connected_to`, `searches_pass_over_references_to_other_servers`; `start_tls_needs_plain_urls` |
 | Directory users taking over local accounts | <ul><li>An import creates a new user; a username or e-mail clashing with a local user is a conflict, not a link.</li></ul> | `users_clashing_with_local_ones_are_conflicts`; `users_found_at_a_provider_are_imported_once` |
 | Verifying an address without proving it | <ul><li>With `trust_email`, the directory's addresses count as verified, except one the user set and the realm wrote to a writable directory, which stays as unverified as the user left it.</li></ul> | `addresses_users_write_to_trusted_providers_stay_unverified` |
-| Admin roles from the directory | <ul><li>Mappers grant admin roles and groups carrying them only when the provider allows it, after names and patterns resolve; only realm admins allow it, change such a provider or its mappers, or delete it with its users.</li></ul> | `providers_grant_admin_roles_only_when_allowed`; `roles_and_groups_are_also_named_by_name_and_path`; `user_federation::only_realm_admins_let_providers_grant_admin_roles` |
+| Admin roles from the directory | <ul><li>Mappers grant admin roles and groups carrying them only when the provider allows it, after names and patterns resolve; only realm admins allow it, change such a provider, add, change or delete its mappers, sync it, or delete it with its users.</li></ul> | `providers_grant_admin_roles_only_when_allowed`; `roles_and_groups_are_also_named_by_name_and_path`; `user_federation::only_realm_admins_let_providers_grant_admin_roles`; `user_federation_guards::only_realm_admins_delete_mappers_of_and_sync_providers_granting_admin_roles` |
+| Lesser admins signing in as imported users | <ul><li>Only realm admins point a provider elsewhere: other URLs, transport, trusted certificates or vendor, or another way of finding user entries and reading their ids. The directory decides the passwords of the users imported from it.</li></ul> | `user_federation_guards::only_realm_admins_point_providers_elsewhere`; `kc_model` `federation::source` tests |
+| Lesser admins deleting users who outrank them | <ul><li>Removing or unlinking a provider's imported users, and deleting a provider that has any, take a realm admin; each is an admin event, as a sync is.</li></ul> | `user_federation_guards::only_realm_admins_remove_or_unlink_imported_users`, `syncs_removals_and_unlinks_are_admin_events` |
 | Users changing what they should not | <ul><li>The username is locked; users edit only the attributes mappers write back, and passwords reach writable directories only.</li></ul> | `read_only_providers_lock_what_they_set`; `writable_providers_take_profiles_and_passwords`; `directory_groups_take_the_memberships_the_realm_grants` |
 | Reading or redirecting the bind password | <ul><li>Write-only, sealed at rest, redacted in `Debug`; kept on an update or a check only while the bind name, URLs, transport and trusted certificates stay.</li></ul> | `user_federation::providers_are_created_with_default_mappers_and_keep_their_password` |
+| Directory details in answers to user managers | <ul><li>Failed writes to a directory on the user routes answer fixed texts; the provider's own, with server URLs, the bind name and entry names, is logged. Only checks and syncs, which take `manage-realm`, answer it.</li></ul> | `user_federation_errors::directory_failures_are_answered_without_the_directorys_words` |
 | A directory stalling syncs | <ul><li>Syncs run four at a time, each until its claim expires after one period; one instance runs each.</li></ul> | `federation_sync::a_stalling_directory_holds_up_no_other_sync`, `providers_are_synced_once_per_period` |
 
 The analysis behind this entry found and fixed the following.
@@ -386,6 +388,13 @@ The analysis behind this entry found and fixed the following.
 - **Lesser admins could delete a provider that may grant admin roles,** and with it the admins
   it imported.
 - **A stalling directory stopped every scheduled sync** of the instance that claimed it.
+- **Lesser admins could delete a mapper of a provider that may grant admin roles and sync it,**
+  taking the roles from every admin it imported.
+- **Admins with `manage-realm` could delete or unlink every imported user,** admins who
+  outrank them among them, and no admin event told.
+- **Admins with `manage-realm` could point a provider at a directory of their own,** or at
+  another UUID attribute of the same one, and sign in as any user imported from it, realm
+  admins among them.
 
 ### Open
 

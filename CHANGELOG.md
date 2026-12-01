@@ -89,6 +89,14 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   an element. Before, a SAML message of a few kilobytes, which anyone may send, could make
   the parser hold gigabytes: every element declaring a namespace kept a copy of its whole
   scope ([m19](docs/migration/m19-saml.md)).
+- **LDAP providers are guarded like identity providers:** pointing a provider at other
+  servers, certificates, vendor or user entries, removing or unlinking its imported users,
+  and deleting it while it has imported users take a realm admin. Deleting a mapper of, and
+  syncing, a provider that may grant admin roles do too. Before, an admin with
+  `manage-realm` could move a provider to a directory of their own and sign in as any
+  imported user. Syncs, removals and unlinks are admin events, and the user routes no longer
+  answer the directory's own error texts
+  ([m16](docs/migration/m16-user-profile-ldap.md)).
 
 ## 0.1.0 - 2026-11-16
 
