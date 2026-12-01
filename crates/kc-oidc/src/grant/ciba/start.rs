@@ -1,5 +1,6 @@
 use std::fmt;
 
+use crate::grant::set_up::set_up;
 use chrono::TimeDelta;
 use kc_crypto::random_token;
 use kc_model::realm::CibaDeliveryMode;
@@ -176,8 +177,8 @@ pub async fn start_authentication(
     })
 }
 
-/// The enabled user, not a service account, called `hint`, or with that e-mail when the realm
-/// allows logging in with it.
+/// The enabled user, not a service account and without required actions pending, called
+/// `hint`, or with that e-mail when the realm allows logging in with it.
 async fn hinted_user(
     tx: &dyn TenantTransaction,
     realm: &Realm,
@@ -195,5 +196,5 @@ async fn hinted_user(
         }
         (None, _) => None,
     };
-    Ok(found.filter(|user| user.enabled && !user.is_service_account()))
+    Ok(found.filter(|user| user.enabled && !user.is_service_account() && set_up(user)))
 }

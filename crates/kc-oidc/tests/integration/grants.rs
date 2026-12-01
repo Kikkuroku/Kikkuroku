@@ -1650,6 +1650,46 @@ async fn ping_clients_send_notification_tokens_and_get_pinged() {
 }
 
 #[tokio::test]
+async fn backchannel_requests_refuse_users_with_required_actions_pending() {
+    use kc_model::vocabulary::required_action;
+    use kc_oidc::grant::ciba::ChannelStatus;
+
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    login(&f, now, &[]).await;
+    let bank = bank(&f).await;
+    let hinted = [(param::SCOPE, OPENID), (param::LOGIN_HINT, JANE)];
+    let started = start_backchannel(&f, &bank, &hinted, now).await.unwrap();
+    let realm = f.realm.context();
+    f.create(async |tx| {
+        let jane = tx
+            .users()
+            .get_by_username(realm, &JANE.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        tx.users()
+            .update(User {
+                required_actions: [required_action::UPDATE_PASSWORD.parse().unwrap()].into(),
+                ..jane
+            })
+            .await
+            .unwrap();
+    })
+    .await;
+    let token = started.channel.token.expose();
+    assert_eq!(
+        reason(decide_backchannel(&f, token, ChannelStatus::Succeed, now).await),
+        Reason::UserInactive,
+        "the action became pending while the request waited"
+    );
+    assert_eq!(
+        reason(start_backchannel(&f, &bank, &hinted, now).await),
+        Reason::UnknownUser
+    );
+}
+
+#[tokio::test]
 async fn holder_of_key_policies_need_a_certificate_for_every_token_request() {
     use kc_model::realm::{
         ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor, PolicyState,

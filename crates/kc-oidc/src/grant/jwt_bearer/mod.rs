@@ -1,6 +1,7 @@
 mod assertion;
 mod keys;
 
+use crate::grant::set_up::set_up;
 use std::fmt;
 use std::iter;
 use std::sync::Arc;
@@ -255,7 +256,7 @@ async fn linked_user(ctx: &GrantContext<'_>, provider: &Alias, subject: &str) ->
         .await?
         .filter(|user| user.enabled)
         .ok_or(Reason::UserInactive)?;
-    if user.required_actions.is_empty() {
+    if set_up(&user) {
         Ok(user)
     } else {
         Err(refused(ACCOUNT_NOT_SET_UP))
