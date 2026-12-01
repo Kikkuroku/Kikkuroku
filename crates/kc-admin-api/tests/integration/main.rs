@@ -20,6 +20,7 @@ mod clients;
 mod cluster;
 mod common;
 mod credentials;
+mod delegated_power;
 mod document_schema;
 mod email_settings;
 mod entity_history;

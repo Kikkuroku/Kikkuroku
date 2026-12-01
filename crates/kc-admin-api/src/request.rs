@@ -347,7 +347,7 @@ pub(crate) async fn allowed(
     future::try_join_all(
         targets
             .iter()
-            .map(|target| escalation::check(tx, actor, actions, target)),
+            .map(|target| escalation::check(tx, actor, actions, target, now)),
     )
     .await?;
     Ok(Authority::of(actor, actions, targets))

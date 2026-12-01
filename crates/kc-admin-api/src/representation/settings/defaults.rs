@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use kc_core::Reference;
 use kc_model::realm::RealmDefaults;
 use kc_model::validation::{Refused, Validated, validated};
-use kc_model::{ClientScopeId, FieldPath, GroupId, Realm, RealmContext, Violation};
+use kc_model::{ClientScopeId, FieldPath, GroupId, Realm, RealmContext, Timestamp, Violation};
 use kc_storage::TenantTransaction;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -59,6 +59,7 @@ impl SettingsGroup for DefaultClientScopesRepresentation {
         tx: &dyn TenantTransaction,
         realm: RealmContext,
         actor: &AdminActor,
+        _: Timestamp,
     ) -> Result<(), AdminError> {
         if self
             .client_scopes
@@ -113,8 +114,9 @@ impl SettingsGroup for DefaultGroupsRepresentation {
         tx: &dyn TenantTransaction,
         realm: RealmContext,
         actor: &AdminActor,
+        now: Timestamp,
     ) -> Result<(), AdminError> {
-        may_hand_out_groups(tx, realm, actor, self.groups.clone()).await?;
+        may_hand_out_groups(tx, realm, actor, self.groups.clone(), now).await?;
         let realm_groups: BTreeSet<GroupId> = tx
             .groups()
             .get_many(realm, &self.groups)

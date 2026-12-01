@@ -100,6 +100,11 @@ impl Applicable<'_> {
         self.permissions.is_empty()
     }
 
+    /// The permissions themselves, granting and denying.
+    pub fn permissions(&self) -> impl Iterator<Item = &AdminPermission> {
+        self.permissions.iter().copied()
+    }
+
     /// The decision of the most specific permissions that cover `request`; a denial among them
     /// wins. `None` when none does: the request is neither permitted nor refused by
     /// permissions.

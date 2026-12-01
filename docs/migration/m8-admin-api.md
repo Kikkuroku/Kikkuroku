@@ -321,6 +321,21 @@ than they hold (`kc_admin_api` module `escalation`, checked after authorization)
   managing them: both need their admin roles as well.
 - Deleting a group takes the roles of its whole subtree from the members: admin roles among
   them need their holders, as for leaving the groups.
+- Power that comes from no `realm-management` role is guarded alike (module `delegation`).
+  Managing a user who administers an organization as its member needs the same on that
+  organization: `manage-organizations` (`view-organizations` for a `view` admin), or the same
+  administration of that organization. Managing a user to whom a granting fine-grained
+  permission applies needs the role the permission amounts to (`manage-clients` for client
+  permissions, `manage-users` for user, group and role permissions, `manage-organizations` for
+  organization permissions; the `view-` role when it only views), or being someone the
+  permission applies to as well: 403 `error-superior` otherwise. The permission is judged for
+  the user as stored, without a client and through each client its policies name, with the
+  client scopes they name; policies over token claims and time windows are judged at the
+  request. Roles and groups the policies of such a permission name (through aggregates too,
+  subgroups of a `subtree` group included) are handed out and taken away under the same
+  condition: 403 `error-admin-role-not-held` otherwise. So a `manage-users` admin no longer
+  resets the password of an organization admin or of a delegated client admin, nor joins the
+  group a permission is for. Joining an organization a policy names is not guarded this way.
 
 Keycloak lets admins map only admin roles they hold (and with FGAP v2 only realm admins map
 admin roles) and guards impersonation the same way, but lets `manage-users` reset any user's
