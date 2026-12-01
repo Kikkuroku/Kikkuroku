@@ -1,4 +1,5 @@
 use kc_model::{AdminRoleMapping, Component, ComponentId, LdapFederation};
+use kc_storage::{OriginFilter, Page, UserQuery};
 
 use crate::error::AdminError;
 use crate::escalation::administers;
@@ -30,6 +31,37 @@ pub(super) async fn find_to_change<P>(
     may_change(request, &[ldap(&provider)])?;
     Ok(provider)
 }
+
+/// The LDAP provider `id` of the realm, for deleting or unlinking the users imported from it:
+/// a realm admin's, whoever they are, admins outranking the actor among them.
+pub(super) async fn find_with_users<P>(
+    request: &AdminRequest<P>,
+    id: ComponentId,
+) -> Result<Component, AdminError> {
+    let provider = find_to_change(request, id).await?;
+    request.only_realm_admins()?;
+    Ok(provider)
+}
+
+/// Whether the realm holds a user imported from `provider`.
+pub(super) async fn has_users<P>(
+    request: &AdminRequest<P>,
+    provider: &Component,
+) -> Result<bool, AdminError> {
+    let query = UserQuery {
+        origin: Some(OriginFilter::FederatedBy(provider.id)),
+        ..UserQuery::default()
+    };
+    let found = request
+        .tx
+        .users()
+        .search(request.context(), &query, Page::first(ONE_USER))
+        .await?;
+    Ok(!found.is_empty())
+}
+
+/// The page that tells whether a provider has imported users.
+const ONE_USER: u32 = 1;
 
 /// The mapper `id` below `provider`.
 pub(super) async fn find_mapper<P>(

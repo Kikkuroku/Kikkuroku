@@ -333,10 +333,9 @@ The analysis behind this entry found and fixed the following.
 - **Quotas under concurrency.** Creations racing in other transactions may pass a quota by the
   few that race.
 - **`If-Match` is optional.** A change without it applies to whatever version is current.
-- **Audit.** Reads, failures and exports (with secrets too) leave no admin event, nor do
-  federation syncs, removals and unlinks. Refusals are security events in the log, not admin
-  events. An admin acting in an impersonation session is
-  recorded as the impersonated user.
+- **Audit.** Reads, failures and exports (with secrets too) leave no admin event. Refusals are
+  security events in the log, not admin events. An admin acting in an impersonation session
+  is recorded as the impersonated user.
 - **Outbound requests** go direct, without a proxy; SMTP tries only the first allowed address of
   its server.
 
@@ -376,6 +375,7 @@ login, imports, syncs, and writes back to writable directories (`kc-federation`,
 | Verifying an address without proving it | <ul><li>With `trust_email`, the directory's addresses count as verified, except one the user set and the realm wrote to a writable directory, which stays as unverified as the user left it.</li></ul> | `addresses_users_write_to_trusted_providers_stay_unverified` |
 | Admin roles from the directory | <ul><li>Mappers grant admin roles and groups carrying them only when the provider allows it, after names and patterns resolve; only realm admins allow it, change such a provider, add, change or delete its mappers, sync it, or delete it with its users.</li></ul> | `providers_grant_admin_roles_only_when_allowed`; `roles_and_groups_are_also_named_by_name_and_path`; `user_federation::only_realm_admins_let_providers_grant_admin_roles`; `user_federation_guards::only_realm_admins_delete_mappers_of_and_sync_providers_granting_admin_roles` |
 | Lesser admins signing in as imported users | <ul><li>Only realm admins point a provider elsewhere: other URLs, transport, trusted certificates or vendor, or another way of finding user entries and reading their ids. The directory decides the passwords of the users imported from it.</li></ul> | `user_federation_guards::only_realm_admins_point_providers_elsewhere`; `kc_model` `federation::source` tests |
+| Lesser admins deleting users who outrank them | <ul><li>Removing or unlinking a provider's imported users, and deleting a provider that has any, take a realm admin; each is an admin event, as a sync is.</li></ul> | `user_federation_guards::only_realm_admins_remove_or_unlink_imported_users`, `syncs_removals_and_unlinks_are_admin_events` |
 | Users changing what they should not | <ul><li>The username is locked; users edit only the attributes mappers write back, and passwords reach writable directories only.</li></ul> | `read_only_providers_lock_what_they_set`; `writable_providers_take_profiles_and_passwords`; `directory_groups_take_the_memberships_the_realm_grants` |
 | Reading or redirecting the bind password | <ul><li>Write-only, sealed at rest, redacted in `Debug`; kept on an update or a check only while the bind name, URLs, transport and trusted certificates stay.</li></ul> | `user_federation::providers_are_created_with_default_mappers_and_keep_their_password` |
 | A directory stalling syncs | <ul><li>Syncs run four at a time, each until its claim expires after one period; one instance runs each.</li></ul> | `federation_sync::a_stalling_directory_holds_up_no_other_sync`, `providers_are_synced_once_per_period` |
@@ -389,6 +389,8 @@ The analysis behind this entry found and fixed the following.
 - **A stalling directory stopped every scheduled sync** of the instance that claimed it.
 - **Lesser admins could delete a mapper of a provider that may grant admin roles and sync it,**
   taking the roles from every admin it imported.
+- **Admins with `manage-realm` could delete or unlink every imported user,** admins who
+  outrank them among them, and no admin event told.
 - **Admins with `manage-realm` could point a provider at a directory of their own,** or at
   another UUID attribute of the same one, and sign in as any user imported from it, realm
   admins among them.

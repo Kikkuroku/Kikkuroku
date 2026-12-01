@@ -10,7 +10,7 @@ use crate::representation::UserFederationRepresentation;
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
 use crate::version::{Precondition, Versioned};
 
-use super::lookup::{find, find_to_change, ldap, may_change, may_repoint};
+use super::lookup::{find, find_to_change, has_users, ldap, may_change, may_repoint};
 use super::{ProviderPath, mapper_path, provider_path};
 
 /// Sorted by name.
@@ -125,6 +125,9 @@ pub(super) async fn remove(
     Ids(path): Ids<ProviderPath>,
 ) -> Result<StatusCode, AdminError> {
     let existing = find_to_change(&request, path.federation_provider).await?;
+    if has_users(&request, &existing).await? {
+        request.only_realm_admins()?;
+    }
     request
         .tx
         .components()

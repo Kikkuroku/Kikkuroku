@@ -2,16 +2,18 @@ use axum::Json;
 use kc_federation::{
     FederationErrorKind, FederationResult, SyncMode, remove_imported, unlink_imported,
 };
-use kc_model::{Component, ComponentId, SaturatingTime};
+use kc_model::{AdminResource, Component, ComponentId, SaturatingTime};
 
 use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::{Count, UserFederationRepresentation};
-use crate::request::{AdminRequest, ManageRealm};
+use crate::request::{AdminRequest, Change, ManageRealm};
+use crate::vocabulary::segment;
 
-use super::lookup::{find, find_to_change, ldap};
+use super::lookup::{find, find_to_change, find_with_users, ldap};
 use super::{
     CHANGED_SYNC_LOOKBACK, CheckOutcome, FederationCheck, ProviderPath, SyncReport, SyncRequest,
+    provider_path,
 };
 
 pub(super) async fn check(
@@ -70,7 +72,9 @@ pub(super) async fn sync(
 ) -> Result<Json<SyncReport>, AdminError> {
     let provider = find_to_change(&request, path.federation_provider).await?;
     let (state, realm, now) = (request.state.clone(), request.realm.clone(), request.now);
-    request.close().await?;
+    request
+        .commit([operation(&provider, segment::SYNCS)])
+        .await?;
     let mode = match body {
         SyncRequest::Full => SyncMode::Full,
         SyncRequest::Changed { since } => SyncMode::Changed {
@@ -96,14 +100,22 @@ pub(super) async fn sync(
     }))
 }
 
-/// The users of a provider that may grant admin roles are a realm admin's to change.
+/// The admin event of an operation on the users of `provider`, recorded before its work, which
+/// runs in transactions of its own.
+fn operation(provider: &Component, name: &str) -> Change {
+    let [federation, id] = provider_path(provider);
+    Change::action(AdminResource::Component, &[&federation, &id, name])
+}
+
 pub(super) async fn remove_users(
     request: AdminRequest<ManageRealm>,
     Ids(path): Ids<ProviderPath>,
 ) -> Result<Json<Count>, AdminError> {
-    let provider = find_to_change(&request, path.federation_provider).await?;
+    let provider = find_with_users(&request, path.federation_provider).await?;
     let (state, realm) = (request.state.clone(), request.realm.clone());
-    request.close().await?;
+    request
+        .commit([operation(&provider, segment::USERS)])
+        .await?;
     let count = remove_imported(state.store(), &realm, provider.id)
         .await
         .map_err(|_| AdminError::internal())?;
@@ -114,9 +126,11 @@ pub(super) async fn unlink_users(
     request: AdminRequest<ManageRealm>,
     Ids(path): Ids<ProviderPath>,
 ) -> Result<Json<Count>, AdminError> {
-    let provider = find_to_change(&request, path.federation_provider).await?;
+    let provider = find_with_users(&request, path.federation_provider).await?;
     let (state, realm) = (request.state.clone(), request.realm.clone());
-    request.close().await?;
+    request
+        .commit([operation(&provider, segment::UNLINKS)])
+        .await?;
     let count = unlink_imported(state.store(), &realm, provider.id)
         .await
         .map_err(|_| AdminError::internal())?;

@@ -329,9 +329,20 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
   goes to the directory first where a membership mapper translates it back (see Membership
   translation); a refusal is a 400, an unreachable directory a 502.
 - **Events:** admin events record providers and mappers as `COMPONENT` resources under
-  `user-federation/{id}` and `user-federation/{id}/mappers/{id}`.
+  `user-federation/{id}` and `user-federation/{id}/mappers/{id}`, and syncs, removals and
+  unlinks as `ACTION`s at `user-federation/{id}/syncs`, `/users` and `/unlinks`. The action is
+  recorded with the request's own transaction, before the work, so a run that fails half way
+  is on record too.
 - **Removing and unlinking** go a page of users per transaction after the request's own one
-  closed; for a provider that may grant admin roles they take a realm admin.
+  closed. They take a realm admin for every provider (Keycloak: `manage-realm`), and so does
+  deleting a provider that has imported users: these delete or detach users in bulk without
+  `manage-users` and without the per-user check that no admin manages users holding admin roles
+  they lack, and an imported user may hold any role granted in the realm. A provider nobody
+  was imported from is still deleted with `manage-realm`. A full sync stays with
+  `manage-realm` (for providers that grant no admin roles): it deletes only the copies of
+  users the directory no longer lists, which the scheduled sync an admin with `manage-realm`
+  may configure does as well, and which users it lists is fixed by settings only realm admins
+  change.
 
 ## Sync
 

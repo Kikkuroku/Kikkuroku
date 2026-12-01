@@ -1,8 +1,12 @@
+use std::sync::Arc;
+
 use axum::http::StatusCode;
-use kc_model::vocabulary::management;
+use kc_federation::testkit::FakeFederation;
+use kc_federation::{FederatedUser, Federations};
+use kc_model::vocabulary::{component, management};
 use serde_json::{Value, json};
 
-use crate::common::{Harness, REALM, TENANT};
+use crate::common::{Harness, REALM, TENANT, admin_path};
 use crate::user_federation::{harness, path, provider};
 
 async fn manager(harness: &Harness) -> String {
@@ -16,7 +20,13 @@ async fn manager(harness: &Harness) -> String {
 fn changed(settings: &Value, at: &str, value: Value) -> Value {
     let mut changed = settings.clone();
     changed["connection"]["bind"]["password"] = json!("another-secret");
-    *changed.pointer_mut(at).unwrap() = value;
+    let (parent, member) = at.rsplit_once('/').unwrap();
+    let parent = if parent.is_empty() {
+        &mut changed
+    } else {
+        changed.pointer_mut(parent).unwrap()
+    };
+    parent[member] = value;
     changed
 }
 
@@ -102,4 +112,123 @@ async fn only_realm_admins_delete_mappers_of_and_sync_providers_granting_admin_r
     assert_eq!(synced.status, StatusCode::OK, "{}", synced.body);
     let deleted = harness.delete(&mapper, &admin).await;
     assert_eq!(deleted.status, StatusCode::NO_CONTENT, "{}", deleted.body);
+}
+
+/// A harness whose directory has the users `jane` and `john`, with a provider the realm admin
+/// created and synced; and the provider's id.
+async fn populated() -> (Harness, String) {
+    let harness = Harness::configured(|state| {
+        state.with_federations(
+            Federations::default().with(
+                component::LDAP,
+                Arc::new(
+                    FakeFederation::default()
+                        .with_user(FederatedUser::new("1", "jane".parse().unwrap()), "secret")
+                        .with_user(FederatedUser::new("2", "john".parse().unwrap()), "secret"),
+                ),
+            ),
+        )
+    })
+    .await;
+    let admin = harness.admin().await;
+    let recording = harness
+        .put(
+            &admin_path("/settings/events"),
+            &admin,
+            json!({"adminEvents": {}}),
+        )
+        .await;
+    assert_eq!(recording.status, StatusCode::OK, "{}", recording.body);
+    let created = harness
+        .post(&path(""), &admin, provider("corp", "other"))
+        .await;
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    let synced = harness
+        .post(
+            &path(&format!("/{id}/syncs")),
+            &admin,
+            json!({"mode": "full"}),
+        )
+        .await;
+    assert_eq!(synced.body["added"], 2, "{}", synced.body);
+    (harness, id)
+}
+
+async fn federated_users(harness: &Harness, admin: &str) -> usize {
+    harness
+        .get(&admin_path("/users?origin=federated"), admin)
+        .await
+        .body["items"]
+        .as_array()
+        .map_or(0, Vec::len)
+}
+
+#[tokio::test]
+async fn only_realm_admins_remove_or_unlink_imported_users() {
+    let (harness, id) = populated().await;
+    let admin = harness.admin().await;
+    let manager = manager(&harness).await;
+    let users = path(&format!("/{id}/users"));
+    let unlinks = path(&format!("/{id}/unlinks"));
+    let provider = path(&format!("/{id}"));
+
+    let refused = [
+        harness.delete(&users, &manager).await,
+        harness.post(&unlinks, &manager, json!({})).await,
+        harness.delete(&provider, &manager).await,
+    ];
+    for response in &refused {
+        assert_eq!(response.status, StatusCode::FORBIDDEN, "{}", response.body);
+    }
+    assert_eq!(federated_users(&harness, &admin).await, 2);
+
+    let removed = harness.delete(&users, &admin).await;
+    assert_eq!(removed.body, json!({"count": 2}), "{}", removed.body);
+    let deleted = harness.delete(&provider, &manager).await;
+    assert_eq!(
+        deleted.status,
+        StatusCode::NO_CONTENT,
+        "a provider without imported users takes none with it"
+    );
+}
+
+#[tokio::test]
+async fn syncs_removals_and_unlinks_are_admin_events() {
+    let (harness, id) = populated().await;
+    let admin = harness.admin().await;
+    let unlinked = harness
+        .post(&path(&format!("/{id}/unlinks")), &admin, json!({}))
+        .await;
+    assert_eq!(unlinked.status, StatusCode::OK, "{}", unlinked.body);
+    let removed = harness.delete(&path(&format!("/{id}/users")), &admin).await;
+    assert_eq!(removed.status, StatusCode::OK, "{}", removed.body);
+
+    let events = harness
+        .get(
+            &admin_path(&format!(
+                "/admin-events?resourcePath=user-federation/{id}"
+            )),
+            &admin,
+        )
+        .await;
+    assert_eq!(events.status, StatusCode::OK, "{}", events.body);
+    let recorded: Vec<(&str, &str)> = events.body["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|event| {
+            event["operation"]
+                .as_str()
+                .zip(event["resourcePath"].as_str())
+        })
+        .collect();
+    for operation in ["syncs", "unlinks", "users"] {
+        let path = format!("user-federation/{id}/{operation}");
+        assert!(
+            recorded
+                .iter()
+                .any(|(operation, at)| operation.eq_ignore_ascii_case("action") && *at == path),
+            "{operation}: {recorded:?}"
+        );
+    }
 }
