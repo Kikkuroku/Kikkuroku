@@ -1,5 +1,7 @@
 //! The browser admin UI: its built-in client in admin realms and CORS on the admin API.
 
+use std::collections::BTreeSet;
+
 use axum::Router;
 use axum::body::Body;
 use axum::http::header::{
@@ -52,7 +54,15 @@ async fn send(app: &Router, request: Request<Body>) -> Answer {
 }
 
 async fn server() -> Router {
-    server_with(complete_profile).await
+    server_with(|admin| complete_profile(settled(admin))).await
+}
+
+/// The first administrator after choosing their own password.
+fn settled(admin: User) -> User {
+    User {
+        required_actions: BTreeSet::new(),
+        ..admin
+    }
 }
 
 /// The server, its first administrator's profile changed by `profile`.
@@ -279,7 +289,7 @@ async fn the_admin_ui_client_is_the_servers_and_new_tenants_get_it() {
 
 #[tokio::test]
 async fn the_first_administrator_completes_their_profile_without_a_browser() {
-    let app = server_with(|admin| admin).await;
+    let app = server_with(settled).await;
     let started = send(
         &app,
         json_post(
@@ -351,5 +361,52 @@ async fn the_first_administrator_completes_their_profile_without_a_browser() {
         .filter(|(_, value)| value.is_string())
         .collect();
     let done = send(&app, answer(Value::Object(filled))).await;
+    assert_eq!(done.body["status"], "authorized", "{}", done.body);
+}
+
+#[tokio::test]
+async fn the_bootstrap_administrator_chooses_a_password_at_the_first_sign_in() {
+    const CHOSEN: &str = "a-password-the-administrator-chose";
+    let app = server_with(complete_profile).await;
+    let started = send(
+        &app,
+        json_post(
+            &format!("{PROTOCOL}/headless/start"),
+            &json!({
+                "client_id": admin_ui::CLIENT_ID,
+                "response_type": "code",
+                "redirect_uri": CALLBACK,
+                "scope": "openid",
+                "code_challenge": s256_challenge(VERIFIER),
+                "code_challenge_method": "S256",
+            }),
+        ),
+    )
+    .await;
+    let answer = |fields: Value| {
+        json_post(
+            &format!("{PROTOCOL}/headless/continue"),
+            &json!({
+                "session": started.body["session"],
+                "session_token": started.body["session_token"],
+                "fields": fields,
+            }),
+        )
+    };
+    let asked = send(
+        &app,
+        answer(json!({ "username": "admin", "password": PASSWORD })),
+    )
+    .await;
+    assert_eq!(
+        asked.body["challenge"]["type"], "update_password",
+        "{}",
+        asked.body
+    );
+    let done = send(
+        &app,
+        answer(json!({ "password-new": CHOSEN, "password-confirm": CHOSEN })),
+    )
+    .await;
     assert_eq!(done.body["status"], "authorized", "{}", done.body);
 }
