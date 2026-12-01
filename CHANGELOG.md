@@ -121,6 +121,10 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   imported user. Syncs, removals and unlinks are admin events, and the user routes no longer
   answer the directory's own error texts
   ([m16](docs/migration/m16-user-profile-ldap.md)).
+- **One tenant's slow deliveries no longer hold up the others:** the e-mail outbox and the
+  event outbox serve eight tenants at a time and end a tenant's share of a round after one
+  interval. Before, a tenant whose mail server or event sink stalled delayed every other
+  tenant's e-mails and events ([m11](docs/migration/m11-email.md)).
 
 ## 0.1.0 - 2026-11-16
 
