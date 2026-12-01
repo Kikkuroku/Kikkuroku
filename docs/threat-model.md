@@ -321,6 +321,11 @@ The analysis behind this entry found and fixed the following.
 - **Organization admins** could delete members who outrank them.
 - **SSRF.** Every server a realm named was connected to wherever it pointed.
 - **Provider configs** ignored unknown members.
+- **Concurrent group moves closed a parent cycle:** two moves sent at once ("A under B" while
+  B goes under a child of A) each passed the cycle check, and resolving the roles of the
+  cycle's members then never ended (no tokens for them, and unbounded recursion on the
+  instance). Moves of a realm now take turns and every walk up the tree visits a group once
+  (m1-storage.md).
 - **Anonymous traffic used up the admins' rate:** the admin request rate was counted per tenant
   before the token was checked, so unauthenticated requests could keep a tenant's admins out.
 

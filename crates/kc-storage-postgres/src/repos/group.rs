@@ -2,19 +2,20 @@ use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use kc_model::{EntityKind, Group, GroupId, RealmContext, RoleId};
-use kc_storage::{GroupParent, GroupRepository, Page, StorageError, StorageResult};
+use kc_storage::{GroupParent, GroupRepository, GuardKey, Page, StorageError, StorageResult};
 use sea_query::{Condition, Expr, ExprTrait, Iden, Order, SelectStatement};
 use sqlx::PgConnection;
 use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
+use super::tree::{ancestors, closes_cycle};
 use crate::error::OpResult;
 use crate::rows::{ensure, id, json, optional_id, parsed, uuid, value};
 use crate::schema::{GroupRoleMappings, Groups};
 use crate::sql::{
-    Fields, Paged, Run, ancestors, by_id, byte_order, closes_cycle, col, contains_ignoring_case,
-    count, differs_optional, has_rows, id_rows, insert, json as to_json, matching,
-    replace_relation, scope_fields, scoped, select, set_of, update,
+    Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, differs_optional,
+    has_rows, id_rows, insert, json as to_json, matching, replace_relation, scope_fields, scoped,
+    select, set_of, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 use crate::vocabulary::message;
@@ -110,9 +111,14 @@ async fn check_parent(conn: &mut PgConnection, scope: Scope, group: &Group) -> O
 }
 
 async fn check_move(conn: &mut PgConnection, scope: Scope, group: &Group) -> OpResult<()> {
-    let creates_cycle =
-        closes_cycle::<Groups>(&mut *conn, scope, group.parent_id.map(uuid), uuid(group.id))
-            .await?;
+    let creates_cycle = closes_cycle::<Groups>(
+        &mut *conn,
+        scope,
+        GuardKey::GroupTree(group.realm_id),
+        group.parent_id.map(uuid),
+        uuid(group.id),
+    )
+    .await?;
     ensure(!creates_cycle, || {
         StorageError::constraint(KIND, message::GROUP_CYCLE)
     })?;

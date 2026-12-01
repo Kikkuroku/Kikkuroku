@@ -49,7 +49,7 @@ pub async fn effective_roles(
 ) -> StorageResult<BTreeSet<RoleId>> {
     let direct = tx.users().role_mappings(realm, user).await?;
     let memberships = tx.users().group_memberships(realm, user).await?;
-    let groups = with_ancestors(tx, realm, memberships).await?;
+    let groups = tx.groups().with_ancestors(realm, memberships).await?;
     let from_groups = tx
         .groups()
         .get_many(realm, &groups)
@@ -104,7 +104,7 @@ pub async fn conferred_roles(
     realm: RealmContext,
     groups: BTreeSet<GroupId>,
 ) -> StorageResult<BTreeSet<RoleId>> {
-    let groups = with_ancestors(tx, realm, groups).await?;
+    let groups = tx.groups().with_ancestors(realm, groups).await?;
     Ok(tx
         .groups()
         .get_many(realm, &groups)
@@ -145,29 +145,6 @@ fn role_closure(
             .filter(|id| !seen.contains(id))
             .collect();
         role_closure(tx, realm, links, seen, next).await
-    })
-}
-
-pub(crate) fn with_ancestors(
-    tx: &dyn TenantTransaction,
-    realm: RealmContext,
-    groups: BTreeSet<GroupId>,
-) -> BoxFuture<'_, StorageResult<BTreeSet<GroupId>>> {
-    Box::pin(async move {
-        let parents: BTreeSet<GroupId> = tx
-            .groups()
-            .get_many(realm, &groups)
-            .await?
-            .into_iter()
-            .filter_map(|group| group.parent_id)
-            .filter(|parent| !groups.contains(parent))
-            .collect();
-        if parents.is_empty() {
-            Ok(groups)
-        } else {
-            let ancestors = with_ancestors(tx, realm, parents).await?;
-            Ok(groups.into_iter().chain(ancestors).collect())
-        }
     })
 }
 

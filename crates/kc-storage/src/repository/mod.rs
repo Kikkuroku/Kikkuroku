@@ -20,6 +20,7 @@ mod ephemeral;
 mod event;
 mod extension;
 mod group;
+mod group_walks;
 mod identity_provider;
 mod instance;
 mod invitation;
