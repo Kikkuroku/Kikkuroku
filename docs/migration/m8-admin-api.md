@@ -260,6 +260,24 @@ grant):
   configuration loads), and the built-in client ids are refused. Like the bootstrap administrator it is created once and never
   changed by later starts.
 
+The bootstrap credentials apply only to an installation nobody administers: every start (and
+`kc-server import`) first looks for a direct holder of `realm-admin` in the system tenant's
+`master` realm, a person or a service account, enabled or not. With none, the configured
+administrator and admin client are created (both on the same start); with one, nothing is
+created, whatever became of the accounts the settings once created, and a warning names each
+bootstrap credential that is still configured (the setting, never its value). So deleting or
+renaming the bootstrap administrator after creating personal accounts is final: a restart does
+not bring the account back with the configured password, and an admin client added to the
+configuration of an administered installation is not created (create it through the admin API).
+Only an installation left without any holder of `realm-admin` is bootstrapped again, which is
+also the way back in after losing every administrator. Keycloak creates its temporary bootstrap
+admin only while the master realm has no user at all.
+
+The bootstrap administrator is created with the `update-password` required action: the
+configured password signs in once, and the first login (browser, device grant approval or
+headless) has to choose another, so the value kept in a secret or values file is no credential
+afterwards. Remove the settings after the first start all the same.
+
 Protected built-ins: the `realm-management`, `admin-cli` and `admin-ui` clients cannot be deleted or renamed, `admin-ui` not changed at all, the roles of `realm-management` and
 the realm's default role cannot be deleted or renamed, service accounts are deleted only with
 their client and have no password.
