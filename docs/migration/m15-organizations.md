@@ -64,7 +64,7 @@ nothing outside organizations. `realm-admin` includes both.
 | List, create, update, delete organizations | `view-organizations` / `manage-organizations` |
 | Read one organization; its members; its groups, their members and role mappings | `view-organizations`, or administering that organization |
 | Organization groups and their members; removing members (managed ones are deleted); appointing and dismissing admins | `manage-organizations`, or administering that organization with `manage` |
-| Adding an existing user, changing a membership type, granting roles to organization groups | `manage-organizations` and `manage-users` |
+| Adding an existing user, changing a membership type, granting roles to organization groups, linking a provider that makes managed members | `manage-organizations` and `manage-users` |
 | A user's organizations (`/users/{id}/organizations`) | `view-users` |
 
 Adding existing users, changing membership types and granting roles also need `manage-users`
@@ -267,9 +267,19 @@ count; the one the login names narrows them when the user is a member of it. Key
 condition.
 
 Signing in through an identity provider that organizations link with `autoMembership` makes
-the user a member of each of them (enabled ones), with the link's membership type, both for new
-accounts and after linking an existing one; existing memberships stay as they are. Keycloak
-does this in the first broker login flow (`idp-add-organization-member`).
+the user a member of each of them (enabled ones), both for new accounts and after linking an
+existing one; existing memberships stay as they are. The link's membership type applies only
+to an account that this first broker login created: an account that existed before, linked
+now or earlier, joins as `unmanaged`, because a managed member is deleted with its
+membership and an organization must not come to own accounts it did not bring. Keycloak
+does this in the first broker login flow (`idp-add-organization-member`) and makes every
+such member managed.
+
+Setting a link that makes managed members (`autoMembership` with `membershipType: managed`),
+on a new organization or on one whose link did not do so before, needs `manage-users` besides
+`manage-organizations`, like adding an existing user as a managed member: 403 otherwise.
+Memberships made before this rule stay as they are; operators should review managed
+members that links created from accounts older than the link.
 
 ## Semantics
 

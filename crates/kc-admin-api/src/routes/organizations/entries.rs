@@ -17,6 +17,7 @@ use crate::version::{Precondition, Versioned};
 use crate::violation::Refusal;
 use crate::vocabulary::segment;
 
+use super::links::may_manage_through;
 use super::members::{delete_user, membership_event};
 use super::{OrganizationFilter, OrganizationPath, check_providers, find};
 
@@ -53,6 +54,7 @@ pub(super) async fn create(
     );
     let organization = body.apply(base)?;
     check_providers(&request, &organization).await?;
+    may_manage_through(&request, None, &organization).await?;
     let organization = request.tx.organizations().create(organization).await?;
     let representation = OrganizationRepresentation::from(&organization);
     let id = organization.id.to_string();
@@ -80,8 +82,9 @@ pub(super) async fn update(
 ) -> Result<Versioned<OrganizationRepresentation>, AdminError> {
     let existing = find(&request, path.organization).await?;
     precondition.check(&OrganizationRepresentation::from(&existing))?;
-    let organization = body.apply(existing)?;
+    let organization = body.apply(existing.clone())?;
     check_providers(&request, &organization).await?;
+    may_manage_through(&request, Some(&existing), &organization).await?;
     let organization = request.tx.organizations().update(organization).await?;
     let representation = OrganizationRepresentation::from(&organization);
     let id = organization.id.to_string();

@@ -125,6 +125,20 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   invitation refuses any other e-mail address and creates no account. Before, whoever held
   an invitation link could register with an address of their choice and join the
   organization with it ([m15](docs/migration/m15-organizations.md)).
+- **Narrowed tokens stay narrow at userinfo and introspection:** both answer only the
+  claims of the scopes the token's own `scope` claim names. Before, a token narrowed to
+  `openid` still got the e-mail, name and other claims of every scope of its session
+  ([m6](docs/migration/m6-oidc.md)).
+- **A tenant's domain serves that tenant only:** the `/t/{tenant}` routes answer 404 on a
+  host that is another tenant's domain. Before, one tenant's pages and endpoints could be
+  reached under the origin of another tenant's domain
+  ([m4](docs/migration/m4-server.md)).
+- **Organization links and permission evaluation ask for more:** a provider link makes
+  managed members only of accounts the first broker login created, and setting such a link
+  also takes `manage-users`; evaluating permissions for a named user takes the right to
+  view that user. Before, an organization's admin could turn existing accounts into managed
+  members, and evaluation told whether a user exists
+  ([m15](docs/migration/m15-organizations.md)).
 
 ## 0.1.0 - 2026-11-16
 
