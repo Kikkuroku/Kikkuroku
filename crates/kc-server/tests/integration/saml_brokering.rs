@@ -632,6 +632,14 @@ async fn providers_end_the_sessions_they_started() {
     assert_eq!(response.message(), Some(SamlMessage::LogoutResponse));
     assert!(response.is_signed());
 
+    let replayed = get(&app, &notice, &[]).await;
+    assert_ne!(
+        replayed.status,
+        StatusCode::SEE_OTHER,
+        "{:?}",
+        replayed.location
+    );
+
     let again = authorized(&app, &[], &main).await;
     assert_ne!(again.status, StatusCode::SEE_OTHER, "{:?}", again.location);
     assert!(again.body.contains("form_token"), "{}", again.body);

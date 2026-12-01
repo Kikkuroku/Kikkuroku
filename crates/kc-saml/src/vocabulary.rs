@@ -162,6 +162,9 @@ pub const ID_PREFIX: &str = "ID_";
 /// Why a logout request is sent (SAML Core 3.7.3): the user logged out.
 pub(crate) const USER_LOGOUT: &str = "urn:oasis:names:tc:SAML:2.0:logout:user";
 
+/// How long after its `IssueInstant` a logout request of an identity provider is taken.
+pub const LOGOUT_REQUEST_MAX_AGE_SECS: i64 = 300;
+
 /// The authentication context class of a login that reached no requested one.
 pub const UNSPECIFIED_CONTEXT: &str = "urn:oasis:names:tc:SAML:2.0:ac:classes:unspecified";
 

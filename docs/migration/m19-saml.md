@@ -599,7 +599,12 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
   `…/logout-response`.
 - **Logout requests of the provider** (`kc_login::LoginService::saml_provider_logout`) come to
   the broker endpoint over either binding, signed with one of the provider's keys, for the
-  endpoint, issued by the provider and not expired (`SamlConnector::logout_requested`). They
+  endpoint, issued by the provider and not expired (`SamlConnector::logout_requested`). A
+  request is taken for five minutes after its `IssueInstant` (`LOGOUT_REQUEST_MAX_AGE_SECS`,
+  plus the provider's clock skew, or until its `NotOnOrAfter` when that is earlier) and only
+  once: its `ID` is kept per provider as a single-use entry until then
+  (`Broker::saml_logout_requested`), in the store all instances share, so a captured request
+  cannot be sent again. Keycloak checks neither. They
   end the provider's sessions their `SessionIndex`es name, else those of the user their
   `NameID` names and the browser's, each only when noted with that `NameID`. The sessions'
   other clients are told as in any logout; the provider gets a `LogoutResponse` (Success, its

@@ -1,3 +1,4 @@
+use chrono::TimeDelta;
 use kc_crypto::KeyRing;
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::{IdentityProvider, ProviderSignatures, RequestSigning, SignedRequests, Timestamp};
@@ -10,6 +11,14 @@ use crate::broker::endpoint_url;
 use crate::error::{BrokerError, BrokerResult};
 
 use super::{SamlConnector, config, going, request_id, signer};
+
+/// A logout request a SAML provider sent, checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequestedLogout {
+    pub request: LogoutRequest,
+    /// Until when the request is taken, and so remembered as used.
+    pub usable_until: Timestamp,
+}
 
 impl SamlConnector {
     /// The metadata of the realm with `issuer` and `keys` as the service provider of the SAML
@@ -35,23 +44,31 @@ impl SamlConnector {
     }
 
     /// The logout request `received` of the SAML `provider` at the broker `endpoint` at `now`:
-    /// signed with one of the provider's keys, for the endpoint, issued by the provider and
-    /// not expired; refused as an invalid request otherwise.
+    /// signed with one of the provider's keys, for the endpoint, issued by the provider
+    /// recently within its clock skew and not expired; refused as an invalid request
+    /// otherwise.
     pub fn logout_requested(
         provider: &IdentityProvider,
         received: &Received,
         endpoint: &str,
         now: Timestamp,
-    ) -> BrokerResult<LogoutRequest> {
+    ) -> BrokerResult<RequestedLogout> {
         let config = config(provider)?;
         let signing = RequestSigning::Required {
             certificates: config.certificates.clone(),
         };
+        let clock_skew = TimeDelta::from_std(config.clock_skew).unwrap_or_default();
         let request = LogoutRequest::read(received)
             .and_then(|request| request.validate(received, &signing, endpoint, now))
             .map_err(BrokerError::invalid_request)?;
+        let usable_until = request
+            .usable_until(now, clock_skew)
+            .map_err(BrokerError::invalid_request)?;
         if request.issuer == config.entity_id {
-            Ok(request)
+            Ok(RequestedLogout {
+                request,
+                usable_until,
+            })
         } else {
             Err(BrokerError::invalid_request(
                 "another provider issued the logout request",

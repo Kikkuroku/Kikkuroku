@@ -3,11 +3,12 @@ use kc_model::{IdentityProvider, SingleUseEntry, UserSession};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::single_use;
 use kc_oidc::vocabulary::single_use::LOGOUT_TOKEN;
+use kc_saml::{LogoutRequest, Received};
 use kc_storage::BrokerSessions;
 
-use crate::connector::{LogoutNotice, LogoutStart};
+use crate::connector::{LogoutNotice, LogoutStart, SamlConnector};
 use crate::error::{BrokerError, BrokerResult};
-use crate::vocabulary::NONCE_BYTES;
+use crate::vocabulary::{NONCE_BYTES, SAML_LOGOUT_REQUEST};
 
 use super::{Broker, BrokerContext, logout_response_url};
 
@@ -71,5 +72,32 @@ impl Broker {
             provider: provider.alias.clone(),
             of: logout.of,
         })
+    }
+
+    /// The logout request `received` of the SAML `provider` at its broker `endpoint`, as
+    /// [`SamlConnector::logout_requested`] checks it. Each request is taken once, by its `ID`.
+    pub async fn saml_logout_requested(
+        ctx: BrokerContext<'_>,
+        provider: &IdentityProvider,
+        received: &Received,
+        endpoint: &str,
+    ) -> BrokerResult<LogoutRequest> {
+        let now = ctx.issuer.now;
+        let logout = SamlConnector::logout_requested(provider, received, endpoint, now)?;
+        let once = SingleUseEntry::new(
+            ctx.realm.context(),
+            single_use::key(
+                SAML_LOGOUT_REQUEST,
+                &[&provider.id.to_string(), &logout.request.id],
+            ),
+            logout.usable_until,
+        );
+        if ctx.tx.single_use().put_if_absent(once, now).await? {
+            Ok(logout.request)
+        } else {
+            Err(BrokerError::invalid_request(
+                "the logout request was used before".to_owned(),
+            ))
+        }
     }
 }

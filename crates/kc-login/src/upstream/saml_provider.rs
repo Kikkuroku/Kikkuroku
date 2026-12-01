@@ -1,6 +1,6 @@
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_authn::Message;
-use kc_broker::SamlConnector;
+use kc_broker::{Broker, BrokerContext, SamlConnector};
 use kc_crypto::random_token;
 use kc_model::Alias;
 use kc_oidc::MapperRegistry;
@@ -32,12 +32,13 @@ impl LoginService {
         else {
             return Ok(Logout::error(Message::InvalidRequest));
         };
-        let request = match SamlConnector::logout_requested(
-            &provider,
-            received,
-            endpoint,
-            browser.issuer.now,
-        ) {
+        let context = BrokerContext {
+            tx: browser.tx,
+            realm: browser.realm,
+            issuer: browser.issuer,
+        };
+        let requested = Broker::saml_logout_requested(context, &provider, received, endpoint).await;
+        let request = match requested {
             Ok(request) => request,
             Err(err) if err.is_infrastructure() => return Err(err.into()),
             Err(err) => {
