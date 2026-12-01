@@ -97,9 +97,7 @@ async fn only_realm_admins_delete_mappers_of_and_sync_providers_granting_admin_r
     let kept = harness.delete(&mapper, &manager).await;
     assert_eq!(kept.status, StatusCode::FORBIDDEN, "{}", kept.body);
     for mode in ["full", "changed"] {
-        let refused = harness
-            .post(&syncs, &manager, json!({"mode": mode}))
-            .await;
+        let refused = harness.post(&syncs, &manager, json!({"mode": mode})).await;
         assert_eq!(refused.status, StatusCode::FORBIDDEN, "{mode}");
     }
     assert_eq!(
@@ -205,9 +203,7 @@ async fn syncs_removals_and_unlinks_are_admin_events() {
 
     let events = harness
         .get(
-            &admin_path(&format!(
-                "/admin-events?resourcePath=user-federation/{id}"
-            )),
+            &admin_path(&format!("/admin-events?resourcePath=user-federation/{id}")),
             &admin,
         )
         .await;

@@ -328,6 +328,12 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
 - **Users' grants:** granting a role or a group to a writable provider's user, or revoking it,
   goes to the directory first where a membership mapper translates it back (see Membership
   translation); a refusal is a 400, an unreachable directory a 502.
+- **Directory failures** on the user routes (profile, password, deletion, grants) are answered
+  with fixed texts ("the user's directory refused the change", "the user's directory cannot be
+  reached"); what the directory or the adapter said, which names the servers, the bind and
+  entries, goes to the log as a warning. Those routes need user rights only, not the
+  `view-realm` that reads a provider's settings. Checks and syncs, which take `manage-realm`,
+  still answer the provider's text.
 - **Events:** admin events record providers and mappers as `COMPONENT` resources under
   `user-federation/{id}` and `user-federation/{id}/mappers/{id}`, and syncs, removals and
   unlinks as `ACTION`s at `user-federation/{id}/syncs`, `/users` and `/unlinks`. The action is
