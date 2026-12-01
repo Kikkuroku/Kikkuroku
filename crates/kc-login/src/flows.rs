@@ -140,6 +140,7 @@ mod tests {
             note::DEVICE_USER_CODE,
             note::END_AFTER_ACTIONS,
             note::INVITATION,
+            kc_authn::vocabulary::note::INVITED_ADDRESS,
         ] {
             let started = AuthenticationSession {
                 notes: [(purpose.to_owned(), VALUE.to_owned())].into(),
