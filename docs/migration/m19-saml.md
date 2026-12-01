@@ -343,7 +343,7 @@ as Keycloak does for these.
 | `AssertionConsumerServiceURL` checked against the valid redirect URIs (wildcards); else the client's URL of the binding, then its management URL | must be one of the provider's assertion consumers; else the provider's of the response binding, then its other one |
 | `AssertionConsumerServiceIndex` ignored | ignored |
 | `ProtocolBinding` artifact or anything else taken as Redirect | HTTP-POST or HTTP-Redirect; others refused as `Unsupported` |
-| forced POST binding | `ResponseBinding::Post`; `Requested` takes the requested binding, else that of the named consumer, else POST |
+| forced POST binding | `ResponseBinding::Post`; `Requested` takes binding and consumer as one registered pair: the named consumer must be registered for the requested binding (else the request is refused), a consumer named alone gives its own binding, and a binding asked for without a consumer registered for it falls back to POST with the POST consumer, so an assertion never goes by HTTP-Redirect to a consumer registered for HTTP-POST |
 | `NameIDPolicy` format unsupported: error page; forced format wins | the same; the unspecified format means the provider's default; `AllowCreate` ignored |
 | `Subject`'s `NameID` as login hint | the same (`login_hint`) |
 | `ForceAuthn`, `IsPassive` | carried as `force_authn`, `is_passive` for the login |

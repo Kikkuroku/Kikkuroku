@@ -500,7 +500,7 @@ consumers, logout requests and responses, and the realm's metadata.
 
 | Threat | Mitigation | Shown by |
 |---|---|---|
-| Assertions sent to an attacker | <ul><li>The assertion consumer must be one the client registered, compared as parsed URLs; `Destination` must be the endpoint.</li><li>Unknown or disabled clients and refused requests get an error page; SAML errors go only to a registered consumer.</li></ul> | `authn_request::consumers_and_bindings_follow_the_provider`; `saml::requests_of_unknown_providers_are_refused`; `response::failed_requests_get_their_status_only` |
+| Assertions sent to an attacker | <ul><li>The assertion consumer must be one the client registered, compared as parsed URLs, and the response binding the one it is registered for; `Destination` must be the endpoint.</li><li>Unknown or disabled clients and refused requests get an error page; SAML errors go only to a registered consumer.</li></ul> | `authn_request::consumers_and_bindings_follow_the_provider`; `saml::requests_of_unknown_providers_are_refused`; `response::failed_requests_get_their_status_only` |
 | Forged requests | <ul><li>Required signatures verify with the client's certificates: over the raw query (`SAMLRequest`, `RelayState`, `SigAlg`) or the enveloped signature; a signed request names its destination; RSA-SHA1 is refused.</li></ul> | `authn_request::required_signatures_are_checked_with_the_provider_certificates`; `binding::redirect_messages_inflate_and_verify_by_their_query`, `post_messages_verify_by_their_enveloped_signature`; `logout::logout_requests_are_checked_like_authentication_requests` |
 | XML attacks | <ul><li>No document types, entities beyond the predefined ones, or processing instructions (no XXE, no entity bombs); at most 1 MiB, depth 64, 10,000 elements, 64 attributes, 32 namespace prefixes in scope; inflating stops at its limit.</li><li>Prefixes must be bound; comments are dropped and text joined.</li></ul> | `parse::document_types_entities_and_instructions_are_forbidden`, `limits_bound_documents`, `scopes_of_the_default_limits_stay_small`, `namespaces_must_be_declared_and_bound_correctly`; `binding::malformed_redirect_queries_are_refused`; fuzz targets `xml`, `saml_binding`, `saml_metadata` |
 | Signature wrapping, weak algorithms, embedded keys | <ul><li>Exactly one enveloped signature, on the element read, whose id is unique; the transforms are enveloped-signature then exclusive canonicalization; SHA-2 and asymmetric methods only; `KeyInfo` is ignored, keys come from the client's certificates.</li></ul> | `signature::wrapped_signatures_do_not_vouch_for_other_elements`, `only_trusted_keys_verify_and_key_info_is_ignored`, `weak_or_unexpected_algorithms_and_transforms_are_refused`; `c14n::canonical_forms_parse_to_themselves`; `saml_interop::answers_signed_with_another_key_than_the_provider_s_are_refused` |
@@ -532,7 +532,7 @@ The analysis behind this entry found and fixed the following.
   A `Subject` in an authentication request is only a hint; the assertion may name the user
   already signed in.
 - **Bindings:** with `Requested`, an unsigned request can get its assertion over HTTP-Redirect,
-  in the URL.
+  in the URL, at the consumer the client registered for that binding.
 - **`RelayState`** has no length limit of its own, and unsolicited logins take the query's over
   the configured one.
 - **Clients' URLs:** assertion consumer and logout URLs are not limited to `http(s)`, though
