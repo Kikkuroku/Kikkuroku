@@ -4,8 +4,10 @@ use std::future::Future;
 use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
+use futures::{Stream, StreamExt, future, stream};
 use kc_model::Timestamp;
 use kc_storage::{ErrorKind, StorageResult};
+use tokio::time::Instant;
 
 use crate::config::OutboxConfig;
 
@@ -13,6 +15,18 @@ use crate::config::OutboxConfig;
 const BACKOFF_FACTOR: u32 = 2;
 /// How often a round claims before it leaves the entries to the concurrent claimers it lost to.
 const CLAIM_ATTEMPTS: u32 = 3;
+
+/// Tenants whose entries a round delivers at the same time: a tenant whose deliveries are slow
+/// holds one of these places, never the round.
+pub(super) const TENANTS_AT_ONCE: usize = 8;
+
+/// `claims` for as long as the tenant's share of a round lasts, the time between two rounds:
+/// attempts already started end on their own, the entries after them wait for their retry.
+pub(super) fn within_budget<T>(claims: Vec<T>, config: &OutboxConfig) -> impl Stream<Item = T> {
+    let budget = Duration::from_secs(config.interval_secs.get());
+    let started = Instant::now();
+    stream::iter(claims).take_while(move |_| future::ready(started.elapsed() < budget))
+}
 
 /// When the attempt after `attempts` earlier ones may start, should this one fail: the backoff
 /// doubles with every attempt up to its maximum.
@@ -87,6 +101,20 @@ mod tests {
             ..OutboxConfig::default()
         };
         assert_eq!(retry_at(&config, Utc::now(), 1), DateTime::<Utc>::MAX_UTC);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn entries_are_handed_out_until_the_time_between_two_rounds_passed() {
+        let config = OutboxConfig::default();
+        let interval = Duration::from_secs(config.interval_secs.get());
+        let handed: Vec<u32> = within_budget(vec![1, 2, 3], &config)
+            .then(|entry| async move {
+                tokio::time::sleep(interval / 2).await;
+                entry
+            })
+            .collect()
+            .await;
+        assert_eq!(handed, [1, 2]);
     }
 
     #[tokio::test]

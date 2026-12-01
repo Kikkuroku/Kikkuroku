@@ -222,7 +222,8 @@ adapt.
   with indexes on `(tenant_id, next_attempt_at, id)` and `(tenant_id, created_at)`.
 - **Job** (`jobs::EventOutboxJob`, started by `serve`): the same claim, settle and back-off as
   the e-mail outbox (m11-email.md), configured under `[jobs.events]` with the same keys and
-  defaults as `[jobs.outbox]`.
+  defaults as `[jobs.outbox]`. Tenants are served 8 at a time, each for the time between two
+  rounds, as there: a tenant's slow sink delays its own events, not the round.
   - It runs every `interval_secs` and whenever a dispatch that queued events was sent after
     its commit (`EventPublisher::queued`). Its first round, at startup, delivers what an earlier
     process left behind. It runs in the background, so a sink that is down never delays

@@ -16,7 +16,7 @@ use tokio::task::JoinHandle;
 use tokio_stream::wrappers::IntervalStream;
 use tokio_util::sync::CancellationToken;
 
-use super::claims::claiming;
+use super::claims::{TENANTS_AT_ONCE, claiming, within_budget};
 use crate::config::OutboxConfig;
 use crate::state::AppState;
 use crate::telemetry::{self, OutboxOutcome};
@@ -119,14 +119,14 @@ impl OutboxJob {
         })
     }
 
-    /// Sends the due e-mails of every tenant; a tenant whose storage fails is skipped until
-    /// the next round.
+    /// Sends the due e-mails of every tenant, several tenants at a time; a tenant whose storage
+    /// fails is skipped until the next round.
     pub async fn round(&self) -> StorageResult<OutboxRound> {
         let sys = self.store.begin_system().await?;
         let tenants = sys.tenants().list(Page::ALL).await?;
         sys.rollback().await?;
         Ok(stream::iter(tenants)
-            .then(|tenant| async move {
+            .map(|tenant| async move {
                 self.tenant_round(&tenant, Utc::now())
                     .await
                     .unwrap_or_else(|err| {
@@ -134,6 +134,7 @@ impl OutboxJob {
                         OutboxRound::default()
                     })
             })
+            .buffer_unordered(TENANTS_AT_ONCE)
             .fold(OutboxRound::default(), |total, round| async move {
                 total.and(round)
             })
@@ -152,7 +153,7 @@ impl OutboxJob {
 
     async fn tenant_round(&self, tenant: &Tenant, now: Timestamp) -> StorageResult<OutboxRound> {
         let claims = claiming(|| self.claim(tenant, now)).await?;
-        stream::iter(claims)
+        within_budget(claims, &self.config)
             .map(|claim| async move {
                 let outcome = self.attempt(&claim).await;
                 self.settle(tenant, claim, outcome, now).await
