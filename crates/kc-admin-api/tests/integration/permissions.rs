@@ -1,5 +1,6 @@
 use crate::common::{Harness, REALM, TENANT, admin_path, created_id};
 use axum::http::StatusCode;
+use kc_model::authz::AGGREGATE_DEPTH_LIMIT;
 use kc_model::vocabulary::management::role;
 use kc_model::{PolicyId, UserId};
 use serde_json::{Value, json};
@@ -20,6 +21,43 @@ fn policy(name: &str, rule: Value) -> Value {
         .into_iter()
         .collect(),
     )
+}
+
+/// An aggregate of the policy `member`.
+fn aggregate(name: &str, member: &str) -> Value {
+    policy(
+        name,
+        json!({"aggregate": {"policies": [member], "strategy": "unanimous"}}),
+    )
+}
+
+#[tokio::test]
+async fn aggregates_nest_only_up_to_the_depth_limit() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let auditor = created_id(&harness, &admin, "/users", json!({"username": AUDITOR})).await;
+    let mut innermost = created_id(
+        &harness,
+        &admin,
+        "/policies",
+        policy(AUDITORS, json!({"users": [auditor]})),
+    )
+    .await;
+    for depth in 1..=AGGREGATE_DEPTH_LIMIT {
+        let name = format!("{EITHER} {depth}");
+        innermost = created_id(&harness, &admin, "/policies", aggregate(&name, &innermost)).await;
+    }
+
+    let deeper = harness
+        .post(
+            &admin_path("/policies"),
+            &admin,
+            aggregate(EITHER, &innermost),
+        )
+        .await;
+    assert_eq!(deeper.status, StatusCode::BAD_REQUEST, "{}", deeper.body);
+    assert_eq!(deeper.fields(), ["rule.aggregate.policies"]);
+    assert_eq!(deeper.body["errors"][0]["code"], "error-policy-too-deep");
 }
 
 fn view_all_users(policies: &[&str]) -> Value {

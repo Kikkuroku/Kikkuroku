@@ -1,13 +1,13 @@
 use axum::Json;
 use axum::http::StatusCode;
-use kc_authz::{CompileErrorKind, Policies};
+use kc_authz::Policies;
 use kc_model::authz::{Policy, PolicyOwner};
-use kc_model::{AdminResource, EntityKind, Invalid, PolicyId, Refused};
+use kc_model::{AdminResource, PolicyId};
 use kc_storage::ErrorKind;
 
 use crate::error::AdminError;
 use crate::extract::{Body, Ids};
-use crate::representation::{PolicyRepresentation, aggregate_members};
+use crate::representation::{PolicyRepresentation, aggregate_members, compile_refusal};
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
 use crate::version::{Precondition, Versioned};
 use crate::violation::Refusal;
@@ -15,7 +15,7 @@ use crate::violation::Refusal;
 use super::{PolicyPath, find_policy, policy_path};
 
 /// Fails unless the policies of `owner`, with `candidate` in place, compile: an aggregate must
-/// not contain itself.
+/// not contain itself and keeps to the limits of nesting and size.
 pub(in crate::routes) async fn compiles<P>(
     request: &AdminRequest<P>,
     owner: PolicyOwner,
@@ -30,18 +30,9 @@ pub(in crate::routes) async fn compiles<P>(
         .filter(|policy| policy.id != candidate.id)
         .chain([candidate.clone()])
         .collect();
-    Policies::compile(&policies).map(|_| ()).map_err(|error| {
-        let refused = match error.kind() {
-            CompileErrorKind::Cycle => Refused::new(aggregate_members(), Refusal::PolicyCycle),
-            CompileErrorKind::Unknown => Refused::new(
-                aggregate_members(),
-                Invalid::Unknown {
-                    kind: EntityKind::Policy,
-                },
-            ),
-        };
-        AdminError::validation(vec![refused])
-    })
+    Policies::compile(&policies)
+        .map(|_| ())
+        .map_err(|error| AdminError::validation(vec![compile_refusal(aggregate_members(), &error)]))
 }
 
 pub(super) async fn list_policies(

@@ -15,6 +15,13 @@ use crate::ids::{
 use crate::names::{PermissionName, PolicyName};
 use crate::protocol_mapper::ClaimPath;
 
+/// How deep aggregates nest: an aggregate of leaves has depth one.
+pub const AGGREGATE_DEPTH_LIMIT: usize = 8;
+
+/// How many policies one aggregate decides, itself included and each policy counted as often
+/// as it is reached through nested aggregates.
+pub const AGGREGATE_SIZE_LIMIT: usize = 1024;
+
 /// Whether a policy's decision stands or is inverted.
 #[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
