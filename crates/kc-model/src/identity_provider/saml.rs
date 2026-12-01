@@ -48,6 +48,14 @@ pub struct SamlService {
     pub binding: SamlBinding,
 }
 
+impl SamlService {
+    /// Whether browsers can be sent to the service: not with the `javascript`, `data`,
+    /// `vbscript` or `file` scheme, which they would run or read where the realm is served.
+    pub fn is_navigable(&self) -> bool {
+        !crate::client::uris::runs_in_the_browser(&self.url)
+    }
+}
+
 /// What of the provider's answer must be signed, by one of its certificates.
 #[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]

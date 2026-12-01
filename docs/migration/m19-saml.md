@@ -597,6 +597,10 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
   `LogoutResponse` comes to the broker endpoint, the realm's single logout service, over either
   binding; its `RelayState` says where the logout goes on to, as `state` does at
   `…/logout-response`.
+- **Service URLs:** the admin API refuses a `singleSignOn.url` or `singleLogout.url` with the
+  `javascript`, `data`, `vbscript` or `file` scheme (`SamlService::is_navigable`, the rule of
+  clients' URLs): with HTTP-POST the URL becomes the action of a form on the realm's origin.
+  Keycloak takes any URL there.
 - **Logout requests of the provider** (`kc_login::LoginService::saml_provider_logout`) come to
   the broker endpoint over either binding, signed with one of the provider's keys, for the
   endpoint, issued by the provider and not expired (`SamlConnector::logout_requested`). A

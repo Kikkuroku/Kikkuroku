@@ -3,7 +3,7 @@ mod encryption;
 mod oidc;
 mod registration;
 mod saml;
-mod uris;
+pub(crate) mod uris;
 
 use std::collections::{BTreeMap, BTreeSet};
 

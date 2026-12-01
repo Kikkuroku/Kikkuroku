@@ -6,15 +6,17 @@ use crate::error::ValidationError;
 const SCRIPT_SCHEMES: [&str; 4] = ["javascript", "data", "vbscript", "file"];
 const SCRIPT_SCHEME: &str = "URLs must not use the javascript, data, vbscript or file scheme";
 
+/// Whether a browser sent to `url` runs or reads it locally instead of navigating to it.
+pub(crate) fn runs_in_the_browser(url: &Url) -> bool {
+    SCRIPT_SCHEMES.contains(&url.scheme())
+}
+
 /// Refuses `urls` when one of them would run or read something in the browser sent to it.
 pub(crate) fn navigable<'a>(
     field: &'static str,
     urls: impl IntoIterator<Item = &'a Url>,
 ) -> Result<(), ValidationError> {
-    if urls
-        .into_iter()
-        .any(|url| SCRIPT_SCHEMES.contains(&url.scheme()))
-    {
+    if urls.into_iter().any(runs_in_the_browser) {
         Err(ValidationError::malformed(field, SCRIPT_SCHEME))
     } else {
         Ok(())

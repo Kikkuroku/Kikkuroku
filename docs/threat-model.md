@@ -457,6 +457,9 @@ The analysis behind this entry found and fixed the following.
 
 ### Open
 
+- **SAML providers' service URLs** refuse the `javascript`, `data`, `vbscript` and `file`
+  schemes when set through the admin API, as clients' URLs do; they are not limited to
+  `http(s)`, and providers stored before that check or imported are not checked again.
 - **Custom connectors and component mappers** may mark an e-mail verified whatever
   `trust_email` says.
 - **Logout tokens** are not kept single-use; one replayed within its lifetime ends the user's
