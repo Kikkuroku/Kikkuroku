@@ -12,6 +12,7 @@ mod api;
 pub mod auth;
 pub mod components;
 mod cors;
+mod delegation;
 mod error;
 mod escalation;
 mod extract;

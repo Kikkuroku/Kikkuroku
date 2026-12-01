@@ -2,20 +2,25 @@
 //! users and groups, themselves or through composites, only through realm admins and admins
 //! holding them; an admin manages only users, and clients whose service accounts, hold admin
 //! roles the admin holds too; and some changes that let a lesser admin take over accounts are
-//! for realm admins only. They apply whatever authorized the request: roles or fine-grained
-//! permissions.
+//! for realm admins only. Power that comes from no role (see [`crate::delegation`]) is guarded
+//! alike. They apply whatever authorized the request: roles or fine-grained permissions.
+
+mod hand_out;
+mod requests;
 
 use std::collections::BTreeSet;
 
-use kc_core::{effective_roles, expand_roles, group_roles};
-use kc_model::{ClientId, GroupId, RealmContext, RoleContainer, RoleId, UserId};
+use kc_core::{StoredFacts, effective_roles, expand_roles};
+use kc_model::{ClientId, RealmContext, RoleContainer, RoleId, Timestamp, UserId};
 use kc_storage::TenantTransaction;
 
 use crate::auth::bearer::management_client_id;
 use crate::auth::{AdminAction, AdminActor, AdminArea, AdminRole, AdminTarget};
+use crate::delegation::{Beyond, covers_organizations};
 use crate::error::AdminError;
-use crate::request::AdminRequest;
 use crate::violation::Refusal;
+
+pub(crate) use self::hand_out::{may_hand_out, may_hand_out_groups};
 
 /// Whether `actor` administers `realm` as a whole.
 pub(crate) fn administers(actor: &AdminActor, realm: RealmContext) -> bool {
@@ -51,42 +56,44 @@ async fn holds_admin_roles(
         }))
 }
 
-/// Fails with 403 unless `actor` may hand out `roles`, or take them away: map them to users or
-/// groups, or make them composites.
-pub(crate) async fn may_hand_out(
+/// The fine-grained permissions of `realm` whose power `actor` lacks, if any.
+async fn beyond(
     tx: &dyn TenantTransaction,
     realm: RealmContext,
     actor: &AdminActor,
-    roles: BTreeSet<RoleId>,
-) -> Result<(), AdminError> {
-    if holds_admin_roles(tx, realm, actor, roles).await? {
-        Ok(())
-    } else {
-        Err(AdminError::forbidden(&Refusal::AdminRoleNotHeld))
+    now: Timestamp,
+) -> Result<Option<Beyond>, AdminError> {
+    if administers(actor, realm) {
+        return Ok(None);
     }
+    Beyond::of(&StoredFacts(tx), realm, actor, now).await
 }
 
-/// Fails with 403 unless `actor` may hand out what members get from `groups`: their role
-/// mappings and those of their ancestors.
-pub(crate) async fn may_hand_out_groups(
-    tx: &dyn TenantTransaction,
-    realm: RealmContext,
-    actor: &AdminActor,
-    groups: BTreeSet<GroupId>,
-) -> Result<(), AdminError> {
-    let roles = group_roles(tx, realm, groups).await?;
-    may_hand_out(tx, realm, actor, roles).await
-}
-
-/// Fails with 403 unless `actor` holds every admin role `user` holds: no managing superiors.
+/// Fails with 403 unless `actor` holds every admin role `user` holds, and what `user`
+/// administers without one: no managing superiors.
 pub(crate) async fn may_manage(
     tx: &dyn TenantTransaction,
     realm: RealmContext,
     actor: &AdminActor,
     user: UserId,
+    now: Timestamp,
 ) -> Result<(), AdminError> {
+    if administers(actor, realm) {
+        return Ok(());
+    }
     let held = effective_roles(tx, realm, user).await?;
-    if holds_admin_roles(tx, realm, actor, held).await? {
+    let by_permissions = match beyond(tx, realm, actor, now).await? {
+        Some(beyond) => {
+            beyond
+                .applies_to(&StoredFacts(tx), realm, user, now)
+                .await?
+        }
+        None => false,
+    };
+    if !by_permissions
+        && holds_admin_roles(tx, realm, actor, held).await?
+        && covers_organizations(tx, realm, actor, user).await?
+    {
         Ok(())
     } else {
         Err(AdminError::forbidden(&Refusal::Superior))
@@ -100,9 +107,10 @@ async fn may_manage_client(
     realm: RealmContext,
     actor: &AdminActor,
     client: ClientId,
+    now: Timestamp,
 ) -> Result<(), AdminError> {
     match tx.users().get_service_account(realm, client).await? {
-        Some(account) => may_manage(tx, realm, actor, account.id).await,
+        Some(account) => may_manage(tx, realm, actor, account.id, now).await,
         None => Ok(()),
     }
 }
@@ -122,6 +130,7 @@ pub(crate) async fn check(
     actor: &AdminActor,
     actions: &[AdminAction],
     target: &AdminTarget,
+    now: Timestamp,
 ) -> Result<(), AdminError> {
     match *target {
         AdminTarget::User { realm, user }
@@ -134,53 +143,13 @@ pub(crate) async fn check(
                 )
             }) =>
         {
-            may_manage(tx, realm, actor, user).await
+            may_manage(tx, realm, actor, user, now).await
         }
         AdminTarget::Client { realm, client }
             if actions.contains(&AdminAction::Manage(AdminArea::Clients)) =>
         {
-            may_manage_client(tx, realm, actor, client).await
+            may_manage_client(tx, realm, actor, client, now).await
         }
         _ => Ok(()),
-    }
-}
-
-impl<P> AdminRequest<P> {
-    /// [`may_hand_out`] for the request's actor in its realm.
-    pub(crate) async fn may_hand_out(
-        &self,
-        roles: impl IntoIterator<Item = RoleId>,
-    ) -> Result<(), AdminError> {
-        may_hand_out(
-            self.tx.as_ref(),
-            self.context(),
-            &self.actor,
-            roles.into_iter().collect(),
-        )
-        .await
-    }
-
-    /// [`may_manage`] for the request's actor in its realm.
-    pub(crate) async fn may_manage(&self, user: UserId) -> Result<(), AdminError> {
-        may_manage(self.tx.as_ref(), self.context(), &self.actor, user).await
-    }
-
-    /// [`only_realm_admins`] for the request's actor in its realm.
-    pub(crate) fn only_realm_admins(&self) -> Result<(), AdminError> {
-        only_realm_admins(&self.actor, self.context())
-    }
-
-    /// [`may_hand_out_groups`] for the request's actor in its realm.
-    pub(crate) async fn may_hand_out_groups(
-        &self,
-        groups: impl IntoIterator<Item = GroupId>,
-    ) -> Result<(), AdminError> {
-        may_hand_out_groups(
-            self.tx.as_ref(),
-            self.context(),
-            &self.actor,
-            groups.into_iter().collect(),
-        )
-        .await
     }
 }

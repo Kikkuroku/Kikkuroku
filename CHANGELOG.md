@@ -89,6 +89,12 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   an element. Before, a SAML message of a few kilobytes, which anyone may send, could make
   the parser hold gigabytes: every element declaring a namespace kept a copy of its whole
   scope ([m19](docs/migration/m19-saml.md)).
+- **Delegated admins stay below the admins above them:** `manage-users` no longer manages
+  organization administrators or the subjects of fine-grained permissions the caller lacks,
+  nor ends their sessions; composites of the default role and of `realm-management` roles,
+  changes to the realm's keys, and both export routes take `realm-admin`. Before, an admin
+  with one of the manage roles could reach the powers of a realm admin through these routes
+  ([m8](docs/migration/m8-admin-api.md#authorization)).
 - **Group and component trees stay trees:** moves of a realm's groups, and of its
   components, take turns, so two moves that overlap can no longer store a parent cycle, and
   every walk up a tree ends on one that is already stored. Before, an admin moving groups

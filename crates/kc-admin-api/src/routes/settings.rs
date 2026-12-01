@@ -94,8 +94,13 @@ async fn replace<G: SettingsGroup, M: Permission>(
     Body(body): Body<G>,
 ) -> Result<Versioned<G>, AdminError> {
     precondition.check(&G::read(&request.realm))?;
-    body.verify(request.tx.as_ref(), request.context(), &request.actor)
-        .await?;
+    body.verify(
+        request.tx.as_ref(),
+        request.context(),
+        &request.actor,
+        request.now,
+    )
+    .await?;
     check_uses(&request, body.component_uses()).await?;
     let updated = body.apply(request.realm.clone())?;
     let stored = request.tx.realms().update(updated).await?;

@@ -11,6 +11,7 @@ const STAFF: &str = "staff";
 const PASSWORD: &str = "correct horse battery staple";
 const NOT_HELD: &str = "error-admin-role-not-held";
 const SUPERIOR: &str = "error-superior";
+const REALM_ADMIN_ONLY: &str = "error-realm-admin-only";
 
 /// A realm admin, the ids of the `realm-admin` and `manage-users` roles, and an admin holding
 /// `manage-users` and `manage-realm` only.
@@ -311,4 +312,40 @@ async fn permission_checks_report_the_guards_refusals() {
         )
         .await;
     assert_eq!((status, code), (StatusCode::FORBIDDEN, json!(SUPERIOR)));
+}
+
+#[tokio::test]
+async fn only_realm_admins_change_what_protected_roles_contain() {
+    let fixture = Fixture::new().await;
+    let staff = fixture.create("/roles", json!({"name": STAFF})).await;
+    let clients = fixture
+        .harness
+        .get(
+            &admin_path(&format!("/clients?clientId={}", management::CLIENT_ID)),
+            &fixture.realm_admin,
+        )
+        .await;
+    let management = clients.body["items"][0]["id"].as_str().unwrap();
+    let client_manager = fixture
+        .harness
+        .token(TENANT, REALM, &[role::MANAGE_CLIENTS])
+        .await;
+    let composite = format!(
+        "/clients/{management}/roles/{}/composites/{staff}",
+        fixture.manage_users_role
+    );
+    assert_eq!(
+        fixture.put(&client_manager, &composite, json!({})).await,
+        (StatusCode::FORBIDDEN, json!(REALM_ADMIN_ONLY))
+    );
+    let (added, _) = fixture
+        .put(&fixture.realm_admin, &composite, json!({}))
+        .await;
+    assert_eq!(added, StatusCode::NO_CONTENT);
+    let removed = fixture
+        .harness
+        .delete(&admin_path(&composite), &client_manager)
+        .await;
+    assert_eq!(removed.status, StatusCode::FORBIDDEN, "{}", removed.body);
+    assert_eq!(removed.body["code"], REALM_ADMIN_ONLY);
 }
