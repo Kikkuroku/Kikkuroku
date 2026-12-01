@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use kc_model::vocabulary::flow;
 use kc_model::{
     Assurance, AuthenticationFlowId, AuthenticationSession, Client, EventKind, FlowProgress, Realm,
+    SecretMap, StringMap,
 };
 
 use crate::vocabulary::note;
@@ -62,7 +63,8 @@ impl LoginFlow {
     }
 
     /// `session` starting the flow over: no progress, no user, nothing proved or pending, no
-    /// notes but those saying what the login is for.
+    /// secrets or user session notes of the attempt, no notes but those saying what the login
+    /// is for.
     pub(crate) fn restart(self, session: AuthenticationSession) -> AuthenticationSession {
         let notes = session
             .notes
@@ -76,7 +78,59 @@ impl LoginFlow {
             user_id: None,
             required_actions: BTreeSet::new(),
             notes,
+            secret_notes: SecretMap::new(),
+            user_session_notes: StringMap::new(),
             ..session
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use kc_crypto::hash_secret;
+    use kc_model::{
+        AuthenticationSessionId, AuthorizationRequest, ClientId, RealmId, Secret, TenantContext,
+        TenantId,
+    };
+    use url::Url;
+
+    use super::*;
+
+    const REDIRECT_URI: &str = "https://app.example/cb";
+    const KEPT_SECRET: &str = "totp-secret";
+    const PROVIDER_NOTE: &str = "provider-session";
+    const VALUE: &str = "value";
+    const FLOWS: [LoginFlow; 3] = [
+        LoginFlow::Browser,
+        LoginFlow::Registration,
+        LoginFlow::ResetCredentials,
+    ];
+
+    fn session() -> AuthenticationSession {
+        let now = Utc::now();
+        AuthenticationSession::new(
+            AuthenticationSessionId::generate(),
+            TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
+            hash_secret(VALUE),
+            ClientId::generate(),
+            AuthorizationRequest::openid_connect(Url::parse(REDIRECT_URI).unwrap()),
+            now,
+            now,
+        )
+    }
+
+    #[test]
+    fn restarts_forget_the_secrets_and_user_session_notes_of_the_attempt() {
+        for flow in FLOWS {
+            let attempted = AuthenticationSession {
+                secret_notes: [(KEPT_SECRET.to_owned(), Secret::new(VALUE))].into(),
+                user_session_notes: [(PROVIDER_NOTE.to_owned(), VALUE.to_owned())].into(),
+                ..session()
+            };
+            let restarted = flow.restart(attempted);
+            assert!(restarted.secret_notes.is_empty(), "{flow:?}");
+            assert!(restarted.user_session_notes.is_empty(), "{flow:?}");
         }
     }
 }
