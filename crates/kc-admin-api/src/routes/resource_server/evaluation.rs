@@ -5,6 +5,7 @@ use kc_model::FieldPath;
 
 use super::{ServerPath, authorization_route, server};
 use crate::api::{Api, Doc, post};
+use crate::auth::{AdminAction, AdminArea, AdminTarget};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::{EvaluationRepresentation, EvaluationRequest};
@@ -16,7 +17,7 @@ pub(super) fn routes() -> Api {
         &authorization_route(&[segment::EVALUATIONS]),
         post(
             evaluate,
-            Doc::new("What the resource server's permissions decide for a user, and why")
+            Doc::new("What the resource server's permissions decide for a user the caller may view, and why")
                 .body::<EvaluationRequest>()
                 .ok::<EvaluationRepresentation>(),
         ),
@@ -24,7 +25,8 @@ pub(super) fn routes() -> Api {
 }
 
 /// Decides as for a token of the user issued to the request's client (the resource server
-/// by default), carrying the request's client scopes and claims. Writes nothing.
+/// by default), carrying the request's client scopes and claims. Writes nothing. The actor
+/// must also be allowed to view the user, whose roles, groups and organizations decide.
 async fn evaluate(
     request: AdminRequest<ViewClient>,
     Ids(path): Ids<ServerPath>,
@@ -32,6 +34,13 @@ async fn evaluate(
 ) -> Result<Json<EvaluationRepresentation>, AdminError> {
     let (_, settings, at) = server(&request, path.client).await?;
     let client = body.client.unwrap_or(path.client);
+    let subject = AdminTarget::User {
+        realm: at.realm(),
+        user: body.user,
+    };
+    request
+        .require(&[AdminAction::View(AdminArea::Users)], subject)
+        .await?;
     request
         .known(vec![
             (FieldPath::member(field::USER), Reference::User(body.user)),

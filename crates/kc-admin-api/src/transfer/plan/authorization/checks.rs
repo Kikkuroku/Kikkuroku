@@ -1,37 +1,28 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use kc_authz::{CompileErrorKind, Policies};
+use kc_authz::Policies;
 use kc_model::authz::Policy;
-use kc_model::validation::{FieldPath, Refused, Validated};
-use kc_model::{EntityKind, Invalid};
+use kc_model::validation::{FieldPath, Validated};
 
 use super::super::Step;
 use super::super::written::Written;
+use crate::representation::compile_refusal;
 use crate::transfer::document::AuthorizationDocument;
 use crate::transfer::snapshot::ServerSnapshot;
-use crate::violation::Refusal;
 use crate::vocabulary::document as member;
 
 use super::LeftOut;
 
-/// Fails when an aggregate among `policies` contains itself.
+/// Fails when an aggregate among `policies` contains itself or exceeds the limits of nesting
+/// and size.
 pub(super) fn acyclic(field: &FieldPath, policies: &[Written<Policy>]) -> Validated<()> {
     let complete: Vec<Policy> = policies
         .iter()
         .map(|policy| policy.complete.clone())
         .collect();
-    Policies::compile(&complete).map(|_| ()).map_err(|error| {
-        let at = field.at(member::POLICIES);
-        vec![match error.kind() {
-            CompileErrorKind::Cycle => Refused::new(at, Refusal::PolicyCycle),
-            CompileErrorKind::Unknown => Refused::new(
-                at,
-                Invalid::Unknown {
-                    kind: EntityKind::Policy,
-                },
-            ),
-        }]
-    })
+    Policies::compile(&complete)
+        .map(|_| ())
+        .map_err(|error| vec![compile_refusal(field.at(member::POLICIES), &error)])
 }
 
 /// What `current` holds that `document` leaves out.

@@ -34,8 +34,27 @@ aggregates, positive or negative logic) and three more:
 | Regex policy: `targetClaim`, `pattern`, `targetContextAttributes` | `claim`: the claim (a dotted path into nested objects) has a value the whole pattern matches; strings, numbers and booleans match as their text, an array when one of its elements matches. Context attributes are not matched |
 | JavaScript policies, deployed as JAR providers | Not ported |
 
+Keycloak nests aggregate policies without a limit. Here aggregates nest at most 8 deep
+(`AGGREGATE_DEPTH_LIMIT`; an aggregate of plain policies has depth one) and one aggregate
+decides at most 1024 policies (`AGGREGATE_SIZE_LIMIT`), itself included and each policy counted
+as often as it is reached through nested aggregates, because policies are compiled and decided
+by recursion on the request's worker: an unbounded chain would exhaust its stack and end the
+process for every tenant, and aggregates sharing members multiply the decisions of one
+evaluation. Writes over a limit are refused (`error-policy-too-deep`,
+`error-policy-too-large`), by the admin API, the resource server routes and imports alike.
+Policies stored before the limits that exceed them no longer compile: their owner's
+permissions deny (the `uma-ticket` grant answers a server error and logs the resource server)
+until the aggregates are flattened.
+
 The client scope and claim rules decide on what the request carries: its token's scopes and
-claims. The realm's policies decide admin permissions on stored facts and refuse these two
+claims. Claims are the token's own only when the token was issued to the resource server
+itself. Keycloak evaluates the claims of whatever token is presented; here a token issued to
+another client is read through the resource server's eyes: the claims are what the mappers of
+the resource server and of its default client scopes say about the token's user and session,
+under the claims the realm itself wrote into the token (`client_id`, `scope`, `sid`, `exp` and
+the like). Otherwise whoever manages the mappers of any client allowed the `uma-ticket` grant
+could add a hardcoded claim and satisfy the claim policies of a resource server they do not
+manage. A claim policy therefore needs the claim among the resource server's own mappers. The realm's policies decide admin permissions on stored facts and refuse these two
 rules; the organization rule works for both, the organizations being read from storage. Realm
 documents carry the new rules by natural key: client scopes by name, organizations by alias.
 
@@ -71,7 +90,7 @@ server which of its resources and scopes who asks may use.
 | `grant_type=urn:ietf:params:oauth:grant-type:uma-ticket` for any client | Only for clients whose grant types include it; client policies, DPoP and certificate binding apply as to every grant |
 | `audience`: the resource server's `client_id` | Same; without it the requesting client has to be the resource server |
 | `permission`: `resource#scope`, resources by id or name; `permission_resource_format`, `permission_resource_matching_uri` | `resource#scope,scope`, `resource` or `#scope,scope`, repeatable; resources by id or name, scopes by name or id. URI matching is not ported. Unknown resources answer `invalid_target`, unknown scopes `invalid_scope`, a malformed permission `invalid_request` |
-| Who asks: the bearer token of the request, or `subject_token` from a confidential client | `subject_token`: an active access token issued to the requesting client or naming it as audience (a bound token only for its holder). Without one, a confidential client's service account asks for itself. Policies see the user with effective roles, groups and organizations, the client the token was issued to, and the token's client scopes and claims |
+| Who asks: the bearer token of the request, or `subject_token` from a confidential client | `subject_token`: an active access token issued to the requesting client or naming it as audience (a bound token only for its holder). Without one, a confidential client's service account asks for itself. Policies see the user with effective roles, groups and organizations, the client the token was issued to, the token's client scopes, and the claims the resource server's own mappers give the user (the token's claims when it was issued to the resource server) |
 | `response_mode=decision` (`{"result": true}`), `permissions` (the list), otherwise a requesting party token | Same; `response_include_resource_name=false` leaves the resource names out |
 | Nothing granted: 403 `access_denied` | 403 `request_denied` (UMA 2.0 Grant section 3.3.6) |
 | The token: an access token with `authorization.permissions`: `rsid`, `rsname`, `scopes` | Same claim, in an access token of the requesting client within the subject token's scopes (`scope` narrows them), bound to its session, with the resource server among its audiences; introspection shows the claim |
@@ -105,7 +124,7 @@ client views or manages its authorization (Keycloak has the separate `view-autho
 | `.../authz/resource-server/scope`, `/resource` | `/scopes`, `/resources`: list by name, create, `GET/PUT/DELETE /{id}` with `ETag`/`If-Match`; resources name their scopes by id |
 | `.../authz/resource-server/policy/{type}` | `/policies`: the realm policies' representation and rules, owned by the server; aggregates and permissions only name the server's policies (400 otherwise), a policy still named is not deleted (409 `error-policy-in-use`) |
 | `.../authz/resource-server/permission/{resource,scope}` | `/permissions`: `{"name", "description", "protects", "policies", "strategy"}`; `protects` is `{"resources": "all" \| {"only": [ids]} \| {"of_type": "<type>"}}` or `{"scopes": {"scopes": [ids], "resources": <selection>}}`; policies must not be empty |
-| `POST .../authz/resource-server/policy/evaluate` | `POST /evaluations` with `{"user", "client", "scopes", "claims", "permissions": [{"resource", "scopes"}]}`: what the permissions decide as for a token of the user issued to `client` (the resource server by default) with those client scopes and claims, per resource and scope, with the reason down to each policy's decision. Writes nothing |
+| `POST .../authz/resource-server/policy/evaluate` | `POST /evaluations` with `{"user", "client", "scopes", "claims", "permissions": [{"resource", "scopes"}]}`: what the permissions decide as for a token of the user issued to `client` (the resource server by default) with those client scopes and claims, per resource and scope, with the reason down to each policy's decision. Writes nothing. Besides `view-clients` (or a permission on the client) the caller must be allowed to view the user, by `view-users` or a fine-grained permission on that user: 403 otherwise, for unknown user ids too, since the answer tells the user's roles, groups and organizations. Keycloak asks for the client only |
 | Admin events `AUTHORIZATION_RESOURCE_SERVER`, `AUTHORIZATION_RESOURCE`, `AUTHORIZATION_SCOPE`, `AUTHORIZATION_POLICY` | `authorization_resource_server`, `authorization_resource`, `authorization_scope`, `authorization_policy`, `authorization_permission` |
 
 ## Export and import
@@ -122,7 +141,8 @@ replaced, so the entities its document leaves out are deleted (permissions, then
 resources and scopes), and a skipped one keeps its own. The server's entities keep their ids
 across imports, new ones get ids derived from the client and their name, so importing the same
 document again changes nothing. A change below the client reports the client as updated.
-Unknown names, aggregates containing themselves and permissions without policies are refused
+Unknown names, aggregates containing themselves or exceeding the limits of nesting and size,
+and permissions without policies are refused
 at their field (`clients[0].authorization.resources[0].scopes.fly`).
 
 ## Storage

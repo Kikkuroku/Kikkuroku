@@ -14,6 +14,7 @@ mod client_policy;
 mod dpop;
 mod grants;
 mod impersonation;
+mod introspection;
 mod jwt_bearer;
 mod logout;
 mod mtls;

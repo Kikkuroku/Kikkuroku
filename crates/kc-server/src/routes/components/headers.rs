@@ -35,7 +35,7 @@ const WITHHELD: [HeaderName; 10] = [
     CONTENT_LENGTH,
 ];
 
-/// What answers of components may set besides `x-` headers: how the body reads and caches,
+/// What answers of components may set besides `x-` headers other than [`PROXY_CONTROL`]: how the body reads and caches,
 /// redirects, challenges, and CORS without credentials. Every other header is dropped, among
 /// them those acting on the server's whole origin (cookies, HSTS, reporting, `Alt-Svc`,
 /// `Clear-Site-Data`).
@@ -64,6 +64,17 @@ const ANSWERED: [HeaderName; 22] = [
     ACCESS_CONTROL_MAX_AGE,
 ];
 const CUSTOM: &str = "x-";
+/// `x-` headers a reverse proxy in front of the server acts on instead of passing them to the
+/// browser: internal redirects, files of the proxy's host, its buffering and cache, and what
+/// it tells about the client.
+const PROXY_CONTROL: [&str; 6] = [
+    "x-accel-",
+    "x-sendfile",
+    "x-lighttpd-",
+    "x-litespeed-",
+    "x-reproxy-",
+    "x-forwarded-",
+];
 
 /// The request's headers a component sees.
 pub(super) fn passed(headers: &HeaderMap) -> Vec<(String, String)> {
@@ -109,8 +120,12 @@ pub(super) fn served(response: RouteResponse) -> Result<Response, RouteFailure> 
 }
 
 fn answerable(name: &HeaderName) -> bool {
-    ANSWERED.contains(name)
-        || (name.as_str().starts_with(CUSTOM) && *name != X_CONTENT_TYPE_OPTIONS)
+    ANSWERED.contains(name) || (custom(name.as_str()) && *name != X_CONTENT_TYPE_OPTIONS)
+}
+
+/// Whether `name`, in lower case as header names are, is an `x-` header meant for the browser.
+fn custom(name: &str) -> bool {
+    name.starts_with(CUSTOM) && !PROXY_CONTROL.iter().any(|prefix| name.starts_with(prefix))
 }
 
 #[cfg(test)]
@@ -173,6 +188,36 @@ mod tests {
         assert_eq!(headers.get_all(CONTENT_SECURITY_POLICY).iter().count(), 1);
         assert_eq!(headers[CONTENT_SECURITY_POLICY], SANDBOX);
         assert_eq!(headers[X_CONTENT_TYPE_OPTIONS], NOSNIFF);
+    }
+
+    #[test]
+    fn answers_set_no_header_a_reverse_proxy_acts_on() {
+        let served = served(answer(&[
+            ("content-type", "text/plain"),
+            ("X-Accel-Redirect", "/internal/metrics"),
+            ("x-accel-buffering", "no"),
+            ("x-accel-expires", "0"),
+            ("X-Sendfile", "/etc/passwd"),
+            ("x-sendfile-type", "X-Accel-Redirect"),
+            ("x-lighttpd-send-file", "/etc/passwd"),
+            ("x-litespeed-location", "/internal"),
+            ("x-reproxy-url", "http://127.0.0.1:9000/"),
+            ("x-forwarded-for", "127.0.0.1"),
+            ("x-request-id", "kept"),
+            ("x-accelerated", "kept"),
+        ]))
+        .unwrap();
+        let names: Vec<&str> = served.headers().keys().map(HeaderName::as_str).collect();
+        assert_eq!(
+            names,
+            [
+                "content-type",
+                "x-request-id",
+                "x-accelerated",
+                "content-security-policy",
+                "x-content-type-options",
+            ]
+        );
     }
 
     #[test]

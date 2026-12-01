@@ -245,6 +245,13 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
     before anything is sent. On PostgreSQL concurrent instances take different e-mails (see
     m21-ha.md, "Periodic jobs"); of claims that still meet, one commits and the others are
     claimed again.
+  - Tenants do not wait for each other: a round serves 8 tenants at a time, and a tenant's
+    share of a round ends with the time between two rounds (`interval_secs`). Sends already
+    started then end on their own (within the mail timeouts); the claimed e-mails not yet
+    started wait for their claimed retry time, having used that attempt. A tenant whose mail
+    server is slow therefore holds one of the 8 places for about one interval plus one send,
+    whatever the length of its queue, and a round wakened meanwhile starts after that. More
+    than 8 slow tenants at once still delay the others by that much per 8 of them.
   - It sends with up to `concurrency` (4) e-mails of a tenant at once, then settles each e-mail
     in a transaction of its own:
     - sent: the e-mail is deleted;

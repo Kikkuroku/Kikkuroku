@@ -98,7 +98,10 @@ unknown keys and wrong types.
    ```
 
    Keep a copy of the key encryption key: without it the stored secrets are lost.
-   `admin-password` is needed on the first start only.
+   `admin-password` is needed on the first start only: the administrator it creates has to
+   choose another password at the first login, and once the installation has an administrator
+   the key creates nothing (the server warns while it is still there). Remove it afterwards:
+   `kubectl -n identity patch secret kikkuroku --type=json -p='[{"op":"remove","path":"/data/admin-password"}]'`.
 2. Write your values, the server's settings under `config` (any setting of the server's
    configuration file):
 
@@ -141,7 +144,9 @@ unknown keys and wrong types.
    `database-url` and `key-encryption-key` (`openssl rand -base64 32`).
 3. For the first start, write the bootstrap admin into `/etc/kikkuroku/bootstrap.env` (owned by
    root, mode 0600): `KC_BOOTSTRAP__ADMIN_USERNAME=admin` and `KC_BOOTSTRAP__ADMIN_PASSWORD=...`;
-   remove the file once the admin changed the password.
+   remove the file once the admin signed in, which makes them choose another password. The
+   settings create accounts only while the installation has no administrator; left in place
+   afterwards they create nothing and the server warns about them at every start.
 4. `systemctl start kikkuroku-migrate`, then `systemctl enable --now kikkuroku`.
 
 Upgrades:

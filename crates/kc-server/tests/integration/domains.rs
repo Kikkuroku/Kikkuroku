@@ -24,6 +24,8 @@ const CERTS: &str = "/realms/main/protocol/openid-connect/certs";
 const EXTENSION_PATH: &str = "/ping";
 const EXTENSION_ROUTE: &str = "/realms/main/ext/ping";
 const PONG: &str = "pong";
+const OTHER: &str = "other";
+const SERVER: &str = "localhost:8080";
 
 fn host_mode() -> TenantResolution {
     TenantResolution::Host {
@@ -31,7 +33,8 @@ fn host_mode() -> TenantResolution {
     }
 }
 
-/// The tenant `acme` with the realm `main`, reachable at its own domains.
+/// The tenant `acme` with the realm `main`, reachable at its own domains, and the tenant
+/// `other` with a realm of the same name and no domain.
 async fn server(resolution: TenantResolution) -> Router {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
@@ -57,6 +60,20 @@ async fn server(resolution: TenantResolution) -> Router {
         realm_id,
         "main".parse().unwrap(),
         keys,
+    )
+    .await
+    .unwrap();
+    let other = Tenant::new(TenantId::generate(), OTHER.parse().unwrap(), now);
+    let other_realm = RealmId::generate();
+    let other_keys = default_keys(other.context().realm(other_realm), now)
+        .await
+        .unwrap();
+    provision_tenant(
+        store.as_ref(),
+        other,
+        other_realm,
+        "main".parse().unwrap(),
+        other_keys,
     )
     .await
     .unwrap();
@@ -205,4 +222,46 @@ async fn machine_endpoints_answer_in_place_at_redirecting_aliases() {
     assert_eq!(extension.status(), StatusCode::OK);
     let body = extension.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(body.as_ref(), PONG.as_bytes());
+}
+
+#[tokio::test]
+async fn a_tenants_own_domain_serves_no_other_tenant_named_by_the_path() {
+    let app = server(TenantResolution::Path).await;
+    let of = |tenant: &str, path: &str| format!("/t/{tenant}{path}");
+    let paths = [
+        DISCOVERY.to_owned(),
+        CERTS.to_owned(),
+        "/realms/main/protocol/openid-connect/auth?client_id=web".to_owned(),
+        "/admin/v1/realms".to_owned(),
+        "/realms/main/account/v1/credentials".to_owned(),
+        EXTENSION_ROUTE.to_owned(),
+    ];
+    for host in [CANONICAL, SERVING, REDIRECTING, "login.acme.test:8080"] {
+        for path in &paths {
+            let path = of(OTHER, path);
+            assert_eq!(
+                get(&app, host, &path).await.status,
+                StatusCode::NOT_FOUND,
+                "{host}{path}"
+            );
+        }
+    }
+    let elsewhere = get(&app, SERVER, &of(OTHER, DISCOVERY)).await;
+    assert_eq!(elsewhere.status, StatusCode::OK);
+    assert_eq!(
+        elsewhere.body["issuer"],
+        "http://localhost:8080/t/other/realms/main"
+    );
+    for host in [CANONICAL, SERVING] {
+        let own = get(&app, host, &of("acme", DISCOVERY)).await;
+        assert_eq!(own.status, StatusCode::OK, "{host}");
+        assert_eq!(own.body["issuer"], ISSUER, "{host}");
+    }
+    assert_eq!(
+        get(&app, "unknown.test", &of(OTHER, DISCOVERY))
+            .await
+            .status,
+        StatusCode::OK,
+        "a host that is no tenant's domain names no tenant"
+    );
 }

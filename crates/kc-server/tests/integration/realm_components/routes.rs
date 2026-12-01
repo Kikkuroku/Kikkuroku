@@ -17,6 +17,7 @@ use super::{NAME, TENANT, administered, config, enabled, extension, instance, pr
 const SANDBOX: &str = "sandbox; default-src 'none'";
 const OTHER_TENANT: &str = "beta";
 const LIMIT: usize = 1 << 20;
+const PROXY_REDIRECT: &str = "x-accel-redirect";
 
 struct Answer {
     status: StatusCode,
@@ -156,6 +157,7 @@ async fn components_answer_without_cookies_or_policies_of_their_own() {
 
     assert_eq!(answer.status, StatusCode::OK);
     assert!(answer.headers.get(SET_COOKIE).is_none());
+    assert!(answer.headers.get(PROXY_REDIRECT).is_none());
     assert_eq!(answer.headers[CONTENT_SECURITY_POLICY], SANDBOX);
     assert_eq!(answer.headers["x-component"], "kept");
 }

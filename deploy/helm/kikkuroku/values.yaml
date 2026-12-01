@@ -56,7 +56,9 @@ database:
   maxConnections: 100
 
 # The secret holding `database-url`, `key-encryption-key` (with encryption by a key file) and,
-# for the first start only, `admin-password`.
+# for the first start only, `admin-password`: the administrator it creates must choose another
+# password at the first login, and an installation that has an administrator ignores the key
+# with a warning. Remove the key from the secret after the first login.
 secret:
   # An existing secret; the chart then creates none.
   existingSecret: ""

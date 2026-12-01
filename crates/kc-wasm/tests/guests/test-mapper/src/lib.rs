@@ -221,6 +221,7 @@ impl route::Guest for TestMapper {
                     ("set-cookie".to_owned(), "KC_SESSION=taken; Path=/".to_owned()),
                     ("content-security-policy".to_owned(), "default-src *".to_owned()),
                     ("x-component".to_owned(), "kept".to_owned()),
+                    ("x-accel-redirect".to_owned(), "/internal".to_owned()),
                     ("content-type".to_owned(), "text/html".to_owned()),
                 ],
                 body: b"<script>document.cookie</script>".to_vec(),

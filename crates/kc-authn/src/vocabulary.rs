@@ -178,6 +178,9 @@ pub mod note {
     /// When the login last sent a link to a new e-mail address, in seconds since the Unix
     /// epoch.
     pub const UPDATE_EMAIL_SENT_AT: &str = "update-email-sent-at";
+    /// The e-mail address the login was invited for: the only one it registers an account
+    /// with.
+    pub const INVITED_ADDRESS: &str = "invited-address";
     /// Set while the user sees the other ways to authenticate, to the step whose page they
     /// left.
     pub const CHOOSING_ALTERNATIVE: &str = "choosing-alternative";
