@@ -144,11 +144,6 @@ permissions! {
     ViewRealms => [AdminAction::View(AdminArea::Realms)];
     ManageRealms => [AdminAction::Manage(AdminArea::Realms)];
     AdministerRealm => [AdminAction::Administer];
-    TransferRealm => [
-        AdminAction::Manage(AdminArea::Realm),
-        AdminAction::Manage(AdminArea::Clients),
-        AdminAction::Manage(AdminArea::Users)
-    ];
     ViewOrganizations => [AdminAction::View(AdminArea::Organizations)];
     EvaluateAdminPermissions => [
         AdminAction::View(AdminArea::Realm),

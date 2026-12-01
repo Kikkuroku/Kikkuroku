@@ -218,10 +218,9 @@ async fn only_realm_admins_export_secrets() {
     for exported in ["/document", "/document/users"] {
         let document = |query: &str| admin_path(&format!("{exported}{query}"));
         let plain = harness.get(&document(""), &transferring).await;
-        assert_eq!(plain.status, StatusCode::OK, "{exported}: {}", plain.body);
+        assert_eq!(plain.status, StatusCode::FORBIDDEN, "{exported}");
         let secrets = harness.get(&document("?secrets=true"), &transferring).await;
         assert_eq!(secrets.status, StatusCode::FORBIDDEN, "{exported}");
-        assert_eq!(secrets.body["code"], REALM_ADMIN_ONLY);
         let by_realm_admin = harness.get(&document("?secrets=true"), &admin).await;
         assert_eq!(by_realm_admin.status, StatusCode::OK, "{exported}");
     }
