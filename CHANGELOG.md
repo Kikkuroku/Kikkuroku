@@ -121,6 +121,10 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   imported user. Syncs, removals and unlinks are admin events, and the user routes no longer
   answer the directory's own error texts
   ([m16](docs/migration/m16-user-profile-ldap.md)).
+- **A tenant's domain serves that tenant only:** the `/t/{tenant}` routes answer 404 on a
+  host that is another tenant's domain. Before, one tenant's pages and endpoints could be
+  reached under the origin of another tenant's domain
+  ([m4](docs/migration/m4-server.md)).
 - **Organization links and permission evaluation ask for more:** a provider link makes
   managed members only of accounts the first broker login created, and setting such a link
   also takes `manage-users`; evaluating permissions for a named user takes the right to
