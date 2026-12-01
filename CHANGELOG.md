@@ -121,6 +121,12 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   imported user. Syncs, removals and unlinks are admin events, and the user routes no longer
   answer the directory's own error texts
   ([m16](docs/migration/m16-user-profile-ldap.md)).
+- **Organization links and permission evaluation ask for more:** a provider link makes
+  managed members only of accounts the first broker login created, and setting such a link
+  also takes `manage-users`; evaluating permissions for a named user takes the right to
+  view that user. Before, an organization's admin could turn existing accounts into managed
+  members, and evaluation told whether a user exists
+  ([m15](docs/migration/m15-organizations.md)).
 
 ## 0.1.0 - 2026-11-16
 
