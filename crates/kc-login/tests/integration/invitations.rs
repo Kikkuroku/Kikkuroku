@@ -31,6 +31,7 @@ const NEW_PASSWORD: &str = "Brand-New-Secret-99";
 const JANE: &str = "jane@example.com";
 const JOE: &str = "joe@elsewhere.example";
 const NEWCOMER: &str = "newcomer@example.com";
+const SQUATTED: &str = "someone@elsewhere.example";
 
 struct Fixture {
     store: MemoryStore,
@@ -285,6 +286,34 @@ impl Fixture {
         user
     }
 
+    async fn has_user(&self, username: &str) -> bool {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let found = tx
+            .users()
+            .get_by_username(self.realm.context(), &username.parse().unwrap())
+            .await
+            .unwrap()
+            .is_some();
+        tx.rollback().await.unwrap();
+        found
+    }
+
+    async fn allow_registration(&self) {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .get(self.realm.context())
+            .await
+            .unwrap()
+            .unwrap();
+        let login = kc_model::realm::LoginSettings {
+            user_registration: true,
+            ..realm.login.clone()
+        };
+        tx.realms().update(Realm { login, ..realm }).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
     async fn is_member(&self, username: &str) -> bool {
         let user = self.user(username).await;
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
@@ -472,6 +501,56 @@ async fn only_the_invited_address_joins_also_after_switching_flows() {
         jane.outcome,
         Outcome::Error(Message::InvitationForAnotherAddress)
     );
+}
+
+fn registration(username: &'static str, email: &'static str) -> [(&'static str, &'static str); 6] {
+    [
+        (attribute::USERNAME, username),
+        (attribute::EMAIL, email),
+        (attribute::FIRST_NAME, "Some"),
+        (attribute::LAST_NAME, "One"),
+        (field::PASSWORD, NEW_PASSWORD),
+        (field::PASSWORD_CONFIRM, NEW_PASSWORD),
+    ]
+}
+
+fn refuses_the_address(login: &Login) -> bool {
+    matches!(page_of(login), Page::Register { errors, .. }
+        if errors.iter().any(|error| error.field() == attribute::EMAIL))
+}
+
+#[tokio::test]
+async fn registering_with_another_address_is_refused_and_creates_no_user() {
+    let f = Fixture::new().await;
+    let (invitation, link) = f.invite(NEWCOMER, TimeDelta::hours(12)).await;
+    let opened = f.open(&Jar::default(), &link).await;
+    let jar = Jar::default().absorb(&opened);
+    let refused = f
+        .submit(&jar, &opened, &registration("squatter", SQUATTED))
+        .await;
+    assert!(refuses_the_address(&refused), "got {:?}", refused.outcome);
+    assert!(!f.has_user("squatter").await);
+    assert!(f.invitation_exists(&invitation).await);
+
+    let registered = f
+        .submit(&jar, &refused, &registration("newcomer", NEWCOMER))
+        .await;
+    assert!(asks_to_join(&registered), "got {:?}", registered.outcome);
+}
+
+#[tokio::test]
+async fn switching_to_registration_keeps_the_invited_address() {
+    let f = Fixture::new().await;
+    f.allow_registration().await;
+    let (_, link) = f.invite(JANE, TimeDelta::hours(12)).await;
+    let opened = f.open(&Jar::default(), &link).await;
+    let jar = Jar::default().absorb(&opened);
+    let registering = f.switch(&jar, &opened, LoginFlow::Registration).await;
+    let refused = f
+        .submit(&jar, &registering, &registration("squatter", SQUATTED))
+        .await;
+    assert!(refuses_the_address(&refused), "got {:?}", refused.outcome);
+    assert!(!f.has_user("squatter").await);
 }
 
 #[tokio::test]

@@ -160,6 +160,11 @@ Accepting (Keycloak's `InviteOrgActionTokenHandler` and its registration link):
   (also when the realm does not offer registration otherwise: the invitation is the permission),
   else the sign-in. Switching between the two keeps the invitation; a browser that is signed in
   already goes straight to the question below.
+- A login an invitation started registers an account for the invited address only (session
+  note `invited-address`, kept when switching flows): another address is refused on the form's
+  e-mail field with `invitationForAnotherAddressMessage` and no account is made. One
+  invitation therefore yields at most the invitee's account, also in realms without
+  self-registration. Keycloak pre-fills the address and lets the form change it.
 - Once the flow and the required actions are done, the user must have the invited address;
   anyone else gets `invitationForAnotherAddressMessage` and the invitation stays. A page asks
   whether to join the organization, also after a fresh login (Keycloak asks only when the
