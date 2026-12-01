@@ -1,46 +1,25 @@
-use kc_authn::AuthError;
-use kc_authn::level::{Achievement, FlowLevels, SsoDecision};
-use kc_model::{AuthenticationFlow, AuthenticationSession, Client, User, UserSession};
+use kc_authn::level::SsoDecision;
+use kc_authn::{FlowContext, FlowResult, Run};
+use kc_core::requested_scopes;
+use kc_model::{AuthenticationSession, Client, User, UserSession};
 use kc_oidc::Reason;
 
-use crate::consent;
-use crate::error::{LoginError, LoginResult};
+use crate::error::LoginResult;
 use crate::flows::LoginFlow;
+use crate::question::{self, Asked, Asking};
 use crate::vocabulary::event_error;
 
 use super::LoginService;
-use super::authenticated::falls_short;
 use super::authorize::refusal_of;
+use super::begin::login_request;
 use super::browser::Browser;
+use super::events::end_sessions;
 use super::login::Login;
 
 impl LoginService {
-    /// The realm flow `login_flow` runs for `client`.
-    pub(super) async fn flow(
-        &self,
-        browser: Browser<'_>,
-        client: &Client,
-        login_flow: LoginFlow,
-    ) -> LoginResult<AuthenticationFlow> {
-        match login_flow.flow_id(browser.realm, client) {
-            Some(id) => {
-                browser
-                    .tx
-                    .authentication_flows()
-                    .get(browser.realm.context(), id)
-                    .await?
-            }
-            None => None,
-        }
-        .ok_or_else(|| LoginError::internal("the realm lacks the session's flow"))
-    }
-
-    /// The levels of authentication `flow` guards.
-    pub(super) fn levels(&self, flow: &AuthenticationFlow) -> LoginResult<FlowLevels> {
-        Ok(FlowLevels::of(flow, self.engine.registry()).map_err(AuthError::from)?)
-    }
-
-    /// Answers a request with `prompt=none` from the single sign-on session alone.
+    /// Answers a request with `prompt=none` from the single sign-on session alone: the flow of
+    /// the client, the required actions and the questions before the answer all have to pass
+    /// without a page, else the client gets the error saying what is missing.
     pub(super) async fn silently(
         &self,
         browser: Browser<'_>,
@@ -50,7 +29,7 @@ impl LoginService {
     ) -> LoginResult<Login> {
         let request = session.request.clone();
         let refuse = |reason: Reason| Login::shown(refusal_of(browser, client, &request, reason));
-        let Some((sso, user)) = sso else {
+        let Some((sso, signed_in)) = sso else {
             return Ok(refuse(Reason::LoginRequired));
         };
         let flow = self.flow(browser, client, LoginFlow::Browser).await?;
@@ -69,25 +48,81 @@ impl LoginService {
             }
             SsoDecision::Reuse => {}
         }
+        let login_request = login_request(browser, Some(&sso))?;
+        let scopes = requested_scopes(
+            browser.tx,
+            browser.realm.context(),
+            client,
+            session.request.scope(),
+        )
+        .await?;
+        let ctx = self.flow_context(browser, client, &login_request, &scopes);
+        let Run {
+            session,
+            result,
+            events,
+            ending,
+            ..
+        } = self.engine.run(ctx, &flow, session, None).await?;
+        let recorded = self
+            .record_events(browser, client, Some(signed_in.id), events)
+            .await?;
+        let ended = end_sessions(browser, ending).await?;
+        let reason = match result {
+            FlowResult::Authenticated(user) if user.id == signed_in.id => {
+                self.unanswered(browser, ctx, session, &user, &sso).await?
+            }
+            FlowResult::Failed(_) => Err(Reason::AccessDenied),
+            FlowResult::Authenticated(_) | FlowResult::Challenge(_) | FlowResult::Redirect(_) => {
+                Err(Reason::InteractionRequired)
+            }
+        };
+        Ok(match reason {
+            Ok(login) => login,
+            Err(reason) => refuse(reason),
+        }
+        .with_events(recorded)
+        .with_logged_out(ended))
+    }
+
+    /// The answer to the silent request of `session` once its flow let `user` through, else
+    /// why there is none: the level reached, required actions and the questions decide.
+    async fn unanswered(
+        &self,
+        browser: Browser<'_>,
+        ctx: FlowContext<'_>,
+        session: AuthenticationSession,
+        user: &User,
+        sso: &UserSession,
+    ) -> LoginResult<Result<Login, Reason>> {
+        let client = ctx.client;
         let session = AuthenticationSession {
             user_id: Some(user.id),
             ..session
         };
-        if falls_short(
-            &session,
-            &Achievement::of(&levels, Some(&sso), &session, now),
-        ) {
-            return Ok(refuse(Reason::UnmetAuthenticationRequirements));
-        }
-        if !consent::missing(browser, client, &session, &user)
-            .await?
-            .scopes
-            .is_empty()
+        let standing = self.standing(browser, ctx, &session).await?;
+        if session
+            .requested_level
+            .is_some_and(|requested| requested.unmet_by(standing.reached))
         {
-            return Ok(refuse(Reason::ConsentRequired));
+            return Ok(Err(Reason::UnmetAuthenticationRequirements));
         }
-        self.finish(browser, client, &session, &user, Some(&sso))
-            .await
+        if self.actions.due(ctx, &standing, &session, user).await? {
+            return Ok(Err(Reason::InteractionRequired));
+        }
+        let asking = Asking {
+            service: self,
+            browser,
+            client,
+            user,
+        };
+        Ok(Ok(match question::ask_all(asking, session, None).await? {
+            Asked::Settled { session, events } => self
+                .finish(browser, client, &session, user, Some(sso))
+                .await?
+                .with_events(events),
+            Asked::Ended(login) => *login,
+        }))
     }
 
     /// Ends a login that cannot reach the essential level the client asked for.

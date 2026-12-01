@@ -32,18 +32,7 @@ impl LoginService {
             session.request.scope(),
         )
         .await?;
-        let flow_context = FlowContext {
-            tx: browser.tx,
-            realm: browser.realm,
-            client,
-            request: &request,
-            scopes: &scopes,
-            validators: &self.validators,
-            federation: &self.federations,
-            verifiers: &self.verifiers,
-            breaches: self.breaches.get(),
-            quotas: browser.quotas,
-        };
+        let flow_context = self.flow_context(browser, client, &request, &scopes);
         let Identified {
             session,
             user,
@@ -136,7 +125,7 @@ impl LoginService {
 
     /// What the login proved: the level it reached in the client's browser flow, and the
     /// levels that flow checks credentials at.
-    async fn standing(
+    pub(super) async fn standing(
         &self,
         browser: Browser<'_>,
         ctx: FlowContext<'_>,

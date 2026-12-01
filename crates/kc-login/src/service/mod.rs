@@ -3,6 +3,7 @@ mod authenticated;
 mod authorize;
 mod begin;
 mod browser;
+mod context;
 mod device;
 mod events;
 mod finish;
