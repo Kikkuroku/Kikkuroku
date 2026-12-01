@@ -12,7 +12,7 @@ use crate::breached_passwords::{BreachedPasswords, breach_violation};
 use crate::password_policy::{PolicyViolation, password_violations};
 
 use self::history::reuse;
-pub use self::history::{hash_password, password_expired};
+pub use self::history::{MAX_PASSWORD_HISTORY, hash_password, password_expired};
 use self::storing::StoredPasswords;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

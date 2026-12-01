@@ -18,6 +18,7 @@ pub mod keys;
 pub mod malware;
 pub mod password_change;
 pub mod password_check;
+pub mod password_pattern;
 pub mod password_policy;
 mod password_work;
 pub mod provisioning;
@@ -50,11 +51,12 @@ pub use holders::{
 };
 pub use keys::{Rotation, active_keys_lost, imported_key, new_key, priority_above, rotation};
 pub use password_change::{
-    ChosenBy, PasswordChange, PasswordChangeError, change_password, hash_password,
-    import_password_hash, password_expired,
+    ChosenBy, MAX_PASSWORD_HISTORY, PasswordChange, PasswordChangeError, change_password,
+    hash_password, import_password_hash, password_expired,
 };
 pub use password_check::{PasswordSubject, PasswordVerdict, UncheckedRule, check_password};
-pub use password_policy::{PolicyViolation, password_violations};
+pub use password_pattern::{MAX_PATTERN_CHARS, PatternError, PatternErrorKind, password_pattern};
+pub use password_policy::{MAX_PASSWORD_CHARS, PolicyViolation, password_violations};
 pub use password_work::{PasswordWorkLoad, limit_password_work, password_work, password_work_load};
 pub use provisioning::{
     FirstAdmin, TenantProvisioning, appoint_admin, create_realm, default_keys, provision,

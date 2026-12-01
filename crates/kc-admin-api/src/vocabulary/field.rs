@@ -65,6 +65,7 @@ pub const PASSWORD: &str = "password";
 pub const HASH: &str = "hash";
 pub const LABEL: &str = "label";
 pub const PATTERN: &str = "pattern";
+pub const HISTORY: &str = "history";
 pub const CONTEXT_WORDS: &str = "contextWords";
 pub const MAX_LENGTH: &str = "maxLength";
 pub const MAX: &str = "max";

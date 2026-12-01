@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
+use kc_core::{MAX_PASSWORD_HISTORY, password_pattern};
 use kc_model::realm::{CredentialPolicies, PasswordPolicy};
 use kc_model::validation::{Refused, Validated, validated};
 use kc_model::{FieldPath, Invalid, Range, Realm, Rule};
-use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -41,9 +41,10 @@ pub struct PasswordPolicyRepresentation {
     /// Not a password that appeared in known breaches, as the server's source tells
     /// (`breached_passwords` in the server's configuration).
     pub not_breached: bool,
-    /// A regular expression the whole password must match.
+    /// A regular expression the whole password must match: at most 512 characters, compiling
+    /// to at most 256 KiB.
     pub pattern: Option<String>,
-    /// Previous passwords that may not be reused.
+    /// Previous passwords that may not be reused: at most 24.
     pub history: Option<NonZeroU32>,
     /// Passwords older than this must be changed at the next login.
     pub expire_after_seconds: Option<u64>,
@@ -86,12 +87,24 @@ impl SettingsGroup for PasswordPolicyRepresentation {
         let pattern = self
             .pattern
             .as_deref()
-            .and_then(|pattern| Regex::new(pattern).err())
+            .and_then(|pattern| password_pattern(pattern).err())
             .map(|err| {
                 Refused::new(
                     field::PATTERN,
                     Invalid::Malformed {
                         reason: err.to_string(),
+                    },
+                )
+            });
+        let history = self
+            .history
+            .filter(|history| *history > MAX_PASSWORD_HISTORY)
+            .map(|_| {
+                Refused::new(
+                    field::HISTORY,
+                    Invalid::OutOfRange {
+                        min: u64::from(NonZeroU32::MIN.get()),
+                        max: u64::from(MAX_PASSWORD_HISTORY.get()),
                     },
                 )
             });
@@ -123,7 +136,7 @@ impl SettingsGroup for PasswordPolicyRepresentation {
                 },
                 ..realm
             },
-            [lengths, pattern, expiry]
+            [lengths, pattern, history, expiry]
                 .into_iter()
                 .flatten()
                 .chain(words),
@@ -155,4 +168,45 @@ fn context_words(words: &BTreeSet<String>) -> Vec<Refused> {
         )
     });
     lengths.chain(count).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use kc_core::MAX_PATTERN_CHARS;
+    use kc_model::{RealmId, TenantContext, TenantId};
+
+    use super::*;
+
+    fn refused(policy: PasswordPolicyRepresentation) -> usize {
+        let realm = Realm::new(
+            RealmId::generate(),
+            TenantContext::new(TenantId::generate()),
+            "acme".parse().unwrap(),
+        );
+        policy
+            .apply(realm)
+            .err()
+            .map_or(0, |refusals| refusals.len())
+    }
+
+    #[test]
+    fn patterns_over_the_limits_are_refused() {
+        let with = |pattern: String| PasswordPolicyRepresentation {
+            pattern: Some(pattern),
+            ..PasswordPolicyRepresentation::default()
+        };
+        assert_eq!(refused(with("[a-z]{8,64}".to_owned())), 0);
+        assert_eq!(refused(with("a".repeat(MAX_PATTERN_CHARS + 1))), 1);
+        assert_eq!(refused(with(r"\pL{100}".to_owned())), 1);
+    }
+
+    #[test]
+    fn a_history_over_the_limit_is_refused() {
+        let with = |history: u32| PasswordPolicyRepresentation {
+            history: NonZeroU32::new(history),
+            ..PasswordPolicyRepresentation::default()
+        };
+        assert_eq!(refused(with(MAX_PASSWORD_HISTORY.get())), 0);
+        assert_eq!(refused(with(MAX_PASSWORD_HISTORY.get() + 1)), 1);
+    }
 }
