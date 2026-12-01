@@ -121,6 +121,12 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   imported user. Syncs, removals and unlinks are admin events, and the user routes no longer
   answer the directory's own error texts
   ([m16](docs/migration/m16-user-profile-ldap.md)).
+- **The bootstrap administrator is made once:** the bootstrap administrator and admin
+  client are created only while `master` has no holder of `realm-admin`, the administrator
+  chooses a new password at the first sign-in, and a start with bootstrap settings left in
+  place warns. Before, every start created the account again with the configured password
+  when it was missing, so whoever knew that password could get a realm admin back after the
+  account was removed ([m8](docs/migration/m8-admin-api.md)).
 
 ## 0.1.0 - 2026-11-16
 
