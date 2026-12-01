@@ -121,6 +121,11 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   imported user. Syncs, removals and unlinks are admin events, and the user routes no longer
   answer the directory's own error texts
   ([m16](docs/migration/m16-user-profile-ldap.md)).
+- **Extensions cannot steer the proxy in front:** answers of component routes drop the
+  `x-` headers that reverse proxies act on (`x-accel-`, `x-sendfile`, `x-lighttpd-`,
+  `x-litespeed-`, `x-reproxy-`, `x-forwarded-`). Before, an extension could make the proxy
+  serve an internal location or file under the server's origin
+  ([m24](docs/migration/m24-wasm-extensions.md)).
 - **One tenant's slow deliveries no longer hold up the others:** the e-mail outbox and the
   event outbox serve eight tenants at a time and end a tenant's share of a round after one
   interval. Before, a tenant whose mail server or event sink stalled delayed every other

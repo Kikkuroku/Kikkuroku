@@ -559,7 +559,13 @@ and are not scanned. Keycloak scans nothing.
       `-Range`, `Accept-Ranges`), caching (`Cache-Control`, `Expires`, `ETag`, `Last-Modified`,
       `Vary`, `Age`, `Pragma`), redirects and challenges (`Location`, `WWW-Authenticate`,
       `Retry-After`, `Allow`), CORS without credentials, and `x-` headers are kept. Everything
-      else is dropped. That covers `Set-Cookie` (the realm's session cookies share the path),
+      else is dropped. Among the `x-` headers, those a reverse proxy in front of the server
+      acts on instead of passing them to the browser are dropped too: `X-Accel-*` (nginx
+      answers `X-Accel-Redirect` with one of its own locations, internal ones included),
+      `X-Sendfile*` and `X-LIGHTTPD-*` (Apache mod_xsendfile and lighttpd answer with a file
+      of the proxy's host), `X-LiteSpeed-*`, `X-Reproxy-*` and `X-Forwarded-*`. The list
+      names the proxies known today: a deployment behind a proxy or CDN with control headers
+      of its own should strip them from upstream answers at the proxy. That covers `Set-Cookie` (the realm's session cookies share the path),
       the server's security headers, and the headers acting on the whole origin: reporting
       (`NEL`, `Report-To`, `Reporting-Endpoints`), `Clear-Site-Data` and `Alt-Svc`.
     - Every answer gets `Content-Security-Policy: sandbox; default-src 'none'` (no scripts, a
