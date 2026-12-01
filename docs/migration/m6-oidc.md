@@ -130,13 +130,22 @@ revoke,userinfo}` below each realm. Token, introspection and userinfo responses 
   `cnf`), `username`, what the mappers of its scopes and client target at `introspection`,
   then `sub` (the user's id) and `token_type`. Lightweight access tokens thus get their full
   claims here, and claims of mappers not targeting introspection are left out for every
-  token. Mappers cannot override the token's own claims or `sub`. The scopes are the client
-  session's, or for tokens without a session those the token's `scope` grants the client
-  (none when a scope is gone). Keycloak's `application/jwt` introspection responses are not
-  ported.
+  token. Mappers cannot override the token's own claims or `sub`. The scopes are those of the
+  client session that the token itself carries (see userinfo below), or for tokens without a
+  session those the token's `scope` grants the client (none when a scope is gone). Keycloak's
+  `application/jwt` introspection responses are not ported.
 - Revocation: a refresh token ends the client session, an access token is rejected until it
   expires; invalid tokens are ignored (RFC 7009).
 - Userinfo requires the `openid` scope.
+- Userinfo and introspection answer for the presented token, not for its session: of the
+  client session's scopes only those named in the token's `scope` claim count
+  (`GrantedScopes::carried_by`), so a token narrowed with `scope=` on the refresh grant gets
+  the claims, and the roles reaching it through scope mappings, of its own scopes only. A
+  scope that is never shown in `scope` (`include_in_token_scope` off) cannot be read from the
+  claim: it counts while the claim names every shown scope of the session and is dropped as
+  soon as one is missing, as narrowing drops it from the token too. A token narrowed to
+  exactly the shown scopes therefore still gets such a scope's claims here; telling these
+  apart needs the granted scope ids in the token.
 - Realm key rings are parsed once per key set (`CachedKeys`), off the async workers.
 
 ## Encryption for clients (M22)
