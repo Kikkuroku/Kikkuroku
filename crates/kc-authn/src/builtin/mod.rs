@@ -8,6 +8,7 @@ mod failures;
 mod human;
 mod identity_first;
 mod identity_provider;
+mod invited;
 mod level;
 mod lookup;
 mod organization;

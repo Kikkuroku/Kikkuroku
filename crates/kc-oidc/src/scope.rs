@@ -156,6 +156,30 @@ impl GrantedScopes {
         })
     }
 
+    /// Only what a token whose `scope` claim is `carried` stands for: the scopes the claim
+    /// names, and those never shown in it unless the claim leaves out one that is shown, as
+    /// narrowing a grant drops them too.
+    #[must_use]
+    pub fn carried_by(self, carried: &ScopeRequest) -> Self {
+        let named = |scope: &ClientScope| {
+            carried
+                .scope_names()
+                .any(|name| ScopeRequest::asks_for(name, scope))
+        };
+        let narrowed = self
+            .scopes
+            .iter()
+            .any(|scope| scope.include_in_token_scope && !named(scope));
+        Self {
+            openid: self.openid && carried.openid(),
+            scopes: self
+                .scopes
+                .into_iter()
+                .filter(|scope| named(scope) || !(scope.include_in_token_scope || narrowed))
+                .collect(),
+        }
+    }
+
     pub fn openid(&self) -> bool {
         self.openid
     }
@@ -237,6 +261,34 @@ mod tests {
         assert!(refused.is_err());
         let narrowed = granted.narrow(&ScopeRequest::parse(Some("organization:acme")));
         assert!(narrowed.is_ok_and(|narrowed| narrowed.contains("organization")));
+    }
+
+    #[test]
+    fn tokens_stand_for_the_scopes_their_claim_names() {
+        let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
+        let scope =
+            |name: &str| ClientScope::new(ClientScopeId::generate(), realm, name.parse().unwrap());
+        let hidden = ClientScope {
+            include_in_token_scope: false,
+            ..scope("hidden")
+        };
+        let scopes = vec![scope("profile"), scope("email"), hidden];
+        let ids = scopes.iter().map(|scope| scope.id).collect();
+        let session = GrantedScopes::restore(true, &ids, scopes);
+
+        let whole = session
+            .clone()
+            .carried_by(&ScopeRequest::parse(Some("openid profile email")));
+        assert_eq!(whole, session, "scopes never shown stay with a whole grant");
+
+        let narrowed = session
+            .clone()
+            .carried_by(&ScopeRequest::parse(Some("openid email")));
+        assert!(narrowed.openid() && narrowed.contains("email"));
+        assert!(!narrowed.contains("profile") && !narrowed.contains("hidden"));
+
+        let bare = session.carried_by(&ScopeRequest::parse(Some("email")));
+        assert!(!bare.openid());
     }
 
     #[test]

@@ -7,7 +7,7 @@ mod link;
 use std::str::FromStr;
 
 use async_trait::async_trait;
-use kc_authn::vocabulary::field;
+use kc_authn::vocabulary::{field, note as authn_note};
 use kc_authn::{Form, Message, Page};
 use kc_model::{
     AuthenticationSession, AuthenticationSessionId, AuthorizationRequest, Client, InvitationStatus,
@@ -71,7 +71,8 @@ impl Invited {
     }
 
     /// A login for the invitee in `browser`, bound to `binding`: registering an account for the
-    /// invited address unless one has it, with the address as hint.
+    /// invited address unless one has it. The address is the hint, and the only one the login
+    /// registers an account with.
     fn login(
         &self,
         browser: Browser<'_>,
@@ -83,7 +84,14 @@ impl Invited {
             ..AuthorizationRequest::openid_connect(self.invitation.target.redirect_uri.clone())
         };
         let session = AuthenticationSession {
-            notes: [(note::INVITATION.to_owned(), self.invitation.id.to_string())].into(),
+            notes: [
+                (note::INVITATION.to_owned(), self.invitation.id.to_string()),
+                (
+                    authn_note::INVITED_ADDRESS.to_owned(),
+                    self.invitation.email.to_string(),
+                ),
+            ]
+            .into(),
             ..AuthenticationSession::new(
                 AuthenticationSessionId::generate(),
                 browser.realm.context(),
