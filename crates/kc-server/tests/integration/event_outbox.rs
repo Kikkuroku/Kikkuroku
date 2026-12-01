@@ -2,6 +2,7 @@
 
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{TimeDelta, Utc};
@@ -23,6 +24,22 @@ const UNKNOWN_SINK: &str = "removed";
 const REFUSAL: &str = "refused";
 const UNREACHABLE: &str = "unreachable";
 const ALL: usize = 10;
+/// Sorts before `TENANT`, so its events are the first a round takes.
+const SLOW_TENANT: &str = "aaa";
+const SLOW_SINK: &str = "slow";
+/// How long the slow sink keeps every event: longer than the time between two rounds.
+const SLOW_DELIVERY: Duration = Duration::from_secs(40);
+const SLOW_EVENTS: usize = 9;
+
+struct SlowSink;
+
+#[async_trait]
+impl EventSink for SlowSink {
+    async fn deliver(&self, _: &Event) -> Result<(), SinkError> {
+        tokio::time::sleep(SLOW_DELIVERY).await;
+        Ok(())
+    }
+}
 
 /// How the sink answers every delivery.
 #[derive(Debug, Clone, Copy)]
@@ -101,7 +118,9 @@ async fn fixture(answer: Answer, attempts: u32) -> Fixture {
         ..ServerConfig::default()
     };
     let state = AppState::new(Arc::clone(&store), config).with_extensions(
-        Extensions::default().with_event_sink(SINK.parse().unwrap(), sink.clone()),
+        Extensions::default()
+            .with_event_sink(SINK.parse().unwrap(), sink.clone())
+            .with_event_sink(SLOW_SINK.parse().unwrap(), Arc::new(SlowSink)),
     );
     Fixture {
         job: EventOutboxJob::for_state(&state),
@@ -112,23 +131,59 @@ async fn fixture(answer: Answer, attempts: u32) -> Fixture {
     }
 }
 
+fn outgoing(realm: &Realm, sink: &str, at: Timestamp) -> OutgoingEvent {
+    let event = Event::Login(LoginEvent::new(
+        EventId::generate(),
+        realm.context(),
+        EventKind::Login,
+        at,
+    ));
+    OutgoingEvent::new(
+        OutgoingEventId::generate(),
+        sink.parse::<ProviderId>().unwrap(),
+        event,
+        at,
+    )
+}
+
+/// A tenant sorting first with `SLOW_EVENTS` queued for the slow sink.
+async fn slow_tenant(store: &Arc<dyn Store>) {
+    let sys = store.begin_system().await.unwrap();
+    let tenant = sys
+        .tenants()
+        .create(Tenant::new(
+            TenantId::generate(),
+            SLOW_TENANT.parse().unwrap(),
+            Utc::now(),
+        ))
+        .await
+        .unwrap();
+    sys.commit().await.unwrap();
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let realm = tx
+        .realms()
+        .create(Realm::new(
+            RealmId::generate(),
+            tenant.context(),
+            REALM.parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    for _ in 0..SLOW_EVENTS {
+        tx.outgoing_events()
+            .enqueue(outgoing(&realm, SLOW_SINK, Utc::now()))
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+}
+
 impl Fixture {
     async fn enqueue(&self, sink: &str, at: Timestamp) -> OutgoingEvent {
-        let event = Event::Login(LoginEvent::new(
-            EventId::generate(),
-            self.realm.context(),
-            EventKind::Login,
-            at,
-        ));
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let queued = tx
             .outgoing_events()
-            .enqueue(OutgoingEvent::new(
-                OutgoingEventId::generate(),
-                sink.parse::<ProviderId>().unwrap(),
-                event,
-                at,
-            ))
+            .enqueue(outgoing(&self.realm, sink, at))
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -198,4 +253,30 @@ async fn refused_events_and_events_for_unknown_sinks_are_given_up() {
     assert_eq!(counts(fixture.job.round().await.unwrap()), (0, 0, 2));
     assert_eq!(fixture.received().len(), 1);
     assert_eq!(fixture.queued().await, []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_sink_of_one_tenant_delays_no_other_tenants_events() {
+    let fixture = fixture(Answer::Accept, 3).await;
+    slow_tenant(&fixture.store).await;
+    let queued = fixture.enqueue(SINK, Utc::now()).await;
+
+    let started = tokio::time::Instant::now();
+    let job = fixture.job.clone();
+    let running = tokio::spawn(async move { job.round().await });
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(
+        fixture.received(),
+        [queued.event.id()],
+        "the other tenant's event waits for no slow delivery"
+    );
+
+    let round = running.await.unwrap().unwrap();
+    assert!(round.delivered < 1 + SLOW_EVENTS as u64, "{round:?}");
+    assert!(
+        started.elapsed() < SLOW_DELIVERY * 2,
+        "the slow tenant's share of the round ends with the time between two rounds, \
+         not with its queue: {:?}",
+        started.elapsed()
+    );
 }

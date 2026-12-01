@@ -4,9 +4,10 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
 
+use async_trait::async_trait;
 use chrono::{TimeDelta, Utc};
 use kc_email::testkit::{FAILURE, FailingSender, RecordingSender};
-use kc_email::{EmailErrorKind, SenderSource};
+use kc_email::{Email, EmailErrorKind, EmailResult, EmailSender, SenderSource};
 use kc_model::realm::{EventSettings, LoginEventStorage, SmtpEncryption, SmtpSettings};
 use kc_model::{
     EventKind, LoginEvent, OutgoingEmail, OutgoingEmailId, Realm, RealmId, Tenant, TenantId,
@@ -29,12 +30,43 @@ const HTML: &str = "<p>Hello, Jane.</p>";
 const SEND_FAILED: &str = "email_send_failed";
 const EMAIL_DETAIL: &str = "email";
 const BACKOFF_SECS: u64 = 60;
+/// Sorts before `TENANT`, so its e-mails are the first a round takes.
+const SLOW_TENANT: &str = "aaa";
+const SLOW_HOST: &str = "slow.example";
+/// How long the slow mail server keeps every e-mail: longer than the time between two rounds.
+const SLOW_DELIVERY: Duration = Duration::from_secs(40);
+const SLOW_EMAILS: usize = 9;
 
 struct Outbox {
     store: Arc<dyn Store>,
     tenant: Tenant,
     realm: Realm,
     job: OutboxJob,
+}
+
+/// Keeps the e-mails for `SLOW_HOST` for `SLOW_DELIVERY` each and records the others.
+struct SlowForOneHost {
+    others: RecordingSender,
+}
+
+struct Slow;
+
+#[async_trait]
+impl EmailSender for Slow {
+    async fn send(&self, _: &Email) -> EmailResult<()> {
+        tokio::time::sleep(SLOW_DELIVERY).await;
+        Ok(())
+    }
+}
+
+impl SenderSource for SlowForOneHost {
+    fn sender(&self, settings: &SmtpSettings) -> EmailResult<Arc<dyn EmailSender>> {
+        if settings.host == SLOW_HOST {
+            Ok(Arc::new(Slow))
+        } else {
+            self.others.sender(settings)
+        }
+    }
 }
 
 fn smtp_settings() -> SmtpSettings {
@@ -105,6 +137,58 @@ async fn outbox(senders: Arc<dyn SenderSource>, attempts: u32) -> Outbox {
         tenant,
         realm,
     }
+}
+
+/// A tenant sorting first whose realm sends through the slow mail server, with
+/// `SLOW_EMAILS` queued.
+async fn slow_tenant(store: &Arc<dyn Store>) {
+    let sys = store.begin_system().await.unwrap();
+    let tenant = sys
+        .tenants()
+        .create(Tenant::new(
+            TenantId::generate(),
+            SLOW_TENANT.parse().unwrap(),
+            Utc::now(),
+        ))
+        .await
+        .unwrap();
+    sys.commit().await.unwrap();
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let realm = Realm::new(
+        RealmId::generate(),
+        tenant.context(),
+        REALM.parse().unwrap(),
+    );
+    let realm = tx
+        .realms()
+        .create(Realm {
+            email: Some(SmtpSettings {
+                host: SLOW_HOST.to_owned(),
+                ..smtp_settings()
+            }),
+            ..realm
+        })
+        .await
+        .unwrap();
+    for _ in 0..SLOW_EMAILS {
+        tx.outgoing_emails()
+            .enqueue(queued(&realm, Utc::now()))
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+}
+
+fn queued(realm: &Realm, at: Timestamp) -> OutgoingEmail {
+    OutgoingEmail::new(
+        OutgoingEmailId::generate(),
+        realm.context(),
+        kc_model::Email::parse(TO).unwrap(),
+        SUBJECT,
+        TEXT,
+        HTML,
+        at,
+    )
 }
 
 impl Outbox {
@@ -252,4 +336,37 @@ async fn emails_of_realms_without_mail_settings_are_given_up() {
 
     assert_eq!(outbox.job.round().await.unwrap(), round(0, 0, 1));
     assert_eq!(recording.sent(), Vec::new());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_mail_server_of_one_tenant_delays_no_other_tenants_emails() {
+    let recording = RecordingSender::new();
+    let outbox = outbox(
+        Arc::new(SlowForOneHost {
+            others: recording.clone(),
+        }),
+        1,
+    )
+    .await;
+    slow_tenant(&outbox.store).await;
+    outbox.enqueue(Utc::now()).await;
+
+    let started = tokio::time::Instant::now();
+    let job = outbox.job.clone();
+    let running = tokio::spawn(async move { job.round().await });
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(
+        recording.sent().len(),
+        1,
+        "the other tenant's e-mail waits for no slow delivery"
+    );
+
+    let round = running.await.unwrap().unwrap();
+    assert!(round.sent < 1 + SLOW_EMAILS as u64, "{round:?}");
+    assert!(
+        started.elapsed() < SLOW_DELIVERY * 2,
+        "the slow tenant's share of the round ends with the time between two rounds, \
+         not with its queue: {:?}",
+        started.elapsed()
+    );
 }
