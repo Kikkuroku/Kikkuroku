@@ -2,6 +2,7 @@ mod ldap;
 mod mapper;
 mod membership;
 mod provider;
+mod source;
 
 pub use self::ldap::{LdapBind, LdapBindName, LdapConnection, LdapDn, LdapTransport, LdapUrl};
 pub use self::mapper::LdapMapper;

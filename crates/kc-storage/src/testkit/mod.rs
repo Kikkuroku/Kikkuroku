@@ -36,6 +36,7 @@ mod tenancy;
 mod theme_images;
 mod tokens;
 mod transactions;
+mod tree_moves;
 mod users;
 
 use std::fmt::Debug;
@@ -71,6 +72,7 @@ pub use self::tenancy::*;
 pub use self::theme_images::*;
 pub use self::tokens::*;
 pub use self::transactions::*;
+pub use self::tree_moves::*;
 pub use self::users::*;
 use crate::{ErrorKind, StorageError, StorageResult, Store, TenantTransaction};
 
@@ -101,6 +103,8 @@ macro_rules! conformance_tests {
             role_supervision,
             groups,
             group_ancestors,
+            concurrent_group_moves_close_no_cycle,
+            concurrent_component_moves_close_no_cycle,
             users,
             user_queries,
             memberships_in_bulk,

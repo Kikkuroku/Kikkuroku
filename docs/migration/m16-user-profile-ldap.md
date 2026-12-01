@@ -301,9 +301,19 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
 
 - **Permissions:** `view-realm` reads, `manage-realm` writes and checks, as in Keycloak. Writes to
   a provider whose `adminRoles` is (or becomes) `allowed`, and to its mappers, take a realm
-  admin, since they decide who gets admin roles; so do deleting it, which deletes the admins
-  it imported, and removing or unlinking its users. Hardcoded role and group mappers need roles and
+  admin, since they decide who gets admin roles; so do deleting one of its mappers and syncing
+  it, which take the roles the mapper granted away at once, deleting it, which deletes the
+  admins it imported, and removing or unlinking its users. Every handler that changes a provider
+  reads it through one guarded lookup (`find_to_change`). Hardcoded role and group mappers need roles and
   groups the acting admin may hand out, as identity provider mappers do.
+- **Pointing a provider elsewhere** (not guarded in Keycloak) takes a realm admin whatever
+  `adminRoles` says: other URLs, another transport, other trusted certificates, another vendor,
+  or anything of `users` (base, scope, object classes, filter, username, RDN and UUID
+  attributes). The directory decides the passwords of the users already imported from it, so
+  whoever chooses the directory, or the entry a stored id finds there, signs in as them
+  (`LdapFederation::same_source`, as `IdentityProviderConfig::same_source` for identity
+  providers). `manage-realm` still creates providers and changes everything else: the bind,
+  timeouts, paging, pool, priority, edit mode and sync periods.
 - **Secrets:** the bind password is write-only; an update or a check without one keeps the
   stored password only while the bind name, the URLs, the transport and the trusted
   certificates stay the same, and needs a new one otherwise, so a stored password goes to no
@@ -318,10 +328,27 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
 - **Users' grants:** granting a role or a group to a writable provider's user, or revoking it,
   goes to the directory first where a membership mapper translates it back (see Membership
   translation); a refusal is a 400, an unreachable directory a 502.
+- **Directory failures** on the user routes (profile, password, deletion, grants) are answered
+  with fixed texts ("the user's directory refused the change", "the user's directory cannot be
+  reached"); what the directory or the adapter said, which names the servers, the bind and
+  entries, goes to the log as a warning. Those routes need user rights only, not the
+  `view-realm` that reads a provider's settings. Checks and syncs, which take `manage-realm`,
+  still answer the provider's text.
 - **Events:** admin events record providers and mappers as `COMPONENT` resources under
-  `user-federation/{id}` and `user-federation/{id}/mappers/{id}`.
+  `user-federation/{id}` and `user-federation/{id}/mappers/{id}`, and syncs, removals and
+  unlinks as `ACTION`s at `user-federation/{id}/syncs`, `/users` and `/unlinks`. The action is
+  recorded with the request's own transaction, before the work, so a run that fails half way
+  is on record too.
 - **Removing and unlinking** go a page of users per transaction after the request's own one
-  closed; for a provider that may grant admin roles they take a realm admin.
+  closed. They take a realm admin for every provider (Keycloak: `manage-realm`), and so does
+  deleting a provider that has imported users: these delete or detach users in bulk without
+  `manage-users` and without the per-user check that no admin manages users holding admin roles
+  they lack, and an imported user may hold any role granted in the realm. A provider nobody
+  was imported from is still deleted with `manage-realm`. A full sync stays with
+  `manage-realm` (for providers that grant no admin roles): it deletes only the copies of
+  users the directory no longer lists, which the scheduled sync an admin with `manage-realm`
+  may configure does as well, and which users it lists is fixed by settings only realm admins
+  change.
 
 ## Sync
 
