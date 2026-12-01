@@ -180,7 +180,7 @@ addressed tenant's facts through a port (`kc_core::AuthorizationFacts`) and the 
 
 | Role of `realm-management` | Grants |
 |---------------------------|--------|
-| `view-realm` / `manage-realm` | realm settings (except events), realm roles, client scopes with their mappers and scope mappings, keys, flows, flow bindings, required actions |
+| `view-realm` / `manage-realm` | realm settings (except events), realm roles, client scopes with their mappers and scope mappings, listing keys (changing them: `realm-admin`), flows, flow bindings, required actions |
 | `view-clients` / `manage-clients` | clients, client roles, secrets, the clients' mappers and scope mappings |
 | `view-users` / `manage-users` | users, groups, memberships (`ManageMembership`), role mappings (`MapRoles`), passwords, credentials, login failures, sessions, consents |
 | `view-events` / `manage-events` | admin events; event settings (so `manage-realm` cannot switch off auditing) |
@@ -336,6 +336,10 @@ than they hold (`kc_admin_api` module `escalation`, checked after authorization)
   condition: 403 `error-admin-role-not-held` otherwise. So a `manage-users` admin no longer
   resets the password of an organization admin or of a delegated client admin, nor joins the
   group a permission is for. Joining an organization a policy names is not guarded this way.
+- Generating, importing, rotating, changing and deleting realm keys needs `realm-admin`
+  (`AdminAction::Administer`): the admin API trusts every token the realm's keys verify, so
+  whoever adds a key whose private part they know signs tokens for any administrator.
+  `view-realm` still lists the keys. Keycloak leaves keys to `manage-realm`.
 
 Keycloak lets admins map only admin roles they hold (and with FGAP v2 only realm admins map
 admin roles) and guards impersonation the same way, but lets `manage-users` reset any user's
