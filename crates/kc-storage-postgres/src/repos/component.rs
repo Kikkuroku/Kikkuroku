@@ -1,18 +1,19 @@
 use async_trait::async_trait;
 use kc_model::{Component, ComponentConfig, ComponentId, EntityKind, RealmContext};
 use kc_storage::{
-    ComponentParent, ComponentQuery, ComponentRepository, StorageError, StorageResult,
+    ComponentParent, ComponentQuery, ComponentRepository, GuardKey, StorageError, StorageResult,
 };
 use sea_query::{Expr, ExprTrait, Order};
 use sqlx::postgres::PgRow;
 
+use super::tree::closes_cycle;
 use crate::error::OpResult;
 use crate::rows::{ensure, id, json, optional_id, touched, uuid, value};
 use crate::schema::Components;
 use crate::sealing::{JsonColumn, SecretColumn};
 use crate::sql::{
-    Fields, Run, by_id, byte_order, closes_cycle, col, equals_optional, insert, json as to_json,
-    scope_fields, scoped, select, update,
+    Fields, Run, by_id, byte_order, col, equals_optional, insert, json as to_json, scope_fields,
+    scoped, select, update,
 };
 use crate::tx::PgTenantTransaction;
 use crate::vocabulary::message;
@@ -131,6 +132,7 @@ impl ComponentRepository for PgTenantTransaction {
             let creates_cycle = closes_cycle::<Components>(
                 &mut *conn,
                 scope,
+                GuardKey::ComponentTree(component.realm_id),
                 component.parent_id.map(uuid),
                 uuid(component.id),
             )

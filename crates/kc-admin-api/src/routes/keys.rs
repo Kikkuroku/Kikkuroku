@@ -13,7 +13,7 @@ use crate::extract::{Body, Ids};
 use crate::representation::{
     KeyChange, KeyImport, KeyRepresentation, KeyRotation, NewKey, unusable,
 };
-use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
+use crate::request::{AdminRequest, AdministerRealm, Change, ViewRealm};
 use crate::violation::Refusal;
 use crate::vocabulary::separator::LIST;
 use crate::vocabulary::{capture, segment, tag};
@@ -81,7 +81,7 @@ async fn list(
 }
 
 async fn create(
-    request: AdminRequest<ManageRealm>,
+    request: AdminRequest<AdministerRealm>,
     Body(body): Body<NewKey>,
 ) -> Result<(StatusCode, Json<KeyRepresentation>), AdminError> {
     let generated = new_key(request.context(), body.algorithm, request.now).await?;
@@ -91,7 +91,7 @@ async fn create(
 /// Refused when the material does not parse, does not fit the algorithm, or comes with the
 /// certificate of another key.
 async fn import(
-    request: AdminRequest<ManageRealm>,
+    request: AdminRequest<AdministerRealm>,
     Body(body): Body<KeyImport>,
 ) -> Result<(StatusCode, Json<KeyRepresentation>), AdminError> {
     let material = body.material.decoded()?;
@@ -106,7 +106,7 @@ async fn import(
 
 /// Stores `key` with `status`, at `priority` or above every key of its algorithm.
 async fn added(
-    request: AdminRequest<ManageRealm>,
+    request: AdminRequest<AdministerRealm>,
     key: RealmKey,
     priority: Option<i32>,
     status: KeyStatus,
@@ -126,7 +126,7 @@ async fn added(
 /// A new key above every key of the algorithm; the algorithm's other active keys become
 /// passive and keep verifying what they signed, or decrypting what was encrypted for them.
 async fn rotate(
-    request: AdminRequest<ManageRealm>,
+    request: AdminRequest<AdministerRealm>,
     Body(body): Body<KeyRotation>,
 ) -> Result<(StatusCode, Json<KeyRepresentation>), AdminError> {
     let existing = request.tx.keys().list(request.context()).await?;
@@ -154,7 +154,7 @@ async fn rotate(
 
 /// Refused when an algorithm would be left without an active key.
 async fn change(
-    request: AdminRequest<ManageRealm>,
+    request: AdminRequest<AdministerRealm>,
     Ids(path): Ids<KeyPath>,
     Body(body): Body<KeyChange>,
 ) -> Result<Json<KeyRepresentation>, AdminError> {
@@ -184,7 +184,7 @@ async fn change(
 
 /// Refused when an algorithm would be left without an active key.
 async fn remove(
-    request: AdminRequest<ManageRealm>,
+    request: AdminRequest<AdministerRealm>,
     Ids(path): Ids<KeyPath>,
 ) -> Result<StatusCode, AdminError> {
     let existing = request.tx.keys().list(request.context()).await?;

@@ -12,7 +12,7 @@ use crate::common::{Harness, REALM, TENANT, admin_path};
 const FEDERATION: &str = "/user-federation";
 const UNREACHABLE: &str = "unreachable";
 
-fn provider(name: &str, vendor: &str) -> Value {
+pub(crate) fn provider(name: &str, vendor: &str) -> Value {
     json!({
         "name": name,
         "vendor": vendor,
@@ -30,7 +30,7 @@ fn provider(name: &str, vendor: &str) -> Value {
     })
 }
 
-async fn harness() -> Harness {
+pub(crate) async fn harness() -> Harness {
     Harness::configured(|state| {
         state.with_federations(Federations::default().with(
             component::LDAP,
@@ -40,7 +40,7 @@ async fn harness() -> Harness {
     .await
 }
 
-fn path(rest: &str) -> String {
+pub(crate) fn path(rest: &str) -> String {
     admin_path(&[FEDERATION, rest].concat())
 }
 

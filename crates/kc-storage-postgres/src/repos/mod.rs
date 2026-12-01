@@ -31,6 +31,7 @@ mod server_policy;
 mod session;
 mod tenant;
 mod theme_image;
+mod tree;
 mod user;
 
 use crate::sealing::SecretColumn;

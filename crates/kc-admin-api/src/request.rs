@@ -144,11 +144,6 @@ permissions! {
     ViewRealms => [AdminAction::View(AdminArea::Realms)];
     ManageRealms => [AdminAction::Manage(AdminArea::Realms)];
     AdministerRealm => [AdminAction::Administer];
-    TransferRealm => [
-        AdminAction::Manage(AdminArea::Realm),
-        AdminAction::Manage(AdminArea::Clients),
-        AdminAction::Manage(AdminArea::Users)
-    ];
     ViewOrganizations => [AdminAction::View(AdminArea::Organizations)];
     EvaluateAdminPermissions => [
         AdminAction::View(AdminArea::Realm),
@@ -347,7 +342,7 @@ pub(crate) async fn allowed(
     future::try_join_all(
         targets
             .iter()
-            .map(|target| escalation::check(tx, actor, actions, target)),
+            .map(|target| escalation::check(tx, actor, actions, target, now)),
     )
     .await?;
     Ok(Authority::of(actor, actions, targets))

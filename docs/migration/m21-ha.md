@@ -362,6 +362,12 @@ that dynamic registration may create. Here operators cap what a whole tenant hol
   retryable conflict (409 in the admin API, 503 with `Retry-After` in registrations) instead of
   passing the quota, and its retry counts what the first created. Kinds without a quota are not
   guarded. Lowering a quota below what a tenant holds deletes nothing; it refuses new creations.
+- **Moves in turn:** giving a group or a component another parent guards the realm's tree the
+  same way (`GuardKey::GroupTree`, `GuardKey::ComponentTree`), on every instance: of two
+  concurrent moves in one realm the second fails with a retryable conflict (409 in the admin
+  API) instead of closing a parent cycle with the first. PostgreSQL checks the cycle in the
+  mover's snapshot, which alone does not see the other move. Renames, moves to the top level and
+  creations are not guarded.
 
 ## Upgrades without downtime
 

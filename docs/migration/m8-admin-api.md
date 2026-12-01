@@ -62,7 +62,7 @@ tenant routes.
 | `GET /users/{id}/sessions`, `GET /users/{id}/offline-sessions/{client}` | `GET /users/{id}/sessions`: online and offline sessions (`kind`) with the sorted `clientId`s taking part |
 | `GET /clients/{id}/user-sessions`, `GET /clients/{id}/offline-sessions`, the console's session list | `GET /sessions` (`user`, `client` by id, `kind`): the realm's live sessions, oldest first, by cursor, each with its `userId`; needs `view-users` |
 | `POST /users/{id}/logout` | `DELETE /users/{id}/sessions` ends the online sessions; `?scope=all` also the offline ones and sets the user's `revokedBefore` to now, so every token issued to the user so far is rejected. Clients using back-channel logout get logout tokens after the commit; a client that cannot be told is logged |
-| `DELETE /sessions/{session}` (`isOffline`) | same, for online and offline sessions alike |
+| `DELETE /sessions/{session}` (`isOffline`) | same, for online and offline sessions alike; the session's user must be one the actor may manage (403 `error-superior`), as for `DELETE /users/{id}/sessions` |
 | `GET /users/{id}/consents`, `DELETE /users/{id}/consents/{clientId}` | same, the client by internal id; revoking a consent also ends the client's part of the user's offline sessions and offline sessions left without clients, as Keycloak revokes the offline tokens |
 | `POST /logout-all`, `POST /push-revocation` | `revokedBefore` of `/settings/tokens` (the realm) or of a client. The realm's, like a user's, also ends single sign-on: a browser whose session was last authenticated before it signs in again. The sessions stay listed until they expire; Keycloak's `logout-all` deletes them |
 | `GET /keys` (`KeysMetadataRepresentation`: active `kid`s by algorithm, keys with provider, `publicKey`, `certificate`) | `GET /keys`: `id`, `kid`, `algorithm` (a JWS algorithm, or `RSA-OAEP` for encryption keys), `status` (`active` signs and verifies, `passive` only verifies, `disabled` neither; an encryption key is encrypted for and decrypts while active, only decrypts while passive), `priority`, `createdAt` and the public part as a JWK (`use: enc` for encryption keys); never private material |
@@ -180,7 +180,7 @@ addressed tenant's facts through a port (`kc_core::AuthorizationFacts`) and the 
 
 | Role of `realm-management` | Grants |
 |---------------------------|--------|
-| `view-realm` / `manage-realm` | realm settings (except events), realm roles, client scopes with their mappers and scope mappings, keys, flows, flow bindings, required actions |
+| `view-realm` / `manage-realm` | realm settings (except events), realm roles, client scopes with their mappers and scope mappings, listing keys (changing them: `realm-admin`), flows, flow bindings, required actions |
 | `view-clients` / `manage-clients` | clients, client roles, secrets, the clients' mappers and scope mappings |
 | `view-users` / `manage-users` | users, groups, memberships (`ManageMembership`), role mappings (`MapRoles`), passwords, credentials, login failures, sessions, consents |
 | `view-events` / `manage-events` | admin events; event settings (so `manage-realm` cannot switch off auditing) |
@@ -321,6 +321,32 @@ than they hold (`kc_admin_api` module `escalation`, checked after authorization)
   managing them: both need their admin roles as well.
 - Deleting a group takes the roles of its whole subtree from the members: admin roles among
   them need their holders, as for leaving the groups.
+- Power that comes from no `realm-management` role is guarded alike (module `delegation`).
+  Managing a user who administers an organization as its member needs the same on that
+  organization: `manage-organizations` (`view-organizations` for a `view` admin), or the same
+  administration of that organization. Managing a user to whom a granting fine-grained
+  permission applies needs the role the permission amounts to (`manage-clients` for client
+  permissions, `manage-users` for user, group and role permissions, `manage-organizations` for
+  organization permissions; the `view-` role when it only views), or being someone the
+  permission applies to as well: 403 `error-superior` otherwise. The permission is judged for
+  the user as stored, without a client and through each client its policies name, with the
+  client scopes they name; policies over token claims and time windows are judged at the
+  request. Roles and groups the policies of such a permission name (through aggregates too,
+  subgroups of a `subtree` group included) are handed out and taken away under the same
+  condition: 403 `error-admin-role-not-held` otherwise. So a `manage-users` admin no longer
+  resets the password of an organization admin or of a delegated client admin, nor joins the
+  group a permission is for. Joining an organization a policy names is not guarded this way.
+- Exporting a realm (`GET .../document`, `GET .../document/users`) needs `realm-admin`, with
+  or without secrets: the document shows every area, identity providers, organizations,
+  admin permissions and installed modules included.
+- Adding a role to a composite, or taking it out, is a grant to every holder of the
+  composite: besides the admin roles it needs the role supervised when fine-grained
+  permissions authorized the request, and `realm-admin` when the composite is the realm's
+  default role or a role of `realm-management` (403 `error-realm-admin-only`).
+- Generating, importing, rotating, changing and deleting realm keys needs `realm-admin`
+  (`AdminAction::Administer`): the admin API trusts every token the realm's keys verify, so
+  whoever adds a key whose private part they know signs tokens for any administrator.
+  `view-realm` still lists the keys. Keycloak leaves keys to `manage-realm`.
 
 Keycloak lets admins map only admin roles they hold (and with FGAP v2 only realm admins map
 admin roles) and guards impersonation the same way, but lets `manage-users` reset any user's

@@ -24,7 +24,7 @@ mod webauthn;
 use std::future::Future;
 
 use kc_model::validation::Validated;
-use kc_model::{Realm, RealmContext};
+use kc_model::{Realm, RealmContext, Timestamp};
 use kc_storage::TenantTransaction;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -81,14 +81,15 @@ pub trait SettingsGroup: Serialize + DeserializeOwned + Send + 'static {
     fn apply(self, realm: Realm) -> Validated<Realm>;
 
     /// Refuses references to entities the realm does not hold, as field errors, and what
-    /// `actor` may not set; most groups refer to nothing.
+    /// `actor` may not set at `now`; most groups refer to nothing.
     fn verify(
         &self,
         tx: &dyn TenantTransaction,
         realm: RealmContext,
         actor: &AdminActor,
+        now: Timestamp,
     ) -> impl Future<Output = Result<(), AdminError>> + Send {
-        let _ = (tx, realm, actor);
+        let _ = (tx, realm, actor, now);
         std::future::ready(Ok(()))
     }
 

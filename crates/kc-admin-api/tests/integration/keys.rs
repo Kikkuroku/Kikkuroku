@@ -285,3 +285,38 @@ async fn unusable_key_material_is_refused() {
         .await;
     assert_eq!(forbidden.status, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn only_realm_admins_add_change_or_remove_keys() {
+    let harness = Harness::new().await;
+    let manager = harness
+        .token(TENANT, REALM, &[management::role::MANAGE_REALM])
+        .await;
+    let listed = harness.get(&admin_path("/keys"), &manager).await;
+    assert_eq!(listed.status, StatusCode::OK);
+    let key = admin_path(&format!("/keys/{}", listed.body[0]["id"].as_str().unwrap()));
+    let (pem, certificate, _) = made_elsewhere();
+    let import = json!({
+        "algorithm": "ES256",
+        "material": {"privateKey": {"pem": pem, "certificate": certificate}},
+    });
+    let algorithm = json!({"algorithm": "ES256"});
+    let change = json!({"status": "passive", "priority": 1});
+    assert_eq!(
+        [
+            harness
+                .post(&admin_path("/keys/imports"), &manager, import)
+                .await,
+            harness
+                .post(&admin_path("/keys"), &manager, algorithm.clone())
+                .await,
+            harness
+                .post(&admin_path("/keys/rotations"), &manager, algorithm)
+                .await,
+            harness.put(&key, &manager, change).await,
+            harness.delete(&key, &manager).await,
+        ]
+        .map(|answer| answer.status),
+        [StatusCode::FORBIDDEN; 5]
+    );
+}

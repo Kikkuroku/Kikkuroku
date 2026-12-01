@@ -701,3 +701,29 @@ async fn saml_clients_travel_in_documents() {
     assert_eq!(client["saml"], saml);
     assert!(client.get("oidc").is_none());
 }
+
+#[tokio::test]
+async fn only_realm_admins_export_the_realm() {
+    use crate::common::{REALM, admin_path};
+
+    let harness = Harness::new().await;
+    let manager = harness
+        .token(
+            TENANT,
+            REALM,
+            &[
+                management::role::MANAGE_REALM,
+                management::role::MANAGE_CLIENTS,
+                management::role::MANAGE_USERS,
+            ],
+        )
+        .await;
+    for exported in ["/document", "/document/users"] {
+        let refused = harness.get(&admin_path(exported), &manager).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{exported}");
+        let allowed = harness
+            .get(&admin_path(exported), &harness.admin().await)
+            .await;
+        assert_eq!(allowed.status, StatusCode::OK, "{exported}");
+    }
+}

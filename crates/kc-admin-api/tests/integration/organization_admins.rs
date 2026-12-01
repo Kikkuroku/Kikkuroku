@@ -484,3 +484,30 @@ async fn organization_admins_delete_no_members_who_outrank_them() {
         "the member stays"
     );
 }
+
+#[tokio::test]
+async fn organization_admins_delete_no_members_administering_other_organizations() {
+    let c = Customers::new().await;
+    for (organization, options) in [(&c.acme, "?membershipType=managed"), (&c.globex, "")] {
+        let joined = c
+            .harness
+            .put(
+                &at(organization, &format!("/members/{}{options}", c.bob)),
+                &c.admin,
+                Value::Null,
+            )
+            .await;
+        assert_eq!(joined.status, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(
+        c.appoint(&c.admin, &c.globex, &c.bob, "manage").await,
+        StatusCode::OK
+    );
+    let alice = c.acme_manager().await;
+    let refused = c
+        .harness
+        .delete(&at(&c.acme, &format!("/members/{}", c.bob)), &alice)
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    assert_eq!(refused.body["code"], "error-superior");
+}

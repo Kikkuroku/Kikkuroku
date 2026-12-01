@@ -10,7 +10,7 @@ use crate::representation::UserFederationRepresentation;
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
 use crate::version::{Precondition, Versioned};
 
-use super::lookup::{find, ldap, may_change};
+use super::lookup::{find, find_to_change, has_users, ldap, may_change, may_repoint};
 use super::{ProviderPath, mapper_path, provider_path};
 
 /// Sorted by name.
@@ -99,10 +99,11 @@ pub(super) async fn update(
     precondition: Precondition,
     Body(body): Body<UserFederationRepresentation>,
 ) -> Result<Versioned<UserFederationRepresentation>, AdminError> {
-    let existing = find(&request, path.federation_provider).await?;
+    let existing = find_to_change(&request, path.federation_provider).await?;
     precondition.check(&representation(&existing)?)?;
     let settings = body.settings(ldap(&existing))?;
-    may_change(&request, &[ldap(&existing), Some(&settings)])?;
+    may_change(&request, &[Some(&settings)])?;
+    may_repoint(&request, ldap(&existing), &settings)?;
     let updated = request
         .tx
         .components()
@@ -123,8 +124,10 @@ pub(super) async fn remove(
     request: AdminRequest<ManageRealm>,
     Ids(path): Ids<ProviderPath>,
 ) -> Result<StatusCode, AdminError> {
-    let existing = find(&request, path.federation_provider).await?;
-    may_change(&request, &[ldap(&existing)])?;
+    let existing = find_to_change(&request, path.federation_provider).await?;
+    if has_users(&request, &existing).await? {
+        request.only_realm_admins()?;
+    }
     request
         .tx
         .components()

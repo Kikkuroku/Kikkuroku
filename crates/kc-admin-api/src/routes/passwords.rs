@@ -202,14 +202,16 @@ async fn provider_password(
         .write_password(request.tx.as_ref(), &request.realm, user, password)
         .await
         .map_err(|err| match err.kind() {
-            FederationErrorKind::Refused => AdminError::validation(vec![Refused::new(
-                field::PASSWORD,
-                Invalid::Malformed {
-                    reason: err.to_string(),
-                },
-            )]),
-            FederationErrorKind::Storage => AdminError::internal(),
-            _ => AdminError::bad_gateway(err.to_string()),
+            FederationErrorKind::Refused => {
+                tracing::warn!(error = %err, "user federation provider refused a password");
+                AdminError::validation(vec![Refused::new(
+                    field::PASSWORD,
+                    Invalid::Malformed {
+                        reason: users::federation_detail::REFUSED.to_owned(),
+                    },
+                )])
+            }
+            _ => users::federation_error(&err),
         })
 }
 
