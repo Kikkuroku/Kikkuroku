@@ -89,6 +89,12 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   an element. Before, a SAML message of a few kilobytes, which anyone may send, could make
   the parser hold gigabytes: every element declaring a namespace kept a copy of its whole
   scope ([m19](docs/migration/m19-saml.md)).
+- **SAML brokering and clients are stricter:** an encrypted assertion offers at most four
+  keys and, where the response must be signed, nothing is decrypted before its signature
+  holds; a provider's logout request is taken once and for five minutes; a client's binding
+  and consumer URL are one registered pair; a provider's sign-on and logout URLs may not
+  use a script scheme; and the return from a brokered login keeps the identity cookie
+  ([m19](docs/migration/m19-saml.md)).
 
 ## 0.1.0 - 2026-11-16
 
