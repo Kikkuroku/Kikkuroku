@@ -121,6 +121,10 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   imported user. Syncs, removals and unlinks are admin events, and the user routes no longer
   answer the directory's own error texts
   ([m16](docs/migration/m16-user-profile-ldap.md)).
+- **An invitation registers the invited address only:** registration started from an
+  invitation refuses any other e-mail address and creates no account. Before, whoever held
+  an invitation link could register with an address of their choice and join the
+  organization with it ([m15](docs/migration/m15-organizations.md)).
 
 ## 0.1.0 - 2026-11-16
 
