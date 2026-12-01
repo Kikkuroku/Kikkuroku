@@ -121,6 +121,11 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   imported user. Syncs, removals and unlinks are admin events, and the user routes no longer
   answer the directory's own error texts
   ([m16](docs/migration/m16-user-profile-ldap.md)).
+- **Extensions cannot steer the proxy in front:** answers of component routes drop the
+  `x-` headers that reverse proxies act on (`x-accel-`, `x-sendfile`, `x-lighttpd-`,
+  `x-litespeed-`, `x-reproxy-`, `x-forwarded-`). Before, an extension could make the proxy
+  serve an internal location or file under the server's origin
+  ([m24](docs/migration/m24-wasm-extensions.md)).
 
 ## 0.1.0 - 2026-11-16
 
