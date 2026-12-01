@@ -121,6 +121,12 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   imported user. Syncs, removals and unlinks are admin events, and the user routes no longer
   answer the directory's own error texts
   ([m16](docs/migration/m16-user-profile-ldap.md)).
+- **Authorization policies are bounded and judge their own claims:** an aggregate policy
+  nests at most 8 levels and decides at most 1024 policies, and a claim policy reads a
+  token's claims only when the token was issued to the resource server itself. Before, a
+  nested aggregate could overflow the stack of every permission request, and a client
+  could satisfy another resource server's claim policy with claims from its own mappers
+  ([m20](docs/migration/m20-authorization.md)).
 - **An invitation registers the invited address only:** registration started from an
   invitation refuses any other e-mail address and creates no account. Before, whoever held
   an invitation link could register with an address of their choice and join the

@@ -8,18 +8,17 @@ use kc_model::authz::{
     AdminPermission, Grant, GroupTargets, Policy, PolicyRule, RoleRequirement, ScopeRequirement,
     Targets,
 };
-use kc_model::validation::{FieldPath, Refused, Validated, all, both, within};
+use kc_model::validation::{FieldPath, Validated, all, both, within};
 
 use super::entities::Context;
 use super::ids;
 use super::leftovers::Leftovers;
 use super::written::Written;
-use crate::representation::{AdminPermissionRepresentation, PolicyRepresentation};
+use crate::representation::{AdminPermissionRepresentation, PolicyRepresentation, compile_refusal};
 use crate::transfer::document::{
     GrantDocument, GroupTargetsDocument, PermissionDocument, PolicyDocument, RuleDocument,
 };
 use crate::transfer::snapshot::Snapshot;
-use crate::violation::Refusal;
 use crate::vocabulary::authz as rule_member;
 use crate::vocabulary::document as member;
 
@@ -245,7 +244,8 @@ impl Context<'_> {
     }
 }
 
-/// Fails unless the realm's policies after the import compile: no aggregate contains itself.
+/// Fails unless the realm's policies after the import compile: no aggregate contains itself or
+/// exceeds the limits of nesting and size.
 pub(super) fn acyclic(
     imported: &[Written<Policy>],
     snapshot: &Snapshot,
@@ -263,9 +263,9 @@ pub(super) fn acyclic(
         .chain(imported.iter().map(|written| written.complete.clone()))
         .collect();
     match Policies::compile(&after) {
-        Err(error) if error.kind() == CompileErrorKind::Cycle => Err(vec![Refused::new(
+        Err(error) if error.kind() != CompileErrorKind::Unknown => Err(vec![compile_refusal(
             FieldPath::member(member::POLICIES),
-            Refusal::PolicyCycle,
+            &error,
         )]),
         Ok(_) | Err(_) => Ok(()),
     }
