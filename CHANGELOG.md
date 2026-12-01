@@ -121,6 +121,10 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   imported user. Syncs, removals and unlinks are admin events, and the user routes no longer
   answer the directory's own error texts
   ([m16](docs/migration/m16-user-profile-ldap.md)).
+- **A tenant's domain serves that tenant only:** the `/t/{tenant}` routes answer 404 on a
+  host that is another tenant's domain. Before, one tenant's pages and endpoints could be
+  reached under the origin of another tenant's domain
+  ([m4](docs/migration/m4-server.md)).
 
 ## 0.1.0 - 2026-11-16
 
