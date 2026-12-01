@@ -22,4 +22,5 @@ mod login_actions;
 mod organization_login;
 mod password_change;
 mod session_limits;
+mod silent_login;
 mod step_up;

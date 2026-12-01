@@ -6,6 +6,7 @@ mod jwt_bearer;
 pub(crate) mod pipeline;
 mod refresh_token;
 mod rotation;
+mod set_up;
 mod token_exchange;
 mod uma_ticket;
 

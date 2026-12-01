@@ -369,7 +369,8 @@ fn organization(f: &Fixture, alias: &str, tier: &str) -> Organization {
 }
 
 #[tokio::test]
-async fn organization_attribute_condition_looks_at_the_logins_organization_else_the_users() {
+async fn organization_attribute_condition_looks_at_the_users_organizations_the_login_names_one_of()
+{
     let f = Fixture::new(|realm| Realm {
         organizations_enabled: true,
         ..realm
@@ -377,7 +378,8 @@ async fn organization_attribute_condition_looks_at_the_logins_organization_else_
     .await;
     let user = f.user(true).await;
     let tx = f.store.begin(f.tenant.context()).await.unwrap();
-    tx.organizations()
+    let acme = tx
+        .organizations()
         .create(organization(&f, ACME, GOLD))
         .await
         .unwrap();
@@ -427,6 +429,23 @@ async fn organization_attribute_condition_looks_at_the_logins_organization_else_
     );
     assert!(!matches(&f, &user, tier(GOLD, FALSE)).await);
     assert!(matches(&f, &user, tier(GOLD, TRUE)).await);
+    assert!(
+        !Box::pin(in_acme(GOLD)).await,
+        "the browser named Acme, which the user is no member of"
+    );
+    assert!(Box::pin(in_acme(SILVER)).await, "the user's own decide");
+
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    tx.organizations()
+        .add_member(
+            f.realm.context(),
+            acme.id,
+            user.id,
+            MembershipType::Unmanaged,
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
     assert!(Box::pin(in_acme(GOLD)).await, "the login is for Acme");
     assert!(!Box::pin(in_acme(SILVER)).await);
 }

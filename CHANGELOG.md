@@ -89,6 +89,13 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   an element. Before, a SAML message of a few kilobytes, which anyone may send, could make
   the parser hold gigabytes: every element declaring a namespace kept a copy of its whole
   scope ([m19](docs/migration/m19-saml.md)).
+- **Silent and back-channel logins skip nothing:** `prompt=none` runs the client's flow,
+  the user's due required actions and the scope questions, and answers
+  `interaction_required` or `access_denied` where it used to answer a code; CIBA and JWT
+  bearer grants refuse users whose account is not set up. A restarted login keeps no
+  secrets or session notes of the attempt before it, an action link's session cannot be
+  restarted or switched to another user, and conditions on organizations use the
+  organizations of the user once known.
 - **SAML brokering and clients are stricter:** an encrypted assertion offers at most four
   keys and, where the response must be signed, nothing is decrypted before its signature
   holds; a provider's logout request is taken once and for five minutes; a client's binding

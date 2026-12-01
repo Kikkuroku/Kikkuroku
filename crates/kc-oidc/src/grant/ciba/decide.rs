@@ -1,3 +1,4 @@
+use crate::grant::set_up::set_up;
 use kc_core::{client_session_expiry, user_session_expiry};
 use kc_model::{
     Client, ClientIdentifier, ClientSession, ConsentScreen, EventId, EventKind, LoginEvent, Realm,
@@ -140,7 +141,7 @@ async fn approve(
         .users()
         .get(context, record.user_id)
         .await?
-        .filter(|user| user.enabled)
+        .filter(|user| user.enabled && set_up(user))
         .ok_or(Reason::UserInactive)?;
     let scopes = GrantedScopes::grant(
         client,

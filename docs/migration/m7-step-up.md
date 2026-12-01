@@ -73,7 +73,12 @@ How Keycloak's level-of-authentication (LoA) model maps to typed values.
 - `prompt=none`: no session or re-authentication → `login_required`; step-up →
   `unmet_authentication_requirements` (Keycloak answers `login_required` once a page would be
   needed); a reused session below an essential level → `unmet_authentication_requirements`;
-  missing consent → `consent_required`.
+  missing consent → `consent_required`. The session alone is not enough: the client's browser
+  flow runs for the signed-in user without pages, so a step that denies answers
+  `access_denied` and one that would show a page `interaction_required`; a required action
+  that is pending for the user or that the realm triggers (as in Keycloak) answers
+  `interaction_required`; the organization and delegation scopes are settled as in a login
+  with pages. Clients renewing silently send such users through the normal login.
 
 ## Achieved level, `acr`, `amr`, `auth_time`
 

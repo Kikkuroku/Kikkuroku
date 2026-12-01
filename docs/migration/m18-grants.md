@@ -224,6 +224,7 @@ where noted.
 | `AuthenticationChannelProvider` SPI | `AuthenticationChannel` port (`kc-oidc`); `NoAuthenticationChannel` by default |
 | `HttpAuthenticationChannelProvider` (`httpAuthenticationChannelUri`) | `HttpAuthenticationChannel` (`kc-server`), configured by `[authentication_channel]` |
 | `CIBALoginUserResolver` (default: `login_hint` as username or e-mail) | `login_hint` only, as username or e-mail |
+| - | A user with required actions pending is not authenticated over the backchannel, which cannot run them: the request is refused like one for an unknown user, and an approval arriving after an action became pending starts no session. Actions the realm only triggers (`verify-email`, `verify-profile`) are not checked here. Impersonation by token exchange does not look at the target's pending actions |
 | `CibaGrantType` (`urn:openid:params:grant-type:ciba`) | `CibaGrant` in `TokenEndpoint::standard()` |
 | `CibaConfig` (realm attributes `cibaExpiresIn`, `cibaInterval`, `cibaBackchannelTokenDeliveryMode`) | `CibaPolicy` (`realm.oauth.ciba`, admin settings group `oauth`) |
 | client attributes `ciba.backchannel.token.delivery.mode`, `ciba.backchannel.client.notification.endpoint` | `OidcSettings::ciba` (`ClientCiba`: `delivery_mode`, `notification_endpoint`; admin `oidc.ciba`) |
