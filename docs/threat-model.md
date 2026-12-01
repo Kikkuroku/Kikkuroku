@@ -461,6 +461,10 @@ The analysis behind this entry found and fixed the following.
   `trust_email` says.
 - **Logout tokens** are not kept single-use; one replayed within its lifetime ends the user's
   newer sessions with the provider. With both `sid` and `sub`, `sub` is not compared.
+- **The logout `state`** a provider brings back (`…/logout-response`, or `RelayState`) is
+  signed and short-lived but bound to no browser and not single-use: it signs no browser out
+  (the identity cookie is left alone), yet any browser carrying it within its lifetime is
+  sent on to the `next` URL of the logout it came from, a registered post-logout redirect URI.
 - **Linking by e-mailed link:** the e-mail names the provider, not the identity at it, and
   opening it in another browser moves the login there after a generic confirmation; a user
   tricked into confirming links the attacker's identity to their own account.
