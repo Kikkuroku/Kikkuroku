@@ -312,6 +312,17 @@ and `start --import-realm` for the files in `data/import`, skipping realms that 
   imports and exports for the endpoints and the command line alike. Command line and startup
   imports record no admin events, as no admin acts.
 
+## Large documents
+
+The admin endpoints that import a realm document (`imports`, `realm-imports`) take at most
+10 000 entities besides users in one request (`ENTITIES_PER_IMPORT`): roles, client scopes,
+clients with their roles and authorization, groups at every depth, identity providers,
+organizations with their groups, policies, permissions, extensions and modules. A larger document
+is refused with `too many` at its largest list before anything is read from storage, on dry runs
+too, because planning runs on the request's task and its cost grows with the lists. Such a
+document is split, or imported with the command line, which has no such limit. Localization texts
+and tenant documents (operators only) are not counted.
+
 ## Many users
 
 One import takes at most 500 users (`USERS_PER_IMPORT`): plain passwords are hashed while
