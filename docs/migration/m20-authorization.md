@@ -34,6 +34,18 @@ aggregates, positive or negative logic) and three more:
 | Regex policy: `targetClaim`, `pattern`, `targetContextAttributes` | `claim`: the claim (a dotted path into nested objects) has a value the whole pattern matches; strings, numbers and booleans match as their text, an array when one of its elements matches. Context attributes are not matched |
 | JavaScript policies, deployed as JAR providers | Not ported |
 
+Keycloak nests aggregate policies without a limit. Here aggregates nest at most 8 deep
+(`AGGREGATE_DEPTH_LIMIT`; an aggregate of plain policies has depth one) and one aggregate
+decides at most 1024 policies (`AGGREGATE_SIZE_LIMIT`), itself included and each policy counted
+as often as it is reached through nested aggregates, because policies are compiled and decided
+by recursion on the request's worker: an unbounded chain would exhaust its stack and end the
+process for every tenant, and aggregates sharing members multiply the decisions of one
+evaluation. Writes over a limit are refused (`error-policy-too-deep`,
+`error-policy-too-large`), by the admin API, the resource server routes and imports alike.
+Policies stored before the limits that exceed them no longer compile: their owner's
+permissions deny (the `uma-ticket` grant answers a server error and logs the resource server)
+until the aggregates are flattened.
+
 The client scope and claim rules decide on what the request carries: its token's scopes and
 claims. The realm's policies decide admin permissions on stored facts and refuse these two
 rules; the organization rule works for both, the organizations being read from storage. Realm
@@ -122,7 +134,8 @@ replaced, so the entities its document leaves out are deleted (permissions, then
 resources and scopes), and a skipped one keeps its own. The server's entities keep their ids
 across imports, new ones get ids derived from the client and their name, so importing the same
 document again changes nothing. A change below the client reports the client as updated.
-Unknown names, aggregates containing themselves and permissions without policies are refused
+Unknown names, aggregates containing themselves or exceeding the limits of nesting and size,
+and permissions without policies are refused
 at their field (`clients[0].authorization.resources[0].scopes.fly`).
 
 ## Storage

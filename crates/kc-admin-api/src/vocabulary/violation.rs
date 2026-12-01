@@ -48,6 +48,8 @@ pub mod key {
     pub const OUTDATED: &str = "error-outdated";
     pub const NOT_AN_ENTITY_TAG: &str = "error-not-an-entity-tag";
     pub const POLICY_CYCLE: &str = "error-policy-cycle";
+    pub const POLICY_TOO_DEEP: &str = "error-policy-too-deep";
+    pub const POLICY_TOO_LARGE: &str = "error-policy-too-large";
     pub const POLICY_IN_USE: &str = "error-policy-in-use";
     pub const NOT_OPENID_CONNECT: &str = "error-not-openid-connect";
     pub const ADMIN_ROLE_NOT_HELD: &str = "error-admin-role-not-held";
@@ -121,6 +123,8 @@ pub mod template {
     pub const OUTDATED: &str = "the resource changed since it was read; read it again";
     pub const NOT_AN_ENTITY_TAG: &str = "expected * or quoted entity tags";
     pub const POLICY_CYCLE: &str = "an aggregate cannot contain itself";
+    pub const POLICY_TOO_DEEP: &str = "aggregates nest at most {0} deep";
+    pub const POLICY_TOO_LARGE: &str = "an aggregate decides at most {0} policies";
     pub const POLICY_IN_USE: &str = "an aggregate or a permission names the policy";
     pub const NOT_OPENID_CONNECT: &str = "only OpenID Connect clients act as resource servers";
     pub const ADMIN_ROLE_NOT_HELD: &str =

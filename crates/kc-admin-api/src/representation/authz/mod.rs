@@ -19,7 +19,7 @@ pub use self::evaluation::{
     EvaluatedPermissionRepresentation, EvaluatedPolicyRepresentation,
 };
 pub use self::permissions::AdminPermissionRepresentation;
-pub use self::refusals::aggregate_members;
+pub use self::refusals::{aggregate_members, compile_refusal};
 use self::refusals::{owner_refusal, rule_refusals};
 
 /// An authorization policy of the realm: who it permits, by one rule.
