@@ -121,6 +121,12 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   imported user. Syncs, removals and unlinks are admin events, and the user routes no longer
   answer the directory's own error texts
   ([m16](docs/migration/m16-user-profile-ldap.md)).
+- **Password policies and realm imports are bounded:** a password pattern has at most 512
+  characters and a compiled size of 256 KiB, a new password at most 1024 characters, the
+  history at most 24 entries, and a realm import at most 10 000 entities besides users.
+  Before, a realm's administrator could set a pattern or send an import that kept the
+  server busy for every password check or for minutes
+  ([m9](docs/migration/m9-export-import.md)).
 
 ## 0.1.0 - 2026-11-16
 
