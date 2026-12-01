@@ -13,7 +13,7 @@ use crate::routes::realm_route;
 use crate::version::{Precondition, Versioned};
 use crate::vocabulary::{capture, segment, tag};
 
-use super::lookup::{find, find_mapper, ldap, may_change};
+use super::lookup::{find, find_mapper, find_to_change};
 use super::{MapperPath, ProviderPath, mapper_path};
 
 pub(super) fn mapper_routes() -> Api {
@@ -113,8 +113,7 @@ async fn create_mapper(
     Ids(path): Ids<ProviderPath>,
     Body(body): Body<LdapMapperRepresentation>,
 ) -> Result<(StatusCode, Json<LdapMapperRepresentation>), AdminError> {
-    let provider = find(&request, path.federation_provider).await?;
-    may_change(&request, &[ldap(&provider)])?;
+    let provider = find_to_change(&request, path.federation_provider).await?;
     let mapper = body.component(ComponentId::generate(), request.context(), provider.id)?;
     grantable(&request, &body).await?;
     let created = request.tx.components().create(mapper).await?;
@@ -143,10 +142,9 @@ async fn update_mapper(
     precondition: Precondition,
     Body(body): Body<LdapMapperRepresentation>,
 ) -> Result<Versioned<LdapMapperRepresentation>, AdminError> {
-    let provider = find(&request, path.federation_provider).await?;
+    let provider = find_to_change(&request, path.federation_provider).await?;
     let existing = find_mapper(&request, &provider, mapper.federation_mapper).await?;
     precondition.check(&mapper_representation(&existing)?)?;
-    may_change(&request, &[ldap(&provider)])?;
     let changed = body.component(existing.id, request.context(), provider.id)?;
     grantable(&request, &body).await?;
     let updated = request.tx.components().update(changed).await?;
@@ -162,7 +160,7 @@ async fn remove_mapper(
     Ids(path): Ids<ProviderPath>,
     Ids(mapper): Ids<MapperPath>,
 ) -> Result<StatusCode, AdminError> {
-    let provider = find(&request, path.federation_provider).await?;
+    let provider = find_to_change(&request, path.federation_provider).await?;
     let existing = find_mapper(&request, &provider, mapper.federation_mapper).await?;
     request
         .tx
