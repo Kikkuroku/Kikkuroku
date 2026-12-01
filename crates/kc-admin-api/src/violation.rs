@@ -65,6 +65,11 @@ kc_model::violations! {
         NotAnEntityTag = NOT_AN_ENTITY_TAG,
         /// An aggregate policy containing itself, directly or through others.
         PolicyCycle = POLICY_CYCLE,
+        /// Aggregate policies nested deeper than the limit.
+        PolicyTooDeep { max: usize } = POLICY_TOO_DEEP,
+        /// An aggregate deciding more policies than the limit, each counted as often as it is
+        /// reached.
+        PolicyTooLarge { max: usize } = POLICY_TOO_LARGE,
         /// A policy an aggregate or a permission still names.
         PolicyInUse = POLICY_IN_USE,
         /// A SAML client made a resource server.

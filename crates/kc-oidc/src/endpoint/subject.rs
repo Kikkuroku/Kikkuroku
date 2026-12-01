@@ -8,8 +8,9 @@ use crate::organization::OrganizationSelection;
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::vocabulary::note;
 
-/// The scopes behind `active`: its client session's, with `openid` as `request` asks; for a
-/// token without a session, those `request` grants the client.
+/// The scopes behind `active`: those of its client session that its own `scope` claim
+/// carries, with `openid` as `request` asks; for a token without a session, those `request`
+/// grants the client.
 pub(super) async fn granted_scopes(
     ctx: &EndpointContext<'_>,
     active: &ActiveToken,
@@ -17,11 +18,13 @@ pub(super) async fn granted_scopes(
 ) -> OAuthResult<GrantedScopes> {
     let realm_scopes = realm_scopes(&ctx.for_client(&active.client)).await?;
     match &active.session {
-        Some((_, client_session)) => Ok(GrantedScopes::restore(
-            request.openid(),
-            &client_session.scopes,
-            realm_scopes,
-        )),
+        Some((_, client_session)) => {
+            let carried = ScopeRequest::parse(Some(&active.claims.scope));
+            Ok(
+                GrantedScopes::restore(request.openid(), &client_session.scopes, realm_scopes)
+                    .carried_by(&carried),
+            )
+        }
         None => GrantedScopes::grant(&active.client, realm_scopes, request),
     }
 }

@@ -420,8 +420,10 @@ therefore grant themselves fine-grained access. Bodies: a policy is `{"name", "d
 name must exist in the realm (400 at e.g. `rule.users.<id>`, `grant.users.targets.<id>`,
 `policies.<id>`), rules, accesses and policy lists must not be empty, time intervals must be
 ordered and in range (`error-reversed-interval`, `error-out-of-range`), an aggregate must not
-contain itself (`error-policy-cycle` at `rule.aggregate.policies`), and a policy still named
-cannot be deleted (409 `error-policy-in-use`). Reads answer an `ETag`, changes take `If-Match`;
+contain itself (`error-policy-cycle` at `rule.aggregate.policies`), aggregates nest at most 8
+deep and one aggregate decides at most 1024 policies, each counted as often as it is reached
+through nested aggregates (`error-policy-too-deep`, `error-policy-too-large` at the same
+field), and a policy still named cannot be deleted (409 `error-policy-in-use`). Reads answer an `ETag`, changes take `If-Match`;
 changes are `AuthorizationPolicy` and `AdminPermission` admin events.
 
 Policies and permissions are stored per realm (`PolicyRepository`, `AdminPermissionRepository`;

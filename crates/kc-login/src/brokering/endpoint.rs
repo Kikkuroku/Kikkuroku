@@ -8,7 +8,7 @@ use kc_oidc::Params;
 
 use crate::error::LoginResult;
 use crate::identity::sso_session;
-use crate::membership;
+use crate::membership::{self, Account};
 use crate::service::{Browser, Login, LoginService, Outcome, with_value};
 
 use super::{arrived, context, first_login_started, linking, provider};
@@ -74,7 +74,8 @@ impl LoginService {
             .await?
         {
             Arrival::SignedIn(user) => {
-                let joined = membership::join_through(browser, &provider, &user).await?;
+                let joined =
+                    membership::join_through(browser, &provider, &user, Account::Existing).await?;
                 let events = self
                     .joined(browser, &client.client_id, user.id, None, &joined)
                     .await?;

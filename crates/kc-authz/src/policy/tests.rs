@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{TimeZone, Utc};
 use kc_model::authz::{
-    ClaimMatch, GroupReach, Interval, Logic, PolicyRule, RoleRequirement, ScopeRequirement,
-    TimeWindow,
+    AGGREGATE_DEPTH_LIMIT, AGGREGATE_SIZE_LIMIT, ClaimMatch, GroupReach, Interval, Logic,
+    PolicyRule, RoleRequirement, ScopeRequirement, TimeWindow,
 };
 use kc_model::{
     ClientId, ClientScopeId, GroupId, NamePattern, OrganizationId, PolicyId, PolicyName,
@@ -13,6 +13,8 @@ use kc_model::{
 use super::*;
 
 const NAME: &str = "policy";
+/// How many aggregates a layer of nested aggregates has, each containing the layer below.
+const WIDTH: usize = 6;
 
 fn realm() -> RealmContext {
     TenantContext::new(TenantId::generate()).realm(RealmId::generate())
@@ -288,4 +290,94 @@ fn claims_match_the_whole_pattern() {
     assert!(permits(rule("address.country", "PL"), &asking));
     assert!(!permits(rule("address", ".*"), &asking));
     assert!(!permits(rule("missing", ".*"), &asking));
+}
+
+fn aggregate_of(
+    realm: RealmContext,
+    members: impl IntoIterator<Item = PolicyId>,
+) -> kc_model::authz::Policy {
+    definition(
+        realm,
+        PolicyRule::Aggregate {
+            policies: members.into_iter().collect(),
+            strategy: DecisionStrategy::Unanimous,
+        },
+    )
+}
+
+/// A leaf permitting `user` under `depth` aggregates, each containing the one before.
+fn chain(realm: RealmContext, user: UserId, depth: usize) -> Vec<kc_model::authz::Policy> {
+    let leaf = definition(realm, PolicyRule::Users(BTreeSet::from([user])));
+    let mut chain = vec![leaf];
+    for _ in 0..depth {
+        let outer = aggregate_of(realm, chain.last().map(|inner| inner.id));
+        chain.push(outer);
+    }
+    chain
+}
+
+#[test]
+fn aggregates_nest_up_to_the_depth_limit_in_any_order() {
+    let (realm, user) = (realm(), UserId::generate());
+    let asking = Identity::new(noon()).with_user(user);
+    let reversed = |chain: Vec<kc_model::authz::Policy>| chain.into_iter().rev().collect();
+
+    let allowed = chain(realm, user, AGGREGATE_DEPTH_LIMIT);
+    let outermost = allowed.last().unwrap().id;
+    for definitions in [allowed.clone(), reversed(allowed)] {
+        let policies = Policies::compile(&definitions).unwrap();
+        assert!(policies.get(outermost).unwrap().decide(&asking).permits());
+    }
+
+    let deeper = chain(realm, user, AGGREGATE_DEPTH_LIMIT + 1);
+    for definitions in [deeper.clone(), reversed(deeper)] {
+        let error = Policies::compile(&definitions).unwrap_err();
+        assert_eq!(error.kind(), CompileErrorKind::TooDeep);
+    }
+}
+
+#[test]
+fn a_chain_far_deeper_than_the_limit_is_refused_without_descending() {
+    let deep: Vec<_> = chain(realm(), UserId::generate(), 100_000)
+        .into_iter()
+        .rev()
+        .collect();
+    let error = Policies::compile(&deep).unwrap_err();
+    assert_eq!(error.kind(), CompileErrorKind::TooDeep);
+}
+
+#[test]
+fn aggregates_decide_no_more_policies_than_the_size_limit() {
+    let realm = realm();
+    let leaves = |count: usize| -> Vec<kc_model::authz::Policy> {
+        (0..count)
+            .map(|_| definition(realm, PolicyRule::Users(BTreeSet::new())))
+            .collect()
+    };
+    let over = |members: Vec<kc_model::authz::Policy>| {
+        let aggregate = aggregate_of(realm, members.iter().map(|member| member.id));
+        Policies::compile(&[members, vec![aggregate]].concat())
+    };
+    assert!(over(leaves(AGGREGATE_SIZE_LIMIT - 1)).is_ok());
+    assert_eq!(
+        over(leaves(AGGREGATE_SIZE_LIMIT)).unwrap_err().kind(),
+        CompileErrorKind::TooLarge
+    );
+
+    let layered = (0..4).fold(leaves(WIDTH), |below, _| {
+        let layer: Vec<_> = (0..WIDTH)
+            .map(|_| {
+                aggregate_of(
+                    realm,
+                    below.iter().rev().take(WIDTH).map(|member| member.id),
+                )
+            })
+            .collect();
+        [below, layer].concat()
+    });
+    assert_eq!(
+        Policies::compile(&layered).unwrap_err().kind(),
+        CompileErrorKind::TooLarge,
+        "shared members count as often as they are reached"
+    );
 }

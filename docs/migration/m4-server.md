@@ -44,6 +44,12 @@ domain. Operators set a tenant's domains through the tenant API (m8-admin-api.md
 
 A domain belongs to one tenant (storage refuses duplicates), and the server's own names (its
 public host and, in host mode, its domain and every name below it) cannot be a tenant's.
+A tenant's domain serves that tenant only: in path mode the `/t/{tenant}/...` routes answer
+`404` on a host that is the domain (canonical or alias, of an enabled tenant or not) of another
+tenant than the path names, so no tenant's pages, endpoints or cookies appear under another
+tenant's origin (M22). The owner of the host is looked up for requests to `/t/{tenant}/...` on
+any host but `http.public_url`'s; hosts that are no tenant's domain (an internal service name)
+keep serving every tenant by path.
 Keycloak has one frontend hostname per installation (`hostname`), with `hostname-strict`
 deciding whether other hosts are served; here every tenant chooses, and since a realm always has
 exactly one issuer, tokens work at every host of the tenant. TLS certificates and DNS for the

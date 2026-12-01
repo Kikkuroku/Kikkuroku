@@ -63,7 +63,7 @@ pub(crate) use self::authz::access_request;
 pub use self::authz::{
     AdminEvaluationRepresentation, AdminEvaluationRequest, AdminPermissionRepresentation,
     EvaluatedAccess, EvaluatedPermissionRepresentation, EvaluatedPolicyRepresentation,
-    PolicyRepresentation, aggregate_members,
+    PolicyRepresentation, aggregate_members, compile_refusal,
 };
 pub use self::caller::{
     AdministeredOrganizationRepresentation, CallerRepresentation, CallerStepUpRepresentation,

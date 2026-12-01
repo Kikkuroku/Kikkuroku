@@ -1,6 +1,7 @@
 //! The `uma-ticket` grant without tickets: a resource server's permissions for who asks,
 //! answered as a requesting party token, a decision or the granted permissions.
 
+mod claims;
 mod request;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,10 +16,10 @@ use kc_model::{
     Client, ClientIdentifier, ClientScopeId, ClientSession, GrantType, ResourceId, ResourceName,
     User, UserSession,
 };
-use serde_json::{Map, Value};
 
 use super::pipeline::{consented, granted_within, load_subject, mappers, realm_scopes};
 use super::{DecisionAnswer, Grant, GrantContext, TokenAnswer};
+use crate::claims::Claims;
 use crate::endpoint::{ActiveToken, EndpointContext, active};
 use crate::error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};
 use crate::issue::{Issuance, TokenResponse};
@@ -43,7 +44,6 @@ struct Asking {
     /// The client the identity's token was issued to.
     client: Client,
     scopes: BTreeSet<String>,
-    claims: Map<String, Value>,
     /// The token of a user, kept for the scopes of a requesting party token.
     token: Option<ActiveToken>,
 }
@@ -102,7 +102,7 @@ async fn decided(ctx: &GrantContext<'_>, params: &Params) -> OAuthResult<Decided
             tracing::warn!(server = %server.client_id, %error, "the resource server's policies do not compile");
             OAuthError::from(Reason::Internal)
         })?;
-    let identity = identity(ctx, &asking).await?;
+    let identity = identity(ctx, &server, &asking).await?;
     let granted = protection.evaluate(&identity, &requested).granted();
     if granted.is_empty() {
         return Err(Reason::RequestDenied.into());
@@ -177,10 +177,6 @@ async fn subject(ctx: &GrantContext<'_>, token: &str) -> OAuthResult<Asking> {
     if !holder && !subject.claims.aud.contains(ctx.client.client_id.as_str()) {
         return Err(Reason::SubjectTokenNotForClient.into());
     }
-    let claims = match serde_json::to_value(&subject.claims) {
-        Ok(Value::Object(claims)) => claims,
-        Ok(_) | Err(_) => Map::new(),
-    };
     Ok(Asking {
         user: subject.user.clone(),
         session: subject.session.as_ref().map(|(session, _)| session.clone()),
@@ -192,7 +188,6 @@ async fn subject(ctx: &GrantContext<'_>, token: &str) -> OAuthResult<Asking> {
             .filter(|scope| !scope.is_empty())
             .map(str::to_owned)
             .collect(),
-        claims,
         token: Some(subject),
     })
 }
@@ -222,14 +217,22 @@ async fn service_account(ctx: &GrantContext<'_>) -> OAuthResult<Asking> {
             .iter()
             .map(|scope| scope.name.to_string())
             .collect(),
-        claims: Map::new(),
         token: None,
     })
 }
 
-/// What policies know about `asking`: the stored facts, the token's client scopes and claims.
-async fn identity(ctx: &GrantContext<'_>, asking: &Asking) -> OAuthResult<Identity> {
+/// What the policies of `server` know about `asking`: the stored facts, the token's client
+/// scopes and the claims `server` reads for the token; a service account has no claims.
+async fn identity(
+    ctx: &GrantContext<'_>,
+    server: &Client,
+    asking: &Asking,
+) -> OAuthResult<Identity> {
     let realm = ctx.realm.context();
+    let claims = match &asking.token {
+        Some(token) => claims::policy_claims(ctx, server, token).await?,
+        None => Claims::new(),
+    };
     let scopes: Vec<ClientScopeId> = realm_scopes(ctx)
         .await?
         .into_iter()
@@ -245,7 +248,7 @@ async fn identity(ctx: &GrantContext<'_>, asking: &Asking) -> OAuthResult<Identi
         )
         .await?
         .with_scopes(scopes)
-        .with_claims(asking.claims.clone()))
+        .with_claims(claims))
 }
 
 /// `granted` as the token names it: the resource by id, and by name `with_names`; its scopes by
