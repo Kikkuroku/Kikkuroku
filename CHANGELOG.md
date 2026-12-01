@@ -89,6 +89,11 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   an element. Before, a SAML message of a few kilobytes, which anyone may send, could make
   the parser hold gigabytes: every element declaring a namespace kept a copy of its whole
   scope ([m19](docs/migration/m19-saml.md)).
+- **Group and component trees stay trees:** moves of a realm's groups, and of its
+  components, take turns, so two moves that overlap can no longer store a parent cycle, and
+  every walk up a tree ends on one that is already stored. Before, an admin moving groups
+  from two requests at once could store a cycle that made every token grant, admin request
+  and account request of the group's members overflow the stack.
 - **LDAP providers are guarded like identity providers:** pointing a provider at other
   servers, certificates, vendor or user entries, removing or unlinking its imported users,
   and deleting it while it has imported users take a realm admin. Deleting a mapper of, and

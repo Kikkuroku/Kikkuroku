@@ -6,9 +6,8 @@ use std::future::Future;
 use kc_model::Timestamp;
 use kc_storage::Page;
 use sea_query::{
-    Asterisk, CommonTableExpression, Condition, DeleteStatement, Expr, ExprTrait, Func,
-    FunctionCall, InsertStatement, LikeExpr, OnConflict, Order, PostgresQueryBuilder, Query,
-    SelectStatement, UnionType, UpdateStatement, WithClause, WithQuery,
+    Asterisk, Condition, DeleteStatement, Expr, ExprTrait, Func, FunctionCall, InsertStatement,
+    LikeExpr, OnConflict, PostgresQueryBuilder, Query, SelectStatement, UpdateStatement,
 };
 use sea_query_sqlx::SqlxBinder;
 use serde::Serialize;
@@ -18,10 +17,10 @@ use uuid::Uuid;
 
 use crate::error::{Failure, OpResult};
 use crate::rows::result;
-use crate::schema::{Derived, Function, Keyed, RealmTable, Table, Tree};
+use crate::schema::{Derived, Function, Keyed, RealmTable, Table};
 use crate::sealing::sealed_serde;
 use crate::tx::Scope;
-use crate::vocabulary::{depth, encoding, pattern, search};
+use crate::vocabulary::{encoding, pattern, search};
 
 /// Executes statements on a connection. The SQL is rendered before the returned future runs,
 /// so the future only borrows the connection.
@@ -458,84 +457,4 @@ pub(crate) fn exists(query: SelectStatement) -> SelectStatement {
     Query::select()
         .expr_as(Expr::exists(query), Derived::Result)
         .to_owned()
-}
-
-/// Whether making `parent` the parent of `node` closes a cycle in the tree `T`.
-pub(crate) async fn closes_cycle<T: Tree>(
-    conn: &mut PgConnection,
-    scope: Scope,
-    parent: Option<Uuid>,
-    node: Uuid,
-) -> OpResult<bool> {
-    match parent {
-        None => Ok(false),
-        Some(parent) => result(
-            &is_ancestor_or_self::<T>(scope, parent, node)
-                .fetch_one(conn)
-                .await?,
-        ),
-    }
-}
-
-/// `start` and its ancestors with their distance from it, as the table [`Derived::Ancestors`].
-fn ancestry<T: Tree>(scope: Scope, start: Uuid) -> WithClause {
-    let ancestors = Query::select()
-        .column((T::TABLE, T::ID))
-        .column((T::TABLE, T::PARENT_ID))
-        .expr_as(Expr::val(depth::START), Derived::Depth)
-        .from(T::TABLE)
-        .cond_where(by_id::<T>(scope, start))
-        .union(
-            UnionType::All,
-            Query::select()
-                .column((T::TABLE, T::ID))
-                .column((T::TABLE, T::PARENT_ID))
-                .expr_as(
-                    Expr::col((Derived::Ancestors, Derived::Depth)).add(depth::STEP),
-                    Derived::Depth,
-                )
-                .from(T::TABLE)
-                .inner_join(
-                    Derived::Ancestors,
-                    Expr::col((T::TABLE, T::ID)).equals((Derived::Ancestors, T::PARENT_ID)),
-                )
-                .cond_where(scoped::<T>(scope))
-                .to_owned(),
-        )
-        .to_owned();
-    WithClause::new()
-        .recursive(true)
-        .cte(
-            CommonTableExpression::new()
-                .query(ancestors)
-                .column(T::ID)
-                .column(T::PARENT_ID)
-                .column(Derived::Depth)
-                .table_name(Derived::Ancestors)
-                .to_owned(),
-        )
-        .to_owned()
-}
-
-/// Whether `node` is `start` or one of its ancestors.
-fn is_ancestor_or_self<T: Tree>(scope: Scope, start: Uuid, node: Uuid) -> WithQuery {
-    ancestry::<T>(scope, start).query(exists(
-        Query::select()
-            .column((Derived::Ancestors, T::ID))
-            .from(Derived::Ancestors)
-            .and_where(Expr::col((Derived::Ancestors, T::ID)).eq(node))
-            .to_owned(),
-    ))
-}
-
-/// The ids of the ancestors of `start`, nearest first.
-pub(crate) fn ancestors<T: Tree>(scope: Scope, start: Uuid) -> WithQuery {
-    ancestry::<T>(scope, start).query(
-        Query::select()
-            .column((Derived::Ancestors, T::ID))
-            .from(Derived::Ancestors)
-            .and_where(Expr::col((Derived::Ancestors, Derived::Depth)).gt(depth::START))
-            .order_by((Derived::Ancestors, Derived::Depth), Order::Asc)
-            .to_owned(),
-    )
 }

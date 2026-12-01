@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use kc_model::{GroupId, RealmContext, RoleId, UserId};
 use kc_storage::{StorageResult, TenantTransaction};
 
-use crate::roles::{effective_roles, with_ancestors};
+use crate::roles::effective_roles;
 
 /// The most ways [`role_origins`] lists for one role.
 pub const ORIGINS_PER_ROLE: usize = 20;
@@ -90,7 +90,7 @@ pub async fn role_origins(
 ) -> StorageResult<BTreeMap<RoleId, Vec<RoleOrigin>>> {
     let direct = tx.users().role_mappings(realm, user).await?;
     let memberships = tx.users().group_memberships(realm, user).await?;
-    let groups = with_ancestors(tx, realm, memberships).await?;
+    let groups = tx.groups().with_ancestors(realm, memberships).await?;
     let from_groups = tx
         .groups()
         .get_many(realm, &groups)
