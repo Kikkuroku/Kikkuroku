@@ -336,6 +336,10 @@ than they hold (`kc_admin_api` module `escalation`, checked after authorization)
   condition: 403 `error-admin-role-not-held` otherwise. So a `manage-users` admin no longer
   resets the password of an organization admin or of a delegated client admin, nor joins the
   group a permission is for. Joining an organization a policy names is not guarded this way.
+- Adding a role to a composite, or taking it out, is a grant to every holder of the
+  composite: besides the admin roles it needs the role supervised when fine-grained
+  permissions authorized the request, and `realm-admin` when the composite is the realm's
+  default role or a role of `realm-management` (403 `error-realm-admin-only`).
 - Generating, importing, rotating, changing and deleting realm keys needs `realm-admin`
   (`AdminAction::Administer`): the admin API trusts every token the realm's keys verify, so
   whoever adds a key whose private part they know signs tokens for any administrator.

@@ -1,6 +1,6 @@
 use axum::Json;
 use axum::http::StatusCode;
-use kc_model::{AdminResource, Role};
+use kc_model::{AdminResource, Role, RoleId};
 
 use crate::error::AdminError;
 use crate::extract::Ids;
@@ -8,7 +8,7 @@ use crate::representation::RoleRepresentation;
 use crate::request::{AdminRequest, Change};
 use crate::vocabulary::segment;
 
-use super::{CompositePath, Owner, RolePath, find, find_any, role_path};
+use super::{CompositePath, Owner, RolePath, find, find_any, is_protected, role_path};
 
 /// The roles the role directly contains.
 pub(super) async fn composites<O: Owner>(
@@ -29,6 +29,22 @@ pub(super) async fn composites<O: Owner>(
     ))
 }
 
+/// Fails unless the actor may make `member` a composite of `role` or take it out: the change
+/// reaches every holder of `role` like a grant, and what the protected roles contain is for
+/// realm admins.
+async fn may_compose<P>(
+    request: &AdminRequest<P>,
+    role: &Role,
+    member: RoleId,
+) -> Result<(), AdminError> {
+    request.may_hand_out([member]).await?;
+    request.may_supervise([member]).await?;
+    if is_protected(request, role).await? {
+        request.only_realm_admins()?;
+    }
+    Ok(())
+}
+
 /// Idempotent; the contained role may belong to the realm or to any client.
 pub(super) async fn add_composite<O: Owner>(
     request: AdminRequest<O::Manage>,
@@ -39,7 +55,7 @@ pub(super) async fn add_composite<O: Owner>(
     let container = O::container(&request, owner).await?;
     let role = find(&request, container, path.role).await?;
     let member = find_any(&request, composite.composite).await?;
-    request.may_hand_out([member.id]).await?;
+    may_compose(&request, &role, member.id).await?;
     let id = member.id.to_string();
     let change = Change::create(
         AdminResource::Role,
@@ -65,7 +81,7 @@ pub(super) async fn remove_composite<O: Owner>(
     if !role.composites.contains(&composite.composite) {
         return Err(AdminError::not_found());
     }
-    request.may_hand_out([composite.composite]).await?;
+    may_compose(&request, &role, composite.composite).await?;
     let id = composite.composite.to_string();
     let change = Change::delete(
         AdminResource::Role,
