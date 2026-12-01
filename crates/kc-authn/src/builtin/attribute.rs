@@ -107,9 +107,9 @@ impl Condition for UserAttribute {
     }
 }
 
-/// Like [`UserAttribute`], on the attributes of an organization: the one the login is for, else
-/// the user's. Matches no organization while the realm has organizations off, or when there is
-/// none to look at.
+/// Like [`UserAttribute`], on the attributes of an organization: the one the login is for
+/// when its user is a member of it or not known yet, else the user's. Matches no organization
+/// while the realm has organizations off, or when there is none to look at.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OrganizationAttribute;
 
@@ -134,7 +134,9 @@ impl Condition for OrganizationAttribute {
     }
 }
 
-/// The enabled organization the login is for, else the enabled organizations of its user.
+/// The organizations whose attributes decide. Before the user is known: the enabled one the
+/// login names. Once known: the user's enabled organizations, narrowed to the named one only
+/// when the user is a member of it, so the name a browser gave never replaces the user's own.
 async fn organizations(ctx: &StepContext<'_>) -> AuthResult<Vec<Organization>> {
     if !ctx.realm.organizations_enabled {
         return Ok(Vec::new());
@@ -145,15 +147,17 @@ async fn organizations(ctx: &StepContext<'_>) -> AuthResult<Vec<Organization>> {
         .into_iter()
         .find_map(|note| ctx.session.notes.get(note))
         .and_then(|alias| Alias::parse(alias).ok());
-    let found = match (named, ctx.user) {
-        (Some(alias), _) => repository
+    let enabled = |organization: &Organization| organization.enabled;
+    match (named, ctx.user) {
+        (Some(alias), None) => Ok(repository
             .get_by_alias(realm, &alias)
             .await?
             .into_iter()
-            .collect(),
-        (None, Some(user)) => {
+            .filter(enabled)
+            .collect()),
+        (named, Some(user)) => {
             let memberships = repository.memberships_of(realm, user.id).await?;
-            try_join_all(
+            let own: Vec<Organization> = try_join_all(
                 memberships
                     .iter()
                     .map(|member| repository.get(realm, member.organization_id)),
@@ -161,12 +165,15 @@ async fn organizations(ctx: &StepContext<'_>) -> AuthResult<Vec<Organization>> {
             .await?
             .into_iter()
             .flatten()
-            .collect()
+            .filter(enabled)
+            .collect();
+            let chosen = named.and_then(|alias| {
+                own.iter()
+                    .find(|organization| organization.alias == alias)
+                    .cloned()
+            });
+            Ok(chosen.map_or(own, |organization| vec![organization]))
         }
-        (None, None) => Vec::new(),
-    };
-    Ok(found
-        .into_iter()
-        .filter(|organization: &Organization| organization.enabled)
-        .collect())
+        (None, None) => Ok(Vec::new()),
+    }
 }

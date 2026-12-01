@@ -256,8 +256,9 @@ organization with public providers only those, without the registration link; he
 applies.
 
 Flows can depend on organizations through the `conditional-organization-attribute` condition
-(m7-authenticators.md): e.g. a sub-flow asking for a second factor when the login's
-organization, or one of the user's, has `mfa` set to `required`. Keycloak has no such
+(m7-authenticators.md): e.g. a sub-flow asking for a second factor when the user's
+organization has `mfa` set to `required`. Once the user is known only their own organizations
+count; the one the login names narrows them when the user is a member of it. Keycloak has no such
 condition.
 
 Signing in through an identity provider that organizations link with `autoMembership` makes
