@@ -607,3 +607,72 @@ async fn joining_and_leaving_record_membership_events() {
         [pair(&bob, &globex), pair(&alice, &acme)]
     );
 }
+
+#[tokio::test]
+async fn links_making_managed_members_need_manage_users() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    enable_organizations(&harness, &admin).await;
+    let sso = identity_provider(&harness, ACME_SSO).await;
+    let organizer = harness
+        .token(TENANT, REALM, &[role::MANAGE_ORGANIZATIONS])
+        .await;
+    let both = harness
+        .token(
+            TENANT,
+            REALM,
+            &[role::MANAGE_ORGANIZATIONS, role::MANAGE_USERS],
+        )
+        .await;
+    let linked = |alias: &str, automatic: bool, membership: &str| {
+        json!({
+            "name": alias,
+            "alias": alias,
+            "identityProviders": {
+                sso.to_string(): {"autoMembership": automatic, "membershipType": membership},
+            },
+        })
+    };
+    let organizations = admin_path("/organizations");
+    let refused = harness
+        .post(
+            &organizations,
+            &organizer,
+            linked(ACME_ALIAS, true, MANAGED),
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    let created = harness
+        .post(
+            &organizations,
+            &organizer,
+            linked(ACME_ALIAS, true, UNMANAGED),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let acme = admin_path(&format!(
+        "/organizations/{}",
+        created.body["id"].as_str().unwrap()
+    ));
+    let raised = harness
+        .put(&acme, &organizer, linked(ACME_ALIAS, true, MANAGED))
+        .await;
+    assert_eq!(raised.status, StatusCode::FORBIDDEN, "{}", raised.body);
+    let by_both = harness
+        .put(&acme, &both, linked(ACME_ALIAS, true, MANAGED))
+        .await;
+    assert_eq!(by_both.status, StatusCode::OK, "{}", by_both.body);
+    let kept = harness
+        .put(&acme, &organizer, linked(ACME_ALIAS, true, MANAGED))
+        .await;
+    assert_eq!(
+        kept.status,
+        StatusCode::OK,
+        "a link that already manages is not a new decision: {}",
+        kept.body
+    );
+    let globex = harness
+        .post(&organizations, &both, linked(GLOBEX_ALIAS, true, MANAGED))
+        .await;
+    assert_eq!(globex.status, StatusCode::CREATED, "{}", globex.body);
+}
