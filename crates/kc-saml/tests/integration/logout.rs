@@ -107,6 +107,30 @@ fn logout_requests_are_checked_like_authentication_requests() {
 }
 
 #[test]
+fn logout_requests_are_usable_only_shortly_after_they_were_issued() {
+    let skew = TimeDelta::seconds(30);
+    let until = |attributes: &str, now: &str| {
+        LogoutRequest::read(&posted(&request(attributes, NAME_ID)))
+            .unwrap()
+            .usable_until(at(now), skew)
+            .map_err(|err| err.kind())
+    };
+    let recent_until = Ok(at("2026-10-28T12:05:30Z"));
+    assert_eq!(until("", "2026-10-28T12:04:00Z"), recent_until);
+    assert_eq!(until("", "2026-10-28T11:59:40Z"), recent_until);
+    assert_eq!(
+        until(
+            " NotOnOrAfter=\"2026-10-28T12:01:00Z\"",
+            "2026-10-28T12:00:10Z"
+        ),
+        Ok(at("2026-10-28T12:01:00Z"))
+    );
+    for stale_or_early in ["2026-10-28T11:59:00Z", "2026-10-28T12:10:00Z"] {
+        assert_eq!(until("", stale_or_early), Err(SamlErrorKind::Malformed));
+    }
+}
+
+#[test]
 fn notices_to_identity_providers_give_back_their_name() {
     let destination = Url::parse(SLO).unwrap();
     let name_id = AssertedName {

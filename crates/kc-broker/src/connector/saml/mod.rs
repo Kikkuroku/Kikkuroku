@@ -1,6 +1,8 @@
 mod brokered;
 mod messages;
 
+pub use messages::RequestedLogout;
+
 use async_trait::async_trait;
 use chrono::TimeDelta;
 use kc_crypto::SigningKey;

@@ -81,9 +81,9 @@ impl AuthnRequest {
     ///   are required (refused as `Signature`); otherwise it is not checked;
     /// - its `Destination` is `endpoint`, and a signed request has one;
     /// - the response goes to the assertion consumer it names, which must be the provider's,
-    ///   or else to the provider's of the response binding, then to any of the provider's;
-    /// - the response binding is HTTP-POST when the provider wants it, else the one it asks
-    ///   for, the one of the consumer it names, or HTTP-POST;
+    ///   or else to the provider's of the binding it asks for, then to any of the provider's;
+    /// - the response binding is HTTP-POST when the provider wants it, else the one the
+    ///   consumer is registered for: a consumer named with another binding is refused;
     /// - the name ID format is the provider's forced one, else the one it asks for, its
     ///   default when it asks for none or for the unspecified one; refused as `Unsupported`
     ///   for a format the realm does not support.
@@ -99,37 +99,31 @@ impl AuthnRequest {
             self.destination.as_deref(),
             endpoint,
         )?;
+        let registered = |binding: SamlBinding| settings.assertion_consumers.of(binding);
+        let unregistered =
+            || SamlError::malformed("the assertion consumer is not one of the provider's");
+        let wanted = match settings.binding {
+            ResponseBinding::Post => None,
+            ResponseBinding::Requested => self.protocol_binding,
+        };
+        let (found, consumer) = match (self.consumer, wanted) {
+            (Some(consumer), Some(binding)) => (registered(binding) == Some(&consumer))
+                .then_some((binding, consumer))
+                .ok_or_else(unregistered)?,
+            (Some(consumer), None) => SamlBinding::ALL
+                .into_iter()
+                .find(|binding| registered(*binding) == Some(&consumer))
+                .map(|binding| (binding, consumer))
+                .ok_or_else(unregistered)?,
+            (None, wanted) => wanted
+                .into_iter()
+                .chain(SamlBinding::ALL)
+                .find_map(|binding| registered(binding).cloned().map(|url| (binding, url)))
+                .ok_or_else(|| SamlError::malformed("the provider has no assertion consumer"))?,
+        };
         let binding = match settings.binding {
             ResponseBinding::Post => SamlBinding::HttpPost,
-            ResponseBinding::Requested => self
-                .protocol_binding
-                .or_else(|| {
-                    self.consumer.as_ref().and_then(|consumer| {
-                        SamlBinding::ALL.into_iter().find(|binding| {
-                            settings.assertion_consumers.of(*binding) == Some(consumer)
-                        })
-                    })
-                })
-                .unwrap_or(SamlBinding::HttpPost),
-        };
-        let consumer = match self.consumer {
-            Some(consumer) => SamlBinding::ALL
-                .into_iter()
-                .any(|binding| settings.assertion_consumers.of(binding) == Some(&consumer))
-                .then_some(consumer)
-                .ok_or_else(|| {
-                    SamlError::malformed("the assertion consumer is not one of the provider's")
-                })?,
-            None => settings
-                .assertion_consumers
-                .of(binding)
-                .or_else(|| {
-                    SamlBinding::ALL
-                        .into_iter()
-                        .find_map(|binding| settings.assertion_consumers.of(binding))
-                })
-                .cloned()
-                .ok_or_else(|| SamlError::malformed("the provider has no assertion consumer"))?,
+            ResponseBinding::Requested => found,
         };
         Ok(SamlAuthnRequest {
             id: Some(self.id),

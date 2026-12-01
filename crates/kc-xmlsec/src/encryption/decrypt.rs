@@ -8,6 +8,10 @@ use crate::parse::parse;
 use crate::tree::{Document, Element};
 use crate::vocabulary::{DSIG_NAMESPACE, XENC_NAMESPACE, XENC11_NAMESPACE, dsig, xenc};
 
+/// How many `xenc:EncryptedKey`s one encrypted element may offer: every one costs an RSA
+/// private-key operation per decryption key.
+pub const MAX_ENCRYPTED_KEYS: usize = 4;
+
 /// A data key encrypted for one recipient.
 struct EncryptedKey {
     hash: OaepHash,
@@ -18,7 +22,8 @@ struct EncryptedKey {
 /// `EncryptedID` or `EncryptedAttribute`) decrypts to with one of `keys`, parsed within
 /// `limits`. The container holds one `xenc:EncryptedData` of type Element, encrypted with
 /// AES-GCM; its key is an `xenc:EncryptedKey` (RSA-OAEP) in the data's `ds:KeyInfo` or beside
-/// the data. Every failure to decrypt is one error, whatever failed.
+/// the data, of at most [`MAX_ENCRYPTED_KEYS`] (else refused as `TooLarge`). Every failure to
+/// decrypt is one error, whatever failed.
 pub fn decrypt_element(
     container: &Element,
     keys: &[DecryptionKey],
@@ -47,13 +52,22 @@ pub fn decrypt_element(
         .child_elements()
         .filter(|child| child.name().is(Some(DSIG_NAMESPACE), dsig::KEY_INFO))
         .flat_map(Element::child_elements);
-    let encrypted_keys = inside
+    let offered: Vec<&Element> = inside
         .chain(container.child_elements())
         .filter(|candidate| {
             candidate
                 .name()
                 .is(Some(XENC_NAMESPACE), xenc::ENCRYPTED_KEY)
         })
+        .take(MAX_ENCRYPTED_KEYS.saturating_add(1))
+        .collect();
+    if offered.len() > MAX_ENCRYPTED_KEYS {
+        return Err(XmlError::too_large(format!(
+            "more than {MAX_ENCRYPTED_KEYS} encrypted keys"
+        )));
+    }
+    let encrypted_keys = offered
+        .into_iter()
         .map(encrypted_key)
         .collect::<XmlResult<Vec<EncryptedKey>>>()?;
     let plaintext = encrypted_keys

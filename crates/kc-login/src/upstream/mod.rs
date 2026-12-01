@@ -140,7 +140,9 @@ impl LoginService {
 
     /// Goes on with a logout the provider `alias` sends the browser back from
     /// (`…/broker/{alias}/logout-response`, or a SAML `LogoutResponse` to the broker endpoint):
-    /// to where the logout's `state`, or `RelayState`, says.
+    /// to where the logout's `state`, or `RelayState`, says. The browser's identity is left
+    /// alone: the logout that issued the state settled it, and a state can come back in any
+    /// browser.
     pub fn broker_logged_out(
         &self,
         browser: Browser<'_>,
@@ -160,6 +162,7 @@ impl LoginService {
         match returned {
             Some(state) => {
                 Logout::going_on(LoggedOut::default(), state.next, Vec::new(), Vec::new())
+                    .keeping_identity()
             }
             None => Logout::error(Message::InvalidRequest),
         }

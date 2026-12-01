@@ -1,17 +1,17 @@
-use kc_crypto::SigningKey;
-use kc_model::{RequestSigning, SamlBinding, Timestamp};
-use url::Url;
+mod notice;
 
-use crate::asserted::AssertedName;
-use crate::binding::{MessageKind, Received};
+use chrono::TimeDelta;
+use kc_model::{RequestSigning, SaturatingTime, Timestamp};
+
+use crate::binding::Received;
 use crate::element::{child, children};
 use crate::error::{SamlError, SamlResult};
-use crate::outgoing::{Outgoing, send};
 use crate::request::{header, instant, trusted};
-use crate::response::{assertion_element, instant as written, protocol};
 use crate::vocabulary::{
-    ASSERTION_NAMESPACE, PROTOCOL_NAMESPACE, USER_LOGOUT, VERSION, saml, samlp,
+    ASSERTION_NAMESPACE, LOGOUT_REQUEST_MAX_AGE_SECS, PROTOCOL_NAMESPACE, saml, samlp,
 };
+
+pub use notice::LogoutNotice;
 
 /// A logout request as a provider sent it (SAML Core 3.7.1), not yet validated.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,63 +77,23 @@ impl LogoutRequest {
             Ok(self)
         }
     }
-}
 
-/// A logout request the realm sends a provider, or an identity provider, for a session that
-/// ended (SAML Core 3.7.1).
-#[derive(Debug, Clone, Copy)]
-pub struct LogoutNotice<'a> {
-    /// A fresh `xs:ID`.
-    pub id: &'a str,
-    /// The realm's entity ID.
-    pub issuer: &'a str,
-    /// The provider's logout endpoint.
-    pub destination: &'a Url,
-    pub issued_at: Timestamp,
-    /// The `NameID` of the user in the assertions of the session.
-    pub name_id: &'a AssertedName,
-    /// The ended session, as assertions name it; none for every session of the user.
-    pub session_index: Option<&'a str>,
-}
-
-impl LogoutNotice<'_> {
-    /// The request, for a user who logged out, by `binding` with `relay_state`, signed by
-    /// `key` when given: enveloped over HTTP-POST, in the query over HTTP-Redirect.
-    pub fn send(
-        &self,
-        key: Option<&SigningKey>,
-        binding: SamlBinding,
-        relay_state: Option<&str>,
-    ) -> SamlResult<Outgoing> {
-        let message = protocol(samlp::LOGOUT_REQUEST)
-            .with_attribute(saml::ID, self.id)
-            .with_attribute(saml::VERSION, VERSION)
-            .with_attribute(saml::ISSUE_INSTANT, written(self.issued_at))
-            .with_attribute(samlp::DESTINATION, self.destination.as_str())
-            .with_attribute(samlp::REASON, USER_LOGOUT)
-            .with_child(assertion_element(saml::ISSUER).with_text(self.issuer))
-            .with_child(
-                assertion_element(saml::NAME_ID)
-                    .with_attribute_if(saml::FORMAT, self.name_id.format.as_deref())
-                    .with_attribute_if(saml::NAME_QUALIFIER, self.name_id.name_qualifier.as_deref())
-                    .with_attribute_if(
-                        saml::SP_NAME_QUALIFIER,
-                        self.name_id.sp_name_qualifier.as_deref(),
-                    )
-                    .with_text(self.name_id.value.clone()),
-            )
-            .with_children(
-                self.session_index
-                    .map(|index| protocol(samlp::SESSION_INDEX).with_text(index)),
-            )
-            .build();
-        send(
-            message,
-            MessageKind::Request,
-            self.destination,
-            binding,
-            relay_state,
-            key,
-        )
+    /// Until when the request, issued recently as seen at `now` by clocks at most `clock_skew`
+    /// apart, is taken: [`LOGOUT_REQUEST_MAX_AGE_SECS`] after its `IssueInstant`, or its
+    /// expiry when that is earlier. Refused as `Malformed` when it was issued longer ago or
+    /// further ahead than the skew.
+    pub fn usable_until(&self, now: Timestamp, clock_skew: TimeDelta) -> SamlResult<Timestamp> {
+        let recent_until = self
+            .issued_at
+            .saturating_add(TimeDelta::seconds(LOGOUT_REQUEST_MAX_AGE_SECS))
+            .saturating_add(clock_skew);
+        if self.issued_at.saturating_sub(clock_skew) > now || recent_until < now {
+            return Err(SamlError::malformed(
+                "the logout request was not issued recently",
+            ));
+        }
+        Ok(self
+            .not_on_or_after
+            .map_or(recent_until, |expiry| expiry.min(recent_until)))
     }
 }

@@ -209,7 +209,20 @@ fn consumers_and_bindings_follow_the_provider() {
         &only_post,
     )
     .unwrap();
-    assert_eq!(fallback.consumer.as_str(), POST_ACS);
+    assert_eq!(
+        (fallback.consumer.as_str(), fallback.binding),
+        (POST_ACS, SamlBinding::HttpPost)
+    );
+    let mismatched = request(
+        &format!(
+            " ProtocolBinding=\"{REDIRECT_BINDING}\" AssertionConsumerServiceURL=\"{POST_ACS}\""
+        ),
+        "",
+    );
+    assert_eq!(
+        validated(&mismatched, &requested).map(drop),
+        Err(SamlErrorKind::Malformed)
+    );
     assert_eq!(
         validated(
             &request(

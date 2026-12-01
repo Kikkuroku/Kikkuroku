@@ -148,7 +148,8 @@ impl From<SamlServiceRepresentation> for SamlService {
 
 impl SamlProviderRepresentation {
     /// The provider's settings, refused at `at` for an empty entity ID, no certificates or ones
-    /// that do not parse, an empty principal attribute, and a clock skew beyond the limit.
+    /// that do not parse, an empty principal attribute, a clock skew beyond the limit, and a
+    /// service URL browsers would run or read instead of navigating to.
     pub(super) fn settings(self, at: &FieldPath) -> Validated<SamlProviderConfig> {
         let certificates: Vec<String> = self
             .certificates
@@ -188,8 +189,18 @@ impl SamlProviderRepresentation {
                 max: broken.limit(),
             },
         );
+        let single_sign_on: SamlService = self.single_sign_on.into();
+        let single_logout: Option<SamlService> = self.single_logout.map(Into::into);
+        let scripts = [
+            (field::SINGLE_SIGN_ON, Some(&single_sign_on)),
+            (field::SINGLE_LOGOUT, single_logout.as_ref()),
+        ]
+        .into_iter()
+        .filter(|(_, service)| service.is_some_and(|service| !service.is_navigable()))
+        .map(|(name, _)| Refused::new(at.at(name).at(field::URL), Invalid::Unsupported));
         let refusals: Vec<Refused> = entity_id
             .into_iter()
+            .chain(scripts)
             .chain(none)
             .chain(broken)
             .chain(principal)
@@ -198,8 +209,8 @@ impl SamlProviderRepresentation {
         validated(
             SamlProviderConfig {
                 entity_id: self.entity_id,
-                single_sign_on: self.single_sign_on.into(),
-                single_logout: self.single_logout.map(Into::into),
+                single_sign_on,
+                single_logout,
                 certificates: certificates.into_iter().map(X509Certificate::new).collect(),
                 signatures: self.signatures,
                 requests: match self.requests {
@@ -224,5 +235,61 @@ impl SamlProviderRepresentation {
             },
             refusals,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn service(url: &str) -> SamlServiceRepresentation {
+        SamlServiceRepresentation {
+            url: Url::parse(url).unwrap(),
+            binding: SamlBinding::HttpPost,
+        }
+    }
+
+    fn provider(single_sign_on: &str, single_logout: Option<&str>) -> SamlProviderRepresentation {
+        serde_json::from_value(serde_json::json!({
+            "entityId": "https://idp.example/saml",
+            "singleSignOn": service(single_sign_on),
+            "singleLogout": single_logout.map(service),
+            "certificates": [],
+        }))
+        .unwrap()
+    }
+
+    fn refused_at(provider: SamlProviderRepresentation) -> Vec<String> {
+        let at = FieldPath::member(field::CONFIG);
+        provider
+            .settings(&at)
+            .err()
+            .into_iter()
+            .flatten()
+            .map(|refused| refused.at().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn script_scheme_endpoints_are_refused() {
+        const WEB: &str = "https://idp.example/sso";
+        for script in [
+            "javascript:alert(1)",
+            "data:text/html,x",
+            "file:///etc/passwd",
+        ] {
+            let sign_on = refused_at(provider(script, None));
+            assert!(
+                sign_on.iter().any(|at| at.contains("singleSignOn.url")),
+                "{script}: {sign_on:?}"
+            );
+            let logout = refused_at(provider(WEB, Some(script)));
+            assert!(
+                logout.iter().any(|at| at.contains("singleLogout.url")),
+                "{script}: {logout:?}"
+            );
+        }
+        let web = refused_at(provider(WEB, Some("http://idp.test/slo")));
+        assert!(!web.iter().any(|at| at.contains(".url")), "{web:?}");
     }
 }
