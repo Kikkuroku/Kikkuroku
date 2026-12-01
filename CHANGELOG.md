@@ -121,6 +121,10 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   imported user. Syncs, removals and unlinks are admin events, and the user routes no longer
   answer the directory's own error texts
   ([m16](docs/migration/m16-user-profile-ldap.md)).
+- **Narrowed tokens stay narrow at userinfo and introspection:** both answer only the
+  claims of the scopes the token's own `scope` claim names. Before, a token narrowed to
+  `openid` still got the e-mail, name and other claims of every scope of its session
+  ([m6](docs/migration/m6-oidc.md)).
 
 ## 0.1.0 - 2026-11-16
 
