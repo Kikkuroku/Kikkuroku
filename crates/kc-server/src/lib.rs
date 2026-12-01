@@ -80,7 +80,13 @@ pub fn app(state: AppState) -> Router {
     let realm_routes = browser_routes(&state).merge(machine_routes(&state));
     let tenant_routes = match state.config().tenancy.resolution {
         TenantResolution::Path => Router::new()
-            .nest(paths::TENANT_SCOPE, realm_routes.clone())
+            .nest(
+                paths::TENANT_SCOPE,
+                realm_routes.clone().route_layer(from_fn_with_state(
+                    state.clone(),
+                    routes::tenant_host::path_tenant_owns_host,
+                )),
+            )
             .merge(realm_routes),
         TenantResolution::Host { .. } => realm_routes,
     };

@@ -394,6 +394,13 @@ fn upstream() -> FakeIdp {
         "given_name": ANN_GIVEN_NAME,
         "family_name": ANN_FAMILY_NAME,
     }))
+    .with_user(json!({
+        "sub": "u-sam",
+        "preferred_username": "sam",
+        "email": "sam@elsewhere.example",
+        "email_verified": true,
+        "name": "Sam Smith",
+    }))
 }
 
 fn corp(ctx: RealmContext) -> IdentityProvider {
@@ -720,4 +727,14 @@ async fn users_follow_their_attribute_or_the_organizations_only_provider() {
     f.route_with(&[(config::ROUTE_LOCAL_USERS, TRUE)]).await;
     let (_, home) = f.named("openid", JANE).await;
     to_provider(&home);
+}
+
+#[tokio::test]
+async fn existing_accounts_join_through_the_provider_as_unmanaged_members() {
+    let f = Fixture::new().await;
+    let (jar, named) = f.named("openid organization:acme", "sam").await;
+    let answer = f.idp.sign_in(to_provider(&named), "u-sam").await;
+    let done = f.callback(&jar, &answer).await;
+    assert!(issued_code(&done), "got {:?}", done.outcome);
+    assert_eq!(f.membership("sam").await, Some(MembershipType::Unmanaged));
 }

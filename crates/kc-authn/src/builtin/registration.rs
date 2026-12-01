@@ -18,6 +18,8 @@ use crate::provider::{FormAction, FormPage, Provider, StepContext};
 use crate::required_action::{PasswordProblem, confirmed_password, store_password};
 use crate::vocabulary::{REGISTERED_USER, field};
 
+use super::invited::another_address;
+
 /// The registration form: the attributes the realm's user profile lets new users fill in, and
 /// a password.
 #[derive(Debug, Clone, Copy, Default)]
@@ -130,7 +132,10 @@ impl FormAction for RegistrationUserCreation {
             }]);
         }
         match registered(ctx, form).await {
-            Ok(update) => profile_form::rejected(ctx.tx, ctx.realm, update.user()).await,
+            Ok(update) => Ok(another_address(ctx.session, update.user())
+                .into_iter()
+                .chain(profile_form::rejected(ctx.tx, ctx.realm, update.user()).await?)
+                .collect()),
             Err(errors) => Ok(errors.into_iter().map(FormError::Attribute).collect()),
         }
     }
@@ -139,7 +144,9 @@ impl FormAction for RegistrationUserCreation {
         let user = registered(ctx, form)
             .await
             .map(ProfileUpdate::into_user)
-            .map_err(|_| changed_form())?;
+            .ok()
+            .filter(|user| another_address(ctx.session, user).is_none())
+            .ok_or_else(changed_form)?;
         let realm = ctx.realm.context();
         let defaults = ctx
             .tx

@@ -1,6 +1,9 @@
-use kc_model::authz::{Interval, PolicyOwner, PolicyRule, TimeWindow};
+use kc_authz::{CompileError, CompileErrorKind};
+use kc_model::authz::{
+    AGGREGATE_DEPTH_LIMIT, AGGREGATE_SIZE_LIMIT, Interval, PolicyOwner, PolicyRule, TimeWindow,
+};
 use kc_model::validation::Refusals;
-use kc_model::{FieldPath, Invalid, Range, Refused, Rule};
+use kc_model::{EntityKind, FieldPath, Invalid, Range, Refused, Rule};
 
 use crate::violation::Refusal;
 use crate::vocabulary::authz::{
@@ -12,6 +15,31 @@ use crate::vocabulary::limit;
 /// Where in a policy the members of an aggregate are.
 pub fn aggregate_members() -> FieldPath {
     FieldPath::member(RULE).at(AGGREGATE).at(POLICIES)
+}
+
+/// Why policies do not compile, refused at the field `at`.
+pub fn compile_refusal(at: FieldPath, error: &CompileError) -> Refused {
+    match error.kind() {
+        CompileErrorKind::Cycle => Refused::new(at, Refusal::PolicyCycle),
+        CompileErrorKind::Unknown => Refused::new(
+            at,
+            Invalid::Unknown {
+                kind: EntityKind::Policy,
+            },
+        ),
+        CompileErrorKind::TooDeep => Refused::new(
+            at,
+            Refusal::PolicyTooDeep {
+                max: AGGREGATE_DEPTH_LIMIT,
+            },
+        ),
+        CompileErrorKind::TooLarge => Refused::new(
+            at,
+            Refusal::PolicyTooLarge {
+                max: AGGREGATE_SIZE_LIMIT,
+            },
+        ),
+    }
 }
 
 pub(super) fn rule_refusals(rule: &PolicyRule) -> Refusals {
