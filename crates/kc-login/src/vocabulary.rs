@@ -29,7 +29,7 @@ pub mod note {
     /// Set once the page asking to join the invitation's organization was shown.
     pub const JOIN_PHASE: &str = "join-phase";
     /// Notes a session keeps when the user switches to another flow: what the login is for.
-    pub const KEPT_ACROSS_FLOWS: [&str; 1] = [INVITATION];
+    pub const KEPT_ACROSS_FLOWS: [&str; 3] = [INVITATION, DEVICE_USER_CODE, END_AFTER_ACTIONS];
     pub const SET: &str = "true";
 }
 

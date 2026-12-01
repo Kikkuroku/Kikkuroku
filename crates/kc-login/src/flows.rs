@@ -133,4 +133,22 @@ mod tests {
             assert!(restarted.user_session_notes.is_empty(), "{flow:?}");
         }
     }
+
+    #[test]
+    fn restarts_keep_what_the_session_is_for() {
+        for purpose in [
+            note::DEVICE_USER_CODE,
+            note::END_AFTER_ACTIONS,
+            note::INVITATION,
+        ] {
+            let started = AuthenticationSession {
+                notes: [(purpose.to_owned(), VALUE.to_owned())].into(),
+                ..session()
+            };
+            for flow in FLOWS {
+                let restarted = flow.restart(started.clone());
+                assert!(restarted.notes.contains_key(purpose), "{flow:?} {purpose}");
+            }
+        }
+    }
 }

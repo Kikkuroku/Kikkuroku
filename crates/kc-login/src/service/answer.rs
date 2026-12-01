@@ -15,6 +15,12 @@ use super::browser::Browser;
 use super::finish::with_note;
 use super::login::{Login, Outcome};
 
+/// Whether `session` came from a link that only runs required actions for the user it names:
+/// such a session has no login to start over or to switch away from.
+fn only_runs_actions(session: &AuthenticationSession) -> bool {
+    session.notes.contains_key(note::END_AFTER_ACTIONS)
+}
+
 impl LoginService {
     /// Continues `session` with the answer to the page it shows. The browser proves itself by
     /// its binding secret alone, as over the headless API; page forms go through
@@ -53,6 +59,9 @@ impl LoginService {
             }
             Freshness::Stale => self.again(browser, &client, session).await,
             Freshness::Current if form.get(login_field::RESTART).is_some() => {
+                if only_runs_actions(&session) {
+                    return Ok(Login::error(Message::InvalidRequest));
+                }
                 Box::pin(self.restart(browser, &client, session)).await
             }
             Freshness::Current => {
@@ -128,7 +137,7 @@ impl LoginService {
             Ok(resumed) => resumed,
             Err(login) => return Ok(login),
         };
-        if !flow.allowed(browser.realm) {
+        if !flow.allowed(browser.realm) || only_runs_actions(&session) {
             return Ok(Login::shown(Outcome::Error(Message::InvalidRequest)));
         }
         let session = if LoginFlow::of(&session) == flow {
