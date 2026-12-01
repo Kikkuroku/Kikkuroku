@@ -331,6 +331,10 @@ pub(crate) enum Derived {
     Position,
     Ancestors,
     Depth,
+    /// Whether a row of a tree walk repeats a node the walk already passed.
+    Looped,
+    /// The nodes a tree walk passed.
+    Walked,
 }
 
 /// A table forming a tree through `parent_id`.

@@ -183,3 +183,11 @@ missing names instead); Microsoft's `mail` is the only e-mail read (Keycloak fal
 provider icons; `idp-detect-existing-broker-user` and `idp-confirm-override-link`; tokens in
 user sessions (`storeTokenInSession`); `id_token_hint` and `ui_locales` on logouts at providers; JSON claim matching; signed or encrypted userinfo; `client_secret_jwt`. Providers and their mappers
 are part of realm documents (m9-export-import.md), and so are users' linked accounts.
+
+## The return from a provider's logout
+
+`…/broker/{alias}/logout-response` (and a SAML `LogoutResponse` at the broker endpoint) only
+sends the browser on to where the logout's signed `state` says. It leaves the identity cookie
+alone: the request that started the logout already ended the session and cleared the cookie,
+and the state is bound to no browser, so clearing the cookie again would sign out whoever
+follows a link carrying someone else's state.

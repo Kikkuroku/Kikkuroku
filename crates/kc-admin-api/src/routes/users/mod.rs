@@ -20,7 +20,9 @@ use crate::request::AdminRequest;
 use crate::vocabulary::{capture, segment, tag};
 
 use self::changes::{create, remove, update};
-pub(super) use self::federation::{locked, provider_grant};
+pub(super) use self::federation::{
+    detail as federation_detail, federation_error, locked, provider_grant,
+};
 use self::filter::UserFilter;
 use self::queries::{count, list, profile, read};
 use self::role_mappings::{

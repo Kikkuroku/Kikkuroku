@@ -19,5 +19,8 @@ tokio = { workspace = true, optional = true }
 url = { workspace = true, optional = true }
 zeroize.workspace = true
 
+[dev-dependencies]
+tokio.workspace = true
+
 [lints]
 workspace = true

@@ -6,7 +6,7 @@ use crate::error::AdminError;
 use crate::extract::Params;
 use crate::negotiation::{Accepted, Formatted};
 use crate::paging::{CursorPage, CursorParams, Keyset, LISTING, cursor};
-use crate::request::{AdminRequest, TransferRealm};
+use crate::request::{AdminRequest, AdministerRealm};
 use crate::transfer::{
     Contents, ExportOptions, RealmDocument, Secrets, UserContents, UserDocument, UserExporter,
     Users, export_realm, users_after,
@@ -25,14 +25,11 @@ pub(super) struct UserExportParams {
 /// The realm's local users after the cursor, as the realm's document would show them; the cursor
 /// continues after the last user read, which may be one the document leaves out.
 pub(super) async fn export_users(
-    request: AdminRequest<TransferRealm>,
+    request: AdminRequest<AdministerRealm>,
     Params(params): Params<UserExportParams>,
     Params(page): Params<CursorParams>,
     Accepted(format): Accepted,
 ) -> Result<Formatted<CursorPage<UserDocument>>, AdminError> {
-    if params.secrets {
-        request.only_realm_admins()?;
-    }
     let keyset: Keyset<Username> = page.keyset(LISTING)?;
     let secrets = if params.secrets {
         Secrets::Included
@@ -73,13 +70,10 @@ pub(super) async fn export_users(
 
 /// What the realm holds as a document another realm can import.
 pub(super) async fn export_document(
-    request: AdminRequest<TransferRealm>,
+    request: AdminRequest<AdministerRealm>,
     Params(params): Params<ExportParams>,
     Accepted(format): Accepted,
 ) -> Result<Formatted<RealmDocument>, AdminError> {
-    if params.secrets {
-        request.only_realm_admins()?;
-    }
     let administration = request
         .state
         .tenancy()

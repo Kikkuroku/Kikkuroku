@@ -5,7 +5,9 @@ use kc_model::realm::{
     AllowedScopes, HostCheck, RegistrationPolicies, RegistrationPolicy, TrustedHost, TrustedHosts,
 };
 use kc_model::validation::{Refused, Validated, validated};
-use kc_model::{EntityKind, FieldPath, Invalid, Realm, RealmContext, RegistrationAuth, ScopeName};
+use kc_model::{
+    EntityKind, FieldPath, Invalid, Realm, RealmContext, RegistrationAuth, ScopeName, Timestamp,
+};
 use kc_storage::TenantTransaction;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -206,6 +208,7 @@ impl SettingsGroup for ClientRegistrationRepresentation {
         tx: &dyn TenantTransaction,
         realm: RealmContext,
         actor: &AdminActor,
+        _: Timestamp,
     ) -> Result<(), AdminError> {
         let scopes = tx.client_scopes().list(realm).await?;
         let admin_api = admin_api_scope(realm.realm_id());

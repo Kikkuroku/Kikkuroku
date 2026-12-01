@@ -171,7 +171,10 @@ see [testing](../testing.md#fuzzing)).
   it is decrypted alone.
 - **Decrypting:** `decrypt_element` takes the wrapper (`EncryptedAssertion`, `EncryptedID`,
   `EncryptedAttribute`) with exactly one `xenc:EncryptedData`; the key may be in its
-  `ds:KeyInfo` or an `xenc:EncryptedKey` beside it, as SAML allows. Every encrypted key is
+  `ds:KeyInfo` or an `xenc:EncryptedKey` beside it, as SAML allows. At most four encrypted
+  keys are taken (`MAX_ENCRYPTED_KEYS`; more are refused as `TooLarge` before any is tried,
+  as each costs an RSA private-key operation per given key, and one per recipient is the
+  norm; Keycloak has no such limit). Every encrypted key is
   tried with every given key; the plaintext is parsed with the same strict parser and limits.
   `CipherReference`, OAEP parameters (`OAEPparams`) and encrypted content (type Content) are
   refused. Every failure to decrypt gives the same `Decryption` error, so failures tell
@@ -340,7 +343,7 @@ as Keycloak does for these.
 | `AssertionConsumerServiceURL` checked against the valid redirect URIs (wildcards); else the client's URL of the binding, then its management URL | must be one of the provider's assertion consumers; else the provider's of the response binding, then its other one |
 | `AssertionConsumerServiceIndex` ignored | ignored |
 | `ProtocolBinding` artifact or anything else taken as Redirect | HTTP-POST or HTTP-Redirect; others refused as `Unsupported` |
-| forced POST binding | `ResponseBinding::Post`; `Requested` takes the requested binding, else that of the named consumer, else POST |
+| forced POST binding | `ResponseBinding::Post`; `Requested` takes binding and consumer as one registered pair: the named consumer must be registered for the requested binding (else the request is refused), a consumer named alone gives its own binding, and a binding asked for without a consumer registered for it falls back to POST with the POST consumer, so an assertion never goes by HTTP-Redirect to a consumer registered for HTTP-POST |
 | `NameIDPolicy` format unsupported: error page; forced format wins | the same; the unspecified format means the provider's default; `AllowCreate` ignored |
 | `Subject`'s `NameID` as login hint | the same (`login_hint`) |
 | `ForceAuthn`, `IsPassive` | carried as `force_authn`, `is_passive` for the login |
@@ -563,7 +566,9 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
   exactly one assertion, plain or encrypted for one of the realm's active or passive
   encryption keys (`EncryptedAssertion`; only encrypted ones with `encrypted_assertions`),
   signed as `signatures` asks, every signature present verified against the provider's
-  certificates, an encrypted assertion's own signature within its decrypted form; issued by
+  certificates, an encrypted assertion's own signature within its decrypted form (a provider
+  that signs response and assertion gets nothing decrypted for a response without its
+  signature); issued by
   the provider, with a bearer
   `SubjectConfirmation` for the endpoint whose `NotOnOrAfter` has not passed and whose
   `InResponseTo` names the request (required, as the Web Browser SSO profile asks of answers
@@ -592,9 +597,18 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
   `LogoutResponse` comes to the broker endpoint, the realm's single logout service, over either
   binding; its `RelayState` says where the logout goes on to, as `state` does at
   `…/logout-response`.
+- **Service URLs:** the admin API refuses a `singleSignOn.url` or `singleLogout.url` with the
+  `javascript`, `data`, `vbscript` or `file` scheme (`SamlService::is_navigable`, the rule of
+  clients' URLs): with HTTP-POST the URL becomes the action of a form on the realm's origin.
+  Keycloak takes any URL there.
 - **Logout requests of the provider** (`kc_login::LoginService::saml_provider_logout`) come to
   the broker endpoint over either binding, signed with one of the provider's keys, for the
-  endpoint, issued by the provider and not expired (`SamlConnector::logout_requested`). They
+  endpoint, issued by the provider and not expired (`SamlConnector::logout_requested`). A
+  request is taken for five minutes after its `IssueInstant` (`LOGOUT_REQUEST_MAX_AGE_SECS`,
+  plus the provider's clock skew, or until its `NotOnOrAfter` when that is earlier) and only
+  once: its `ID` is kept per provider as a single-use entry until then
+  (`Broker::saml_logout_requested`), in the store all instances share, so a captured request
+  cannot be sent again. Keycloak checks neither. They
   end the provider's sessions their `SessionIndex`es name, else those of the user their
   `NameID` names and the browser's, each only when noted with that `NameID`. The sessions'
   other clients are told as in any logout; the provider gets a `LogoutResponse` (Success, its

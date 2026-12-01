@@ -25,7 +25,7 @@ use url::Url;
 
 pub use self::oauth2::OAuth2Connector;
 pub use self::oidc::OidcConnector;
-pub use self::saml::SamlConnector;
+pub use self::saml::{RequestedLogout, SamlConnector};
 use crate::error::{BrokerError, BrokerResult};
 use crate::identity::BrokeredIdentity;
 use crate::tokens::ProviderTokens;

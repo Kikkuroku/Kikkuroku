@@ -328,3 +328,44 @@ async fn revoking_a_consent_ends_the_clients_offline_access() {
         StatusCode::NOT_FOUND
     );
 }
+
+#[tokio::test]
+async fn sessions_of_superiors_are_not_ended_by_id() {
+    let fixture = Fixture::new().await;
+    let tenant = fixture.harness.find_tenant(TENANT).await;
+    let realm = fixture.harness.realm(TENANT, REALM).await.context();
+    let tx = fixture.harness.store.begin(tenant.context()).await.unwrap();
+    let management = tx
+        .clients()
+        .get_by_client_id(realm, &management::CLIENT_ID.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let realm_admin = tx
+        .roles()
+        .get_by_name(
+            realm,
+            kc_model::RoleContainer::Client(management.id),
+            &management::role::REALM_ADMIN.parse().unwrap(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    tx.users()
+        .grant_role(realm, fixture.user, realm_admin.id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let session = fixture.session(SessionKind::Online, &[]).await;
+    let manager = fixture
+        .harness
+        .token(TENANT, REALM, &[management::role::MANAGE_USERS])
+        .await;
+    let path = admin_path(&format!("/sessions/{session}"));
+    let refused = fixture.harness.delete(&path, &manager).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    assert_eq!(refused.body["code"], "error-superior");
+    assert_eq!(fixture.sessions().await.as_array().unwrap().len(), 1);
+    let ended = fixture.harness.delete(&path, &fixture.admin).await;
+    assert_eq!(ended.status, StatusCode::NO_CONTENT);
+}

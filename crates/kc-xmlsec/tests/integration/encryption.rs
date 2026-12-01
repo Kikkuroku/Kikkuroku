@@ -4,8 +4,8 @@ use kc_crypto::DecryptionKey;
 use kc_crypto::x509::Certificate;
 use kc_xmlsec::vocabulary::{DSIG_NAMESPACE, XENC_NAMESPACE};
 use kc_xmlsec::{
-    DataEncryption, Document, Element, Limits, XmlErrorKind, canonicalize, decrypt_element,
-    encrypt_element, parse,
+    DataEncryption, Document, Element, Limits, MAX_ENCRYPTED_KEYS, XmlErrorKind, canonicalize,
+    decrypt_element, encrypt_element, parse,
 };
 use rcgen::{CertificateParams, KeyPair};
 
@@ -142,6 +142,25 @@ fn encrypted_keys_beside_the_data_are_found() {
     ]
     .concat();
     assert!(decrypted(&wrapped(&beside), std::slice::from_ref(&recipient.key)).is_ok());
+}
+
+/// `xml` with its one encrypted key repeated to `count` keys.
+fn with_encrypted_keys(xml: &str, count: usize) -> String {
+    let start = xml.find("<xenc:EncryptedKey").unwrap();
+    let end = xml.find("</xenc:EncryptedKey>").unwrap() + "</xenc:EncryptedKey>".len();
+    [&xml[..start], &xml[start..end].repeat(count), &xml[end..]].concat()
+}
+
+#[test]
+fn too_many_encrypted_keys_are_refused() {
+    let recipient = new_recipient();
+    let keys = std::slice::from_ref(&recipient.key);
+    let xml = wrapped(&encrypted(&recipient, DataEncryption::Aes256Gcm));
+    assert!(decrypted(&with_encrypted_keys(&xml, MAX_ENCRYPTED_KEYS), keys).is_ok());
+    assert_eq!(
+        decrypted(&with_encrypted_keys(&xml, MAX_ENCRYPTED_KEYS + 1), keys).unwrap_err(),
+        XmlErrorKind::TooLarge
+    );
 }
 
 #[test]

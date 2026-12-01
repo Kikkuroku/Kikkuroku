@@ -6,6 +6,7 @@ use crate::support::fresh_store;
 
 mod client_sessions;
 mod outbox;
+mod trees;
 
 fn at() -> Timestamp {
     Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)

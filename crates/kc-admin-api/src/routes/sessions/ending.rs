@@ -46,17 +46,18 @@ pub(super) async fn end_user_sessions(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Ends one session, online or offline.
+/// Ends one session, online or offline, of a user the actor may manage.
 pub(super) async fn end_session(
     request: AdminRequest<ManageUsers>,
     Ids(path): Ids<SessionPath>,
 ) -> Result<StatusCode, AdminError> {
-    request
+    let session = request
         .tx
         .user_sessions()
         .get(request.context(), path.session, request.now)
         .await?
         .ok_or_else(AdminError::not_found)?;
+    request.may_manage(session.user_id).await?;
     let deliveries = end(&request, Target::Session(path.session)).await?;
     let id = path.session.to_string();
     let change = Change::delete(AdminResource::UserSession, &[segment::SESSIONS, &id]);

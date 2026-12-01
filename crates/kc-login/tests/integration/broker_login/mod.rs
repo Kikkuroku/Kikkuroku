@@ -1016,7 +1016,11 @@ async fn logging_out_of_the_realm_logs_out_at_the_provider_too() {
         .await;
     assert!(matches!(
         finished.outcome,
-        LogoutOutcome::LoggedOut { then: None, .. }
+        LogoutOutcome::LoggedOut {
+            then: None,
+            identity: BrowserIdentity::Kept,
+            ..
+        }
     ));
     let forged = Params::parse([(param::STATE.to_owned(), JANE.to_owned())]).unwrap();
     let refused = f

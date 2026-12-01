@@ -38,6 +38,13 @@ The full contract is in the trait docs (`crates/kc-storage/src/repository`) and 
 - Wrong tenant (context or entity) → `TenantMismatch`; other realm → behaves as missing.
 - Uniqueness → `Duplicate`; dangling reference → `InvalidReference`; cycles, entity in use,
   immutable field changed → `Constraint`.
+- Moves in a tree (groups, components) take turns within a realm: of two concurrent
+  transactions each giving a node another parent, the one finishing second fails with a
+  retryable `Conflict`, so together they close no parent cycle. Each move alone passed the
+  cycle check in its own snapshot before, and moves that close a cycle only together both
+  committed. Walks up the tree (`GroupRepository::ancestors`, `path`, `with_ancestors`) visit
+  a node once, so they end on a cycle stored by an earlier build; such a cycle is repaired by
+  moving one of its groups to the top.
 - A failed operation leaves the transaction unchanged and usable (SQL: savepoints).
 - Concurrent conflicting writers: the loser fails with a retryable error at write or commit.
 - Deletes cascade like Keycloak's JPA model and `preRemove` hooks (client → its roles, service

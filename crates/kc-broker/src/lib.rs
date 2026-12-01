@@ -32,7 +32,7 @@ pub use broker::{
 };
 pub use connector::{
     Connectors, IdentityProviderConnector, LoginCallback, LoginStart, LogoutNotice, LogoutStart,
-    OAuth2Connector, OidcConnector, SamlConnector, TokenRefresh,
+    OAuth2Connector, OidcConnector, RequestedLogout, SamlConnector, TokenRefresh,
 };
 pub use error::{BrokerError, BrokerErrorKind, BrokerResult};
 pub use first_login::{

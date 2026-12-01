@@ -5,5 +5,5 @@ mod decrypt;
 mod encrypt;
 
 pub use algorithm::DataEncryption;
-pub use decrypt::decrypt_element;
+pub use decrypt::{MAX_ENCRYPTED_KEYS, decrypt_element};
 pub use encrypt::encrypt_element;

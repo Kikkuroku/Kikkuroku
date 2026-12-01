@@ -96,6 +96,31 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   secrets or session notes of the attempt before it, an action link's session cannot be
   restarted or switched to another user, and conditions on organizations use the
   organizations of the user once known.
+- **SAML brokering and clients are stricter:** an encrypted assertion offers at most four
+  keys and, where the response must be signed, nothing is decrypted before its signature
+  holds; a provider's logout request is taken once and for five minutes; a client's binding
+  and consumer URL are one registered pair; a provider's sign-on and logout URLs may not
+  use a script scheme; and the return from a brokered login keeps the identity cookie
+  ([m19](docs/migration/m19-saml.md)).
+- **Delegated admins stay below the admins above them:** `manage-users` no longer manages
+  organization administrators or the subjects of fine-grained permissions the caller lacks,
+  nor ends their sessions; composites of the default role and of `realm-management` roles,
+  changes to the realm's keys, and both export routes take `realm-admin`. Before, an admin
+  with one of the manage roles could reach the powers of a realm admin through these routes
+  ([m8](docs/migration/m8-admin-api.md#authorization)).
+- **Group and component trees stay trees:** moves of a realm's groups, and of its
+  components, take turns, so two moves that overlap can no longer store a parent cycle, and
+  every walk up a tree ends on one that is already stored. Before, an admin moving groups
+  from two requests at once could store a cycle that made every token grant, admin request
+  and account request of the group's members overflow the stack.
+- **LDAP providers are guarded like identity providers:** pointing a provider at other
+  servers, certificates, vendor or user entries, removing or unlinking its imported users,
+  and deleting it while it has imported users take a realm admin. Deleting a mapper of, and
+  syncing, a provider that may grant admin roles do too. Before, an admin with
+  `manage-realm` could move a provider to a directory of their own and sign in as any
+  imported user. Syncs, removals and unlinks are admin events, and the user routes no longer
+  answer the directory's own error texts
+  ([m16](docs/migration/m16-user-profile-ldap.md)).
 
 ## 0.1.0 - 2026-11-16
 

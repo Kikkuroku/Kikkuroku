@@ -20,7 +20,7 @@ pub mod vocabulary;
 
 pub use build::ElementBuilder;
 pub use c14n::{canonicalize, serialize};
-pub use encryption::{DataEncryption, decrypt_element, encrypt_element};
+pub use encryption::{DataEncryption, MAX_ENCRYPTED_KEYS, decrypt_element, encrypt_element};
 pub use error::{XmlError, XmlErrorKind, XmlResult};
 pub use limits::Limits;
 pub use parse::parse;

@@ -63,6 +63,9 @@ pub mod assertion {
 /// How long after it was issued a logout token from a provider is accepted.
 pub const LOGOUT_TOKEN_MAX_AGE_SECS: i64 = 300;
 
+/// Namespace of the single-use entries remembering the logout requests SAML providers sent.
+pub const SAML_LOGOUT_REQUEST: &str = "saml-logout-request";
+
 /// A stored provider access token expiring within this many seconds is refreshed before it is
 /// handed out.
 pub const TOKEN_MIN_VALIDITY_SECS: i64 = 5;

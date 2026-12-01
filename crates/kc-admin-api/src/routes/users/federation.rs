@@ -4,13 +4,22 @@ use kc_model::{GrantOwner, User};
 use crate::error::AdminError;
 use crate::request::AdminRequest;
 
+/// What the admin API says of a failed write to a user's federation provider. The provider's
+/// own words name its servers, bind and entries, which are for those who may read its settings.
+pub(in crate::routes) mod detail {
+    pub(in crate::routes) const REFUSED: &str = "the user's directory refused the change";
+    pub(in crate::routes) const UNAVAILABLE: &str = "the user's directory cannot be reached";
+}
+
 /// A federation provider's failure as the admin API answers it: the directory refusing a
-/// write is the client's to fix, an unreachable one a bad gateway.
-pub(super) fn federation_error(err: &kc_federation::FederationError) -> AdminError {
+/// write is the client's to fix, an unreachable one a bad gateway. The provider's text goes
+/// to the log only.
+pub(in crate::routes) fn federation_error(err: &kc_federation::FederationError) -> AdminError {
+    tracing::warn!(error = %err, "user federation provider failed");
     match err.kind() {
-        FederationErrorKind::Refused => AdminError::invalid_request(err.to_string()),
+        FederationErrorKind::Refused => AdminError::invalid_request(detail::REFUSED),
         FederationErrorKind::Storage => AdminError::internal(),
-        _ => AdminError::bad_gateway(err.to_string()),
+        _ => AdminError::bad_gateway(detail::UNAVAILABLE),
     }
 }
 
