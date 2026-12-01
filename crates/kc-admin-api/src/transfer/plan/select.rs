@@ -18,11 +18,21 @@ pub(super) struct Selected<I> {
 }
 
 impl<I> Selected<I> {
+    /// This selection followed by `other`, appended to this one's lists: folding `n` selections
+    /// moves each item once.
     fn merge(self, other: Self) -> Self {
+        let Self {
+            mut imported,
+            mut skipped,
+            mut errors,
+        } = self;
+        imported.extend(other.imported);
+        skipped.extend(other.skipped);
+        errors.extend(other.errors);
         Self {
-            imported: self.imported.into_iter().chain(other.imported).collect(),
-            skipped: self.skipped.into_iter().chain(other.skipped).collect(),
-            errors: self.errors.into_iter().chain(other.errors).collect(),
+            imported,
+            skipped,
+            errors,
         }
     }
 }
@@ -221,4 +231,29 @@ pub(super) fn select_groups<'a>(
             }
         })
         .fold(base, Selected::merge)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merging_appends_without_moving_what_was_selected() {
+        const ROOM: usize = 64;
+        let first = Selected {
+            imported: {
+                let mut imported = Vec::with_capacity(ROOM);
+                imported.push(1_u8);
+                imported
+            },
+            ..Selected::default()
+        };
+        let kept = first.imported.as_ptr();
+        let merged = first.merge(Selected {
+            imported: vec![2, 3],
+            ..Selected::default()
+        });
+        assert_eq!(merged.imported, [1, 2, 3]);
+        assert_eq!(merged.imported.as_ptr(), kept);
+    }
 }

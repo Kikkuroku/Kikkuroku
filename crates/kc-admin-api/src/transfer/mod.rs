@@ -11,6 +11,7 @@ mod format;
 mod plan;
 mod run;
 mod schema;
+mod size;
 mod snapshot;
 mod tenant;
 
@@ -19,7 +20,7 @@ use serde::Serialize;
 
 pub use self::apply::{Target, apply};
 pub use self::batch::USERS_PER_IMPORT;
-pub(crate) use self::batch::{tenant_within_one_import, within_one_import};
+pub(crate) use self::batch::tenant_within_one_import;
 pub use self::document::{
     AuthorizationDocument, ClientAuthenticationDocument, ClientDocument, ClientScopeDocument,
     ExtensionModuleDocument, FederatedIdentityDocument, FormatVersion, GrantDocument,
@@ -39,6 +40,8 @@ pub use self::format::{DocumentError, DocumentFormat};
 pub use self::plan::{Entries, Entry, ImportPolicy, ImportStrategy, Plan, Pruning, Step, plan};
 pub use self::run::{ImportRun, Imported, Run, export_realm, import_into, import_new};
 pub use self::schema::document_schema;
+pub use self::size::ENTITIES_PER_IMPORT;
+pub(crate) use self::size::within_one_import;
 pub use self::snapshot::{
     GroupPath, RoleKey, ServerSnapshot, ServiceAccount, Snapshot, group_paths,
 };

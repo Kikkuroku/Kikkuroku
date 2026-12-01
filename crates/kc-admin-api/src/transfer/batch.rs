@@ -57,11 +57,6 @@ impl RealmDocument {
     }
 }
 
-/// Fails unless `document` holds at most [`USERS_PER_IMPORT`] users.
-pub(crate) fn within_one_import(document: &RealmDocument) -> Result<(), AdminError> {
-    users_within(document, &FieldPath::root())
-}
-
 /// Fails unless each realm of `document` holds at most [`USERS_PER_IMPORT`] users.
 pub(crate) fn tenant_within_one_import(document: &TenantDocument) -> Result<(), AdminError> {
     document
@@ -69,20 +64,22 @@ pub(crate) fn tenant_within_one_import(document: &TenantDocument) -> Result<(), 
         .iter()
         .enumerate()
         .try_for_each(|(index, realm)| {
-            users_within(realm, &FieldPath::member(member::REALMS).index(index))
+            too_many_users(realm, &FieldPath::member(member::REALMS).index(index))
+                .map_or(Ok(()), |refused| Err(AdminError::validation(vec![refused])))
         })
 }
 
-fn users_within(document: &RealmDocument, at: &FieldPath) -> Result<(), AdminError> {
-    if document.users.len() <= USERS_PER_IMPORT {
-        return Ok(());
-    }
-    Err(AdminError::validation(vec![Refused::new(
-        at.at(member::USERS),
-        Invalid::TooMany {
-            max: USERS_PER_IMPORT,
-        },
-    )]))
+/// The refusal of the users of `document`, found at `at`, when they are more than
+/// [`USERS_PER_IMPORT`].
+pub(super) fn too_many_users(document: &RealmDocument, at: &FieldPath) -> Option<Refused> {
+    (document.users.len() > USERS_PER_IMPORT).then(|| {
+        Refused::new(
+            at.at(member::USERS),
+            Invalid::TooMany {
+                max: USERS_PER_IMPORT,
+            },
+        )
+    })
 }
 
 impl ImportReport {

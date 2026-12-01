@@ -3,10 +3,14 @@ use std::num::NonZeroU32;
 use kc_model::realm::PasswordPolicy;
 use kc_model::validation::OutOfRange;
 use kc_model::{Range, Rule, User};
-use regex::Regex;
 
 use crate::common_passwords::is_common;
+use crate::password_pattern::password_pattern;
 use crate::vocabulary::violation::{key, template};
+
+/// The longest password any policy accepts, in characters: longer ones are refused before any
+/// other rule reads them.
+pub const MAX_PASSWORD_CHARS: u32 = 1024;
 
 kc_model::violations! {
     keys: key, templates: template;
@@ -58,6 +62,9 @@ pub(crate) fn rule_violations(
     login: Option<&str>,
     email: Option<&str>,
 ) -> Vec<PolicyViolation> {
+    if let Some(too_long) = over_the_hard_limit(policy, password) {
+        return vec![too_long];
+    }
     let count = |matches: fn(&char) -> bool| {
         u32::try_from(password.chars().filter(matches).count()).unwrap_or(u32::MAX)
     };
@@ -105,7 +112,7 @@ pub(crate) fn rule_violations(
             .pattern
             .as_deref()
             .filter(|pattern| {
-                Regex::new(&anchored(pattern)).map_or(true, |regex| !regex.is_match(password))
+                password_pattern(pattern).map_or(true, |regex| !regex.is_match(password))
             })
             .map(|_| PolicyViolation::Pattern),
     ]
@@ -114,11 +121,18 @@ pub(crate) fn rule_violations(
     .collect()
 }
 
-/// The whole password has to match, as in Keycloak.
-fn anchored(pattern: &str) -> String {
-    const START: &str = "^(?:";
-    const END: &str = ")$";
-    [START, pattern, END].concat()
+/// The only violation of a password longer than [`MAX_PASSWORD_CHARS`], naming the lower of
+/// that limit and the policy's own.
+fn over_the_hard_limit(policy: &PasswordPolicy, password: &str) -> Option<PolicyViolation> {
+    let hard = usize::try_from(MAX_PASSWORD_CHARS).unwrap_or(usize::MAX);
+    password
+        .chars()
+        .nth(hard)
+        .map(|_| PolicyViolation::TooLong {
+            max: policy
+                .max_length
+                .map_or(MAX_PASSWORD_CHARS, |max| max.get().min(MAX_PASSWORD_CHARS)),
+        })
 }
 
 #[cfg(test)]
@@ -226,6 +240,35 @@ mod tests {
         assert_eq!(
             password_violations(&invalid, "abc", &jane()),
             [PolicyViolation::Pattern]
+        );
+    }
+
+    #[test]
+    fn a_password_over_the_hard_limit_is_only_too_long() {
+        let policy = PasswordPolicy {
+            min_digits: n(1),
+            not_username: true,
+            pattern: Some("[0-9]+".to_owned()),
+            ..PasswordPolicy::default()
+        };
+        let limit = usize::try_from(MAX_PASSWORD_CHARS).unwrap();
+        assert_eq!(
+            password_violations(&policy, &"jane".repeat(limit / 4 + 1), &jane()),
+            [PolicyViolation::TooLong {
+                max: MAX_PASSWORD_CHARS
+            }]
+        );
+        assert_eq!(
+            password_violations(&PasswordPolicy::default(), &"x".repeat(limit), &jane()),
+            []
+        );
+        let tighter = PasswordPolicy {
+            max_length: n(64),
+            ..policy
+        };
+        assert_eq!(
+            password_violations(&tighter, &"x".repeat(limit + 1), &jane()),
+            [PolicyViolation::TooLong { max: 64 }]
         );
     }
 

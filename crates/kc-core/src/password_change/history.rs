@@ -10,6 +10,13 @@ use crate::password_work::password_work;
 use super::storing::StoredPasswords;
 use super::{ChosenBy, PasswordChange};
 
+/// The most previous passwords a policy can forbid: one change verifies the new password against
+/// each of them.
+pub const MAX_PASSWORD_HISTORY: NonZeroU32 = match NonZeroU32::new(24) {
+    Some(most) => most,
+    None => NonZeroU32::MIN,
+};
+
 /// Whether the password `credential` was set more than `policy.expire_after` before `now`.
 pub fn password_expired(policy: &PasswordPolicy, credential: &Credential, now: Timestamp) -> bool {
     policy
@@ -49,7 +56,7 @@ pub(super) async fn reuse(
         (None, ChosenBy::User) => (NonZeroU32::MIN, PolicyViolation::Current),
         (None, ChosenBy::Administrator) => return Ok(None),
     };
-    let previous = stored.recent(limit);
+    let previous = stored.recent(limit.min(MAX_PASSWORD_HISTORY));
     if previous.is_empty() {
         return Ok(None);
     }
