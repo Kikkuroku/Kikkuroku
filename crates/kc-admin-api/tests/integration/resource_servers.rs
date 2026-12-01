@@ -245,7 +245,7 @@ async fn evaluations_show_what_permissions_decide_for_a_user() {
         .token(
             crate::common::TENANT,
             crate::common::REALM,
-            &[role::VIEW_CLIENTS],
+            &[role::VIEW_CLIENTS, role::VIEW_USERS],
         )
         .await;
     let evaluations = authorization(&server, "/evaluations");
@@ -296,4 +296,37 @@ async fn evaluations_show_what_permissions_decide_for_a_user() {
         StatusCode::FORBIDDEN,
         "viewing the client is not managing it"
     );
+}
+
+#[tokio::test]
+async fn evaluations_need_sight_of_the_user() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let server = resource_server(&harness, &admin).await;
+    let jane = created_id(&harness, &admin, "/users", json!({"username": "jane"})).await;
+    let evaluations = authorization(&server, "/evaluations");
+    let manager = harness
+        .token(
+            crate::common::TENANT,
+            crate::common::REALM,
+            &[role::MANAGE_CLIENTS],
+        )
+        .await;
+    for user in [jane.clone(), kc_model::UserId::generate().to_string()] {
+        let refused = harness
+            .post(&evaluations, &manager, json!({"user": user}))
+            .await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    }
+    let viewer = harness
+        .token(
+            crate::common::TENANT,
+            crate::common::REALM,
+            &[role::VIEW_CLIENTS, role::VIEW_USERS],
+        )
+        .await;
+    let answered = harness
+        .post(&evaluations, &viewer, json!({"user": jane}))
+        .await;
+    assert_eq!(answered.status, StatusCode::OK, "{}", answered.body);
 }
