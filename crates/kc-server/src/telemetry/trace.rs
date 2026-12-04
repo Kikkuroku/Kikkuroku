@@ -1,5 +1,10 @@
 use std::time::Duration;
 
+#[cfg(feature = "otel")]
+use std::net::SocketAddr;
+
+#[cfg(feature = "otel")]
+use axum::extract::ConnectInfo;
 use axum::extract::{MatchedPath, Request};
 use axum::response::Response;
 use kc_core::security_log;
@@ -17,7 +22,7 @@ use super::names::value;
 use super::otel;
 use super::plain::EscapedFields;
 use super::request_id::RequestId;
-use crate::config::{LogConfig, LogFormat, TelemetryConfig};
+use crate::config::{LogConfig, LogFormat, ProxyConfig, TelemetryConfig};
 
 const REQUEST_SPAN: &str = "request";
 
@@ -38,8 +43,10 @@ pub(crate) mod field {
     pub(crate) const OTEL_STATUS: &str = "otel.status_code";
 }
 
-/// The span of one request, carrying its route template.
-pub(crate) fn request_span(request: &Request) -> Span {
+/// The span of one request, carrying its route template. It continues the trace its W3C
+/// trace context names only when the request comes from one of `proxies`: any other caller
+/// would choose the trace id, pass the sampling ratio and have its `tracestate` sent on.
+pub(crate) fn request_span(proxies: &ProxyConfig, request: &Request) -> Span {
     let route = request
         .extensions()
         .get::<MatchedPath>()
@@ -60,12 +67,24 @@ pub(crate) fn request_span(request: &Request) -> Span {
         { field::OTEL_STATUS } = Empty,
     );
     #[cfg(feature = "otel")]
-    otel::continue_trace(&span, request.headers());
+    if from_trusted_proxy(proxies, request) {
+        otel::continue_trace(&span, request.headers());
+    }
+    #[cfg(not(feature = "otel"))]
+    let _ = proxies;
     #[cfg(feature = "otel")]
     otel::name(&span, request.method(), route);
     #[cfg(feature = "otel")]
     otel::trace_id(&span);
     span
+}
+
+#[cfg(feature = "otel")]
+fn from_trusted_proxy(proxies: &ProxyConfig, request: &Request) -> bool {
+    request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .is_some_and(|ConnectInfo(peer)| proxies.trusts(peer.ip()))
 }
 
 pub(crate) fn record_response(response: &Response, latency: Duration, span: &Span) {
@@ -138,5 +157,89 @@ impl Tracing {
     #[cfg(not(feature = "otel"))]
     pub fn shutdown(self) -> impl Future<Output = Result<(), TelemetryError>> {
         std::future::ready(Ok(()))
+    }
+}
+
+#[cfg(test)]
+#[cfg(feature = "otel")]
+mod tests {
+    use std::net::{IpAddr, Ipv4Addr};
+
+    use axum::body::Body;
+    use axum::http::HeaderMap;
+    use opentelemetry::trace::TraceContextExt as _;
+    use opentelemetry_sdk::trace::{Sampler, SdkTracerProvider};
+    use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+
+    use super::*;
+
+    const TRACE_PARENT: &str = "traceparent";
+    const TRACE_STATE: &str = "tracestate";
+    const INCOMING: &str = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    const TRACE_ID: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
+    const VENDOR_STATE: &str = "vendor=value";
+    const PROXY: IpAddr = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1));
+    const CLIENT: IpAddr = IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1));
+    const PORT: u16 = 50_000;
+
+    fn proxies() -> ProxyConfig {
+        ProxyConfig {
+            trusted: ["10.0.0.0/8".parse().unwrap()].into(),
+            ..ProxyConfig::default()
+        }
+    }
+
+    /// What a request from `peer` naming a sampled trace is traced as: its trace id, whether
+    /// it is sampled when the server samples nothing itself, and the trace context of the
+    /// requests the server makes while answering it.
+    fn traced(peer: IpAddr) -> (String, bool, HeaderMap) {
+        let provider = SdkTracerProvider::builder()
+            .with_sampler(Sampler::ParentBased(Box::new(Sampler::TraceIdRatioBased(
+                0.0,
+            ))))
+            .build();
+        let subscriber = tracing_subscriber::registry().with(otel::layer(&provider));
+        tracing::subscriber::with_default(subscriber, || {
+            let mut request = Request::get("/")
+                .header(TRACE_PARENT, INCOMING)
+                .header(TRACE_STATE, VENDOR_STATE)
+                .body(Body::empty())
+                .unwrap();
+            request
+                .extensions_mut()
+                .insert(ConnectInfo(SocketAddr::new(peer, PORT)));
+            let span = request_span(&proxies(), &request);
+            let context = span.context();
+            let traced = context.span().span_context().clone();
+            (
+                traced.trace_id().to_string(),
+                traced.is_sampled(),
+                span.in_scope(otel::trace_headers),
+            )
+        })
+    }
+
+    #[test]
+    fn a_client_s_trace_context_is_not_adopted() {
+        let (trace_id, sampled, outgoing) = traced(CLIENT);
+        assert_ne!(trace_id, TRACE_ID);
+        assert!(
+            !sampled,
+            "the client's flag does not pass the sampling ratio"
+        );
+        assert!(
+            outgoing
+                .get(TRACE_STATE)
+                .is_none_or(axum::http::HeaderValue::is_empty),
+            "{outgoing:?}"
+        );
+    }
+
+    #[test]
+    fn a_trusted_proxy_s_trace_is_continued() {
+        let (trace_id, sampled, outgoing) = traced(PROXY);
+        assert_eq!(trace_id, TRACE_ID);
+        assert!(sampled);
+        assert_eq!(outgoing[TRACE_STATE], VENDOR_STATE);
     }
 }

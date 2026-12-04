@@ -48,7 +48,10 @@ mod transport;
 mod user_mails;
 pub mod webhook;
 
+use std::sync::Arc;
+
 use axum::Router;
+use axum::extract::Request;
 use axum::middleware::{from_fn, from_fn_with_state};
 use axum::routing::{get, post};
 use kc_broker::vocabulary::path as broker_path;
@@ -99,6 +102,7 @@ pub fn app(state: AppState) -> Router {
     } else {
         tenant_routes
     };
+    let proxies = Arc::new(state.config().http.proxies.clone());
     routes
         .layer(answer_headers::not_framed())
         .layer(answer_headers::nosniff())
@@ -108,7 +112,7 @@ pub fn app(state: AppState) -> Router {
         .layer(from_fn(telemetry::http::track))
         .layer(
             TraceLayer::new_for_http()
-                .make_span_with(telemetry::request_span)
+                .make_span_with(move |request: &Request| telemetry::request_span(&proxies, request))
                 .on_response(telemetry::record_response),
         )
         .layer(from_fn(telemetry::request_id::with_request_id))
