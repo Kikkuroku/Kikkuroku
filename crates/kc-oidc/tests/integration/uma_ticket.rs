@@ -880,3 +880,75 @@ async fn public_clients_ask_with_their_own_tokens_only() {
         .await
         .expect("a confidential client in the token's audience");
 }
+
+const VAULT: &str = "vault";
+const SAFE: &str = "safe";
+
+/// Gives the resource server the resource `name`, for requests made through `clients`.
+async fn through(f: &Fixture, name: &str, clients: &[kc_model::ClientId]) {
+    f.create(async |tx| {
+        let client = tx
+            .clients()
+            .get_by_client_id(f.realm.context(), &SERVER.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        let server = ServerContext::new(f.realm.context(), client.id);
+        let resource = tx
+            .resources()
+            .create(Resource::new(
+                ResourceId::generate(),
+                server,
+                name.parse().unwrap(),
+            ))
+            .await
+            .unwrap();
+        let policy = tx
+            .policies()
+            .create(
+                Policy::new(
+                    PolicyId::generate(),
+                    f.realm.context(),
+                    name.parse().unwrap(),
+                    PolicyRule::Clients(clients.iter().copied().collect()),
+                )
+                .with_owner(server.owner()),
+            )
+            .await
+            .unwrap();
+        tx.resource_permissions()
+            .create(ResourcePermission::new(
+                ResourcePermissionId::generate(),
+                server,
+                name.parse().unwrap(),
+                Protects::Resources(ResourceSelection::Only([resource.id].into())),
+                [policy.id],
+            ))
+            .await
+            .unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn client_policies_judge_the_client_that_gets_the_answer() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let made = delegation(&f, now).await;
+    shop(&f, &[]).await;
+    through(&f, VAULT, &[made.desk.id]).await;
+    through(&f, SAFE, &[made.desk.id, made.spa.id]).await;
+    let listing = [(param::RESPONSE_MODE, uma_response_mode::PERMISSIONS)];
+    let asked = async |client: &Client, resource: &str| {
+        f.answer(client, &refs(&uma(&made.actor, &[resource], &listing)), now)
+            .await
+    };
+
+    assert_eq!(permissions(asked(&made.desk, VAULT).await).len(), 1);
+    assert_eq!(
+        reason(asked(&made.spa, VAULT).await),
+        Reason::RequestDenied,
+        "a token issued to a permitted client does not make its audience one"
+    );
+    assert_eq!(permissions(asked(&made.spa, SAFE).await).len(), 1);
+}

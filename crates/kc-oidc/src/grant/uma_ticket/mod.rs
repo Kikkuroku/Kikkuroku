@@ -2,24 +2,21 @@
 //! answered as a requesting party token, a decision or the granted permissions.
 
 mod claims;
+mod judged;
 mod request;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
-use kc_authz::Identity;
 use kc_authz::protection::{Granted, Protection};
-use kc_core::{AuthorizationFacts, StoredFacts};
 use kc_model::resource_server::{ResourceScope, ResourceServer, ServerContext};
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::{
-    Client, ClientIdentifier, ClientScopeId, ClientSession, GrantType, ResourceId, ResourceName,
-    User, UserSession,
+    Client, ClientIdentifier, ClientSession, GrantType, ResourceId, ResourceName, User, UserSession,
 };
 
 use super::pipeline::{consented, granted_within, load_subject, mappers, realm_scopes};
 use super::{DecisionAnswer, Grant, GrantContext, TokenAnswer};
-use crate::claims::Claims;
 use crate::endpoint::{ActiveToken, EndpointContext, active};
 use crate::error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};
 use crate::issue::{Issuance, TokenResponse};
@@ -103,8 +100,7 @@ async fn decided(ctx: &GrantContext<'_>, params: &Params) -> OAuthResult<Decided
             tracing::warn!(server = %server.client_id, %error, "the resource server's policies do not compile");
             OAuthError::from(Reason::Internal)
         })?;
-    let identity = identity(ctx, &server, &asking).await?;
-    let granted = protection.evaluate(&identity, &requested).granted();
+    let granted = judged::granted(ctx, &server, &asking, &protection, &requested).await?;
     if granted.is_empty() {
         return Err(Reason::RequestDenied.into());
     }
@@ -221,36 +217,6 @@ async fn service_account(ctx: &GrantContext<'_>) -> OAuthResult<Asking> {
             .collect(),
         token: None,
     })
-}
-
-/// What the policies of `server` know about `asking`: the stored facts, the token's client
-/// scopes and the claims `server` reads for the token; a service account has no claims.
-async fn identity(
-    ctx: &GrantContext<'_>,
-    server: &Client,
-    asking: &Asking,
-) -> OAuthResult<Identity> {
-    let realm = ctx.realm.context();
-    let claims = match &asking.token {
-        Some(token) => claims::policy_claims(ctx, server, token).await?,
-        None => Claims::new(),
-    };
-    let scopes: Vec<ClientScopeId> = realm_scopes(ctx)
-        .await?
-        .into_iter()
-        .filter(|scope| asking.scopes.contains(scope.name.as_str()))
-        .map(|scope| scope.id)
-        .collect();
-    Ok(StoredFacts(ctx.tx)
-        .identity(
-            realm,
-            asking.user.id,
-            Some(asking.client.id),
-            ctx.issuer.now,
-        )
-        .await?
-        .with_scopes(scopes)
-        .with_claims(claims))
 }
 
 /// `granted` as the token names it: the resource by id, and by name `with_names`; its scopes by
