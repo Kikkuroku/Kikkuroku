@@ -91,11 +91,13 @@ async fn narrowed_tokens_answer_with_their_own_scopes_only() {
     .await;
     assert_eq!(narrow.scope, scope::OPENID);
     let claims = user_claims(&f, &login.client, &narrow.access_token, later).await;
-    assert_eq!(
-        claims.keys().map(String::as_str).collect::<Vec<_>>(),
-        [claim::SUBJECT],
-        "a token narrowed to openid tells who the user is and nothing else"
-    );
+    assert_eq!(claims[claim::SUBJECT], login.user.id.to_string());
+    for shown in [claim::EMAIL, claim::NAME, claim::PREFERRED_USERNAME] {
+        assert!(
+            !claims.contains_key(shown),
+            "a token narrowed to openid says nothing of the scopes it left: {shown}"
+        );
+    }
     let reported = introspected(&f, &caller, &narrow.access_token, None, later).await;
     assert_eq!(reported["active"], true);
     assert_eq!(reported["scope"], scope::OPENID);

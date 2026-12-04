@@ -37,6 +37,17 @@ sidebar:
 - `aud` is a string for one audience and an array otherwise.
 - Refresh tokens are HS512 JWTs bound to a client session; their `scope` is the original
   grant's, narrowing applies to the access token only (RFC 6749 section 6).
+- A client session keeps one set of scopes and one `acr`, those of its latest authorization,
+  but every grant keeps to its own: an authorization code records the client scopes its
+  authorization granted, a refresh token names its grant's scopes in `scope` and its
+  authentication's `acr` in an `acr` claim, and device and CIBA approvals take the scopes
+  their request asked for. Tokens are issued for these, as far as the client session still
+  holds them, so a later, wider authorization or a step-up of the same client in the same
+  session (another tab, incremental authorization) widens no token of an earlier grant; a
+  later, narrower one does narrow them. Keycloak reads scopes and `acr` from the client
+  session on every refresh. Refresh tokens issued before this carry no `acr`, and the tokens
+  refreshed from them none either, until the user signs in again; codes without recorded
+  scopes (in flight during an upgrade) take their session's.
 - Lightweight access tokens: `OidcSettings::access_token_format = Lightweight` selects the
   mappers targeting `LightweightAccessToken`.
 
@@ -155,12 +166,14 @@ revoke,userinfo}` below each realm. Token, introspection and userinfo responses 
   client session's scopes only those named in the token's `scope` claim count
   (`GrantedScopes::carried_by`), so a token narrowed with `scope=` on the refresh grant gets
   the claims, and the roles reaching it through scope mappings, of its own scopes only. A
-  scope that is never shown in `scope` (`include_in_token_scope` off) cannot be read from the
-  claim: it counts while the claim names every shown scope of the session and is dropped as
-  soon as one is missing. Narrowing on the refresh grant follows the same rule
-  (`GrantedScopes::narrow` keeps what `carried_by` reads back), so userinfo and introspection
-  say about a token exactly what it was issued with: asking for every shown scope narrows
-  nothing and keeps the scopes that are never shown, asking for fewer drops them.
+  scope that is never shown in `scope` (`include_in_token_scope` off: the built-in `basic`,
+  `roles`, `web-origins` and `acr`) cannot be read from the claim and cannot be asked for by
+  a party reading it, so it belongs to every token of its client session: narrowing on the
+  refresh grant keeps it too (`GrantedScopes::narrow` keeps what `carried_by` reads back),
+  and userinfo and introspection say about a token exactly what it was issued with. A
+  narrowed token therefore still names its subject and roles; to keep roles out of narrowed
+  tokens, show the scope carrying them in `scope`. Keycloak keeps every default scope when a
+  refresh narrows.
 - Realm key rings are parsed once per key set (`CachedKeys`), off the async workers.
 
 ## Encryption for clients (M22)

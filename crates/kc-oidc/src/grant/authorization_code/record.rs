@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use kc_crypto::{hash_secret, random_token};
 use kc_model::{
-    ClientId, RealmContext, RedirectUriSource, ResourceIndicator, Secret, SingleUseEntry,
-    Timestamp, UserSessionId,
+    ClientId, ClientScopeId, RealmContext, RedirectUriSource, ResourceIndicator, Secret,
+    SingleUseEntry, Timestamp, UserSessionId,
 };
 use kc_storage::TenantTransaction;
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,11 @@ pub struct AuthorizationCode {
     /// The resources the authorization request asked for.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub resources: BTreeSet<ResourceIndicator>,
+    /// The client scopes the authorization granted, which the code's tokens keep to. A code
+    /// without them, of an instance that did not record them yet, stands for the scopes of its
+    /// client session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scopes: Option<BTreeSet<ClientScopeId>>,
 }
 
 impl AuthorizationCode {
@@ -111,6 +116,7 @@ mod tests {
             acr: None,
             dpop_jkt: None,
             resources: BTreeSet::new(),
+            scopes: None,
         }
     }
 

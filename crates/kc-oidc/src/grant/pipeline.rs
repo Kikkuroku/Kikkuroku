@@ -210,7 +210,8 @@ impl SessionTokens<'_> {
 
 /// Tokens of the client's part of the user session `id`, which the user approved out of band
 /// (device authorization, backchannel authentication) for `scope` and the `granted` resources,
-/// narrowed to the resources the token request asks for.
+/// narrowed to the resources the token request asks for. The scopes are those `scope` grants
+/// the client, as far as its session still holds them.
 pub(super) async fn approved_tokens(
     ctx: &GrantContext<'_>,
     params: &Params,
@@ -234,12 +235,12 @@ pub(super) async fn approved_tokens(
         .get(context, session.id, ctx.client.id, now)
         .await?
         .ok_or(Reason::SessionExpired)?;
-    let request = ScopeRequest::parse(scope);
-    let scopes = GrantedScopes::restore(
-        request.openid(),
-        &client_session.scopes,
+    let scopes = GrantedScopes::grant(
+        ctx.client,
         realm_scopes(ctx).await?,
-    );
+        &ScopeRequest::parse(scope),
+    )?
+    .within(&client_session.scopes);
     SessionTokens {
         user: &user,
         session: &session,

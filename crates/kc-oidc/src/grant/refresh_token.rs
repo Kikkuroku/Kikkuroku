@@ -11,12 +11,13 @@ use crate::params::Params;
 use crate::restriction::requested_resources;
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::token::{RefreshToken, verify};
-use crate::vocabulary::{note, param};
+use crate::vocabulary::param;
 use kc_model::vocabulary::scope::OPENID;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 
-/// New tokens for a live session from a refresh token of the same client; `scope` and
-/// `resource` may only narrow the original grant.
+/// New tokens for a live session from a refresh token of the same client, within the scopes
+/// the token names and at its `acr`, whatever the client session was authorized for since;
+/// `scope` and `resource` may only narrow the original grant.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RefreshTokenGrant;
 
@@ -66,7 +67,8 @@ impl Grant for RefreshTokenGrant {
                 .any(|scope| scope == OPENID),
             &client_session.scopes,
             realm_scopes(ctx).await?,
-        );
+        )
+        .carried_by(&ScopeRequest::parse(Some(&token.scope)));
         let scopes = granted.narrow(&ScopeRequest::parse(params.get(param::SCOPE)))?;
         let restriction = token
             .restriction
@@ -89,7 +91,6 @@ impl Grant for RefreshTokenGrant {
             refreshed
         };
         let expires_at = client_session_expiry(settings, &session, client_session.started_at, now);
-        let acr = client_session.notes.get(note::ACR).cloned();
         SessionTokens {
             user: &user,
             session: &session,
@@ -99,7 +100,7 @@ impl Grant for RefreshTokenGrant {
             },
             scopes: &scopes,
             refresh_scope: token.scope,
-            acr: acr.as_deref(),
+            acr: token.acr.as_deref(),
             nonce: None,
             restriction,
             refresh_restriction: token.restriction,

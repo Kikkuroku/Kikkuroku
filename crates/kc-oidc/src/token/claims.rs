@@ -162,6 +162,9 @@ pub struct RefreshToken {
     pub client_id: ClientIdentifier,
     pub sid: UserSessionId,
     pub scope: String,
+    /// The `acr` of the authentication behind the original grant, which refreshed tokens keep.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acr: Option<String>,
     /// The original grant's restriction, which refreshed access tokens keep to or narrow.
     #[serde(flatten)]
     pub restriction: AudienceRestriction,
