@@ -9,6 +9,7 @@ use kc_model::{
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
+use super::form::{RequestForm, Unpacked};
 use crate::client_auth::{JwksResolver, client_key};
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::params::Params;
@@ -55,16 +56,16 @@ struct ObjectClaims {
 /// (`request`, RFC 9101), encrypted for the realm or not, and `client_id` when it has one,
 /// otherwise `params` themselves. Only a request object's parameters count (RFC 9101 section
 /// 6.3), and a repeatable one may be an array. Clients that require request objects must send
-/// one.
+/// one. The answer says which of the two forms the request came in.
 pub async fn unpacked(
     ctx: &RequestObjectContext<'_>,
     client: &Client,
     params: &Params,
-) -> OAuthResult<Params> {
+) -> OAuthResult<Unpacked> {
     let settings = client.oidc().cloned().unwrap_or_default();
     let Some(object) = params.get(param::REQUEST) else {
         return match settings.request_objects.requirement {
-            RequestObjectRequirement::Optional => Ok(params.clone()),
+            RequestObjectRequirement::Optional => Ok(Unpacked::plain(params.clone())),
             RequestObjectRequirement::Required => Err(Reason::RequestObjectRequired.into()),
         };
     };
@@ -98,7 +99,10 @@ pub async fn unpacked(
     if members.contains_key(param::REQUEST) || members.contains_key(param::REQUEST_URI) {
         return Err(refused(NESTED));
     }
-    Params::parse(members.into_iter().flat_map(parameters))
+    Ok(Unpacked {
+        params: Params::parse(members.into_iter().flat_map(parameters))?,
+        form: RequestForm::SignedObject,
+    })
 }
 
 /// The signed request object in `object`: `object` itself, or decrypted with the realm's keys

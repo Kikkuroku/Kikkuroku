@@ -54,7 +54,9 @@ async fn opened(
 ) -> OAuthResult<Params> {
     let now = Utc::now();
     let params = query(&[(param::REQUEST, request), (param::STATE, QUERY_STATE)]);
-    unpacked(&context(decryption, now), client, &params).await
+    unpacked(&context(decryption, now), client, &params)
+        .await
+        .map(|opened| opened.params)
 }
 
 #[tokio::test]
