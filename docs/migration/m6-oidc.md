@@ -63,6 +63,15 @@ its last presented one within `max_reuse`, is accepted.
   tell whether the owner or a thief presented the old one, so neither keeps it. Other families
   and the session stay. The answer is `invalid_grant` (stale refresh token), and the revocation
   is committed with it (`OAuthError::keeps_writes`). Keycloak only refuses the old token.
+- A family is what revocation acts on, so it counts under every policy: a refresh token whose
+  family the client session no longer keeps is refused (`invalid_grant`, stale refresh token)
+  also under `Reusable`, where the token itself may be used any number of times. A replayed
+  authorization code thus ends the refresh tokens of its first redemption for confidential
+  and key-bound clients too. Two consequences: a client session keeps the 16 newest families,
+  so the 17th grant of one client in one session (a code exchange, a device or CIBA approval,
+  an exchange for a refresh token) ends the oldest one's reusable tokens; and whatever
+  replaces a client session has to keep its families, which the offline session of a second
+  `offline_access` code and a device approval in an existing session now do.
 - Rotation reads the client session and writes it back. Two refreshes of one client session at
   once (tabs waking together) do not lose either family's update: the second fails to write as
   a conflict (PostgreSQL's `REPEATABLE READ`, the memory backend's snapshots) and answers `503`

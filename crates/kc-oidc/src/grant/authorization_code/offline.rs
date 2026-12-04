@@ -24,7 +24,7 @@ pub(super) async fn offline_allowed(
 }
 
 /// The offline session derived from `online` (created on first use, refreshed after) and the
-/// client's part of it.
+/// client's part of it, which keeps the refresh token families it had.
 pub(super) async fn offline_session(
     ctx: &GrantContext<'_>,
     online: &UserSession,
@@ -66,10 +66,18 @@ pub(super) async fn offline_session(
             })
             .await?
     };
+    let refresh_tokens = ctx
+        .tx
+        .client_sessions()
+        .get(realm, session.id, ctx.client.id, now)
+        .await?
+        .map(|kept| kept.refresh_tokens)
+        .unwrap_or_default();
     let client_session = ClientSession {
         redirect_uri: online_client.redirect_uri.clone(),
         scopes: online_client.scopes.clone(),
         notes: online_client.notes.clone(),
+        refresh_tokens,
         ..ClientSession::new(
             &session,
             ctx.client.id,

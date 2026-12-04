@@ -104,7 +104,7 @@ async fn narrowed_tokens_answer_with_their_own_scopes_only() {
 }
 
 /// Jane signed in at a confidential client, with the refresh token of its code.
-async fn confidential_login(f: &Fixture, now: Timestamp) -> (Login, String) {
+pub(super) async fn confidential_login(f: &Fixture, now: Timestamp) -> (Login, String) {
     let login = login(f, now, &[]).await;
     let client = login
         .client
