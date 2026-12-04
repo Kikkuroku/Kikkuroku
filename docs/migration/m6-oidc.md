@@ -157,9 +157,10 @@ revoke,userinfo}` below each realm. Token, introspection and userinfo responses 
   the claims, and the roles reaching it through scope mappings, of its own scopes only. A
   scope that is never shown in `scope` (`include_in_token_scope` off) cannot be read from the
   claim: it counts while the claim names every shown scope of the session and is dropped as
-  soon as one is missing, as narrowing drops it from the token too. A token narrowed to
-  exactly the shown scopes therefore still gets such a scope's claims here; telling these
-  apart needs the granted scope ids in the token.
+  soon as one is missing. Narrowing on the refresh grant follows the same rule
+  (`GrantedScopes::narrow` keeps what `carried_by` reads back), so userinfo and introspection
+  say about a token exactly what it was issued with: asking for every shown scope narrows
+  nothing and keeps the scopes that are never shown, asking for fewer drops them.
 - Realm key rings are parsed once per key set (`CachedKeys`), off the async workers.
 
 ## Encryption for clients (M22)
