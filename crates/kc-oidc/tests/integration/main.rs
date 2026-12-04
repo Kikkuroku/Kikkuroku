@@ -18,6 +18,7 @@ mod introspection;
 mod jwt_bearer;
 mod logout;
 mod mtls;
+mod organizations;
 mod refresh_rotation;
 mod registration;
 mod request_object;

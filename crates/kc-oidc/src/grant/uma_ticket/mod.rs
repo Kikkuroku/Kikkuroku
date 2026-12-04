@@ -272,7 +272,7 @@ fn permission(
 
 impl Decided {
     /// A requesting party token for the requesting client, within the scopes of the user's
-    /// token.
+    /// token and the organizations its login chose.
     async fn token(self, ctx: &GrantContext<'_>, params: &Params) -> OAuthResult<TokenResponse> {
         let granted = match &self.asking.token {
             Some(subject) => granted_within(ctx, params, subject).await?,
@@ -286,6 +286,10 @@ impl Decided {
             return Err(Reason::ExchangeConsentMissing.into());
         }
         let mappers = mappers(ctx.client, &granted);
+        let organizations = self.asking.token.as_ref().map_or(
+            OrganizationSelection::Unrestricted,
+            ActiveToken::organizations,
+        );
         let subject = load_subject(
             ctx,
             &self.asking.user,
@@ -293,7 +297,7 @@ impl Decided {
             &granted,
             &mappers,
             None,
-            &OrganizationSelection::Unrestricted,
+            &organizations,
         )
         .await?;
         let bounds = self.asking.session.as_ref().map(|session| {

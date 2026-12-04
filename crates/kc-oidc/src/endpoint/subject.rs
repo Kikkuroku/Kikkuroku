@@ -4,7 +4,6 @@ use super::{ActiveToken, EndpointContext};
 use crate::claims::Claims;
 use crate::error::OAuthResult;
 use crate::grant::pipeline::{load_subject, mappers, realm_scopes};
-use crate::organization::OrganizationSelection;
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::vocabulary::note;
 
@@ -46,9 +45,7 @@ pub(super) async fn mapped_claims(
     let acr = client_session
         .and_then(|client_session| client_session.notes.get(note::ACR))
         .map(String::as_str);
-    let organizations = client_session.map_or(OrganizationSelection::Unrestricted, |session| {
-        OrganizationSelection::of(&session.notes)
-    });
+    let organizations = active.organizations();
     let subject = load_subject(
         &grant,
         &active.user,

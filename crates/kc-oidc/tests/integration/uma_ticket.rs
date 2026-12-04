@@ -597,3 +597,44 @@ async fn claim_policies_read_the_tokens_the_resource_server_was_issued() {
     );
     assert_eq!(granted[0].rsname, Some(LEDGER.parse().unwrap()));
 }
+
+#[tokio::test]
+async fn requesting_party_tokens_keep_to_the_organizations_of_the_subject_tokens_login() {
+    use kc_model::vocabulary::claim;
+
+    use crate::organizations::{ACME, member_login};
+
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let login = member_login(&f, now, Some(&[ACME])).await;
+    let spa = asking_permissions(&login.client);
+    let spa = f
+        .create(async |tx| tx.clients().update(spa).await.unwrap())
+        .await;
+    let login = Login {
+        client: spa,
+        ..login
+    };
+    let code = store_code(&f, code_for(&login), now).await;
+    let subject = f
+        .token(&login.client, &code_params(&code, VERIFIER), now)
+        .await
+        .unwrap()
+        .access_token;
+    shop(&f, &[login.user.id]).await;
+
+    let scopes = [(param::SCOPE, "openid organization")];
+    let answer = f
+        .answer(
+            &login.client,
+            &refs(&uma(&subject, &[ORDERS], &scopes)),
+            now,
+        )
+        .await
+        .unwrap();
+    let TokenAnswer::Tokens(response) = answer else {
+        panic!("tokens expected, got {answer:?}")
+    };
+    let token: AccessToken = verify(&response.access_token, f.keys().await.as_ref()).unwrap();
+    assert_eq!(token.claims[claim::ORGANIZATION], serde_json::json!([ACME]));
+}

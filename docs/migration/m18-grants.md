@@ -64,6 +64,9 @@ sidebar:
   scope shown on consent screens. Otherwise the exchange answers `invalid_scope`, as Keycloak's
   `validateConsents` does.
 - **Session:** access tokens keep the user session (`sid`) and never outlive it.
+- **Organizations:** exchanged tokens keep to the organizations the login behind the subject
+  token chose (`docs/migration/m15-organizations.md`), also for the user an impersonation
+  acts as. Keycloak has no such selection to carry.
 
 ## JWT bearer grant (RFC 7523)
 
