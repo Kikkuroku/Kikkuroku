@@ -1,16 +1,29 @@
 //! Password hashing (Argon2) on the blocking thread pool, a bounded number of hashes at a time
 //! in the process: each holds its memory cost while it runs, so a burst of logins waits for its
-//! turn instead of exhausting the memory and the blocking pool.
+//! turn instead of exhausting the memory and the blocking pool. The line is bounded in length and
+//! in time: callers hold what their request holds (a database transaction) while they wait, so a
+//! caller that would wait too long is told to come back instead.
 
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use kc_crypto::{CryptoError, CryptoResult};
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 /// The limit when none is set and the CPUs the process may use cannot be counted.
 const FALLBACK_LIMIT: NonZeroUsize = NonZeroUsize::MIN;
+
+/// Callers that may wait for each permit; one more is refused at once.
+const WAITING_PER_PERMIT: usize = 2;
+/// The longest a caller waits for a permit.
+const PATIENCE: Duration = Duration::from_secs(5);
+
+mod refusal {
+    pub(super) const LINE_FULL: &str = "too many password hashes are waiting";
+    pub(super) const WAITED_TOO_LONG: &str = "no password hash could start in time";
+}
 
 static WORK: OnceLock<Work> = OnceLock::new();
 
@@ -19,6 +32,9 @@ struct Work {
     permits: Arc<Semaphore>,
     limit: NonZeroUsize,
     waiting: Arc<AtomicUsize>,
+    /// The most callers that wait at once.
+    line: usize,
+    patience: Duration,
 }
 
 impl Work {
@@ -27,6 +43,8 @@ impl Work {
             permits: Arc::new(Semaphore::new(limit.get())),
             limit,
             waiting: Arc::new(AtomicUsize::new(0)),
+            line: limit.get().saturating_mul(WAITING_PER_PERMIT),
+            patience: PATIENCE,
         }
     }
 
@@ -45,12 +63,10 @@ impl Work {
         &self,
         job: impl FnOnce() -> T + Send + 'static,
     ) -> CryptoResult<T> {
-        let waiting = Waiting::new(Arc::clone(&self.waiting));
-        let permit = Arc::clone(&self.permits)
-            .acquire_owned()
-            .await
-            .map_err(|closed| CryptoError::internal(closed.to_string()))?;
-        drop(waiting);
+        let permit = match Arc::clone(&self.permits).try_acquire_owned() {
+            Ok(free) => free,
+            Err(_) => self.awaited().await?,
+        };
         tokio::task::spawn_blocking(move || {
             let _permit = permit;
             job()
@@ -58,15 +74,28 @@ impl Work {
         .await
         .map_err(|stopped| CryptoError::internal(stopped.to_string()))
     }
+
+    /// A permit once one comes free, for a caller that joins the line.
+    async fn awaited(&self) -> CryptoResult<OwnedSemaphorePermit> {
+        let _waiting = Waiting::join(&self.waiting, self.line)
+            .ok_or_else(|| CryptoError::busy(refusal::LINE_FULL))?;
+        let acquiring = Arc::clone(&self.permits).acquire_owned();
+        tokio::time::timeout(self.patience, acquiring)
+            .await
+            .map_err(|_| CryptoError::busy(refusal::WAITED_TOO_LONG))?
+            .map_err(|closed| CryptoError::internal(closed.to_string()))
+    }
 }
 
 /// Counts a caller waiting for a permit, also when its future is dropped while it waits.
 struct Waiting(Arc<AtomicUsize>);
 
 impl Waiting {
-    fn new(waiting: Arc<AtomicUsize>) -> Self {
-        waiting.fetch_add(1, Ordering::Relaxed);
-        Self(waiting)
+    /// Counted among `waiting`, unless `line` callers wait already.
+    fn join(waiting: &Arc<AtomicUsize>, line: usize) -> Option<Self> {
+        let joined = Self(Arc::clone(waiting));
+        let now = waiting.fetch_add(1, Ordering::Relaxed).saturating_add(1);
+        (now <= line).then_some(joined)
     }
 }
 
@@ -102,7 +131,9 @@ pub fn password_work_load() -> PasswordWorkLoad {
 
 /// Runs `job`, hashing or verifying passwords, on the blocking thread pool once fewer hashes
 /// than the limit run. The permit is held until `job` ends, also when the caller stops
-/// waiting for it. Fails with `Internal` when `job` did not finish (it panicked).
+/// waiting for it. Fails with `Busy`, without running `job`, when twice as many callers as
+/// the limit wait already or no permit came free within five seconds, and with `Internal` when
+/// `job` did not finish (it panicked).
 pub async fn password_work<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
 ) -> CryptoResult<T> {
@@ -111,7 +142,7 @@ pub async fn password_work<T: Send + 'static>(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Barrier;
+    use std::sync::{Barrier, mpsc};
     use std::time::Duration;
 
     use futures::future::join_all;
@@ -155,6 +186,85 @@ mod tests {
         assert!(all.await.unwrap().iter().all(Result::is_ok));
         assert_eq!(most.load(Ordering::SeqCst), LIMIT.get());
         assert_eq!(work.load().waiting, 0);
+    }
+
+    /// Jobs holding every permit of `work` until the returned senders are dropped.
+    struct Held {
+        release: Vec<mpsc::Sender<()>>,
+        jobs: Vec<tokio::task::JoinHandle<()>>,
+    }
+
+    impl Held {
+        async fn of(work: &Arc<Work>) -> Self {
+            let (release, jobs) = (0..LIMIT.get())
+                .map(|_| {
+                    let (release, released) = mpsc::channel::<()>();
+                    let work = Arc::clone(work);
+                    let job = tokio::spawn(async move {
+                        work.run(move || {
+                            let _ = released.recv();
+                        })
+                        .await
+                        .unwrap();
+                    });
+                    (release, job)
+                })
+                .unzip();
+            while work.load().running < LIMIT.get() {
+                tokio::task::yield_now().await;
+            }
+            Self { release, jobs }
+        }
+
+        async fn released(self) {
+            drop(self.release);
+            assert!(join_all(self.jobs).await.iter().all(Result::is_ok));
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_caller_beyond_the_line_is_refused_at_once() {
+        let work = Arc::new(Work {
+            patience: Duration::from_secs(60),
+            ..Work::new(LIMIT)
+        });
+        let held = Held::of(&work).await;
+        let line: Vec<_> = (0..work.line)
+            .map(|_| {
+                let work = Arc::clone(&work);
+                tokio::spawn(async move { work.run(|| ()).await })
+            })
+            .collect();
+        while work.load().waiting < work.line {
+            tokio::task::yield_now().await;
+        }
+        let refused = tokio::time::timeout(HOLD, work.run(|| ())).await.unwrap();
+        assert_eq!(refused.unwrap_err().kind(), CryptoErrorKind::Busy);
+        assert_eq!(work.load().waiting, work.line);
+        held.released().await;
+        assert!(
+            join_all(line)
+                .await
+                .into_iter()
+                .all(|job| job.is_ok_and(|ran| ran.is_ok()))
+        );
+        assert_eq!(work.load().waiting, 0);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_caller_that_waits_too_long_is_refused() {
+        let work = Arc::new(Work {
+            patience: HOLD,
+            ..Work::new(LIMIT)
+        });
+        let held = Held::of(&work).await;
+        let refused = tokio::time::timeout(HOLD * 20, work.run(|| ()))
+            .await
+            .unwrap();
+        assert_eq!(refused.unwrap_err().kind(), CryptoErrorKind::Busy);
+        assert_eq!(work.load().waiting, 0);
+        held.released().await;
+        assert_eq!(work.run(|| 7).await.unwrap(), 7);
     }
 
     #[tokio::test]

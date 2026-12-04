@@ -137,7 +137,14 @@ for its duration and runs on tokio's blocking thread pool, which grows to 512 th
 logins could take gigabytes and starve the pool's other work (file reads, key generation).
 Every hash and verification therefore goes through `kc_core::password_work`, which runs at
 most `password_hashing.concurrency` of them at once in the process (unset: the CPUs the process
-may use, cgroup quotas included); the others wait for their turn. A permit is held until the
+may use, cgroup quotas included); the others wait for their turn, but not without bound: a
+waiting request keeps what it holds, a database transaction above all, so at most twice as many
+callers as permits wait, and none longer than five seconds. A caller beyond that is refused at
+once (`CryptoErrorKind::Busy`) and answered `503` with `Retry-After: 5`, by the login pages and
+the admin API alike; its transaction rolls back. Hashing callers therefore
+hold at most three times `password_hashing.concurrency` database connections, which should stay
+below the pool's `max_connections` (40 by default). The line is shared by all tenants; a tenant's
+request rate (`limits`) is what keeps one tenant from filling it. A permit is held until the
 hash ends, also when the request that wanted it went away, and a hash that panics fails its
 request with an internal error instead of taking the process down. `kc_password_hashes`
 (`running`, `waiting`) and `kc_password_hashes_max` show the load. Keycloak's

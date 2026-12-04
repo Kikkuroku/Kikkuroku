@@ -19,6 +19,9 @@ pub enum CryptoErrorKind {
     AlgorithmMismatch,
     /// The underlying library failed (e.g. no randomness available).
     Internal,
+    /// The work was not started because too much of it is running and waiting; trying again
+    /// later may succeed.
+    Busy,
 }
 
 impl CryptoError {
@@ -39,6 +42,10 @@ impl CryptoError {
 
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(CryptoErrorKind::Internal, message)
+    }
+
+    pub fn busy(message: impl Into<String>) -> Self {
+        Self::new(CryptoErrorKind::Busy, message)
     }
 
     pub(crate) fn invalid_signature() -> Self {
