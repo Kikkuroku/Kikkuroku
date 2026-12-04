@@ -137,7 +137,8 @@ fn parameters((name, value): (String, Value)) -> Vec<(String, String)> {
     }
 }
 
-/// Addressed by the client to this server, and valid now for at most an hour.
+/// Addressed by the client to this server, and valid now for at most an hour: from its `nbf`,
+/// or without one from now, so that no object outlives the hour.
 fn checked(
     ctx: &RequestObjectContext<'_>,
     client: &Client,
@@ -156,13 +157,15 @@ fn checked(
     if expires_at <= ctx.now {
         return Err(refused(EXPIRED));
     }
-    match claims.nbf.map(instant).transpose()? {
-        Some(not_before) if not_before > ctx.now => Err(refused(NOT_YET_VALID)),
-        Some(not_before) if expires_at.signed_duration_since(not_before) > MAX_LIFETIME => {
-            Err(refused(LIFETIME))
-        }
-        _ => Ok(()),
+    let not_before = claims.nbf.map(instant).transpose()?;
+    if not_before.is_some_and(|not_before| not_before > ctx.now) {
+        return Err(refused(NOT_YET_VALID));
     }
+    let valid_from = not_before.unwrap_or(ctx.now);
+    if expires_at.signed_duration_since(valid_from) > MAX_LIFETIME {
+        return Err(refused(LIFETIME));
+    }
+    Ok(())
 }
 
 /// A member of a request object as a request parameter: strings as they are, other values as

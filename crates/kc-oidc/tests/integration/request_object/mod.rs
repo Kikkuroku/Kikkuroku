@@ -262,6 +262,37 @@ async fn request_objects_are_addressed_and_short_lived() {
 }
 
 #[tokio::test]
+async fn request_objects_without_nbf_expire_within_the_hour_too() {
+    let f = Fixture::new().await;
+    let client = f.client(RequestObjects::default()).await;
+    let now = Utc::now();
+    let expiring = |after: TimeDelta| {
+        let claims: serde_json::Map<String, Value> = request_claims(now)
+            .as_object()
+            .unwrap()
+            .clone()
+            .into_iter()
+            .filter(|(name, _)| name != "nbf")
+            .chain([("exp".to_owned(), json!((now + after).timestamp()))])
+            .collect();
+        query(&[(
+            kc_oidc::vocabulary::param::REQUEST,
+            &signed(&f.key, &Value::Object(claims)),
+        )])
+    };
+    unpacked(&context(now), &client, &expiring(TimeDelta::minutes(10)))
+        .await
+        .expect("nbf is optional");
+    for after in [TimeDelta::hours(2), TimeDelta::days(3650)] {
+        assert_eq!(
+            refused(unpacked(&context(now), &client, &expiring(after)).await),
+            Reason::InvalidRequestObject(request_object::LIFETIME),
+            "{after}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn request_objects_are_signed_by_the_client() {
     let f = Fixture::new().await;
     let now = Utc::now();

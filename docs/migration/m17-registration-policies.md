@@ -165,7 +165,11 @@ sidebar:
     such keys cannot send request objects (Keycloak also takes HMAC with the client secret,
     which is stored hashed here);
   - `iss` and `client_id` name the client, `aud` names the realm's issuer, `exp` lies ahead, and
-    with `nbf` the object is valid already and for at most an hour (FAPI 2.0 Message Signing);
+    the object is valid already and for at most an hour (FAPI 2.0 Message Signing): from its
+    `nbf`, or without one from now, so an object whose `exp` is more than an hour ahead and
+    that has no `nbf` is refused (`nbf` stays optional). Objects are not checked for replay:
+    one sent by value can be presented again until it expires, at most an hour; a pushed one
+    is taken once, as its `request_uri` is single-use;
   - `request` and `request_uri` inside the object are refused;
   - an object of five parts is a JWE encrypted for the realm (RSA-OAEP or RSA-OAEP-256 with
     A128CBC-HS256, A256CBC-HS512, A128GCM or A256GCM): it is decrypted with the realm's

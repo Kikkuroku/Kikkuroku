@@ -183,6 +183,10 @@ The analysis behind this entry found and fixed the following.
 
 ### Open
 
+- **Request objects sent by value can be replayed until they expire,** within the hour they
+  may live at most: they carry no `jti` the server remembers. Pushed requests are single-use;
+  clients that need each request to be used once push it (`require_par`, or a FAPI 2.0
+  profile).
 - **Confidential clients without PKCE.** PKCE is required of public clients and, by default
   (`require_pkce` on), of every new client; a confidential client whose admins turned it off
   relies on its client authentication and the OpenID Connect `nonce` against code injection, as
