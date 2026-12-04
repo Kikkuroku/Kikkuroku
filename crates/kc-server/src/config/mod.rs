@@ -17,6 +17,7 @@ mod passwords;
 mod public_url;
 mod reference;
 mod schema;
+mod secrets;
 mod storage;
 mod telemetry;
 #[cfg(test)]
@@ -179,16 +180,21 @@ impl ServerConfig {
     }
 
     fn figment(file: Option<&Path>) -> Figment {
-        file.into_iter()
+        let environment = Env::prefixed(source::ENV_PREFIX)
+            .ignore(&[source::FILE_KEY])
+            .split(source::ENV_SECTION_SEPARATOR);
+        let settings = file
+            .into_iter()
             .fold(
                 Figment::from(Serialized::defaults(Self::default())),
                 |figment, file| FileFormat::of(file).merged(figment, file),
             )
-            .merge(
-                Env::prefixed(source::ENV_PREFIX)
-                    .ignore(&[source::FILE_KEY])
-                    .split(source::ENV_SECTION_SEPARATOR),
-            )
+            .merge(&environment);
+        secrets::verbatim(&environment)
+            .into_iter()
+            .fold(settings, |settings, (key, secret)| {
+                settings.merge(Serialized::default(&key, secret))
+            })
     }
 }
 

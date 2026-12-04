@@ -19,12 +19,17 @@ mod keyword {
 /// The schema of [`ServerConfig`], each subschema written where it is used, so that a setting
 /// carries its own default even where two settings share a type.
 pub fn schema() -> Result<Value, serde_json::Error> {
-    let generator = SchemaSettings::draft2020_12()
-        .with(|settings| settings.inline_subschemas = true)
-        .into_generator();
-    let schema = generator.into_root_schema_for::<ServerConfig>().to_value();
     let defaults = serde_json::to_value(ServerConfig::default())?;
-    Ok(with_defaults(schema, &defaults))
+    Ok(with_defaults(settings(), &defaults))
+}
+
+/// [`schema`] before the defaults are written into it.
+pub(super) fn settings() -> Value {
+    SchemaSettings::draft2020_12()
+        .with(|settings| settings.inline_subschemas = true)
+        .into_generator()
+        .into_root_schema_for::<ServerConfig>()
+        .to_value()
 }
 
 /// `schema` with the values of `defaults` as the defaults of its settings.
