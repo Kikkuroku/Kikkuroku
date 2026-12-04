@@ -156,10 +156,18 @@ repository operation and commit to a `kc_storage::StorageObserver`; the server's
   session and token attributes are still missing here.
 - Logs keep going through the non-blocking writer (plain or JSON); a `DEBUG` event
   `request finished` carries the span fields.
-- No value starts a line of its own: JSON escapes control characters, and the plain format,
-  which writes messages and `%`-recorded values as they are, writes them as escapes (`\n`,
-  `\u{1b}`). Keycloak keeps line breaks out of its event listener's lines only (`sanitize`, on
-  by default); here every line of either format is kept to one.
+- No value starts a line of its own: JSON escapes control characters, and the plain format
+  writes them as escapes (`\n`, `\u{1b}`). Keycloak keeps line breaks out of its event
+  listener's lines only (`sanitize`, on by default); here every line of either format is kept
+  to one.
+- No value reads as further fields of its line: the plain format writes a field's value as it
+  is only when it is one token (no whitespace, `=`, `"` or `\`) or already one string in
+  quotes, and otherwise in quotes with its own quotes escaped, whether the call site recorded
+  it with `%`, `?` or as a string. So the text of a remote server (an identity provider's
+  `error_description`, an LDAP or extension failure) logged as `error = %err` stays one value
+  (`error="x kind=refused"`) and cannot pass for the line's `kind=`, `actor=` or `status=`.
+  Multi-word values therefore carry quotes in plain lines; messages are written as they are,
+  and JSON output is unchanged.
 - With the `otel` feature and `telemetry.otlp_endpoint` set, a `tracing-opentelemetry` layer sends
   spans in batches over OTLP/gRPC (`tonic`). An `https` endpoint is reached over TLS (rustls),
   its certificate verified against the Mozilla root store and the certificate authorities of the
