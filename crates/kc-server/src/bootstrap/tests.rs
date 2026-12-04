@@ -4,7 +4,9 @@ use chrono::Utc;
 use kc_core::built_in_client_role;
 use kc_model::vocabulary::management;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
-use kc_model::{Alias, ProvidedSecret, Realm, Secret, User, UserId, Username};
+use kc_model::{
+    Alias, Group, GroupId, ProvidedSecret, Realm, Role, RoleId, Secret, User, UserId, Username,
+};
 use kc_storage::Store;
 
 use super::bootstrap;
@@ -182,4 +184,131 @@ async fn an_installation_left_without_administrators_is_bootstrapped_again() {
     started(&store, &config()).await;
     assert!(admin(&store, &realm).await.is_some());
     assert!(has_admin_client(&store, &realm).await);
+}
+
+fn realm_admin(realm: &Realm) -> RoleId {
+    built_in_client_role(
+        realm.id,
+        management::CLIENT_ID,
+        management::role::REALM_ADMIN,
+    )
+}
+
+/// An administrator who holds `realm-admin` only as a member of a subgroup of a group mapped
+/// to a role that contains it.
+async fn appoint_through_a_group(store: &Arc<dyn Store>, realm: &Realm) {
+    let ctx = realm.context();
+    let tx = store.begin(ctx.tenant()).await.unwrap();
+    let operators = tx
+        .roles()
+        .create(
+            Role::realm_role(RoleId::generate(), ctx, "operators".parse().unwrap())
+                .with_composites([realm_admin(realm)]),
+        )
+        .await
+        .unwrap();
+    let staff = tx
+        .groups()
+        .create(
+            Group::new(GroupId::generate(), ctx, "staff".parse().unwrap())
+                .with_roles([operators.id]),
+        )
+        .await
+        .unwrap();
+    let leads = tx
+        .groups()
+        .create(Group::child_of(
+            &staff,
+            GroupId::generate(),
+            "leads".parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    let user = tx
+        .users()
+        .create(User::new(
+            UserId::generate(),
+            ctx,
+            "bob".parse().unwrap(),
+            Utc::now(),
+        ))
+        .await
+        .unwrap();
+    tx.users().join_group(ctx, user.id, leads.id).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// An administrator who holds `realm-admin` only through a composite role mapped directly.
+async fn appoint_through_a_composite(store: &Arc<dyn Store>, realm: &Realm) {
+    let ctx = realm.context();
+    let tx = store.begin(ctx.tenant()).await.unwrap();
+    let operators = tx
+        .roles()
+        .create(
+            Role::realm_role(RoleId::generate(), ctx, "operators".parse().unwrap())
+                .with_composites([realm_admin(realm)]),
+        )
+        .await
+        .unwrap();
+    let user = tx
+        .users()
+        .create(User::new(
+            UserId::generate(),
+            ctx,
+            "carol".parse().unwrap(),
+            Utc::now(),
+        ))
+        .await
+        .unwrap();
+    tx.users()
+        .grant_role(ctx, user.id, operators.id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}
+
+async fn retire_the_bootstrap_accounts(store: &Arc<dyn Store>, realm: &Realm) {
+    delete_admin_client(store, realm).await;
+    delete_admin(store, realm).await;
+}
+
+#[tokio::test]
+async fn an_administrator_through_a_group_keeps_the_bootstrap_away() {
+    let store = store().await;
+    let realm = started(&store, &config()).await;
+    appoint_through_a_group(&store, &realm).await;
+    retire_the_bootstrap_accounts(&store, &realm).await;
+    started(&store, &config()).await;
+    assert!(admin(&store, &realm).await.is_none());
+    assert!(!has_admin_client(&store, &realm).await);
+}
+
+#[tokio::test]
+async fn an_administrator_through_a_composite_role_keeps_the_bootstrap_away() {
+    let store = store().await;
+    let realm = started(&store, &config()).await;
+    appoint_through_a_composite(&store, &realm).await;
+    retire_the_bootstrap_accounts(&store, &realm).await;
+    started(&store, &config()).await;
+    assert!(admin(&store, &realm).await.is_none());
+    assert!(!has_admin_client(&store, &realm).await);
+}
+
+#[tokio::test]
+async fn a_group_without_members_administers_nothing() {
+    let store = store().await;
+    let realm = started(&store, &config()).await;
+    let ctx = realm.context();
+    let tx = store.begin(ctx.tenant()).await.unwrap();
+    tx.groups()
+        .create(
+            Group::new(GroupId::generate(), ctx, "staff".parse().unwrap())
+                .with_roles([realm_admin(&realm)]),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    retire_the_bootstrap_accounts(&store, &realm).await;
+    started(&store, &config()).await;
+    assert!(admin(&store, &realm).await.is_some());
 }
