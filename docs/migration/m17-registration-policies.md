@@ -169,7 +169,10 @@ sidebar:
   - `request` and `request_uri` inside the object are refused;
   - an object of five parts is a JWE encrypted for the realm (RSA-OAEP or RSA-OAEP-256 with
     A128CBC-HS256, A256CBC-HS512, A128GCM or A256GCM): it is decrypted with the realm's
-    encryption keys, the one its `kid` names or each in turn, and has to hold a signed object,
+    encryption keys, the one its `kid` names or without a `kid` the first two in turn, only for
+    clients that have keys to verify request objects with (a client without them is refused
+    before anything is decrypted, since the authorization endpoint is anonymous and a
+    decryption is an RSA private key operation), and has to hold a signed object,
     verified as above.
 - **Parameters:** string members are taken as they are, others as JSON (`max_age`, `claims`);
   `client_id` comes from the object. Query parameters besides `client_id` and `request` are
