@@ -40,8 +40,8 @@ pub use self::format::{DocumentError, DocumentFormat};
 pub use self::plan::{Entries, Entry, ImportPolicy, ImportStrategy, Plan, Pruning, Step, plan};
 pub use self::run::{ImportRun, Imported, Run, export_realm, import_into, import_new};
 pub use self::schema::document_schema;
-pub use self::size::ENTITIES_PER_IMPORT;
-pub(crate) use self::size::within_one_import;
+pub use self::size::{ENTITIES_PER_IMPORT, USERS_PER_EXPORT};
+pub(crate) use self::size::{within_one_export, within_one_import};
 pub use self::snapshot::{
     GroupPath, RoleKey, ServerSnapshot, ServiceAccount, Snapshot, group_paths,
 };

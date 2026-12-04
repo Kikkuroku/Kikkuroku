@@ -54,7 +54,11 @@ hashes of client secrets (`{"secret": {"hash"}}`) and, with users, of passwords,
 the realm authenticates to identity providers with, in plain text, as the server needs them to
 call the provider. Every list is sorted by natural key, so documents diff well in git.
 
-Users are read from storage in pages of 500. For realms too large for one answer,
+Users are read from storage in pages of 500. `GET …/document?users=true` answers only while the
+realm holds at most 500 users besides service accounts (`USERS_PER_EXPORT`, what one import
+takes); above that it is refused with `too many` at `users` after reading 501 of them, because
+the whole document is built in memory within one transaction. The command line exports realms
+of any size. For realms too large for one answer,
 `GET /admin/v1/realms/{realm}/document/users?max=&cursor=` (`?secrets=true` for password hashes,
 realm admins only)
 answers one page of the local users as the realm's document would show them, by username, with
