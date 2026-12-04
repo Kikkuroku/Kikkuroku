@@ -19,6 +19,7 @@ use crate::paths::{fetch_metadata, param};
 use crate::routes::oidc::bearer;
 use crate::state::AppState;
 use crate::telemetry;
+use crate::tenancy::host_domain;
 
 /// A request addressed to an enabled realm of an enabled tenant, with a transaction bound to
 /// that tenant - the per-request context (Keycloak's `KeycloakSession`).
@@ -32,6 +33,9 @@ pub struct RealmRequest {
     /// The TLS client certificate chain a trusted proxy passed on.
     pub(crate) client_certificate: Option<CertificateChain>,
     pub(crate) navigation: Navigation,
+    /// Whether the path named the tenant on a host that is none of its own domains, where
+    /// other tenants are served too.
+    pub(crate) shared_host: bool,
 }
 
 impl FromRequestParts<AppState> for RealmRequest {
@@ -45,6 +49,8 @@ impl FromRequestParts<AppState> for RealmRequest {
             .await
             .map_err(|_| ApiError::not_found())?;
         let host = parts.headers.get(HOST).and_then(|host| host.to_str().ok());
+        let domain = host.and_then(host_domain);
+        let by_path = params.contains_key(param::TENANT);
         let address = state
             .config()
             .tenancy
@@ -64,6 +70,8 @@ impl FromRequestParts<AppState> for RealmRequest {
             Some(tenant) => tenant,
             None => state.tenant(&address).await?,
         };
+        let shared_host = by_path
+            && !domain.is_some_and(|domain| tenant.domains.hosts().any(|own| *own == domain));
         let tx = state.store().begin(tenant.context()).await?;
         let realm = tx
             .realms()
@@ -98,6 +106,7 @@ impl FromRequestParts<AppState> for RealmRequest {
             user_agent,
             client_certificate,
             navigation: navigation(&parts.headers),
+            shared_host,
         })
     }
 }
