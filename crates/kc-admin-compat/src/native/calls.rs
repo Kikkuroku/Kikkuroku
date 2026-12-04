@@ -14,6 +14,13 @@ use crate::vocabulary::{MAX_BODY_BYTES, QUERY_START, SEPARATOR};
 use super::{Answer, Native};
 
 impl Native {
+    /// `request` with what the server established about the caller's connection.
+    fn carrying(&self, request: Request<Body>) -> Request<Body> {
+        let (mut parts, body) = request.into_parts();
+        parts.extensions.extend(self.caller.carried.clone());
+        Request::from_parts(parts, body)
+    }
+
     /// Sends `method` to `path` below the realm, with `query` and an optional JSON `body`.
     pub(crate) async fn call(
         &self,
@@ -50,7 +57,8 @@ impl Native {
             .transpose()
             .map_err(CompatError::internal)?;
         let request = self
-            .forwarded
+            .caller
+            .headers
             .iter()
             .fold(
                 Request::builder().method(method).uri(uri),
@@ -66,6 +74,7 @@ impl Native {
                 builder.header(IF_MATCH, version)
             })
             .body(payload.map_or_else(Body::empty, Body::from))
+            .map(|request| self.carrying(request))
             .map_err(CompatError::internal)?;
         let response = self
             .router
@@ -119,5 +128,61 @@ impl Native {
         } else {
             Err(CompatError::from_native(&answer))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::Json;
+    use axum::Router;
+    use axum::http::{Extensions, HeaderMap, Uri};
+    use serde_json::json;
+
+    use crate::caller::Caller;
+
+    use super::*;
+
+    const COMPAT_URI: &str = "/t/acme/admin/realms/main/users";
+    const REALM: &str = "main";
+    const USERS: &str = "users";
+
+    /// A fact the server established about the caller's connection.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    struct Reached(&'static str);
+
+    const OVER_HTTP: Reached = Reached("http");
+
+    /// A native router answering what it was asked.
+    async fn asked(request: Request<Body>) -> Json<Value> {
+        Json(json!({
+            "path": request.uri().path(),
+            "query": request.uri().query(),
+            "reached": request.extensions().get::<Reached>().map(|reached| reached.0),
+        }))
+    }
+
+    fn native(carried: Extensions) -> Native {
+        let caller = Caller {
+            headers: HeaderMap::new(),
+            carried,
+        };
+        Native::new(
+            Router::new().fallback(asked),
+            &Uri::from_static(COMPAT_URI),
+            &caller,
+            REALM,
+        )
+    }
+
+    #[tokio::test]
+    async fn native_calls_carry_what_the_server_established_about_the_caller() {
+        let mut carried = Extensions::new();
+        carried.insert(OVER_HTTP);
+        let answer = native(carried)
+            .call(Method::GET, &[USERS], &[], None::<&()>)
+            .await
+            .unwrap();
+        assert_eq!(answer.body["path"], "/t/acme/admin/v1/realms/main/users");
+        assert_eq!(answer.body["reached"], OVER_HTTP.0);
     }
 }

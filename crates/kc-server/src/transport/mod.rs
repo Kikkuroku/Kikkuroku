@@ -1,6 +1,8 @@
 //! Whether a request reached the server as its realm's `tls` setting asks: over TLS, or from a
 //! client that is not external.
 
+#[cfg(feature = "keycloak-compat")]
+mod carried;
 mod forwarded;
 
 use std::collections::BTreeMap;
@@ -21,6 +23,9 @@ use crate::config::ProxyConfig;
 use crate::limits::RequestClass;
 use crate::paths::param;
 use crate::state::AppState;
+
+#[cfg(feature = "keycloak-compat")]
+pub(crate) use self::carried::ConnectionFacts;
 
 /// What a refused request is answered with.
 mod vocabulary {

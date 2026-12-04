@@ -2,10 +2,10 @@ mod calls;
 mod reading;
 
 use axum::Router;
-use axum::http::header::{AUTHORIZATION, HOST};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
+use axum::http::{HeaderValue, StatusCode, Uri};
 use serde_json::Value;
 
+use crate::caller::Caller;
 use crate::vocabulary::{SEPARATOR, segment};
 
 /// The native admin API of the tenant or realm a Keycloak-style request addresses, called in
@@ -17,7 +17,7 @@ pub(crate) struct Native {
     base: String,
     /// The Keycloak-style path, e.g. `/t/acme/admin/realms/main`, for `Location` headers.
     compat_base: String,
-    forwarded: HeaderMap,
+    caller: Caller,
 }
 
 /// A native answer.
@@ -57,14 +57,14 @@ pub(super) struct CursorPage<T> {
 
 impl Native {
     /// The native API behind the Keycloak-style request to `uri`, which addresses `realm`.
-    pub(crate) fn new(router: Router, uri: &Uri, headers: &HeaderMap, realm: &str) -> Self {
-        Self::admin(router, uri, headers).realms().realm(realm)
+    pub(crate) fn new(router: Router, uri: &Uri, caller: &Caller, realm: &str) -> Self {
+        Self::admin(router, uri, caller).realms().realm(realm)
     }
 
     /// The tenant's native admin API (`.../admin/v1`) behind the Keycloak-style request to `uri`.
-    pub(crate) fn admin(router: Router, uri: &Uri, headers: &HeaderMap) -> Self {
+    pub(crate) fn admin(router: Router, uri: &Uri, caller: &Caller) -> Self {
         let compat_realms = [SEPARATOR, segment::ADMIN, SEPARATOR, segment::REALMS].concat();
-        Self::below_prefix(router, prefix_before(uri, &compat_realms), headers)
+        Self::below_prefix(router, prefix_before(uri, &compat_realms), caller)
     }
 
     /// The native admin API of `realm` behind a request to one of the realm's own resources
@@ -72,17 +72,17 @@ impl Native {
     pub(crate) fn for_realm_resource(
         router: Router,
         uri: &Uri,
-        headers: &HeaderMap,
+        caller: &Caller,
         realm: &str,
     ) -> Self {
         let realms = [SEPARATOR, segment::REALMS, SEPARATOR].concat();
-        Self::below_prefix(router, prefix_before(uri, &realms), headers)
+        Self::below_prefix(router, prefix_before(uri, &realms), caller)
             .realms()
             .realm(realm)
     }
 
     /// The native admin API of the tenant whose routes start with `prefix`.
-    fn below_prefix(router: Router, prefix: &str, headers: &HeaderMap) -> Self {
+    fn below_prefix(router: Router, prefix: &str, caller: &Caller) -> Self {
         let compat_admin = [SEPARATOR, segment::ADMIN].concat();
         let base = [
             prefix,
@@ -92,15 +92,11 @@ impl Native {
             segment::NATIVE_VERSION,
         ]
         .concat();
-        let forwarded = [AUTHORIZATION, HOST]
-            .into_iter()
-            .filter_map(|name| headers.get(&name).map(|value| (name, value.clone())))
-            .collect();
         Self {
             router,
             base,
             compat_base: [prefix, &compat_admin].concat(),
-            forwarded,
+            caller: caller.clone(),
         }
     }
 

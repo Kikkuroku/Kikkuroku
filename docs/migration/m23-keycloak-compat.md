@@ -17,6 +17,14 @@ route translates the request into calls of the native admin API in the same proc
 caller's `Authorization` and `Host` headers, and translates the answers back. Authorization,
 validation, admin events and transactions are therefore the native ones.
 
+A native call also carries what the server established about the caller's connection: how the
+request reached the server (plain HTTP or TLS, as trusted proxies forward it, from an internal
+or an external client) and the client's address. The native routes therefore hold a
+Keycloak-style request to the realm's `tls` setting exactly as a native one (403
+`HTTPS required` over plain HTTP where the realm forbids it), and admin events and the
+security log of calls made through this API carry the caller's address. Nothing else of the
+outer request (its routing, its other headers) reaches the native call.
+
 Keycloak semantics reproduced:
 
 - Representations in Keycloak's shape; unknown members (e.g. `access`) are ignored.

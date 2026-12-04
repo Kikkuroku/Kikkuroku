@@ -5,6 +5,7 @@ use axum::extract::{FromRequestParts, OriginalUri, Path};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 
+use crate::caller::Caller;
 use crate::error::CompatError;
 use crate::native::Native;
 use crate::vocabulary::param;
@@ -28,7 +29,7 @@ impl FromRequestParts<Router> for TenantCtx {
         let OriginalUri(uri) = OriginalUri::from_request_parts(parts, state)
             .await
             .map_err(CompatError::internal)?;
-        Ok(Self(Native::admin(state.clone(), &uri, &parts.headers)))
+        Ok(Self(Native::admin(state.clone(), &uri, &Caller::of(parts))))
     }
 }
 
@@ -48,7 +49,7 @@ impl FromRequestParts<Router> for Ctx {
         Ok(Self(Native::new(
             state.clone(),
             &uri,
-            &parts.headers,
+            &Caller::of(parts),
             realm,
         )))
     }
@@ -70,7 +71,7 @@ impl FromRequestParts<Router> for ResourceCtx {
         Ok(Self(Native::for_realm_resource(
             state.clone(),
             &uri,
-            &parts.headers,
+            &Caller::of(parts),
             realm,
         )))
     }

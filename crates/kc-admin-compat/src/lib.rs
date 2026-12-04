@@ -7,6 +7,7 @@
     allow(clippy::arithmetic_side_effects, reason = "tests fail by panicking")
 )]
 
+mod caller;
 mod clients;
 mod context;
 mod credentials;
@@ -23,14 +24,24 @@ mod roles;
 mod users;
 mod vocabulary;
 
-use axum::Router;
+use std::sync::Arc;
 
+use axum::{Extension, Router};
+
+pub use caller::Carried;
 pub use error::CompatError;
+
+use crate::caller::Carrier;
 
 /// The Keycloak-style routes below `prefix` (the tenant scope when tenants come from the path,
 /// else empty), answered through `native`: a router serving the native admin API below the same
-/// prefix.
-pub fn router<S: Clone + Send + Sync + 'static>(native: Router, prefix: &str) -> Router<S> {
+/// prefix. Each native call is made with the caller's credentials and with what `carried`
+/// takes over from the request it is made for.
+pub fn router<S: Clone + Send + Sync + 'static>(
+    native: Router,
+    prefix: &str,
+    carried: Arc<dyn Carried>,
+) -> Router<S> {
     users::routes(prefix)
         .merge(credentials::routes(prefix))
         .merge(groups::routes(prefix))
@@ -40,5 +51,6 @@ pub fn router<S: Clone + Send + Sync + 'static>(native: Router, prefix: &str) ->
         .merge(realm::routes(prefix))
         .merge(profile::routes(prefix))
         .merge(password_policy::routes(prefix))
+        .layer(Extension(Carrier(carried)))
         .with_state(native)
 }

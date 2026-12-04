@@ -7,6 +7,7 @@ mod password_policy;
 mod protocol_mappers;
 mod realm_settings;
 mod scope_mappings;
+mod transport;
 
 use axum::Router;
 use axum::body::Body;
