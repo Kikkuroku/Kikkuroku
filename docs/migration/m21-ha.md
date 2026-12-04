@@ -142,6 +142,16 @@ out through brute-force protection. Every hop a trusted proxy makes the leftmost
 no header leaves the proxy itself; more than 32 trusted hops leave the client unknown. Ports and
 quoted, bracketed IPv6 addresses (`for="[2001:db8::7]:4711"`) are read.
 
+The request's scheme, which a realm's `tls` setting is checked against, comes from the same
+header style: `Forwarded`'s `proto` parameters or `X-Forwarded-Proto`. It is `https` only when
+every scheme named is. In a `Forwarded` header the last hop, the one the nearest trusted proxy
+appended, must name its scheme (M22): a `proto=https` on an earlier hop may be the client's
+own, so a proxy that appends `for=...` without `proto` forwards plain HTTP as far as the
+server can tell, and realms requiring TLS refuse such requests until the proxy adds
+`;proto=$scheme`. `X-Forwarded-Proto` has no hops to tell apart: the proxy must set it, not
+append to it or pass a client's value on. When the storage cannot tell a realm's `tls` setting
+the request fails instead of passing unchecked.
+
 ## Health and probes
 
 Keycloak's `/health/ready` (Quarkus SmallRye Health) pings the database on every probe. Here a

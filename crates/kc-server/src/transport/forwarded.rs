@@ -19,19 +19,21 @@ mod vocabulary {
 }
 
 /// The scheme `headers` forward in `header`'s style: `https` only when every scheme they name
-/// is, so a client cannot add one the proxies did not write; `http` without any.
+/// is, so a client cannot add one the proxies did not write; `http` without any. In a
+/// `Forwarded` header the last hop, the one the nearest proxy appended, has to name its
+/// scheme: one named only by earlier hops may be the client's own.
 pub(super) fn scheme(header: ForwardedHeader, headers: &HeaderMap) -> Scheme {
-    let named = match header {
+    let hops: Vec<Option<String>> = match header {
         ForwardedHeader::XForwardedFor => values(headers, vocabulary::X_FORWARDED_PROTO)
-            .map(|value| value.trim().to_owned())
-            .collect::<Vec<_>>(),
-        ForwardedHeader::Forwarded => values(headers, FORWARDED.as_str())
-            .filter_map(proto)
+            .map(|value| Some(value.trim().to_owned()))
             .collect(),
+        ForwardedHeader::Forwarded => values(headers, FORWARDED.as_str()).map(proto).collect(),
     };
-    let encrypted = !named.is_empty()
-        && named
+    let written_by_proxy = hops.last().is_some_and(Option::is_some);
+    let encrypted = written_by_proxy
+        && hops
             .iter()
+            .flatten()
             .all(|scheme| scheme.eq_ignore_ascii_case(vocabulary::HTTPS));
     if encrypted {
         Scheme::Https
@@ -101,6 +103,22 @@ mod tests {
             Scheme::Http
         );
         assert_eq!(forwarded(&[("forwarded", "for=192.0.2.60")]), Scheme::Http);
+        assert_eq!(
+            forwarded(&[("forwarded", "for=6.6.6.6;proto=https, for=198.51.100.7")]),
+            Scheme::Http,
+            "the hop the proxy appended names no scheme"
+        );
+        assert_eq!(
+            forwarded(&[
+                ("forwarded", "for=6.6.6.6;proto=https"),
+                ("forwarded", "for=198.51.100.7")
+            ]),
+            Scheme::Http
+        );
+        assert_eq!(
+            forwarded(&[("forwarded", "for=6.6.6.6, for=198.51.100.7;proto=https")]),
+            Scheme::Https
+        );
         assert_eq!(
             forwarded(&[("x-forwarded-proto", "https")]),
             Scheme::Http,
