@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use axum::Json;
 use axum::http::StatusCode;
 use kc_core::MemberDomains;
-use kc_core::user_profile::{NewUser, ProfileTarget};
+use kc_core::user_profile::{NewUser, ProfileTarget, crossed_identities};
 use kc_model::{AdminResource, Alias, Quota, Refusals, User, UserId};
 
 use crate::error::AdminError;
@@ -29,6 +29,21 @@ async fn enabled_actions<P>(request: &AdminRequest<P>) -> Result<BTreeSet<Alias>
         .filter(|action| action.enabled)
         .map(|action| action.alias)
         .collect())
+}
+
+/// Refuses a username that is another user's e-mail address, and an e-mail address that is
+/// another user's username; plain duplicates are the storage's to refuse.
+async fn uncrossed<P>(request: &AdminRequest<P>, user: &User) -> Result<(), AdminError> {
+    let crossed = crossed_identities(request.tx.as_ref(), &request.realm, user).await?;
+    if crossed.is_empty() {
+        Ok(())
+    } else {
+        Err(crossed
+            .iter()
+            .map(profile_error)
+            .collect::<Refusals>()
+            .into())
+    }
 }
 
 /// New users get the realm's default required actions and join its default groups.
@@ -61,6 +76,7 @@ pub(super) async fn create(
         )
         .await;
     let applied = body.apply(target, &request.realm, &enabled, (&validators, &unlocked))?;
+    uncrossed(&request, &applied).await?;
     let defaults = actions
         .into_iter()
         .filter(|action| action.enabled && action.default_action)
@@ -119,6 +135,7 @@ pub(super) async fn update(
     if let Some(error) = outside {
         return Err(Refusals::from_iter([profile_error(&error)]).into());
     }
+    uncrossed(&request, &applied).await?;
     request
         .state
         .federations()

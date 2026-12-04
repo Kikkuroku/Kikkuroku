@@ -193,6 +193,37 @@ async fn untrusted_or_unverified_matches_ask_to_confirm_the_link() {
 }
 
 #[tokio::test]
+async fn names_that_are_another_account_s_address_ask_to_confirm_the_link() {
+    let named_like_address = Fixture::new(
+        [json!({
+            "sub": SUBJECT,
+            "preferred_username": JANE_EMAIL,
+            "email": OTHER_EMAIL,
+            "given_name": "Not",
+            "family_name": "Jane",
+        })],
+        |provider| provider,
+    )
+    .await;
+    named_like_address
+        .create_user(|realm| local(realm, EXISTING_USERNAME, JANE_EMAIL, true))
+        .await;
+    assert_eq!(
+        named_like_address.log_in(SUBJECT).await,
+        confirm_link(attribute::EMAIL, JANE_EMAIL)
+    );
+
+    let addressed_like_name = Fixture::new([jane()], |provider| provider).await;
+    addressed_like_name
+        .create_user(|realm| local(realm, JANE_EMAIL, OTHER_EMAIL, true))
+        .await;
+    assert_eq!(
+        addressed_like_name.log_in(SUBJECT).await,
+        confirm_link(attribute::USERNAME, JANE_EMAIL)
+    );
+}
+
+#[tokio::test]
 async fn missing_profile_attributes_are_reviewed_first() {
     let f = Fixture::new(
         [json!({ "sub": NAMELESS_SUBJECT, "email": NAMELESS_EMAIL })],

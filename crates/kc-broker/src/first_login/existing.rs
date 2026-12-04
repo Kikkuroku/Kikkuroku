@@ -1,6 +1,7 @@
 use kc_authn::{AuthResult, Duplicate, Failure, StepContext};
+use kc_core::user_profile::{addressed, named};
 use kc_model::vocabulary::attribute;
-use kc_model::{Email, IdentityProvider, User};
+use kc_model::{Email, IdentityProvider, User, Username};
 use kc_storage::ErrorKind;
 
 use super::{DuplicateAttribute, Existing, FirstLogin};
@@ -8,6 +9,8 @@ use crate::profile::username;
 
 /// The account a new account for `first` would collide with: the one a step found, else the
 /// one with the profile's e-mail (where e-mails are unique), else the one with its username.
+/// Where e-mails are unique, an account also collides when its e-mail is the new username, or
+/// its username the new e-mail.
 pub(super) async fn existing_account(
     ctx: &StepContext<'_>,
     first: &FirstLogin,
@@ -30,15 +33,20 @@ pub(super) async fn existing_account(
         }
         _ => None,
     };
+    let name = username(&first.profile, &first.identity);
     let found = match by_email {
         Some(user) => Some((user, DuplicateAttribute::Email)),
-        None => match username(&first.profile, &first.identity) {
+        None => match &name {
             Some(name) => users
-                .get_by_username(realm, &name)
+                .get_by_username(realm, name)
                 .await?
                 .map(|user| (user, DuplicateAttribute::Username)),
             None => None,
         },
+    };
+    let found = match found {
+        Some(found) => Some(found),
+        None => crossed(ctx, first.profile.email.as_ref(), name.as_ref()).await?,
     };
     Ok(found.map(|(user, duplicate)| {
         let existing = Existing {
@@ -47,6 +55,26 @@ pub(super) async fn existing_account(
         };
         (user, existing)
     }))
+}
+
+/// The account whose e-mail is the new account's `name`, else the one whose username is its
+/// `email`.
+async fn crossed(
+    ctx: &StepContext<'_>,
+    email: Option<&Email>,
+    name: Option<&Username>,
+) -> AuthResult<Option<(User, DuplicateAttribute)>> {
+    let by_name = match name {
+        Some(name) => addressed(ctx.tx, ctx.realm, name).await?,
+        None => None,
+    };
+    Ok(match (by_name, email) {
+        (Some(user), _) => Some((user, DuplicateAttribute::Email)),
+        (None, Some(email)) => named(ctx.tx, ctx.realm, email)
+            .await?
+            .map(|user| (user, DuplicateAttribute::Username)),
+        (None, None) => None,
+    })
 }
 
 /// `user`, unless it cannot take the identity: disabled, or linked to another identity of the
