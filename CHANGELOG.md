@@ -166,6 +166,16 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   view that user. Before, an organization's admin could turn existing accounts into managed
   members, and evaluation told whether a user exists
   ([m15](docs/migration/m15-organizations.md)).
+- A username can no longer be another user's e-mail address, nor an e-mail address another
+  user's username, in realms with unique e-mails (#724).
+- Only realm admins change or delete a client the `admin-api` scope is bound to, its secret,
+  mappers and scope mappings (#735).
+- A forced profile sync whose new e-mail address belongs to another account keeps the old
+  address instead of failing the brokered login (#783).
+- Rehash on login no longer replaces password hashes stronger than the current parameters
+  (#782).
+- The login restart cookie carries only what the browser sent; logins from pushed
+  authorization requests get none (#756).
 
 ## 0.1.0 - 2026-11-16
 
