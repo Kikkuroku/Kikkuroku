@@ -77,7 +77,7 @@ sidebar:
 
   | Policy | Keycloak provider | Effect |
   |--------|-------------------|--------|
-  | `trusted_hosts` | `trusted-hosts` | `sender`: the request's address is a trusted address, or one a trusted name resolves to; `client_uris`: redirect URIs, post-logout redirect URIs, root and home URL and logout URLs point to trusted hosts |
+  | `trusted_hosts` | `trusted-hosts` | `sender`: the request's address is a trusted address, or one a trusted name resolves to; `client_uris`: every URL the client names points to a trusted host: redirect URIs, post-logout redirect URIs, root and home URL, logout URLs, the `jwks_uri` (of its authentication or of its encryption keys) and the CIBA notification endpoint, the last two being URLs the server itself sends requests to. Keycloak checks the root, admin and base URL and the redirect URIs |
   | `consent_required` | `consent-required` | new clients ask for consent |
   | `full_scope_disabled` | `scope` | new clients have no full scope |
   | `client_disabled` | `client-disabled` | new clients start disabled |

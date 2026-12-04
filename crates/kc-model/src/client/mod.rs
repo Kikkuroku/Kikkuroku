@@ -1,5 +1,6 @@
 mod authentication;
 mod encryption;
+mod named;
 mod oidc;
 mod registration;
 mod saml;
