@@ -14,6 +14,9 @@ pub struct JobsConfig {
     pub purge_interval_secs: NonZeroU64,
     /// Seconds between looks for user federation providers due for a sync.
     pub federation_sync_interval_secs: NonZeroU64,
+    /// The longest one user federation sync runs, in seconds, however long its provider's
+    /// period is. A full sync of a very large directory needs more.
+    pub federation_sync_max_run_secs: NonZeroU64,
     /// The job that sends queued e-mails.
     pub outbox: OutboxConfig,
     /// The job that delivers queued events to their sinks.
@@ -25,6 +28,7 @@ impl Default for JobsConfig {
         Self {
             purge_interval_secs: defaults::PURGE_INTERVAL_SECS,
             federation_sync_interval_secs: defaults::FEDERATION_SYNC_INTERVAL_SECS,
+            federation_sync_max_run_secs: defaults::FEDERATION_SYNC_MAX_RUN_SECS,
             outbox: OutboxConfig::default(),
             events: OutboxConfig::default(),
         }

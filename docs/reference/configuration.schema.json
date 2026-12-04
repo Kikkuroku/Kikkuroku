@@ -835,6 +835,13 @@
           "minimum": 1,
           "type": "integer"
         },
+        "federation_sync_max_run_secs": {
+          "default": 1800,
+          "description": "The longest one user federation sync runs, in seconds, however long its provider's\nperiod is. A full sync of a very large directory needs more.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
         "outbox": {
           "description": "The job that sends queued e-mails.",
           "properties": {

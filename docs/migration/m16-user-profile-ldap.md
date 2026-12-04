@@ -364,9 +364,15 @@ providers are not synced.
   (60) for providers with a `sync` period. A due sync is claimed by a single-use entry
   (`federation-sync:<provider>:<full|changed>`) expiring after the period: the instance that
   stores it runs the sync, the others pass, and the sync is due again once the entry expired.
-  A round claims its due syncs first and runs four at a time, each until its claim expires: a
-  directory that stalls (a slow or hostile server answering one entry at a time) fails its own
-  sync after a period and holds up no other realm's.
+  Every tenant has a lane that runs its due syncs one after another; four syncs run at once
+  on an instance, so each of another tenant, and the lanes get their turns in the order they
+  asked. A sync is claimed only when its turn has come (one waiting stays free for another
+  instance), and runs for its period at most and never longer than
+  `jobs.federation_sync_max_run_secs` (1800): a directory that stalls (a slow or hostile
+  server answering one entry at a time) fails its own sync and delays the syncs of its own
+  tenant by that long, no other tenant's. A round waits for no sync; it leaves out the tenants
+  whose lane still runs. A full sync of a directory too large for 30 minutes needs a larger
+  `federation_sync_max_run_secs`; a sync cut short is due again in its next period.
   Keycloak's timer tasks and cluster-wide locks do the same, and record `lastSync` in the
   provider's config; here nothing is recorded. A changed-users sync reads the changes of the
   last two periods, so a late or missed round loses none.

@@ -400,7 +400,7 @@ login, imports, syncs, and writes back to writable directories (`kc-federation`,
 | Users changing what they should not | <ul><li>The username is locked; users edit only the attributes mappers write back, and passwords reach writable directories only.</li></ul> | `read_only_providers_lock_what_they_set`; `writable_providers_take_profiles_and_passwords`; `directory_groups_take_the_memberships_the_realm_grants` |
 | Reading or redirecting the bind password | <ul><li>Write-only, sealed at rest, redacted in `Debug`; kept on an update or a check only while the bind name, URLs, transport and trusted certificates stay.</li></ul> | `user_federation::providers_are_created_with_default_mappers_and_keep_their_password` |
 | Directory details in answers to user managers | <ul><li>Failed writes to a directory on the user routes answer fixed texts; the provider's own, with server URLs, the bind name and entry names, is logged. Only checks and syncs, which take `manage-realm`, answer it.</li></ul> | `user_federation_errors::directory_failures_are_answered_without_the_directorys_words` |
-| A directory stalling syncs | <ul><li>Syncs run four at a time, each until its claim expires after one period; one instance runs each.</li></ul> | `federation_sync::a_stalling_directory_holds_up_no_other_sync`, `providers_are_synced_once_per_period` |
+| A directory stalling syncs | <ul><li>A tenant's syncs run one after another, so a tenant holds at most one of an instance's four places; the places are handed out in the order they were asked for.</li><li>A sync ends after its period, and after `jobs.federation_sync_max_run_secs` (30 minutes) at the latest, whatever period the realm admin set.</li><li>A sync is claimed only once it has a place: one waiting stays free for the other instances. A round waits for no sync and leaves out the tenants whose syncs still run.</li></ul> | `federation_sync::the_stalling_directories_of_one_tenant_hold_up_no_other_tenants_sync`, `a_stalling_directory_ends_and_the_tenants_next_sync_runs`, `providers_are_synced_once_per_period` |
 
 The analysis behind this entry found and fixed the following.
 
@@ -409,6 +409,9 @@ The analysis behind this entry found and fixed the following.
 - **Lesser admins could delete a provider that may grant admin roles,** and with it the admins
   it imported.
 - **A stalling directory stopped every scheduled sync** of the instance that claimed it.
+- **Four stalling directories of one realm held every sync place of an instance** for as long
+  as the period their realm admin chose, and the syncs of other tenants claimed behind them
+  ran out of time without running.
 - **Lesser admins could delete a mapper of a provider that may grant admin roles and sync it,**
   taking the roles from every admin it imported.
 - **Admins with `manage-realm` could delete or unlink every imported user,** admins who

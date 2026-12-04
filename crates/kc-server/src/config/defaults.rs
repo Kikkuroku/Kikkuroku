@@ -57,6 +57,7 @@ pub(super) const IDLE_IN_TRANSACTION_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(60);
 pub(super) const STARTUP_TIMEOUT_SECS: u64 = 300;
 pub(super) const PURGE_INTERVAL_SECS: NonZeroU64 = nonzero_u64(300);
 pub(super) const FEDERATION_SYNC_INTERVAL_SECS: NonZeroU64 = nonzero_u64(60);
+pub(super) const FEDERATION_SYNC_MAX_RUN_SECS: NonZeroU64 = nonzero_u64(1800);
 pub(super) const OUTBOX_INTERVAL_SECS: NonZeroU64 = nonzero_u64(30);
 pub(super) const OUTBOX_BATCH: NonZeroUsize = nonzero_usize(100);
 pub(super) const OUTBOX_CONCURRENCY: NonZeroUsize = nonzero_usize(4);
