@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::vocabulary::RESTART_TOKEN_TYPE;
 
-/// The restart cookie: the authorization request's parameters, signed, so a login whose
-/// session expired can start over.
+/// The restart cookie: the authorization request's parameters as the browser sent them,
+/// signed but readable, so a login whose session expired can start over.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RestartToken {
     pub iss: String,
