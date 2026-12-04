@@ -96,6 +96,14 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
         password_hashes = kc_core::password_work_load().limit,
         "listening"
     );
+    if config.management.opens_metrics_to_the_network() {
+        tracing::warn!(
+            management = %config.management.bind,
+            "the management listener is reachable from other hosts and /metrics asks for no \
+             token: set management.metrics_token, or keep the port to the hosts that probe \
+             and scrape it"
+        );
+    }
 
     let shutdown = CancellationToken::new();
     let purge = jobs::spawn_purge(

@@ -117,10 +117,19 @@ impl Default for ShutdownConfig {
 impl Default for ManagementConfig {
     fn default() -> Self {
         Self {
-            bind: SocketAddr::from((defaults::BIND_ADDRESS, defaults::MANAGEMENT_PORT)),
+            bind: SocketAddr::from((defaults::MANAGEMENT_BIND_ADDRESS, defaults::MANAGEMENT_PORT)),
             health_on_public_port: false,
             metrics_token: None,
         }
+    }
+}
+
+impl ManagementConfig {
+    /// Whether anyone who reaches the listener from another host reads `/metrics`: it listens
+    /// beyond loopback and asks for no token.
+    #[must_use]
+    pub fn opens_metrics_to_the_network(&self) -> bool {
+        !self.bind.ip().is_loopback() && self.metrics_token.is_none()
     }
 }
 
@@ -162,4 +171,35 @@ pub enum CertificateHeader {
     Rfc9440,
     /// `ssl-client-cert` with nginx's `$ssl_client_escaped_cert` (URL-encoded PEM).
     Nginx,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use super::*;
+
+    fn listening_on(address: Ipv4Addr, metrics_token: Option<&str>) -> ManagementConfig {
+        ManagementConfig {
+            bind: SocketAddr::from((address, defaults::MANAGEMENT_PORT)),
+            metrics_token: metrics_token.map(Secret::new),
+            ..ManagementConfig::default()
+        }
+    }
+
+    #[test]
+    fn the_management_listener_is_for_the_host_itself_by_default() {
+        let management = ManagementConfig::default();
+        assert!(management.bind.ip().is_loopback());
+        assert_eq!(management.bind.port(), defaults::MANAGEMENT_PORT);
+        assert!(!management.opens_metrics_to_the_network());
+    }
+
+    #[test]
+    fn metrics_are_open_to_the_network_beyond_loopback_without_a_token() {
+        const TOKEN: &str = "a-metrics-token-of-the-operator";
+        assert!(listening_on(Ipv4Addr::UNSPECIFIED, None).opens_metrics_to_the_network());
+        assert!(!listening_on(Ipv4Addr::UNSPECIFIED, Some(TOKEN)).opens_metrics_to_the_network());
+        assert!(!listening_on(Ipv4Addr::LOCALHOST, None).opens_metrics_to_the_network());
+    }
 }

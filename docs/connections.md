@@ -11,7 +11,7 @@ Outbound connections whose address a realm administrator or a client sets go onl
 | Listener | Serves | Protection |
 |---|---|---|
 | Public (`http.bind`, 8080) | Browsers, clients and the admin and account APIs | Plain HTTP behind a TLS-terminating proxy; forwarded headers believed from `http.proxies.trusted` only; realms refuse plain HTTP from external clients ([m21](migration/m21-ha.md)) |
-| Management (`management.bind`, 9000) | Health and Prometheus metrics | Plain; health unauthenticated, metrics behind a bearer token when `management.metrics_token` is set; the Helm chart's network policy limits it to `networkPolicy.managementFrom` |
+| Management (`management.bind`, loopback port 9000 unless set; the image and the chart listen on every interface of the container) | Health and Prometheus metrics | Plain; health unauthenticated, metrics behind a bearer token when `management.metrics_token` is set (a warning at startup when it is not and the listener is reachable from other hosts); the Helm chart's network policy limits it to `networkPolicy.managementFrom` |
 
 The chart's `networkPolicy.egress`, when set, is the only way out of the server's pods: it lists DNS, the database and the servers below that a deployment uses, and every other connection is refused.
 

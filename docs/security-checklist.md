@@ -268,7 +268,7 @@ Not applicable: 11.4.4.
 | 13.3.2 | Met | Key encryption keys used for wrapping only; key files checked. | `unusable_key_files_and_repeated_ids_are_refused` |
 | 13.4.1-13.4.3 | Met | Only the binary in the image; release builds; no directory listings. | |
 | 13.4.4 | Met | `TRACE` and `CONNECT` are refused (405) on component routes; other routes answer their own methods only. | `components::the_operator_s_component_answers_below_its_name_in_every_realm` |
-| 13.4.5 | Met by configuration | Health and metrics on the management listener. | `management_listener_serves_health` |
+| 13.4.5 | Met by configuration | Health and metrics on the management listener, which listens on loopback unless `management.bind` names another address; a warning at startup while it is reachable from other hosts and `/metrics` asks for no token. | `management_listener_serves_health` |
 
 ### V14 Data Protection
 

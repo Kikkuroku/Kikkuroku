@@ -7,7 +7,7 @@ sidebar:
 
 | Keycloak | Kikkuroku |
 |----------|-------------|
-| Management interface, `http-management-port` (default `9000`), `http-management-host` | `[management] bind` (default `0.0.0.0:9000`); always on |
+| Management interface, `http-management-port` (default `9000`), `http-management-host` | `[management] bind` (default `127.0.0.1:9000`: health and metrics are for the host itself until the operator names an address; the container image and the Helm chart set `0.0.0.0:9000`, where the container's network is the boundary); always on. Startup warns while the listener is reachable from other hosts and `management.metrics_token` is unset |
 | `metrics-enabled`, `health-enabled` (both off by default) | always served on the management listener; no switches |
 | `http-management-health-enabled=false` (health on the main port) | `management.health_on_public_port = true` (default `false`) |
 | `legacy-observability-interface` | not ported (deprecated) |
@@ -30,6 +30,14 @@ sidebar:
   the public listener serves neither unless `health_on_public_port` is set
   (`/metrics` never). Neither listener has its own TLS: put the management port on a private
   network (Keycloak can inherit the main interface's HTTPS settings).
+  The listener's default address is loopback, so a server started without a `[management]`
+  section exposes neither metrics nor health reasons to its network (Keycloak's management
+  interface listens on every address). Whoever needs it from another host sets
+  `management.bind`; the container image does (`KC_MANAGEMENT__BIND=0.0.0.0:9000`), as does
+  the Helm chart. Startup logs a warning while the listener is beyond loopback and
+  `management.metrics_token` is unset. The chart refuses `secret.metricsToken` together with
+  `secret.existingSecret`, a combination that used to leave `/metrics` open without a word:
+  the token belongs into the existing secret, its key into `metrics.tokenKey`.
 - Both listeners share one `CancellationToken`; either listener stopping on its own cancels
   it, and the purge, outbox and metrics upkeep jobs end with it.
 - SIGINT/SIGTERM starts the shutdown: readiness fails at once (`serving` down) while both
