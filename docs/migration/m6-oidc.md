@@ -125,7 +125,12 @@ revoke,userinfo}` below each realm. Token, introspection and userinfo responses 
 `WWW-Authenticate` challenge, `insufficient_scope` 403.
 
 - Introspection: confidential callers only; refresh tokens only for the client they were issued
-  to. An access token's response is built anew, as in Keycloak since 25: the token's own
+  to. A refresh token is active exactly when the refresh grant would take it (the two share
+  `grant::refreshable`): its session lives and is its user's, the user is enabled, nothing
+  revoked tokens of its age (`revoked_before` of realm, client or user), and under rotation it
+  is the token its family accepts. Asking about a rotated-out token only answers
+  `active: false`; it ends no family, as the caller may be checking a token it keeps for
+  another instance. An access token's response is built anew, as in Keycloak since 25: the token's own
   claims (`iss`, `aud`, `exp`, `iat`, `jti`, `client_id`, `sid`, `scope`, `act`, `may_act`,
   `cnf`), `username`, what the mappers of its scopes and client target at `introspection`,
   then `sub` (the user's id) and `token_type`. Lightweight access tokens thus get their full

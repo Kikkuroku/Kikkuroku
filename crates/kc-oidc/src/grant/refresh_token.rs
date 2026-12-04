@@ -1,10 +1,9 @@
 use async_trait::async_trait;
-use chrono::DateTime;
 use kc_core::{client_session_expiry, refresh_worth_writing, user_session_expiry};
 use kc_model::{ClientSession, GrantType};
 
-use super::pipeline::{SessionTokens, active_user, realm_scopes};
-use super::rotation::{policy_for, present_refresh_token};
+use super::pipeline::{SessionTokens, realm_scopes};
+use super::refreshable::{Refreshable, refreshable};
 use super::{Grant, GrantContext};
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::issue::TokenResponse;
@@ -34,44 +33,21 @@ impl Grant for RefreshTokenGrant {
     ) -> OAuthResult<TokenResponse> {
         let invalid = || OAuthError::from(Reason::InvalidRefreshToken);
         let now = ctx.issuer.now;
-        let realm = ctx.realm.context();
         let token: RefreshToken = verify(params.require(param::REFRESH_TOKEN)?, ctx.issuer.keys)
             .map_err(|_| invalid())?;
-        let issued_at = DateTime::from_timestamp(token.iat, 0).ok_or_else(invalid)?;
-        let valid = token.iss == ctx.issuer.url
-            && token.client_id == ctx.client.client_id
-            && token.exp > now.timestamp();
-        if !valid {
+        if !token.issued_to(ctx) {
             return Err(invalid());
         }
         if let Some(bound) = &token.cnf {
             ctx.holds(bound)?;
         }
-        let session = ctx
-            .tx
-            .user_sessions()
-            .get(realm, token.sid, now)
-            .await?
-            .filter(|session| session.user_id == token.sub)
-            .ok_or(Reason::SessionExpired)?;
-        let user = active_user(ctx, session.user_id, Some(issued_at)).await?;
-        let client_session = ctx
-            .tx
-            .client_sessions()
-            .get(realm, session.id, ctx.client.id, now)
-            .await?
-            .ok_or(Reason::SessionExpired)?;
-        let policy = policy_for(
-            ctx.realm.tokens.refresh_tokens,
-            ctx.client.is_public(),
-            token.cnf.is_some(),
-        );
-        let Some(rotation) = present_refresh_token(
-            &client_session.refresh_tokens,
-            &token.fam,
-            &token.jti,
-            policy,
-        ) else {
+        let Refreshable {
+            session,
+            user,
+            client_session,
+            rotation,
+        } = refreshable(ctx, &token).await?;
+        let Some(rotation) = rotation else {
             let revoked = client_session.refresh_tokens.clone().without(&token.fam);
             ctx.tx
                 .client_sessions()
