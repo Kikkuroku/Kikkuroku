@@ -67,6 +67,7 @@ use crate::limits::RequestClass;
 pub use crate::management::management_app;
 use crate::paths::{DISCOVERY, OIDC, realm_route, session_route};
 pub use crate::provider_http::ProviderHttp;
+use crate::routes::bodies::bounded;
 use crate::routes::oidc::resource_set;
 use crate::routes::{ciba, cors, login, logout, oidc, registration};
 pub use crate::smtp_tokens::HttpSmtpTokens;
@@ -121,10 +122,19 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
     Router::new()
         .route(&realm_route(&[DISCOVERY]), get(oidc::discovery))
         .route(&realm_route(&[paths::DEVICE]), get(login::device))
-        .route(
-            &protocol(paths::oidc::AUTH),
-            get(login::authorize_get).post(login::authorize_post),
-        )
+        .merge(bounded(
+            Router::new()
+                .route(
+                    &protocol(paths::oidc::AUTH),
+                    get(login::authorize_get).post(login::authorize_post),
+                )
+                .route(
+                    &protocol(paths::oidc::LOGOUT),
+                    get(logout::logout_get)
+                        .post(logout::logout_post)
+                        .options(cors::preflight),
+                ),
+        ))
         .route(
             &realm_route(&[paths::SAML]),
             get(routes::saml::endpoint_get).post(routes::saml::endpoint_post),
@@ -153,12 +163,6 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
         .route(
             &realm_route(&[kc_login::vocabulary::link::PATH]),
             get(login::action_token).post(login::action_token_confirmed),
-        )
-        .route(
-            &protocol(paths::oidc::LOGOUT),
-            get(logout::logout_get)
-                .post(logout::logout_post)
-                .options(cors::preflight),
         )
         .route(
             &realm_route(&[paths::LOGIN_ACTIONS, paths::login_actions::LOGOUT]),
@@ -273,25 +277,10 @@ fn impersonation_routes(state: &AppState) -> Router<AppState> {
     }
 }
 
-/// What clients and resource servers call; answered at every host of the tenant.
-fn machine_routes(state: &AppState) -> Router<AppState> {
+/// The endpoints clients and resource servers post forms to.
+fn form_routes() -> Router<AppState> {
     let protocol = |path: &str| realm_route(&[OIDC, path]);
     Router::new()
-        .route(&protocol(paths::oidc::CERTS), get(routes::certs))
-        .merge(resource_routes())
-        .route(
-            &realm_route(&[paths::SAML, paths::saml::DESCRIPTOR]),
-            get(routes::saml::descriptor),
-        )
-        .route(
-            &realm_route(&[
-                broker_path::BROKER,
-                paths::ALIAS_SEGMENT,
-                broker_path::ENDPOINT,
-                paths::saml::DESCRIPTOR,
-            ]),
-            get(routes::broker_saml::descriptor),
-        )
         .route(
             &protocol(paths::oidc::TOKEN),
             post(oidc::token).options(cors::preflight),
@@ -316,6 +305,34 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
             &protocol(paths::oidc::BACKCHANNEL_AUTHENTICATION),
             post(ciba::backchannel_authentication),
         )
+        .route(
+            &protocol(paths::oidc::USERINFO),
+            get(oidc::user_info)
+                .post(oidc::user_info)
+                .options(cors::preflight),
+        )
+}
+
+/// What clients and resource servers call; answered at every host of the tenant.
+fn machine_routes(state: &AppState) -> Router<AppState> {
+    let protocol = |path: &str| realm_route(&[OIDC, path]);
+    Router::new()
+        .route(&protocol(paths::oidc::CERTS), get(routes::certs))
+        .merge(resource_routes())
+        .route(
+            &realm_route(&[paths::SAML, paths::saml::DESCRIPTOR]),
+            get(routes::saml::descriptor),
+        )
+        .route(
+            &realm_route(&[
+                broker_path::BROKER,
+                paths::ALIAS_SEGMENT,
+                broker_path::ENDPOINT,
+                paths::saml::DESCRIPTOR,
+            ]),
+            get(routes::broker_saml::descriptor),
+        )
+        .merge(bounded(form_routes()))
         .route(
             &protocol(paths::oidc::BACKCHANNEL_CALLBACK),
             post(ciba::callback),
@@ -345,12 +362,6 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
                 broker_path::TOKEN,
             ]),
             post(oidc::provider_tokens),
-        )
-        .route(
-            &protocol(paths::oidc::USERINFO),
-            get(oidc::user_info)
-                .post(oidc::user_info)
-                .options(cors::preflight),
         )
         .merge(state.extensions().realm_routes())
         .merge(routes::component_routes())

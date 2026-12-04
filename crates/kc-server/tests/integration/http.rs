@@ -489,3 +489,45 @@ async fn bootstrap_refuses_weak_or_built_in_admin_clients() {
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn protocol_endpoints_refuse_oversized_bodies() {
+    const LIMIT: usize = 64 * 1024;
+    const PREFIX: &str = "state=";
+    let server = server(TenantResolution::Path).await;
+    let post = |path: &str, bytes: usize| {
+        let app = server.app.clone();
+        let path = format!("/t/acme/realms/main/protocol/openid-connect{path}");
+        async move {
+            let request = Request::post(&path)
+                .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
+                .body(Body::from(
+                    [PREFIX, &"s".repeat(bytes - PREFIX.len())].concat(),
+                ))
+                .unwrap();
+            app.oneshot(request).await.unwrap().status()
+        }
+    };
+    for path in [
+        "/auth",
+        "/token",
+        "/token/introspect",
+        "/revoke",
+        "/userinfo",
+        "/logout",
+        "/ext/par/request",
+        "/auth/device",
+        "/ext/ciba/auth",
+    ] {
+        assert_eq!(
+            post(path, LIMIT + 1).await,
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "{path}"
+        );
+        assert_ne!(
+            post(path, LIMIT).await,
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "{path} at the limit"
+        );
+    }
+}

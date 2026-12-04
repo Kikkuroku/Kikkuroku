@@ -152,7 +152,7 @@ signed JWT) and tokens.
 | Insufficient redirect URI validation (4.1) | <ul><li>Redirect URIs match exactly, as parsed URLs; no wildcards. A loopback redirect URI of a native app matches on any port, the exception the BCP allows.</li><li>An unregistered redirect URI or an unknown client is shown an error page; nothing is redirected.</li><li>Dynamically registered clients' redirect URIs are checked by client policies (`SecureClientUris`).</li></ul> | `authorize::redirect` tests; `authorize::request::untrusted_clients_and_redirects_are_shown_not_redirected`, `native_apps_name_the_port_they_listen_on`; `client_policy` tests |
 | Credential leakage via `Referer` and browser history (4.2, 4.3) | <ul><li>Only the code flow: no tokens in front-channel URLs.</li><li>Login pages send `Referrer-Policy: same-origin` and load nothing from other origins.</li><li>Codes are single-use and live 60 s by default.</li></ul> | `browser::browsers_sign_in_and_clients_exchange_the_code` |
 | Mix-up (4.4) | <ul><li>Every authorization response carries `iss` (RFC 9207); discovery says so.</li><li>Each realm has its own issuer and endpoints.</li></ul> | `authorize::response` tests; `oidc::discovery_describes_the_realm` |
-| Authorization code injection, CSRF (4.5, 4.7) | <ul><li>PKCE with `S256` only, required for public clients and, by default, for every new client; `plain` is refused.</li><li>A code is bound to its client and redirect URI, and to the DPoP key its request named (`dpop_jkt`).</li><li>A code presented again revokes the refresh token family its first redemption started.</li></ul> | `pkce` tests; `authorize::request::public_clients_need_pkce`; `grants::authorization_code_is_exchanged_once_with_pkce`, `codes_with_dpop_jkt_need_a_proof_of_that_key` |
+| Authorization code injection, CSRF (4.5, 4.7) | <ul><li>PKCE with `S256` only, required for public clients and, by default, for every new client; `plain` is refused, and so is a challenge or a `dpop_jkt` that is no SHA-256 digest.</li><li>A code is bound to its client and redirect URI, and to the DPoP key its request named (`dpop_jkt`).</li><li>A code presented again revokes the refresh token family its first redemption started.</li></ul> | `pkce` tests; `authorize::request::public_clients_need_pkce`; `grants::authorization_code_is_exchanged_once_with_pkce`, `codes_with_dpop_jkt_need_a_proof_of_that_key` |
 | PKCE downgrade (4.8) | <ul><li>A `code_verifier` for a code issued without a challenge is refused.</li></ul> | `pkce` tests |
 | Access token leakage at and misuse by resource servers (4.9, 4.10) | <ul><li>Sender-constrained tokens: DPoP (RFC 9449) and certificate-bound tokens (RFC 8705), required per client.</li><li>Audience restriction with resource indicators (RFC 8707).</li><li>DPoP proofs are single-use.</li><li>Userinfo and introspection answer with the scopes the presented token carries, so a token narrowed on refresh tells no more than it was narrowed to.</li></ul> | `dpop` and `mtls` tests; `dpop::proofs_name_their_key_and_are_used_once`; `resources` tests; `introspection::narrowed_tokens_answer_with_their_own_scopes_only` |
 | Open redirectors (4.11) | <ul><li>Errors before the client and its redirect URI are known show a page.</li><li>Logout redirects only to registered post-logout redirect URIs.</li></ul> | `authorize::request::untrusted_clients_and_redirects_are_shown_not_redirected`; `logout::request::redirects_need_a_client_and_an_exactly_registered_uri` |
@@ -179,6 +179,11 @@ The analysis behind this entry found and fixed the following.
   RFC 8252 requires any port (#581).
 - **The code exchange required `redirect_uri` even when the authorization request left it
   out,** and compared it as text (#582).
+- **Authorization request parameters had no length limits:** an anonymous request stored up
+  to 2 MiB with its login for the realm's login timeout, signed it into the restart cookie and
+  echoed `state` in the redirect. Requests and their parameters are bounded now, and the form
+  endpoints read at most 64 KiB (`authorize::limits` tests,
+  `http::protocol_endpoints_refuse_oversized_bodies`) (#715).
 
 ### Open
 
