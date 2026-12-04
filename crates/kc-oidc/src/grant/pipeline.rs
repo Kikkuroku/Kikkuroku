@@ -1,11 +1,12 @@
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use chrono::TimeDelta;
 use kc_core::effective_roles;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::{
-    Client, ClientScope, ClientSession, ConsentScreen, ProtocolMapper, Timestamp, User, UserId,
-    UserSession, UserSessionId,
+    Client, ClientScope, ClientScopeId, ClientSession, ConsentScreen, ProtocolMapper, ScopeBinding,
+    Timestamp, User, UserId, UserSession, UserSessionId,
 };
 
 use super::GrantContext;
@@ -273,7 +274,10 @@ pub(super) fn pending_answer(
     })
 }
 
-/// The scopes `params` ask for, all within the scopes `subject` holds.
+/// The scopes `params` ask for, all within the scopes `subject` holds: a scope shown in
+/// `scope` claims has to be named in the subject token's, and one never shown there has to be
+/// a default scope of the requesting client or among the scopes the subject token's grant
+/// held.
 pub(super) async fn granted_within(
     ctx: &GrantContext<'_>,
     params: &Params,
@@ -284,16 +288,41 @@ pub(super) async fn granted_within(
         realm_scopes(ctx).await?,
         &ScopeRequest::parse(params.get(param::SCOPE)),
     )?;
-    let held: Vec<&str> = subject.claims.scope.split(SPACE_DELIMITED).collect();
+    let named: Vec<&str> = subject.claims.scope.split(SPACE_DELIMITED).collect();
+    let held = held_scopes(subject);
+    let default = |scope: &ClientScope| {
+        ctx.client.client_scopes.get(&scope.id) == Some(&ScopeBinding::Default)
+    };
     let outside: Vec<String> = granted
         .scopes()
         .iter()
-        .filter(|scope| scope.include_in_token_scope && !held.contains(&scope.name.as_str()))
+        .filter(|scope| {
+            if scope.include_in_token_scope {
+                !named.contains(&scope.name.as_str())
+            } else {
+                !default(scope) && !held.contains(&scope.id)
+            }
+        })
         .map(|scope| scope.name.to_string())
         .collect();
     if outside.is_empty() {
         Ok(granted)
     } else {
         Err(Reason::ScopesOutsideGrant(outside).into())
+    }
+}
+
+/// The client scopes the grant behind `subject` held: its client session's, or for a token
+/// without a session the default scopes of its client.
+fn held_scopes(subject: &ActiveToken) -> BTreeSet<ClientScopeId> {
+    match &subject.session {
+        Some((_, client_session)) => client_session.scopes.clone(),
+        None => subject
+            .client
+            .client_scopes
+            .iter()
+            .filter(|(_, binding)| **binding == ScopeBinding::Default)
+            .map(|(id, _)| *id)
+            .collect(),
     }
 }

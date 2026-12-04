@@ -59,7 +59,13 @@ sidebar:
 ### Scopes and consent
 
 - **Scopes:** the requesting client's default scopes plus requested optional ones. A scope the
-  subject token does not carry is `invalid_scope` (narrowing only).
+  subject token does not carry is `invalid_scope` (narrowing only). For a scope that is never
+  written to `scope` claims (`include_in_token_scope` off) the claim says nothing, so an
+  optional one has to be among the client scopes the subject token's client session holds
+  (for a token without a session: the default scopes of its client); asked for otherwise, it
+  is `invalid_scope` too. Default scopes of the requesting client of that kind come with
+  every exchange, as its own tokens always carry them. The `uma-ticket` grant bounds the
+  scopes of a requesting party token the same way.
 - **Consent:** a client that asks for consent needs the user's consent to every exchanged
   scope shown on consent screens. Otherwise the exchange answers `invalid_scope`, as Keycloak's
   `validateConsents` does.

@@ -12,6 +12,7 @@
 mod client_encryption;
 mod client_policy;
 mod dpop;
+mod exchange_scopes;
 mod grant_scopes;
 mod grants;
 mod impersonation;

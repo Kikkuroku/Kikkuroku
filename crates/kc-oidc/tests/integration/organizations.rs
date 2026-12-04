@@ -73,7 +73,11 @@ pub(super) async fn member_login(f: &Fixture, now: Timestamp, chosen: Option<&[&
 }
 
 /// The `backend`, exchanging tokens the `spa` of `login` names it in; with the `spa`'s token.
-async fn exchanging(f: &Fixture, login: Login, now: Timestamp) -> (Client, Login, String) {
+pub(super) async fn exchanging(
+    f: &Fixture,
+    login: Login,
+    now: Timestamp,
+) -> (Client, Login, String) {
     let (backend, _) = backend(f, now).await;
     let backend = f
         .create(async |tx| {
@@ -119,7 +123,7 @@ async fn exchanging(f: &Fixture, login: Login, now: Timestamp) -> (Client, Login
     (backend, login, subject)
 }
 
-fn exchange<'a>(
+pub(super) fn exchange<'a>(
     subject: &'a str,
     scope: &'a str,
     requested: &'static str,
