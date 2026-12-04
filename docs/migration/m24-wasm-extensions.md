@@ -328,7 +328,8 @@ at
 most concurrency × memory (1 GiB by default), which pods are sized for. The tenants' are the
 defaults of `components.realms.module_max_bytes`, `components.realms.cpu_millis` (for every
 world for now), `components.realms.wall_millis`, `components.realms.memory_mib` and
-`components.realms.concurrency`, which bounds compilations of uploaded modules too; their
+`components.realms.concurrency`, which bounds compilations of modules too (one tenant's to
+half of it, see Storage, instances and HA); their
 outbound requests take the operator's limits. The number of components and the bytes of their
 stored modules are tenant quotas (m21-ha.md): like the other quotas they are unlimited unless the
 server's `limits` or the tenant's own set them, for instance `limits.extensions = 20` and
@@ -428,10 +429,26 @@ components cannot take every slot:
   bytes, read only to compile, bypass the cache. An update is one write of the module hash, so
   no instance ever runs half of it.
 - Compiling is CPU-heavy and runs in `spawn_blocking`, once per instance and module hash,
-  whichever realms install the module. Compiled modules stay in a cache of
+  whichever realms install the module. The modules installations run stay in a cache of
   `components.realms.compiled_modules` entries (64), the least recently used dropped first;
   requests needing a module being compiled wait for that compilation instead of starting their
-  own. Each installation runs the shared compiled code under its own name, which its guest log
+  own. Modules compiled only to be inspected (an upload, a description, an import, the check
+  of an installation's settings) stay in a cache of their own (8 entries, dropped after ten
+  idle minutes), so that uploads never take the place of a module that runs; a module that
+  starts to run after its inspection is taken from there instead of compiling again.
+- Compilations are bounded per instance and per tenant. `components.realms.concurrency`
+  modules compile at once on an instance; one tenant's compilations take at most half of
+  those slots, and always one, so a tenant uploading module after module leaves slots to the
+  others (with a concurrency of 1 there is nothing to divide). A compilation waits for its
+  slots at most `components.realms.wall_millis`: after that an upload is refused as too busy,
+  and a call of the component fails as unavailable, which callers may retry (an event sink's
+  delivery is `Retryable`). The slots are held until the compilation ends, also when the
+  request that asked for it is gone, since the blocking work cannot be cancelled. The bound is
+  per instance, like the slots of calls: each instance compiles what its own requests need.
+  The component describes itself under its tenant's share of the runtime.
+- An upload asks the tenant's quota of module bytes before it compiles, so a tenant at its
+  quota costs the server no compilation; the upload's transaction stays open while its module
+  compiles, as before. Each installation runs the shared compiled code under its own name, which its guest log
   lines carry. Because the cache is shared by every tenant, the bytes are checked against their
   hash before they compile: a module stored under another hash never runs. A component is
   compiled when it is uploaded, so a broken one is refused then, and again on each instance at

@@ -41,7 +41,7 @@ pub(super) async fn install(
     let existing = tx.extensions().list(realm).await?;
     let wanted = written_modules(&document.extensions, &existing, policy.strategy);
     let held = held(tx, realm, &wanted).await?;
-    let inspected = inspected(components, &wanted, &modules, &held).await;
+    let inspected = inspected(components, realm, &wanted, &modules, &held).await;
     let reserved: BTreeSet<ProviderId> = document
         .extensions
         .iter()
@@ -98,6 +98,7 @@ async fn held(
 /// Each of `hashes` the document or the realm has bytes for, compiled and described.
 async fn inspected(
     components: &dyn RealmComponents,
+    realm: RealmContext,
     hashes: &BTreeSet<ModuleHash>,
     modules: &BTreeMap<ModuleHash, &[u8]>,
     held: &BTreeMap<ModuleHash, ExtensionModule>,
@@ -108,7 +109,8 @@ async fn inspected(
                 .get(hash)
                 .map(|bytes| bytes.to_vec())
                 .or_else(|| held.get(hash).map(|module| module.bytes.clone()))?;
-            Some((hash.clone(), components.inspect(hash, bytes).await))
+            let inspection = components.inspect(realm.tenant_id(), hash, bytes).await;
+            Some((hash.clone(), inspection))
         })
         .collect()
         .await

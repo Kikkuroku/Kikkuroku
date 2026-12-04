@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::common::{Harness, REALM, Response, TENANT, admin_path};
 use crate::quotas::{assert_quota_reached, limit_acme};
@@ -9,7 +10,7 @@ use kc_admin_api::components::{ComponentDescription, InspectedComponent, RealmCo
 use kc_crypto::fingerprint;
 use kc_media::MediaType;
 use kc_model::vocabulary::management;
-use kc_model::{Limit, ModuleHash, ProviderId, StringMap, TenantLimits};
+use kc_model::{Limit, ModuleHash, ProviderId, StringMap, TenantId, TenantLimits};
 use kc_storage::{AdminEventQuery, Page};
 use serde_json::{Value, json};
 
@@ -44,6 +45,7 @@ impl RealmComponents for Components {
 
     async fn inspect(
         &self,
+        _: TenantId,
         _: &ModuleHash,
         bytes: Vec<u8>,
     ) -> Result<Arc<dyn InspectedComponent>, String> {
@@ -58,6 +60,30 @@ impl RealmComponents for Components {
                 }) as Arc<dyn InspectedComponent>
             })
             .ok_or_else(|| NOT_A_COMPONENT.to_owned())
+    }
+}
+
+/// [`Components`], counting the modules they compile.
+struct Counted(Arc<AtomicUsize>);
+
+#[async_trait]
+impl RealmComponents for Counted {
+    fn module_limit(&self) -> Option<usize> {
+        Components.module_limit()
+    }
+
+    fn provides(&self, name: &ProviderId) -> bool {
+        Components.provides(name)
+    }
+
+    async fn inspect(
+        &self,
+        tenant: TenantId,
+        hash: &ModuleHash,
+        bytes: Vec<u8>,
+    ) -> Result<Arc<dyn InspectedComponent>, String> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        Components.inspect(tenant, hash, bytes).await
     }
 }
 
@@ -718,6 +744,30 @@ async fn installations_and_stored_modules_stop_at_the_tenant_s_quotas() {
         )
         .await;
     assert_eq!(other.status, StatusCode::CREATED, "raised: {}", other.body);
+}
+
+#[tokio::test]
+async fn uploads_past_the_quota_of_module_bytes_compile_nothing() {
+    let first = module("first");
+    let limit = u64::try_from(first.len()).unwrap();
+    let compiled = Arc::new(AtomicUsize::new(0));
+    let components = Arc::new(Counted(Arc::clone(&compiled)));
+    let harness = Harness::configured(|state| {
+        state
+            .with_components(components)
+            .with_default_limits(TenantLimits {
+                extension_module_bytes: Some(Limit::At(limit)),
+                ..TenantLimits::default()
+            })
+    })
+    .await;
+    let admin = harness.admin().await;
+    uploaded(&harness, &admin, first).await;
+    let stored = compiled.load(Ordering::Relaxed);
+
+    assert_quota_reached(&upload(&harness, &admin, module("second")).await);
+
+    assert_eq!(compiled.load(Ordering::Relaxed), stored);
 }
 
 #[tokio::test]

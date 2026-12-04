@@ -130,7 +130,7 @@ impl RealmInstallations<'_> {
         };
         let inspected = self
             .components
-            .inspect(&extension.module, module.bytes)
+            .inspect(self.realm.tenant_id(), &extension.module, module.bytes)
             .await;
         Ok(
             inspected.map_or_else(Provider::Unusable, |component| Provider::Component {

@@ -36,11 +36,6 @@ impl TenantRuntimes {
         }
     }
 
-    /// The runtime itself, for what no tenant's call does, such as compiling.
-    pub(super) fn whole(&self) -> &Arc<Runtime> {
-        &self.runtime
-    }
-
     /// The runtime as `tenant`'s share allows it, as its limits stand.
     pub(super) async fn of(&self, tenant: TenantId) -> Arc<Runtime> {
         let share = self.shares.share(tenant).await;
