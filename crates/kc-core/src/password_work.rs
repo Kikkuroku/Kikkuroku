@@ -17,6 +17,9 @@ const FALLBACK_LIMIT: NonZeroUsize = NonZeroUsize::MIN;
 
 /// Callers that may wait for each permit; one more is refused at once.
 const WAITING_PER_PERMIT: usize = 2;
+/// Bulk work (imports hashing many passwords in one request) takes at most one permit in this
+/// many, rounded up, so that logins always find the others.
+const BULK_SHARE: usize = 2;
 /// The longest a caller waits for a permit.
 const PATIENCE: Duration = Duration::from_secs(5);
 
@@ -35,6 +38,8 @@ struct Work {
     /// The most callers that wait at once.
     line: usize,
     patience: Duration,
+    /// The permits bulk work may hold at once.
+    bulk: Arc<Semaphore>,
 }
 
 impl Work {
@@ -45,6 +50,7 @@ impl Work {
             waiting: Arc::new(AtomicUsize::new(0)),
             line: limit.get().saturating_mul(WAITING_PER_PERMIT),
             patience: PATIENCE,
+            bulk: Arc::new(Semaphore::new(limit.get().div_ceil(BULK_SHARE))),
         }
     }
 
@@ -73,6 +79,19 @@ impl Work {
         })
         .await
         .map_err(|stopped| CryptoError::internal(stopped.to_string()))
+    }
+
+    /// Runs `job` as bulk work: like [`Work::run`], once fewer bulk jobs than their share run.
+    async fn run_bulk<T: Send + 'static>(
+        &self,
+        job: impl FnOnce() -> T + Send + 'static,
+    ) -> CryptoResult<T> {
+        let acquiring = Arc::clone(&self.bulk).acquire_owned();
+        let _turn = tokio::time::timeout(self.patience, acquiring)
+            .await
+            .map_err(|_| CryptoError::busy(refusal::WAITED_TOO_LONG))?
+            .map_err(|closed| CryptoError::internal(closed.to_string()))?;
+        self.run(job).await
     }
 
     /// A permit once one comes free, for a caller that joins the line.
@@ -138,6 +157,16 @@ pub async fn password_work<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
 ) -> CryptoResult<T> {
     work().run(job).await
+}
+
+/// Runs `job` like [`password_work`], as bulk work: one request hashing many passwords, such as
+/// an import. Bulk work holds at most half of the permits at once (at least one), so a login
+/// never waits behind more than that many of its hashes. Fails with `Busy` as well when no bulk
+/// permit came free within five seconds.
+pub async fn bulk_password_work<T: Send + 'static>(
+    job: impl FnOnce() -> T + Send + 'static,
+) -> CryptoResult<T> {
+    work().run_bulk(job).await
 }
 
 #[cfg(test)]
@@ -265,6 +294,35 @@ mod tests {
         assert_eq!(work.load().waiting, 0);
         held.released().await;
         assert_eq!(work.run(|| 7).await.unwrap(), 7);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn bulk_work_leaves_permits_to_the_others() {
+        let work = Arc::new(Work {
+            patience: HOLD,
+            ..Work::new(LIMIT)
+        });
+        let (release, released) = mpsc::channel::<()>();
+        let bulk = {
+            let work = Arc::clone(&work);
+            tokio::spawn(async move {
+                work.run_bulk(move || {
+                    let _ = released.recv();
+                })
+                .await
+            })
+        };
+        while work.load().running < 1 {
+            tokio::task::yield_now().await;
+        }
+        let second = tokio::time::timeout(HOLD * 20, work.run_bulk(|| ()))
+            .await
+            .unwrap();
+        assert_eq!(second.unwrap_err().kind(), CryptoErrorKind::Busy);
+        assert_eq!(work.run(|| 7).await.unwrap(), 7);
+        drop(release);
+        assert!(bulk.await.unwrap().is_ok());
+        assert_eq!(work.run_bulk(|| 8).await.unwrap(), 8);
     }
 
     #[tokio::test]

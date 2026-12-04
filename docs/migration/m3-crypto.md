@@ -144,7 +144,11 @@ once (`CryptoErrorKind::Busy`) and answered `503` with `Retry-After: 5`, by the 
 the admin API alike; its transaction rolls back. Hashing callers therefore
 hold at most three times `password_hashing.concurrency` database connections, which should stay
 below the pool's `max_connections` (40 by default). The line is shared by all tenants; a tenant's
-request rate (`limits`) is what keeps one tenant from filling it. A permit is held until the
+request rate (`limits`) is what keeps one tenant from filling it. Imports, which hash every
+plain password of a document in one request, are bulk work (`kc_core::bulk_password_work`,
+`ChosenBy::Import`): they hold at most half of the permits at once (at least one), waiting for
+their turn at most five seconds, so logins never wait behind more than that many import hashes.
+A permit is held until the
 hash ends, also when the request that wanted it went away, and a hash that panics fails its
 request with an internal error instead of taking the process down. `kc_password_hashes`
 (`running`, `waiting`) and `kc_password_hashes_max` show the load. Keycloak's

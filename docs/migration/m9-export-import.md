@@ -326,7 +326,9 @@ and tenant documents (operators only) are not counted.
 ## Many users
 
 One import takes at most 500 users (`USERS_PER_IMPORT`): plain passwords are hashed while
-applying, and one transaction should stay short. The admin endpoints refuse larger documents at
+applying, and one transaction should stay short. Those hashes are bulk work, which takes at most
+half of the server's hashing permits (`docs/migration/m3-crypto.md`); an import that finds no
+turn within five seconds fails with `503` and writes nothing. The admin endpoints refuse larger documents at
 `users` (`realms[i].users` for tenant documents); clients import the document without users, then
 its users in documents of their own, `{"version": 1, "realm": {"name"}, "users": […]}`, with
 `fail` or `skip`. The command line and the startup import directory do that themselves: a
