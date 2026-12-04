@@ -144,6 +144,34 @@ async fn forced_synchronization_updates_the_profile_on_later_logins() {
 }
 
 #[tokio::test]
+async fn forced_synchronization_keeps_the_address_another_account_holds_the_new_one() {
+    let f = Fixture::new([jane()], |provider| IdentityProvider {
+        sync_mode: SyncMode::Force,
+        ..provider
+    })
+    .await;
+    let user = signed_in(f.log_in(SUBJECT).await);
+    let tx = f.tx().await;
+    tx.users()
+        .update(user.clone().with_email(OTHER_EMAIL.parse().unwrap(), true))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let holder = f
+        .create_user(|realm| local(realm, EXISTING_USERNAME, JANE_EMAIL, false))
+        .await;
+
+    let again = signed_in(f.log_in(SUBJECT).await);
+    assert_eq!(again.id, user.id);
+    let kept = again.email.unwrap();
+    assert_eq!((kept.address.as_str(), kept.verified), (OTHER_EMAIL, true));
+    assert_eq!(again.first_name.as_deref(), Some("Jane"));
+    let tx = f.tx().await;
+    let unchanged = tx.users().get(f.realm.context(), holder.id).await.unwrap();
+    assert_eq!(unchanged, Some(holder));
+}
+
+#[tokio::test]
 async fn trusted_verified_emails_link_existing_accounts() {
     let f = Fixture::new([jane()], trusted).await;
     let existing = f
