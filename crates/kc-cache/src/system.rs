@@ -10,6 +10,7 @@ use kc_storage::{
     InstanceReportRepository, JobLeaseRepository, Page, StorageResult, SystemTransaction,
     TenantRepository,
 };
+use serde::Serialize;
 
 use crate::epochs::{EpochScope, Epochs};
 use crate::key::{CacheKey, Lookup};
@@ -37,7 +38,7 @@ impl CachedSystemTransaction {
         }
     }
 
-    async fn cached<T: Clone + Send + Sync + 'static>(
+    async fn cached<T: Clone + Serialize + Send + Sync + 'static>(
         &self,
         lookup: Lookup,
         load: impl Future<Output = StorageResult<T>>,

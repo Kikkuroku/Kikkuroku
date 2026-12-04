@@ -2420,6 +2420,8 @@ dependencies = [
  "kc-storage",
  "kc-storage-memory",
  "moka",
+ "serde",
+ "serde_json",
  "tokio",
  "tokio-stream",
  "tracing",

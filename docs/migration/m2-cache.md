@@ -12,7 +12,8 @@ decorator over any `Store`.
 | Keycloak | Kikkuroku |
 |----------|-------------|
 | Infinispan local + distributed caches | `moka` in-process cache |
-| Per-entity invalidation events, dependency tracking (e.g. role removal invalidating clients) | epoch per tenant and per realm, part of every cache key; a commit bumps the epochs of everything it wrote |
+| Per-entity invalidation events, dependency tracking (e.g. role removal invalidating clients) | epoch per tenant and per realm, kept with every cached value; a commit bumps the epochs of everything it wrote |
+| Caches bounded by entry count (`cache-embedded-*-max-count`) | bounded by entries and by bytes: `max_entries` and `max_bytes` (256 MiB), an entry larger than `max_bytes / max_entries` counting as that many entries |
 | Users cached by default | users with their role, group and organization memberships under `Users(t, r)`, below the realm; absences of revocations under `Revocations(t, r)`; credentials and sessions go to storage |
 | Cluster invalidation via Infinispan (JGroups, `work` cache) | `InvalidationBus` port: PostgreSQL `LISTEN/NOTIFY` (`PgInvalidationBus`) or in-process `LocalBus`; `time_to_live` bounds the staleness of lost messages |
 | `ClearRealmCacheResource` / `ClearUserCacheResource` | `Invalidation::All` on the bus flushes every instance (no admin endpoint yet) |
@@ -30,6 +31,15 @@ How it stays correct:
 - Contexts of other tenants never reach the cache; storage rejects them.
 - Absences are cached too: a lookup that found nothing stores that, under the same epochs, so
   repeated lookups of a missing client or user do not reach storage either.
+- A lookup keeps one value, with the epochs it was read at; a read at other epochs misses it
+  and the value it loads replaces it (never one read at later epochs). Writes therefore do
+  not multiply what the cache holds: a realm administrator alternating writes and reads of a
+  large value holds one copy of it, not one per write until the time to live.
+- An entry's size is the length of its JSON form, measured when it is stored (a value that
+  has no JSON form counts by the part written before it failed). The cache holds at most
+  `max_entries` entries, an entry counting as one per `max_bytes / max_entries` bytes it
+  holds, so together they hold about `max_bytes`; an entry larger than `max_bytes` is not
+  kept.
 - Coarse invalidation is deliberate: configuration changes are rare, and a realm-wide bump
   cannot miss a cascade.
 

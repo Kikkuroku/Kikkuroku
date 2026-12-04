@@ -6,6 +6,7 @@
 mod bus;
 mod coherence;
 mod dirty;
+mod entries;
 mod epochs;
 mod key;
 mod local;
@@ -15,6 +16,7 @@ mod store;
 mod system;
 mod transaction;
 mod unpublished;
+mod weight;
 
 pub use bus::{BusError, BusErrorKind, BusNotice, Invalidation, InvalidationBus};
 pub use coherence::Coherence;

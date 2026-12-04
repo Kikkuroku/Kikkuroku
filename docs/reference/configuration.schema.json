@@ -267,9 +267,16 @@
           ],
           "description": "Unset: `postgres` with the PostgreSQL storage, `local` with the memory storage."
         },
+        "max_bytes": {
+          "default": 268435456,
+          "description": "About how many bytes the entries hold together, measured by their JSON form. An entry\nlarger than its share (`max_bytes / max_entries`) counts as that many entries.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
         "max_entries": {
           "default": 100000,
-          "description": "Entries kept, not bytes; the least recently used go first.",
+          "description": "Entries kept; the least recently used go first.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
