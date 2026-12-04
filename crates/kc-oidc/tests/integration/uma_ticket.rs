@@ -638,3 +638,245 @@ async fn requesting_party_tokens_keep_to_the_organizations_of_the_subject_tokens
     let token: AccessToken = verify(&response.access_token, f.keys().await.as_ref()).unwrap();
     assert_eq!(token.claims[claim::ORGANIZATION], serde_json::json!([ACME]));
 }
+
+const DESK: &str = "desk";
+const BOB: &str = "bob";
+
+/// Jane signed in at the confidential `spa`, which exchanges tokens and asks for permissions,
+/// and let bob act for her; bob signed in at the public `desk`, which asks for permissions
+/// too. Each client's tokens name the other as audience.
+struct Delegation {
+    spa: Client,
+    desk: Client,
+    jane: UserId,
+    bob: UserId,
+    /// Jane's token, naming bob in `may_act`.
+    subject: String,
+    /// Bob's token.
+    actor: String,
+}
+
+fn audience_of(client: &Client) -> ProtocolMapper {
+    use kc_model::{Audience, AudienceClaim};
+
+    ProtocolMapper::new(
+        Mapping::Audience(AudienceClaim {
+            audience: Audience::Client(client.id),
+        }),
+        [TokenTarget::AccessToken],
+    )
+}
+
+/// Bob with a session at `desk`, which is created.
+async fn bob_at(
+    f: &Fixture,
+    desk: Client,
+    now: Timestamp,
+) -> (Client, kc_model::User, kc_model::UserSession) {
+    use kc_model::{ClientSession, ScopeBinding, SessionKind, User, UserSession, UserSessionId};
+
+    f.create(async |tx| {
+        let realm = f.realm.context();
+        let desk = tx.clients().create(desk).await.unwrap();
+        let bob = tx
+            .users()
+            .create(User::new(
+                UserId::generate(),
+                realm,
+                BOB.parse().unwrap(),
+                now,
+            ))
+            .await
+            .unwrap();
+        let session = tx
+            .user_sessions()
+            .create(UserSession::new(
+                UserSessionId::generate(),
+                realm,
+                bob.id,
+                SessionKind::Online,
+                now,
+                now + chrono::TimeDelta::minutes(30),
+            ))
+            .await
+            .unwrap();
+        let defaults = desk
+            .client_scopes
+            .iter()
+            .filter(|(_, binding)| **binding == ScopeBinding::Default)
+            .map(|(id, _)| *id)
+            .collect();
+        tx.client_sessions()
+            .put(ClientSession {
+                scopes: defaults,
+                ..ClientSession::new(&session, desk.id, now, session.expires_at)
+            })
+            .await
+            .unwrap();
+        (desk, bob, session)
+    })
+    .await
+}
+
+/// The `spa` of `login` made confidential, exchanging tokens and asking for permissions, its
+/// session letting `delegate` act for its user.
+async fn delegating(f: &Fixture, login: &Login, desk: &Client, delegate: UserId) -> Client {
+    use kc_crypto::hash_secret;
+    use kc_model::{ClientAuthentication, ClientSecret, ClientSession, StoredSecret};
+    use kc_oidc::delegation::Delegate;
+
+    use crate::grants::SECRET;
+
+    let settings = login.client.oidc().cloned().unwrap();
+    let spa = Client {
+        protocol: ClientProtocol::OpenIdConnect(Box::new(OidcSettings {
+            grant_types: settings
+                .grant_types
+                .iter()
+                .copied()
+                .chain([GrantType::TokenExchange, GrantType::UmaTicket])
+                .collect(),
+            ..settings
+        })),
+        ..login.client.clone()
+    }
+    .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
+        StoredSecret {
+            hash: hash_secret(SECRET),
+            expires_at: None,
+        },
+    )))
+    .with_mapper("desk audience".parse().unwrap(), audience_of(desk));
+    f.create(async |tx| {
+        let spa = tx.clients().update(spa).await.unwrap();
+        let session = tx
+            .client_sessions()
+            .get(
+                f.realm.context(),
+                login.session.id,
+                spa.id,
+                login.session.started_at,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        let delegate = Delegate {
+            user: delegate,
+            client: None,
+        };
+        tx.client_sessions()
+            .put(ClientSession {
+                notes: delegate.notes().collect(),
+                ..session
+            })
+            .await
+            .unwrap();
+        spa
+    })
+    .await
+}
+
+async fn delegation(f: &Fixture, now: Timestamp) -> Delegation {
+    use kc_model::vocabulary::scope;
+    use kc_oidc::grant::AuthorizationCode;
+
+    let login = login(f, now, &[scope::USER_DELEGATION]).await;
+    let desk = asking_permissions(&f.client(DESK, [GrantType::AuthorizationCode]))
+        .with_mapper("spa audience".parse().unwrap(), audience_of(&login.client));
+    let (desk, bob, bobs_session) = bob_at(f, desk, now).await;
+    let spa = delegating(f, &login, &desk, bob.id).await;
+    let login = Login {
+        client: spa.clone(),
+        ..login
+    };
+    let code = store_code(f, code_for(&login), now).await;
+    let subject = f
+        .token(&spa, &code_params(&code, VERIFIER), now)
+        .await
+        .unwrap()
+        .access_token;
+    let bobs_code = AuthorizationCode {
+        client_id: desk.id,
+        user_session_id: bobs_session.id,
+        ..code_for(&login)
+    };
+    let code = store_code(f, bobs_code, now).await;
+    let actor = f
+        .token(&desk, &code_params(&code, VERIFIER), now)
+        .await
+        .unwrap()
+        .access_token;
+    Delegation {
+        spa,
+        desk,
+        jane: login.user.id,
+        bob: bob.id,
+        subject,
+        actor,
+    }
+}
+
+#[tokio::test]
+async fn requesting_party_tokens_keep_naming_the_delegate_who_acts() {
+    use kc_oidc::vocabulary::exchanged_token_type;
+
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let made = delegation(&f, now).await;
+    shop(&f, &[made.jane]).await;
+    let keys = f.keys().await;
+
+    let exchange = [
+        (param::GRANT_TYPE, GrantType::TokenExchange.as_str()),
+        (param::SUBJECT_TOKEN, made.subject.as_str()),
+        (
+            param::SUBJECT_TOKEN_TYPE,
+            exchanged_token_type::ACCESS_TOKEN,
+        ),
+        (param::ACTOR_TOKEN, made.actor.as_str()),
+        (param::ACTOR_TOKEN_TYPE, exchanged_token_type::ACCESS_TOKEN),
+    ];
+    let delegated = f.token(&made.spa, &exchange, now).await.unwrap();
+    let token: AccessToken = verify(&delegated.access_token, keys.as_ref()).unwrap();
+    assert_eq!(token.act.map(|actor| actor.sub), Some(made.bob));
+
+    let answer = f
+        .answer(
+            &made.spa,
+            &refs(&uma(&delegated.access_token, &[ORDERS], &[])),
+            now,
+        )
+        .await
+        .unwrap();
+    let TokenAnswer::Tokens(response) = answer else {
+        panic!("tokens expected, got {answer:?}")
+    };
+    let token: AccessToken = verify(&response.access_token, keys.as_ref()).unwrap();
+    assert_eq!(
+        token.act.map(|actor| actor.sub),
+        Some(made.bob),
+        "a delegation does not become the user's own token"
+    );
+}
+
+#[tokio::test]
+async fn public_clients_ask_with_their_own_tokens_only() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let made = delegation(&f, now).await;
+    shop(&f, &[made.jane, made.bob]).await;
+    let token: AccessToken = verify(&made.subject, f.keys().await.as_ref()).unwrap();
+    assert!(token.aud.contains(DESK));
+    assert!(made.desk.is_public());
+
+    let foreign = f
+        .answer(&made.desk, &refs(&uma(&made.subject, &[ORDERS], &[])), now)
+        .await;
+    assert_eq!(reason(foreign), Reason::SubjectTokenNotForClient);
+    f.answer(&made.desk, &refs(&uma(&made.actor, &[ORDERS], &[])), now)
+        .await
+        .expect("its own token");
+    f.answer(&made.spa, &refs(&uma(&made.actor, &[ORDERS], &[])), now)
+        .await
+        .expect("a confidential client in the token's audience");
+}

@@ -31,7 +31,8 @@ use crate::token::{Authorization, GrantedPermission};
 use crate::vocabulary::{param, permission_request, uma_response_mode};
 
 /// The permissions of the resource server `audience` names (the requesting client by default)
-/// for the user of `subject_token`, or without one for the client's service account. Answers a
+/// for the user of `subject_token`, or without one for the client's service account. A public
+/// client asks with tokens issued to itself only. Answers a
 /// requesting party token for the requesting client naming the granted permissions, or with
 /// `response_mode` the decision or the permissions themselves; nothing granted is refused.
 #[derive(Debug, Clone, Copy, Default)]
@@ -174,7 +175,8 @@ async fn subject(ctx: &GrantContext<'_>, token: &str) -> OAuthResult<Asking> {
         }
         ctx.holds(bound)?;
     }
-    if !holder && !subject.claims.aud.contains(ctx.client.client_id.as_str()) {
+    let named = subject.claims.aud.contains(ctx.client.client_id.as_str());
+    if !holder && (ctx.client.is_public() || !named) {
         return Err(Reason::SubjectTokenNotForClient.into());
     }
     Ok(Asking {
@@ -272,7 +274,7 @@ fn permission(
 
 impl Decided {
     /// A requesting party token for the requesting client, within the scopes of the user's
-    /// token and the organizations its login chose.
+    /// token and the organizations its login chose, naming the delegate the token names.
     async fn token(self, ctx: &GrantContext<'_>, params: &Params) -> OAuthResult<TokenResponse> {
         let granted = match &self.asking.token {
             Some(subject) => granted_within(ctx, params, subject).await?,
@@ -317,7 +319,11 @@ impl Decided {
                     registry: ctx.registry,
                     requested_audience: &AudienceRestriction::default(),
                     confirmation: confirmation.as_ref(),
-                    actor: None,
+                    actor: self
+                        .asking
+                        .token
+                        .as_ref()
+                        .and_then(|subject| subject.claims.act.as_ref()),
                 },
                 &self.server,
                 Authorization {
