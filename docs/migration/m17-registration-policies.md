@@ -253,9 +253,12 @@ sidebar:
 - **Secure client URIs** (Keycloak's `secure-client-uris`): every URI of the client must use
   `https` (loopback `http` when allowed): root and home URLs, redirect and post-logout redirect
   URIs, front- and back-channel logout URLs, listed web origins, the `jwks_uri` of
-  `private_key_jwt` and `self_signed_tls_client_auth`, and the CIBA notification endpoint;
+  `private_key_jwt` and `self_signed_tls_client_auth` and that of the keys ID tokens and user
+  info are encrypted for, and the CIBA notification endpoint;
   requests are held to it for their `redirect_uri` and `post_logout_redirect_uri`. Keycloak also
-  checks the logo, terms of service and policy URIs, which are not stored here.
+  checks the logo, terms of service and policy URIs, which are not stored here. The executor
+  and the trusted-hosts registration policy read the same list (`Client::named_urls`), so a URL
+  added to clients is checked by both.
 - **Logout requests:** an RP-initiated logout naming a client (by `client_id` or the ID token
   hint) is a `Logout` event. `secure_client_uris` checks its `post_logout_redirect_uri` and
   `secure_logout` refuses clients with a front-channel logout URL, which catches clients set up
