@@ -11,6 +11,7 @@ use crate::step::{FormToken, Step};
 
 use super::LoginService;
 use super::browser::Browser;
+use super::events::end_sessions;
 use super::finish::with_value;
 use super::login::{Login, Outcome};
 use super::rejection::{failure_code, rejection};
@@ -77,7 +78,9 @@ impl LoginService {
         Ok(Login::shown(Outcome::Failed(failure)).with_event(Some(event)))
     }
 
-    /// Finishes the login once the questions before answering the client are settled.
+    /// Finishes the login once the questions before answering the client are settled. A
+    /// single sign-on session of another user the browser came with ends, its clients are
+    /// told, and the browser's cookie then names the session of `user`.
     pub(crate) async fn conclude(
         &self,
         browser: Browser<'_>,
@@ -87,11 +90,15 @@ impl LoginService {
         sso: Option<(UserSession, User)>,
     ) -> LoginResult<Login> {
         let session = browser.tx.authentication_sessions().update(session).await?;
-        let sso = sso
-            .filter(|(sso, _)| sso.user_id == user.id)
-            .map(|(sso, _)| sso);
-        self.finish(browser, client, &session, &user, sso.as_ref())
-            .await
+        let (own, replaced): (Vec<_>, Vec<_>) = sso
+            .into_iter()
+            .map(|(sso, _)| sso)
+            .partition(|sso| sso.user_id == user.id);
+        let ended = end_sessions(browser, replaced.iter().map(|sso| sso.id).collect()).await?;
+        Ok(self
+            .finish(browser, client, &session, &user, own.first())
+            .await?
+            .with_logged_out(ended))
     }
 
     /// Shows `page` and sends the e-mails `notifications` ask for.

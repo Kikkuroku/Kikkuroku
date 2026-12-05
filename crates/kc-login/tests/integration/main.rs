@@ -24,3 +24,4 @@ mod password_change;
 mod session_limits;
 mod silent_login;
 mod step_up;
+mod switching_users;
