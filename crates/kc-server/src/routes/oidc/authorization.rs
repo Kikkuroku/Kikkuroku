@@ -8,7 +8,7 @@ use kc_model::{EventId, EventKind, LoginEvent};
 use kc_oidc::authorize::{RequestObjectContext, push};
 use kc_oidc::grant::authorize_device;
 
-use super::{Protocol, form, no_store, settle};
+use super::{Protocol, form, no_store};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{DEVICE, oidc};
@@ -45,7 +45,8 @@ pub(crate) async fn device_authorization(
         .await
     }
     .await;
-    settle(request.tx, result)
+    protocol
+        .settle(&state, request.tenant.context(), request.tx, result)
         .await
         .map(|authorization| no_store(Json(authorization)))
 }
@@ -95,7 +96,9 @@ pub(crate) async fn pushed_request(
         Ok((pushed, recorded))
     }
     .await;
-    let (pushed, recorded) = settle(request.tx, result).await?;
+    let (pushed, recorded) = protocol
+        .settle(&state, request.tenant.context(), request.tx, result)
+        .await?;
     recorded.send().await;
     Ok((StatusCode::CREATED, no_store(Json(pushed))))
 }

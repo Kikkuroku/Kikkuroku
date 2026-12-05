@@ -55,7 +55,9 @@ pub(crate) async fn backchannel_authentication(
         .await
     }
     .await;
-    let started = settle(request.tx, result).await?;
+    let started = protocol
+        .settle(&state, request.tenant.context(), request.tx, result)
+        .await?;
     match state
         .oidc()
         .channel

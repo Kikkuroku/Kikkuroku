@@ -695,6 +695,47 @@ async fn realms_with_many_users_export_them_in_pages_only() {
 }
 
 #[tokio::test]
+async fn user_pages_read_only_what_user_documents_name() {
+    use kc_admin_api::transfer::{Contents, ExportOptions};
+    use kc_core::Administration;
+    use kc_model::TenantContext;
+
+    let harness = Harness::new().await;
+    let admin = tenant_admin(&harness).await;
+    let created = harness.post(&imports(""), &admin, document()).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let realm = harness.realm(TENANT, "shop").await;
+    let tx = harness
+        .store
+        .begin(TenantContext::new(realm.tenant_id))
+        .await
+        .unwrap();
+    let whole = Contents::load(
+        tx.as_ref(),
+        realm.clone(),
+        Administration::Realm,
+        ExportOptions::default(),
+    )
+    .await
+    .unwrap();
+    let named = Contents::naming_users(tx.as_ref(), realm, Administration::Realm)
+        .await
+        .unwrap();
+
+    assert!(!whole.flows.is_empty());
+    assert!(named.flows.is_empty());
+    assert!(named.policies.is_empty() && named.permissions.is_empty());
+    assert!(named.identity_providers.is_empty() && named.localization.is_empty());
+    assert!(named.extensions.is_empty() && named.modules.is_empty());
+    assert_eq!(named.scopes, whole.scopes);
+    assert_eq!(named.clients, whole.clients);
+    assert_eq!(named.roles, whole.roles);
+    assert_eq!(named.groups, whole.groups);
+    assert_eq!(named.organizations, whole.organizations);
+    assert_eq!(named.organization_groups, whole.organization_groups);
+}
+
+#[tokio::test]
 async fn saml_clients_travel_in_documents() {
     let harness = Harness::new().await;
     let admin = tenant_admin(&harness).await;

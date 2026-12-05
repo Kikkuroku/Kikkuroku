@@ -5,7 +5,7 @@ use kc_model::validation::OutOfRange;
 use kc_model::{Range, Rule, User};
 
 use crate::common_passwords::is_common;
-use crate::password_pattern::password_pattern;
+use crate::pattern::password_pattern;
 use crate::vocabulary::violation::{key, template};
 
 /// The longest password any policy accepts, in characters: longer ones are refused before any

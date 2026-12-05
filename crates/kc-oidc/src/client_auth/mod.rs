@@ -16,6 +16,7 @@ pub(crate) use self::assertion::{client_key, picked_client_key};
 use self::certificate::SelfSigned;
 pub use self::credentials::ClientCredentials;
 use crate::error::{OAuthResult, Reason};
+use crate::single_use::UsedUp;
 
 /// Fetches a client's JWK Set from its `jwks_uri`.
 #[async_trait]
@@ -70,12 +71,13 @@ impl fmt::Debug for AuthContext<'_> {
 /// Checks presented credentials against one way of authenticating.
 #[async_trait]
 pub trait CredentialCheck: Send + Sync {
+    /// What the valid credentials used up.
     async fn check(
         &self,
         client: &Client,
         presented: &ClientCredentials,
         ctx: &AuthContext<'_>,
-    ) -> OAuthResult<()>;
+    ) -> OAuthResult<UsedUp>;
 }
 
 /// The enabled client the credentials belong to, if they are valid for it.
@@ -83,6 +85,17 @@ pub async fn authenticate_client(
     presented: &ClientCredentials,
     ctx: &AuthContext<'_>,
 ) -> OAuthResult<Client> {
+    authenticated(presented, ctx)
+        .await
+        .map(|(client, _)| client)
+}
+
+/// [`authenticate_client`], with what the credentials used up: the caller keeps it used up
+/// when it rolls the request's transaction back.
+pub async fn authenticated(
+    presented: &ClientCredentials,
+    ctx: &AuthContext<'_>,
+) -> OAuthResult<(Client, UsedUp)> {
     let client = ctx
         .tx
         .clients()
@@ -90,10 +103,10 @@ pub async fn authenticate_client(
         .await?
         .filter(|client| client.enabled)
         .ok_or(Reason::UnknownClient)?;
-    check_for(&client.authentication)
+    let used = check_for(&client.authentication)
         .check(&client, presented, ctx)
         .await?;
-    Ok(client)
+    Ok((client, used))
 }
 
 fn check_for(authentication: &ClientAuthentication) -> Box<dyn CredentialCheck + '_> {
@@ -115,9 +128,9 @@ impl CredentialCheck for PublicClient {
         _: &Client,
         presented: &ClientCredentials,
         _: &AuthContext<'_>,
-    ) -> OAuthResult<()> {
+    ) -> OAuthResult<UsedUp> {
         match presented {
-            ClientCredentials::Identifier(_) => Ok(()),
+            ClientCredentials::Identifier(_) => Ok(UsedUp::default()),
             _ => Err(Reason::PublicClientCredentials.into()),
         }
     }
@@ -130,13 +143,13 @@ impl CredentialCheck for ClientSecret {
         _: &Client,
         presented: &ClientCredentials,
         ctx: &AuthContext<'_>,
-    ) -> OAuthResult<()> {
+    ) -> OAuthResult<UsedUp> {
         let ClientCredentials::Secret { secret, .. } = presented else {
             return Err(Reason::ClientSecretRequired.into());
         };
         self.valid_at(ctx.now)
             .any(|stored| verify_secret(&stored.hash, secret.expose()))
-            .then_some(())
+            .then(UsedUp::default)
             .ok_or_else(|| Reason::InvalidClientCredentials.into())
     }
 }

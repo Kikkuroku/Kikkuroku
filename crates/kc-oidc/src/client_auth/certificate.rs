@@ -6,6 +6,7 @@ use url::Url;
 use super::assertion::client_keys;
 use super::{AuthContext, ClientCredentials, CredentialCheck};
 use crate::error::{OAuthResult, Reason};
+use crate::single_use::UsedUp;
 
 /// The request's certificate chain, for a client that names itself by `client_id` alone.
 fn presented<'a>(
@@ -28,7 +29,7 @@ impl CredentialCheck for CertificateIdentity {
         _: &Client,
         credentials: &ClientCredentials,
         ctx: &AuthContext<'_>,
-    ) -> OAuthResult<()> {
+    ) -> OAuthResult<UsedUp> {
         let chain = presented(credentials, ctx)?;
         if let Some(trust) = ctx.trust {
             trust
@@ -49,7 +50,7 @@ impl CredentialCheck for CertificateIdentity {
             Self::SanEmail(email) => alternatives.contains(&SubjectAltName::Email(email.clone())),
         };
         if matched && leaf.validity().contains(ctx.now) {
-            Ok(())
+            Ok(UsedUp::default())
         } else {
             Err(Reason::ClientCertificateMismatch.into())
         }
@@ -67,7 +68,7 @@ impl CredentialCheck for SelfSigned<'_> {
         _: &Client,
         credentials: &ClientCredentials,
         ctx: &AuthContext<'_>,
-    ) -> OAuthResult<()> {
+    ) -> OAuthResult<UsedUp> {
         let leaf = presented(credentials, ctx)?.leaf();
         let registered = client_keys(self.0, ctx.jwks, |keys| {
             keys.keys
@@ -77,7 +78,7 @@ impl CredentialCheck for SelfSigned<'_> {
         })
         .await?;
         if registered && leaf.validity().contains(ctx.now) {
-            Ok(())
+            Ok(UsedUp::default())
         } else {
             Err(Reason::ClientCertificateMismatch.into())
         }
