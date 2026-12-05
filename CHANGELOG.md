@@ -166,6 +166,12 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   view that user. Before, an organization's admin could turn existing accounts into managed
   members, and evaluation told whether a user exists
   ([m15](docs/migration/m15-organizations.md)).
+- The bootstrap administrator and admin client are no longer created once anyone effectively holds `realm-admin`, including through groups and composite roles.
+- `kc-server export --file` writes a new file readable by its owner only and no longer follows links or replaces files without `--force` (#809).
+- Secret settings in `KC_` variables are taken as written (all-digit, boolean-looking and quoted secrets work) and are never shown in configuration errors (#810).
+- The management listener binds loopback by default and warns when reachable from other hosts without a metrics token; the Helm chart refuses a metrics token it would not store (#811).
+- The plain log format quotes values so remote text cannot forge fields (#808).
+- With `keycloak-compat`: Keycloak-style admin routes obey the realm's TLS requirement and record the caller's address, and their path parameters can no longer steer the in-process request to another native route (#794, #795).
 
 ## 0.1.0 - 2026-11-16
 
