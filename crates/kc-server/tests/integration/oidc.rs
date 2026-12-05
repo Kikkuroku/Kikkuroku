@@ -510,6 +510,13 @@ async fn dpop_bound_tokens_need_a_proof_of_their_key() {
         with_proof.body
     );
     assert_eq!(with_proof.body["error"], INSUFFICIENT_SCOPE);
+    let replayed = send(&app, proven(userinfo(scheme::DPOP), &resource_proof)).await;
+    assert_eq!(
+        replayed.status,
+        StatusCode::UNAUTHORIZED,
+        "the proof of a refused request is used up too: {}",
+        replayed.body
+    );
 
     let discovery = send(
         &app,

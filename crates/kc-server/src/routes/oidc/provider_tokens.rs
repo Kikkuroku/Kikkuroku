@@ -14,7 +14,7 @@ use kc_oidc::vocabulary::{exchanged_token_type, param};
 use kc_oidc::{OAuthResult, Reason};
 use serde::Serialize;
 
-use super::{Protocol, counted, dpop_proof, form, no_store, realm_labels, settle};
+use super::{Protocol, counted, dpop_proof, form, no_store, realm_labels};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{oidc, param as path_param};
@@ -78,9 +78,11 @@ pub(crate) async fn provider_tokens(
             url: &url,
         };
         let ctx = protocol.context(&state, &request);
+        let presented = presented(&headers, params.require(param::TOKEN)?, target)?;
+        let key = protocol.proof_key(&state, &request, presented).await?;
         let token = presented_access_token(
             &ctx,
-            presented(&headers, params.require(param::TOKEN)?, target)?,
+            key.as_ref().map_or(presented, |key| presented.proven(key)),
             request
                 .client_certificate
                 .as_ref()
@@ -98,7 +100,9 @@ pub(crate) async fn provider_tokens(
     counted(
         EventKind::RetrieveProviderToken,
         realm,
-        settle(request.tx, result).await,
+        protocol
+            .settle(&state, request.tenant.context(), request.tx, result)
+            .await,
     )
     .map(|tokens| no_store(Json(RetrievedToken::of(tokens, protocol.now))))
 }

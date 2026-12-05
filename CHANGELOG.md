@@ -219,6 +219,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - Dependencies with security advisories are updated: `url` 2.5.9 (a nested `blob:` URL could overflow the stack in `Url::origin()` and end the process), `wasmtime` 50.0.4 (RUSTSEC-2026-0633, -0634, -0635), `cookie` 0.18.3 (RUSTSEC-2026-0594, not reachable here: the server never forks and uses no private cookies); the yanked `pin-project-lite` 0.2.17 is replaced.
 - SAML logout requests of clients that need not sign their requests ask the user before ending the browser's session, so a cross-site link no longer logs users out (#784).
 - SAML messages are inflated and parsed on the blocking pool instead of the async workers.
+- The single-use rule of #757 also holds for DPoP proofs sent with an access token to userinfo and the provider tokens endpoint: a proof stays used up when its request fails (#757).
 
 ## 0.1.0 - 2026-11-16
 

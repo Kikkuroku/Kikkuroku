@@ -11,7 +11,7 @@ use kc_oidc::endpoint::userinfo;
 use kc_oidc::{UserInfoResponse, userinfo_response_for};
 use serde_json::Value;
 
-use super::{Protocol, counted, no_store, presented, realm_labels, settle, with_cors};
+use super::{Protocol, counted, no_store, presented, realm_labels, with_cors};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::oidc;
@@ -30,9 +30,11 @@ pub(crate) async fn user_info(
             method: method.as_str(),
             url: &url,
         };
+        let presented = presented(&headers, target)?;
+        let key = protocol.proof_key(&state, &request, presented).await?;
         let info = userinfo(
             &protocol.context(&state, &request),
-            presented(&headers, target)?,
+            key.as_ref().map_or(presented, |key| presented.proven(key)),
             request
                 .client_certificate
                 .as_ref()
@@ -49,7 +51,9 @@ pub(crate) async fn user_info(
     let response = counted(
         EventKind::UserInfoRequest,
         realm,
-        settle(request.tx, result).await,
+        protocol
+            .settle(&state, request.tenant.context(), request.tx, result)
+            .await,
     )
     .map(|(_, response)| match response {
         UserInfoResponse::Json(claims) => no_store(Json(Value::Object(claims))).into_response(),
