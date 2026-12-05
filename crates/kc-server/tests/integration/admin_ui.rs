@@ -410,3 +410,48 @@ async fn the_bootstrap_administrator_chooses_a_password_at_the_first_sign_in() {
     .await;
     assert_eq!(done.body["status"], "authorized", "{}", done.body);
 }
+
+#[tokio::test]
+async fn answers_without_the_logins_token_say_nothing_about_the_login() {
+    let app = server().await;
+    let started = send(
+        &app,
+        json_post(
+            &format!("{PROTOCOL}/headless/start"),
+            &json!({
+                "client_id": admin_ui::CLIENT_ID,
+                "response_type": "code",
+                "redirect_uri": CALLBACK,
+                "scope": "openid",
+                "code_challenge": s256_challenge(VERIFIER),
+                "code_challenge_method": "S256",
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(started.status, StatusCode::OK, "{}", started.body);
+    let guess = async |session: Value| {
+        send(
+            &app,
+            json_post(
+                &format!("{PROTOCOL}/headless/continue"),
+                &json!({
+                    "session": session,
+                    "session_token": "not-the-token",
+                    "fields": { "username": "admin", "password": PASSWORD },
+                }),
+            ),
+        )
+        .await
+    };
+    let existing = guess(started.body["session"].clone()).await;
+    let missing = guess(json!(
+        kc_model::AuthenticationSessionId::generate().to_string()
+    ))
+    .await;
+    assert_ne!(existing.body["status"], "authorized", "{}", existing.body);
+    assert_eq!(granted(&existing), None, "the client's origins are granted");
+    assert_eq!(granted(&missing), None);
+    assert_eq!(existing.status, missing.status);
+    assert_eq!(existing.body, missing.body);
+}

@@ -270,7 +270,7 @@ A login is bound to the transport it was started over: `continue` answers only l
 the authorization endpoint cannot be finished as JSON without the page's form token and
 origin check; the page routes in turn refuse headless logins, so a `session_token` is never
 usable as a binding cookie. The mark is part of the stored authentication session and
-survives a restart of the flow, so every instance decides the same.
+survives a restart of the flow, so every instance decides the same. An answer without the login's `session_token` is the same whether the login exists or not, and is not readable from the client's origins.
 Single-page apps call both endpoints from the client's web origins: they answer preflights,
 and their answers are readable from those origins only, as the token endpoint's.
 
