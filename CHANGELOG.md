@@ -209,6 +209,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   (#782).
 - The login restart cookie carries only what the browser sent; logins from pushed
   authorization requests get none (#756).
+- Dependencies with security advisories are updated: `url` 2.5.9 (a nested `blob:` URL could overflow the stack in `Url::origin()` and end the process), `wasmtime` 50.0.4 (RUSTSEC-2026-0633, -0634, -0635), `cookie` 0.18.3 (RUSTSEC-2026-0594, not reachable here: the server never forks and uses no private cookies); the yanked `pin-project-lite` 0.2.17 is replaced.
 
 ## 0.1.0 - 2026-11-16
 
