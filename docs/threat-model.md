@@ -357,6 +357,11 @@ The analysis behind this entry found and fixed the following.
 
 ### Open
 
+- **Invitations as mail to strangers.** An organization admin can invite any address, and
+  each address gets the invitation; a resend goes out once per 30 seconds per invitation.
+  Nothing caps the pending invitations of an organization or the addresses invited per
+  period, so the tenant's admin request rate is the only bound on how many strangers are
+  mailed from the realm's sender address.
 - **Strong roles.** `manage-realm` changes flows, required actions and policies, and
   `manage-clients` the redirect URIs and mappers of every client but the built-in ones: either
   shapes every login of the realm. They are as strong as Keycloak's.

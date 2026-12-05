@@ -5,7 +5,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Request, StatusCode};
-use chrono::Utc;
+use chrono::{TimeDelta, Utc};
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
 use kc_crypto::{UnverifiedJws, hash_secret};
@@ -21,6 +21,7 @@ use kc_model::{
 use kc_server::config::StorageConfig;
 use kc_server::jobs::OutboxJob;
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
+use kc_storage::Store;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use url::Url;
@@ -32,6 +33,8 @@ const AUTOMATION: &str = "automation";
 const SECRET: &str = "automation-secret-at-least-32-chars";
 struct Server {
     app: Router,
+    store: Arc<dyn Store>,
+    realm: RealmContext,
     outbox: RecordingSender,
     job: OutboxJob,
 }
@@ -132,11 +135,14 @@ async fn server() -> Server {
         .unwrap();
     tx.commit().await.unwrap();
     let outbox = RecordingSender::new();
-    let state = AppState::new(store, ServerConfig::default()).with_oidc(OidcServices {
-        senders: Arc::new(outbox.clone()),
-        ..OidcServices::default()
-    });
+    let state =
+        AppState::new(Arc::clone(&store), ServerConfig::default()).with_oidc(OidcServices {
+            senders: Arc::new(outbox.clone()),
+            ..OidcServices::default()
+        });
     Server {
+        store,
+        realm: realm.context(),
         job: OutboxJob::for_state(&state),
         app: app(state),
         outbox,
@@ -170,6 +176,23 @@ impl Server {
             .body(Body::from(body.to_string()))
             .unwrap();
         self.send(request).await
+    }
+
+    /// Makes the invitation `id` one that was sent a minute ago, past the resend cooldown.
+    async fn sent_a_minute_ago(&self, id: &str) {
+        let tx = self.store.begin(self.realm.tenant()).await.unwrap();
+        let invitations = tx.organization_invitations();
+        let invitation = invitations
+            .get(self.realm, id.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        let expires_at = invitation.expires_at;
+        invitations
+            .update(invitation.renewed(Utc::now() - TimeDelta::minutes(1), expires_at))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
     }
 
     /// The e-mails sent so far, once the outbox job sent what is queued.
@@ -249,6 +272,9 @@ async fn invitations_are_mailed_with_a_link_into_the_organization() {
     assert!(page.contains(r#"name="email""#), "{page}");
     assert!(page.contains(r#"value="newcomer@example.com""#), "{page}");
 
+    server
+        .sent_a_minute_ago(invitation["id"].as_str().unwrap())
+        .await;
     let (status, _) = server
         .post(
             &format!(

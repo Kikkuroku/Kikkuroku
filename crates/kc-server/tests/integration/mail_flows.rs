@@ -792,6 +792,24 @@ async fn users_hear_of_failed_logins_when_the_realm_mails_events() {
     }
 }
 
+#[tokio::test]
+async fn repeated_failed_logins_send_one_notice_per_period() {
+    let wrong = [("username", "jane"), ("password", "not the password")];
+    let server = server_with(Setup {
+        mails_events: true,
+        verified: true,
+        ..Setup::default()
+    })
+    .await;
+    let (jar, login) = server.authorize().await;
+
+    let failed = server.submit(&jar, &login.body, &wrong).await;
+    let again = server.submit(&jar, &failed.body, &wrong).await;
+
+    assert!(again.body.contains("Invalid username or password."));
+    assert_eq!(server.delivered().await.len(), 1);
+}
+
 /// Whether `page` shows the fake check's widget and lets it load and frame its vendor.
 fn shows_the_check(page: &Response) -> bool {
     let widget = format!(r#"<div class="{CHECK_CLASS}" data-{SITE_KEY}="{SITE}"></div>"#);
