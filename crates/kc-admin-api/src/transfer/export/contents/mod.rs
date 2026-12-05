@@ -1,23 +1,22 @@
+mod names;
 mod sources;
 mod users;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use futures::future::try_join_all;
 use futures::{TryStreamExt, stream};
 use kc_core::Administration;
 use kc_model::authz::{AdminPermission, Policy, PolicyOwner};
 use kc_model::{
     Alias, AuthenticationFlowId, Client, ClientId, ClientScope, ExtensionModule, FederatedIdentity,
     GrantType, Group, GroupId, IdentityProvider, IdentityProviderMapper, LocalizedTexts,
-    Organization, OrganizationMember, Realm, RealmExtension, Role, RoleContainer, RoleId,
-    SecretHash, User, UserConsent, UserId, Username,
+    Organization, OrganizationMember, Realm, RealmExtension, Role, RoleId, SecretHash, User,
+    UserConsent, UserId, Username,
 };
-use kc_storage::{ClientQuery, Page, StorageResult, TenantTransaction};
+use kc_storage::{Page, StorageResult, TenantTransaction};
 
 use super::authorization::ServerContents;
 use super::{ExportOptions, Users};
-use crate::transfer::snapshot::organization_groups;
 
 use self::sources::{localization, servers, usernames};
 use self::users::load_users;
@@ -84,26 +83,8 @@ impl Contents {
         options: ExportOptions,
     ) -> StorageResult<Self> {
         let ctx = realm.context();
-        let clients = tx
-            .clients()
-            .search(ctx, &ClientQuery::default(), Page::ALL)
-            .await?;
-        let containers: Vec<RoleContainer> = [RoleContainer::Realm]
-            .into_iter()
-            .chain(
-                clients
-                    .iter()
-                    .map(|client| RoleContainer::Client(client.id)),
-            )
-            .collect();
-        let roles = stream::iter(containers.into_iter().map(Ok))
-            .and_then(
-                |container| async move { tx.roles().list(ctx, container, None, Page::ALL).await },
-            )
-            .try_fold(Vec::new(), |all: Vec<Role>, roles| async move {
-                Ok(all.into_iter().chain(roles).collect())
-            })
-            .await?;
+        let clients = names::clients(tx, ctx).await?;
+        let roles = names::roles(tx, ctx, &clients).await?;
         let with_accounts: Vec<ClientId> = clients
             .iter()
             .filter(|client| {
@@ -133,15 +114,7 @@ impl Contents {
         let servers = servers(tx, ctx, &clients).await?;
         let usernames = usernames(tx, ctx, &policies, &permissions, &servers).await?;
         let organizations = tx.organizations().search(ctx, None, Page::ALL).await?;
-        let organization_groups = try_join_all(
-            organizations
-                .iter()
-                .map(|organization| organization_groups(tx, ctx, organization.id)),
-        )
-        .await?
-        .into_iter()
-        .flatten()
-        .collect();
+        let organization_groups = names::groups_of(tx, ctx, &organizations).await?;
         let (extensions, modules) = super::extensions::load(tx, ctx).await?;
         Ok(Self {
             flows: tx
