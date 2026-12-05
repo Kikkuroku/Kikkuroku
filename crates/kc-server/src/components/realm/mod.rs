@@ -1,9 +1,10 @@
 mod actions;
+mod compiling;
+mod modules;
 mod steps;
 
 use std::collections::BTreeSet;
 use std::fmt;
-use std::future::{Future, ready};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,18 +13,16 @@ use kc_admin_api::components::{ComponentDescription, InspectedComponent, RealmCo
 use kc_broker::{BrokerError, BrokerResult, CustomIdpMapper, RealmIdpMappers};
 use kc_core::user_profile::{AsyncValidator, CustomViolation, RealmValidators};
 use kc_core::{EventSink, RealmSinks, SinkError};
-use kc_crypto::fingerprint;
-use kc_model::{ModuleHash, ProviderId, RealmContext, RealmExtension, StringMap};
+use kc_model::{ModuleHash, ProviderId, RealmContext, RealmExtension, StringMap, TenantId};
 use kc_oidc::{CustomMapper, MapperError, RealmMappers};
 use kc_storage::{StorageResult, TenantTransaction};
 use kc_wasm::{
     Component, ComponentIdpMapper, ComponentMapper, ComponentRoute, ComponentSink,
     ComponentValidator, HttpLimits, Limits, Runtime,
 };
-use moka::future::Cache;
 use serde_json::Value;
-use tokio::sync::Semaphore;
 
+use self::modules::Modules;
 use super::answering::{ComponentRoutes, failure};
 use super::observed::Observed;
 use super::operator::{ComponentEvents, limits};
@@ -36,7 +35,6 @@ use crate::extension::{ExtensionError, Extensions};
 use crate::state::LOG_LISTENER;
 use crate::webhook::WEBHOOK_SINK;
 
-const MISMATCHED: &str = "the module's bytes do not hash to its name";
 const MISSING: &str = "the module of the installation is missing";
 
 /// The components realms install: none unless `components.realms.enabled`. They run with the
@@ -48,116 +46,106 @@ pub fn realms(
     extensions: &Extensions,
     shares: Arc<dyn TenantShares>,
 ) -> Result<RealmProviders, ExtensionError> {
-    let config = &server.components;
-    let realms = &config.realms;
+    let realms = &server.components.realms;
     if !realms.enabled {
         return Ok(RealmProviders::default());
     }
-    let observed = Observed {
-        origin: ComponentOrigin::Realm,
-        realm_labels: server.telemetry.realm_labels,
-        calls: extensions.component_calls().clone(),
-    };
-    let realm_limits = Limits {
-        cpu: Duration::from_millis(realms.cpu_millis.get()),
-        wall: Duration::from_millis(realms.wall_millis.get()),
-        memory: usize::try_from(realms.memory_mib.get())
-            .unwrap_or(usize::MAX)
-            .saturating_mul(MIB),
-        concurrency: realms.concurrency.get(),
-        http: HttpLimits {
-            private_networks: false,
-            ..limits(config).http
-        },
-    };
-    let runtime =
-        Runtime::observed(realm_limits, Arc::new(observed)).map_err(ExtensionError::new)?;
-    let steps = extensions.flow_steps();
-    let actions = extensions.all_required_actions();
-    let provided = extensions
-        .provider_ids()
-        .into_iter()
-        .chain(steps.providers().map(|(id, _)| id.clone()))
-        .chain(actions.ids().cloned())
-        .chain(
-            [EMAIL_LISTENER, LOG_LISTENER, WEBHOOK_SINK]
-                .into_iter()
-                .map(ProviderId::from_builtin),
-        )
-        .collect();
-    let components = Arc::new(Realms {
-        runtimes: TenantRuntimes::new(runtime, shares),
-        module_limit: realms.module_max_bytes,
-        provided,
-        compiling: Semaphore::new(usize::try_from(realms.concurrency.get()).unwrap_or(usize::MAX)),
-        compiled: Cache::new(realms.compiled_modules.get()),
-    });
+    let components = Arc::new(Realms::new(server, extensions, shares)?);
     Ok(RealmProviders {
         admin: Arc::clone(&components) as Arc<dyn RealmComponents>,
         points: Some(components),
     })
 }
 
-/// Why a realm's component cannot be had: its storage failed, which may pass, or its module or
-/// settings do not run.
+impl Realms {
+    fn new(
+        server: &ServerConfig,
+        extensions: &Extensions,
+        shares: Arc<dyn TenantShares>,
+    ) -> Result<Self, ExtensionError> {
+        let config = &server.components;
+        let realms = &config.realms;
+        let observed = Observed {
+            origin: ComponentOrigin::Realm,
+            realm_labels: server.telemetry.realm_labels,
+            calls: extensions.component_calls().clone(),
+        };
+        let realm_limits = Limits {
+            cpu: Duration::from_millis(realms.cpu_millis.get()),
+            wall: Duration::from_millis(realms.wall_millis.get()),
+            queue: Duration::from_millis(realms.queue_millis.get()),
+            memory: usize::try_from(realms.memory_mib.get())
+                .unwrap_or(usize::MAX)
+                .saturating_mul(MIB),
+            concurrency: realms.concurrency.get(),
+            http: HttpLimits {
+                private_networks: false,
+                ..limits(config).http
+            },
+        };
+        let runtime =
+            Runtime::observed(realm_limits, Arc::new(observed)).map_err(ExtensionError::new)?;
+        let steps = extensions.flow_steps();
+        let actions = extensions.all_required_actions();
+        let provided = extensions
+            .provider_ids()
+            .into_iter()
+            .chain(steps.providers().map(|(id, _)| id.clone()))
+            .chain(actions.ids().cloned())
+            .chain(
+                [EMAIL_LISTENER, LOG_LISTENER, WEBHOOK_SINK]
+                    .into_iter()
+                    .map(ProviderId::from_builtin),
+            )
+            .collect();
+        Ok(Self {
+            runtimes: TenantRuntimes::new(runtime, shares),
+            module_limit: realms.module_max_bytes,
+            provided,
+            modules: Modules::new(
+                realms.concurrency.get(),
+                Duration::from_millis(realms.wall_millis.get()),
+                realms.compiled_modules.get(),
+            ),
+        })
+    }
+}
+
+/// Why a realm's component cannot be had: its storage failed or no slot to compile it came
+/// free, which may pass, or its module or settings do not run.
 #[derive(Debug, Clone)]
 enum Unresolved {
-    Storage(String),
+    Unavailable(String),
     Module(String),
 }
 
 impl fmt::Display for Unresolved {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Storage(message) | Self::Module(message) => f.write_str(message),
+            Self::Unavailable(message) | Self::Module(message) => f.write_str(message),
         }
     }
 }
 
 impl std::error::Error for Unresolved {}
 
-fn storage(error: impl fmt::Display) -> Unresolved {
-    Unresolved::Storage(error.to_string())
+fn unavailable(error: impl fmt::Display) -> Unresolved {
+    Unresolved::Unavailable(error.to_string())
 }
 
 fn module(error: impl fmt::Display) -> Unresolved {
     Unresolved::Module(error.to_string())
 }
 
-/// The runtime of the components realms install. A module compiles once per instance while it
-/// stays among the most recently used, whichever realms install it; as many compile at once as
-/// calls run.
+/// The runtime of the components realms install, and their compiled modules.
 struct Realms {
     runtimes: TenantRuntimes,
     module_limit: usize,
     provided: BTreeSet<ProviderId>,
-    compiling: Semaphore,
-    compiled: Cache<ModuleHash, Component>,
+    modules: Modules,
 }
 
 impl Realms {
-    /// The component of the module `hash`, compiled from what `bytes` reads unless it already
-    /// is; bytes that do not hash to `hash` are refused.
-    async fn compiled(
-        &self,
-        hash: &ModuleHash,
-        bytes: impl Future<Output = Result<Vec<u8>, Unresolved>>,
-    ) -> Result<Component, Unresolved> {
-        self.compiled
-            .try_get_with_by_ref(hash, async {
-                let bytes = bytes.await?;
-                if fingerprint(&bytes) != hash.as_str() {
-                    return Err(module(MISMATCHED));
-                }
-                let _slot = self.compiling.acquire().await.map_err(module)?;
-                Component::load(self.runtimes.whole(), hash.as_str(), bytes)
-                    .await
-                    .map_err(module)
-            })
-            .await
-            .map_err(|error| error.as_ref().clone())
-    }
-
     async fn extension(
         tx: &dyn TenantTransaction,
         realm: RealmContext,
@@ -166,7 +154,7 @@ impl Realms {
         tx.extensions()
             .get_by_name(realm, name)
             .await
-            .map_err(storage)
+            .map_err(unavailable)
     }
 
     /// The component `extension` of `realm` runs, under the installation's name.
@@ -180,11 +168,16 @@ impl Realms {
             tx.extensions()
                 .get_module(realm, &extension.module)
                 .await
-                .map_err(storage)?
+                .map_err(unavailable)?
                 .map(|module| module.bytes)
                 .ok_or_else(|| module(MISSING))
         };
-        let component = self.compiled(&extension.module, bytes).await?;
+        let tenant = realm.tenant_id();
+        let runtime = self.runtimes.of(tenant).await;
+        let component = self
+            .modules
+            .running(runtime, tenant, &extension.module, bytes)
+            .await?;
         Ok(component.named(extension.name.as_str()))
     }
 
@@ -218,10 +211,13 @@ impl RealmComponents for Realms {
 
     async fn inspect(
         &self,
+        tenant: TenantId,
         hash: &ModuleHash,
         bytes: Vec<u8>,
     ) -> Result<Arc<dyn InspectedComponent>, String> {
-        self.compiled(hash, ready(Ok(bytes)))
+        let runtime = self.runtimes.of(tenant).await;
+        self.modules
+            .inspected(runtime, tenant, hash, bytes)
             .await
             .map(|component| Arc::new(Inspected(component)) as Arc<dyn InspectedComponent>)
             .map_err(|error| error.to_string())
@@ -266,7 +262,7 @@ impl RealmIdpMappers for Realms {
             .installed(tx, realm, name)
             .await
             .map_err(|error| match error {
-                Unresolved::Storage(_) => BrokerError::unavailable(error),
+                Unresolved::Unavailable(_) => BrokerError::unavailable(error),
                 Unresolved::Module(_) => BrokerError::misconfigured(error),
             })?
             .filter(|(component, _)| component.maps_identities())
@@ -355,7 +351,7 @@ impl RealmSinks for Realms {
         let Some((component, settings)) = Realms::installed(self, tx, realm, name)
             .await
             .map_err(|error| match error {
-                Unresolved::Storage(_) => SinkError::retryable(error),
+                Unresolved::Unavailable(_) => SinkError::retryable(error),
                 Unresolved::Module(_) => SinkError::permanent(error),
             })?
             .filter(|(component, _)| component.delivers_events())
@@ -384,7 +380,7 @@ impl RealmRoutes for Realms {
             .installed(tx, realm, name)
             .await
             .map_err(|error| match error {
-                Unresolved::Storage(reason) => RouteFailure::Unavailable(reason),
+                Unresolved::Unavailable(reason) => RouteFailure::Unavailable(reason),
                 Unresolved::Module(reason) => RouteFailure::Failed(reason),
             })?
             .filter(|(component, _)| component.answers_requests())
@@ -440,9 +436,12 @@ impl InspectedComponent for Inspected {
 
 #[cfg(test)]
 mod tests {
+    use kc_crypto::fingerprint;
+
     use crate::components::DefaultShares;
     use crate::config::{ComponentsConfig, RealmComponentsConfig};
 
+    use super::modules::MISMATCHED;
     use super::*;
 
     const FIXTURE: &str = concat!(
@@ -450,7 +449,7 @@ mod tests {
         "/../kc-wasm/tests/fixtures/test-mapper.wasm"
     );
 
-    fn runtime() -> Arc<dyn RealmComponents> {
+    fn configured() -> Realms {
         let config = ServerConfig {
             components: ComponentsConfig {
                 realms: RealmComponentsConfig {
@@ -461,30 +460,41 @@ mod tests {
             },
             ..ServerConfig::default()
         };
-        realms(
+        Realms::new(
             &config,
             &Extensions::default(),
             Arc::new(DefaultShares::default()),
         )
         .unwrap()
-        .admin()
+    }
+
+    async fn fixture(path: &str) -> (ModuleHash, Vec<u8>) {
+        let bytes = tokio::fs::read(path).await.unwrap();
+        (fingerprint(&bytes).parse().unwrap(), bytes)
     }
 
     #[tokio::test]
     async fn modules_compile_once_by_hash_and_only_from_bytes_of_that_hash() {
-        let components = runtime();
-        let bytes = tokio::fs::read(FIXTURE).await.unwrap();
-        let hash: ModuleHash = fingerprint(&bytes).parse().unwrap();
+        let components = configured();
+        let tenant = TenantId::generate();
+        let (hash, bytes) = fixture(FIXTURE).await;
 
-        let first = components.inspect(&hash, bytes.clone()).await.unwrap();
+        let first = components
+            .inspect(tenant, &hash, bytes.clone())
+            .await
+            .unwrap();
         let cached = components
-            .inspect(&hash, b"not read".to_vec())
+            .inspect(tenant, &hash, b"not read".to_vec())
             .await
             .unwrap();
         assert_eq!(cached.description(), first.description());
 
         let other: ModuleHash = fingerprint(b"other").parse().unwrap();
-        let refused = components.inspect(&other, bytes).await.err().unwrap();
+        let refused = components
+            .inspect(tenant, &other, bytes)
+            .await
+            .err()
+            .unwrap();
         assert_eq!(refused, MISMATCHED);
     }
 }

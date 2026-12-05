@@ -17,7 +17,8 @@ pub enum WasmErrorKind {
     Answer,
     /// The component declined the call, saying why.
     Declined,
-    /// The component said something it depends on is unavailable; a later call may pass.
+    /// The component said something it depends on is unavailable, or no slot came free for the
+    /// call in time; a later call may pass.
     Unavailable,
     /// The host could not run it.
     Host,

@@ -13,7 +13,8 @@ use crate::point::ExtensionPoint;
 use crate::runtime::Runtime;
 use crate::text;
 
-/// `call` in a free slot, given up once it took longer than the wall time.
+/// `call` in a free slot, given up once it took longer than the wall time; the slot is waited
+/// for at most the queue time.
 pub(super) async fn within<R>(
     runtime: &Runtime,
     call: impl Future<Output = WasmResult<R>>,

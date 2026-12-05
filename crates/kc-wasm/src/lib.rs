@@ -10,6 +10,7 @@
 mod action;
 mod authenticator;
 mod bindings;
+mod budget;
 mod component;
 mod described;
 mod error;

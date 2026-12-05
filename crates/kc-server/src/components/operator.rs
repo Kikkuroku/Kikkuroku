@@ -71,9 +71,11 @@ pub async fn load(
 }
 
 pub(super) fn limits(config: &ComponentsConfig) -> Limits {
+    let wall = Duration::from_millis(config.wall_millis.get());
     Limits {
         cpu: Duration::from_millis(config.cpu_millis.get()),
-        wall: Duration::from_millis(config.wall_millis.get()),
+        wall,
+        queue: wall,
         memory: usize::try_from(config.memory_mib.get())
             .unwrap_or(usize::MAX)
             .saturating_mul(MIB),

@@ -32,7 +32,7 @@ pub(super) async fn inspected<P>(
     let component = request
         .state
         .components()
-        .inspect(hash, module.bytes.clone())
+        .inspect(request.context().tenant_id(), hash, module.bytes.clone())
         .await
         .map_err(|reason| refused(at(), &reason))?;
     Ok((module, component))
@@ -40,7 +40,8 @@ pub(super) async fn inspected<P>(
 
 /// Stores the uploaded module once its component compiles and describes itself, within the
 /// tenant's quota of module bytes; modules uploaded more than an hour ago that no installation
-/// runs go first.
+/// runs go first. The quota is asked before anything compiles, so a tenant at its quota costs
+/// the server no compilation.
 pub(super) async fn upload(
     request: AdminRequest<ManageRealm>,
     WasmModule(bytes): WasmModule,
@@ -50,12 +51,6 @@ pub(super) async fn upload(
     let hash: ModuleHash = fingerprint(&bytes)
         .parse()
         .map_err(|_| AdminError::invalid_request("the module's hash is malformed"))?;
-    let component = request
-        .state
-        .components()
-        .inspect(&hash, bytes.clone())
-        .await
-        .map_err(|reason| refused(FieldPath::member(field::MODULE), &reason))?;
     let size = bytes.len();
     let extensions = request.tx.extensions();
     extensions
@@ -79,6 +74,12 @@ pub(super) async fn upload(
         )
         .await?;
     }
+    let component = request
+        .state
+        .components()
+        .inspect(request.context().tenant_id(), &hash, bytes.clone())
+        .await
+        .map_err(|reason| refused(FieldPath::member(field::MODULE), &reason))?;
     extensions
         .put_module(ExtensionModule::new(
             request.context(),

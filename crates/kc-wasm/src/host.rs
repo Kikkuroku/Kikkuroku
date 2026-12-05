@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use wasmtime::component::ResourceTable;
-use wasmtime::{StoreLimits, StoreLimitsBuilder};
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
@@ -10,6 +9,7 @@ use crate::bindings::event_sink::kikkuroku::extension::http::{
 };
 use crate::bindings::plugin::kikkuroku::extension::log::{Host as Log, Level};
 use crate::bindings::plugin::kikkuroku::extension::types::Host as Types;
+use crate::budget::CallBudget;
 use crate::outbound::Calls;
 use crate::text;
 
@@ -18,14 +18,16 @@ const LOG_LINES: u32 = 32;
 /// What a call's standard error keeps, e.g. a panic's message.
 const STDERR_BYTES: usize = 4096;
 const NO_HTTP: &str = "this extension point sends no HTTP requests";
+/// Host resources (streams, pollables) a call may hold at once.
+const HOST_RESOURCES: usize = 1024;
 
-/// What one call of a component sees: WASI without files, environment or network, its memory
-/// limit, where its log lines and standard error go, and the HTTP requests it may send, if
-/// any.
+/// What one call of a component sees: WASI without files, environment or network, the memory
+/// and the host resources it may hold, where its log lines and standard error go, and the HTTP
+/// requests it may send, if any.
 pub(crate) struct HostState {
     wasi: WasiCtx,
     table: ResourceTable,
-    limits: StoreLimits,
+    limits: CallBudget,
     stderr: MemoryOutputPipe,
     component: Arc<str>,
     tenant: String,
@@ -47,13 +49,12 @@ impl HostState {
             .allow_udp(false)
             .allow_ip_name_lookup(false)
             .build();
+        let mut table = ResourceTable::new();
+        table.set_max_capacity(HOST_RESOURCES);
         Self {
             wasi,
-            table: ResourceTable::new(),
-            limits: StoreLimitsBuilder::new()
-                .memory_size(memory)
-                .trap_on_grow_failure(true)
-                .build(),
+            table,
+            limits: CallBudget::new(memory),
             stderr,
             component,
             tenant,
@@ -62,7 +63,7 @@ impl HostState {
         }
     }
 
-    pub(crate) fn limits(&mut self) -> &mut StoreLimits {
+    pub(crate) fn limits(&mut self) -> &mut CallBudget {
         &mut self.limits
     }
 
@@ -107,5 +108,55 @@ impl Log for HostState {
             Level::Warn => tracing::warn!(component, tenant, "{message}"),
             Level::Error => tracing::error!(component, tenant, "{message}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+    use crate::runtime::{Limits, Runtime};
+
+    const MIB: usize = 1 << 20;
+    /// Two core instances, each growing its linear memory to 6 MiB at the start.
+    const TWO_MEMORIES: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/two-memories.wasm"
+    );
+    const NAME: &str = "hog";
+
+    async fn started(memory: usize) -> bool {
+        let runtime = Runtime::new(Limits {
+            cpu: Duration::from_secs(1),
+            memory,
+            ..Limits::default()
+        })
+        .unwrap();
+        let bytes = tokio::fs::read(TWO_MEMORIES).await.unwrap();
+        let component = wasmtime::component::Component::new(runtime.engine(), &bytes).unwrap();
+        let host = HostState::new(Arc::from(NAME), String::new(), memory, None);
+        let mut store = runtime.store(host);
+        runtime
+            .linker()
+            .instantiate_async(&mut store, &component)
+            .await
+            .is_ok()
+    }
+
+    #[tokio::test]
+    async fn the_memory_limit_bounds_all_memories_of_a_call_together() {
+        assert!(!started(8 * MIB).await, "12 MiB in two memories of 6 MiB");
+        assert!(started(16 * MIB).await);
+    }
+
+    #[test]
+    fn a_call_holds_a_bounded_number_of_host_resources() {
+        let mut host = HostState::new(Arc::from(NAME), String::new(), MIB, None);
+        let held = (0..HOST_RESOURCES)
+            .filter(|_| host.table.push(()).is_ok())
+            .count();
+        assert_eq!(held, HOST_RESOURCES);
+        assert!(host.table.push(()).is_err());
     }
 }

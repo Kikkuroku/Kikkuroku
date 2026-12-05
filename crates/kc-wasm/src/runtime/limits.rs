@@ -11,8 +11,11 @@ pub struct Limits {
     pub cpu: Duration,
     /// Time the call may take in all, waiting for a free slot included.
     pub wall: Duration,
-    /// Linear memory of each instance, in bytes; `concurrency` times this is what calls may
-    /// hold at once.
+    /// Time the call waits for a free slot at most, within its wall time: callers hold what
+    /// they came with (a database transaction) while they wait.
+    pub queue: Duration,
+    /// Memory of a call, in bytes: its linear memories and its garbage-collected heap together;
+    /// `concurrency` times this is what calls may hold at once.
     pub memory: usize,
     /// Calls running at once; more wait for a free slot.
     pub concurrency: u32,
@@ -25,6 +28,7 @@ impl Default for Limits {
         Self {
             cpu: Duration::from_millis(50),
             wall: Duration::from_secs(30),
+            queue: Duration::from_secs(30),
             memory: 64 * MIB,
             concurrency: 16,
             http: HttpLimits::default(),
