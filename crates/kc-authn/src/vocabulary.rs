@@ -175,9 +175,6 @@ pub mod note {
     pub const LOCALE: &str = "locale";
     /// The new e-mail address a link was sent to, to confirm the change.
     pub const UPDATE_EMAIL_PENDING: &str = "update-email-pending";
-    /// When the login last sent a link to a new e-mail address, in seconds since the Unix
-    /// epoch.
-    pub const UPDATE_EMAIL_SENT_AT: &str = "update-email-sent-at";
     /// The e-mail address the login was invited for: the only one it registers an account
     /// with.
     pub const INVITED_ADDRESS: &str = "invited-address";
@@ -199,3 +196,10 @@ pub const TRANSPORTS_SEPARATOR: char = ',';
 
 /// Between the values of a multi-valued step configuration entry.
 pub const CONFIG_LIST_SEPARATOR: &str = "##";
+
+/// Keys of the single-use entries logins store: `<namespace>:<user>`.
+pub mod single_use {
+    pub const SEPARATOR: &str = ":";
+    /// A link to confirm a new e-mail address went out to the user within the cooldown.
+    pub const UPDATE_EMAIL_SENT: &str = "update-email-sent";
+}
