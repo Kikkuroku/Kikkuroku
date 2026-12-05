@@ -1,8 +1,5 @@
 //! Serving the listeners until a signal stops the server.
 
-use std::future::IntoFuture;
-use std::io;
-use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -24,6 +21,7 @@ use crate::components::{self, RealmProviders, StoredShares};
 use crate::extension::{ExtensionError, Extensions};
 use crate::health::{Draining, HealthMonitor, InstanceReporter};
 use crate::jobs::FollowsInvalidations;
+use crate::listener::ConnectionLimits;
 use crate::telemetry::{Metrics, PoolStatistics};
 use crate::theme::{self, ThemeCell};
 use crate::transfer::{self, ImportProviders};
@@ -153,10 +151,7 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     .with_reporter(reporter)
     .spawn(shutdown.clone());
     let drain = Duration::from_secs(stopping.timeout_secs);
-    let (public, management) = tokio::join!(
-        listen(public, app(state.clone()), shutdown.clone(), drain),
-        listen(management, management_app(state, metrics), shutdown, drain),
-    );
+    listen_on_both(public, management, state, metrics, shutdown, drain).await;
     purge.await?;
     upkeep.await?;
     outbox.await?;
@@ -166,8 +161,6 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     OptionFuture::from(invalidations).await.transpose()?;
     OptionFuture::from(theme_reload).await.transpose()?;
     signals.await?;
-    public?;
-    management?;
     Ok(())
 }
 
@@ -225,33 +218,44 @@ async fn smtp_trust(config: &ServerConfig) -> Result<TrustAnchors, BoxError> {
     }
 }
 
-/// Serves until `shutdown` is cancelled, then lets requests in flight finish for at most
-/// `drain`; cancels `shutdown` when serving stops on its own.
+/// Serves the public and the management routes of `state` until both listeners stopped.
+async fn listen_on_both(
+    public: TcpListener,
+    management: TcpListener,
+    state: AppState,
+    metrics: Metrics,
+    shutdown: CancellationToken,
+    drain: Duration,
+) {
+    let limits = ConnectionLimits::from(&state.config().connections);
+    let public_app = app(state.clone());
+    let management_app = management_app(state, metrics);
+    tokio::join!(
+        listen(public, public_app, limits, shutdown.clone(), drain),
+        listen(management, management_app, limits, shutdown, drain),
+    );
+}
+
+/// Serves within `limits` until `shutdown` is cancelled, then lets requests in flight finish
+/// for at most `drain`; cancels `shutdown` when serving stops on its own.
 async fn listen(
     listener: TcpListener,
     router: Router,
+    limits: ConnectionLimits,
     shutdown: CancellationToken,
     drain: Duration,
-) -> io::Result<()> {
-    let served = axum::serve(
-        listener,
-        router.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(shutdown.clone().cancelled_owned())
-    .into_future();
+) {
     let drained = async {
         shutdown.cancelled().await;
         tokio::time::sleep(drain).await;
     };
-    let result = tokio::select! {
-        served = served => served,
+    tokio::select! {
+        () = crate::listener::serve(listener, router, limits, shutdown.clone()) => {}
         () = drained => {
             tracing::warn!("requests still running when the shutdown timeout ended");
-            Ok(())
         }
-    };
+    }
     shutdown.cancel();
-    result
 }
 
 /// On `SIGTERM` or Ctrl-C, starts draining (readiness fails), waits `delay` while still

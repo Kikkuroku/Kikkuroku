@@ -41,6 +41,7 @@ mod jwt_bearer;
 mod key_encryption;
 mod keycloak_compat;
 mod limits;
+mod listener;
 mod logout;
 mod mail_flows;
 mod observability;

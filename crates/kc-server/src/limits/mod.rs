@@ -1,10 +1,12 @@
 //! How many requests each instance serves a tenant: buckets per tenant and class of request,
-//! and per address for admin requests that were not authenticated, at the rate of the tenant's
+//! per address for realm requests and for admin requests that were not authenticated, at the
+//! rate of the tenant's
 //! own limits or else the server's defaults, read on every request: changed limits apply at
 //! once.
 
 mod gcra;
 mod limiter;
+mod realm;
 mod source;
 
 use std::collections::BTreeMap;
@@ -72,7 +74,8 @@ impl RequestClass {
 
 /// Refuses requests of `class` beyond their tenant's rate with 429 and `Retry-After`. Requests
 /// whose tenant is unknown pass on to be answered as such; when the storage cannot tell, they
-/// are answered as unavailable at once rather than waiting for it again. Admin requests count
+/// are answered as unavailable at once rather than waiting for it again. Realm requests are
+/// taken from their address's bucket before the tenant's. Admin requests count
 /// once answered: against the tenant when the admin API authenticated their caller (it sets
 /// the request's [`AuthenticationMark`]), so anonymous traffic cannot use up the rate of the
 /// tenant's admins; else, whatever their answer, against their address (the network of an
@@ -106,30 +109,29 @@ pub(crate) async fn limit_requests(
         },
         None => None,
     };
-    let rated = resolved
+    let tenant_limits = resolved
         .as_ref()
         .map(ResolvedTenant::tenant)
-        .and_then(|tenant| {
-            class
-                .rate(&state.limits(tenant))
-                .map(|rate| (tenant.id, rate))
-        });
+        .map(|tenant| (tenant.id, state.limits(tenant)));
     if let Some(resolved) = resolved {
         request.extensions_mut().insert(resolved);
     }
     let limiter = state.limiter();
+    let address = request
+        .extensions()
+        .get::<ClientAddress>()
+        .and_then(|address| address.ip());
+    let rated = tenant_limits.map(|(tenant, limits)| (tenant, limits, class.rate(&limits)));
     match (class, rated) {
-        (_, None) => next.run(request).await,
-        (RequestClass::Realm, Some((tenant, rate))) => match limiter.admit(tenant, class, rate) {
-            Ok(()) => next.run(request).await,
-            Err(wait) => refused(class, wait),
-        },
-        (RequestClass::Admin, Some((tenant, rate))) => {
-            let address = request
-                .extensions()
-                .get::<ClientAddress>()
-                .and_then(|address| address.ip())
-                .map(source::source);
+        (_, None) | (RequestClass::Admin, Some((_, _, None))) => next.run(request).await,
+        (RequestClass::Realm, Some((tenant, limits, _))) => {
+            match realm::admit(limiter, tenant, &limits, address) {
+                Ok(()) => next.run(request).await,
+                Err(wait) => refused(class, wait),
+            }
+        }
+        (RequestClass::Admin, Some((tenant, _, Some(rate)))) => {
+            let address = address.map(source::source);
             let authenticated = AuthenticationMark::default();
             request.extensions_mut().insert(authenticated.clone());
             let admins = Counted::Requests(class);
