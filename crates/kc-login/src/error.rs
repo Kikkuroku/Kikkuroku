@@ -3,7 +3,7 @@ use std::fmt;
 
 use kc_authn::AuthError;
 use kc_broker::BrokerError;
-use kc_crypto::CryptoError;
+use kc_crypto::{CryptoError, CryptoErrorKind};
 use kc_oidc::{OAuthError, Reason};
 use kc_storage::StorageError;
 
@@ -65,6 +65,15 @@ impl LoginError {
     /// Whether the storage could not do the work now.
     pub fn is_unavailable(&self) -> bool {
         self.storage() == Some(StorageFailure::Unavailable)
+    }
+
+    /// Whether the work was refused because too many password hashes run and wait; trying
+    /// again later may succeed.
+    pub fn is_busy(&self) -> bool {
+        let first: &(dyn Error + 'static) = self.source.as_ref();
+        std::iter::successors(Some(first), |&error| error.source())
+            .filter_map(|error| error.downcast_ref::<CryptoError>())
+            .any(|err| err.kind() == CryptoErrorKind::Busy)
     }
 
     /// The storage failure behind this error, also through the errors of flow steps,
@@ -145,6 +154,15 @@ mod tests {
     use std::io;
 
     use super::*;
+
+    #[test]
+    fn a_refused_password_hash_is_busy_through_a_flow_step_s_error() {
+        let busy = LoginError::from(AuthError::from(CryptoError::busy("line full")));
+        assert!(busy.is_busy());
+        assert!(!busy.is_unavailable());
+        let failed = LoginError::from(AuthError::from(CryptoError::internal("no randomness")));
+        assert!(!failed.is_busy());
+    }
 
     #[test]
     fn protocol_errors_keep_the_storage_s_failure() {

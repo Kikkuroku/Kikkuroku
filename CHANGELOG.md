@@ -166,6 +166,11 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   view that user. Before, an organization's admin could turn existing accounts into managed
   members, and evaluation told whether a user exists
   ([m15](docs/migration/m15-organizations.md)).
+- Password hashing lets a bounded number of callers wait (twice the permits, five seconds each) and answers the rest with 503 and `Retry-After`, so queued logins can no longer hold every database connection (#730).
+- Imports hash passwords on at most half of the hashing permits and cannot starve logins (#741).
+- The user count for admins without `view-users` reads at most 10 000 candidates and is refused as too broad beyond that; it no longer nests one future per batch (#739).
+- `GET document?users=true` is refused for realms with more than 500 users; such realms export users page by page (#793).
+- Password policy patterns compile up to 10 MiB instead of 256 KiB, so ordinary Unicode patterns such as `\w{8,64}` are accepted again; the 512 character limit stays (#729).
 - Authorization request parameters and the bodies of the OIDC form endpoints are bounded; `code_challenge` and `dpop_jkt` must be SHA-256 digests (#715).
 - Anonymous admin requests count against their address whatever their answer, so they cannot use up a tenant's admin rate (#748).
 - A forwarded `https` scheme counts only when the proxy's own `Forwarded` hop names it; the TLS requirement fails closed on storage errors (#802).

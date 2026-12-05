@@ -49,7 +49,7 @@ impl Step {
             Self::SetPassword { user, password } => {
                 let change = PasswordChange {
                     policy: &target.realm.credentials.password,
-                    chosen_by: ChosenBy::Administrator,
+                    chosen_by: ChosenBy::Import,
                     hashing: target.hashing,
                     verifiers: target.verifiers,
                     breaches: &NoBreachSource,

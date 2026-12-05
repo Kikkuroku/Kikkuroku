@@ -9,7 +9,7 @@ use crate::paging::{CursorPage, CursorParams, Keyset, LISTING, cursor};
 use crate::request::{AdminRequest, AdministerRealm};
 use crate::transfer::{
     Contents, ExportOptions, RealmDocument, Secrets, UserContents, UserDocument, UserExporter,
-    Users, export_realm, users_after,
+    Users, export_realm, users_after, within_one_export,
 };
 
 use super::ExportParams;
@@ -68,7 +68,8 @@ pub(super) async fn export_users(
     ))
 }
 
-/// What the realm holds as a document another realm can import.
+/// What the realm holds as a document another realm can import; with its users only while it
+/// holds at most [`USERS_PER_EXPORT`](crate::transfer::USERS_PER_EXPORT) of them.
 pub(super) async fn export_document(
     request: AdminRequest<AdministerRealm>,
     Params(params): Params<ExportParams>,
@@ -78,11 +79,15 @@ pub(super) async fn export_document(
         .state
         .tenancy()
         .administration(&request.tenant.name, &request.realm.name);
+    let options = params.options();
+    if options.users == Users::Included {
+        within_one_export(request.tx.as_ref(), request.realm.context()).await?;
+    }
     let document = export_realm(
         request.tx.as_ref(),
         request.realm.clone(),
         administration,
-        params.options(),
+        options,
     )
     .await?;
     request.close().await?;
