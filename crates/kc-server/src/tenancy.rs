@@ -112,6 +112,21 @@ impl TenantResolution {
     }
 }
 
+/// The path the routes of `realm` start with when the path names its tenant.
+pub fn path_of(tenant: &TenantName, realm: &RealmName) -> String {
+    [
+        separator::PATH,
+        TENANT_SEGMENT,
+        separator::PATH,
+        tenant.as_str(),
+        separator::PATH,
+        REALMS_SEGMENT,
+        separator::PATH,
+        realm.as_str(),
+    ]
+    .concat()
+}
+
 /// `public_url`'s scheme and port with `host`: where a tenant's own domain is served.
 pub fn origin(public_url: &PublicUrl, host: &str) -> String {
     let port = public_url
@@ -221,6 +236,12 @@ mod tests {
                 "https://login.acme.example:8443/realms/main"
             );
         }
+    }
+
+    #[test]
+    fn realms_named_by_path_live_below_their_tenant() {
+        let path = path_of(&"acme".parse().unwrap(), &"main".parse().unwrap());
+        assert_eq!(path, "/t/acme/realms/main");
     }
 
     #[test]

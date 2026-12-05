@@ -62,6 +62,15 @@ impl CookieScope {
         }
     }
 
+    /// The scope of a realm whose issuer is `issuer`, for a request that reached it below
+    /// `path` on a host its tenant shares with others, whatever hosts the tenant owns.
+    pub(super) fn shared(issuer: &str, path: &str) -> Self {
+        Self::Path {
+            path: [path, separator::PATH].concat(),
+            secure: Url::parse(issuer).is_ok_and(|url| url.scheme() == HTTPS),
+        }
+    }
+
     fn name(&self, base: &str) -> String {
         match self {
             Self::Host { realm } => [prefix::HOST, base, REALM_SEPARATOR, realm.as_str()].concat(),
@@ -224,6 +233,12 @@ mod tests {
             PLAIN_COOKIE,
             "host cookies need HTTPS"
         );
+    }
+
+    #[test]
+    fn requests_on_a_shared_host_get_path_cookies_whatever_the_tenant_owns() {
+        let scope = CookieScope::shared(HOST_ISSUER, "/t/acme/realms/main");
+        assert_eq!(identity_cookie(&scope, false), SECURE_COOKIE);
     }
 
     #[test]

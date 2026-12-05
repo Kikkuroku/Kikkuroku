@@ -19,7 +19,7 @@ const IDLE: Duration = Duration::from_secs(600);
 pub(super) enum Counted {
     /// Its requests of a class.
     Requests(RequestClass),
-    /// Its admin requests from one address that were not authenticated.
+    /// Its admin requests from one address, or IPv6 network, that were not authenticated.
     Unauthenticated(Option<IpAddr>),
 }
 
