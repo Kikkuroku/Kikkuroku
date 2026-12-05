@@ -380,6 +380,25 @@ pub mod form_encoding {
     pub const SPACE: &str = " ";
 }
 
+/// The most bytes of an authorization request and of its parameters that are stored with the
+/// login.
+pub mod limit {
+    /// All parameter names and values together.
+    pub const AUTHORIZATION_REQUEST_BYTES: usize = 32 * 1024;
+    pub const STATE_BYTES: usize = 4096;
+    pub const NONCE_BYTES: usize = 1024;
+    pub const SCOPE_BYTES: usize = 4096;
+    pub const LOGIN_HINT_BYTES: usize = 1024;
+    pub const CLAIMS_BYTES: usize = 8192;
+    pub const ACR_VALUES_BYTES: usize = 1024;
+    pub const UI_LOCALES_BYTES: usize = 1024;
+    /// A SHA-256 digest in unpadded base64url: an `S256` code challenge (RFC 7636 section
+    /// 4.2) and a JWK thumbprint (RFC 7638).
+    pub const SHA256_DIGEST_CHARS: usize = 43;
+    /// Characters of base64url besides ASCII letters and digits.
+    pub const BASE64URL_SYMBOLS: [char; 2] = ['-', '_'];
+}
+
 /// PKCE code verifier length bounds (RFC 7636 section 4.1).
 pub mod pkce {
     pub const MIN_VERIFIER_LENGTH: usize = 43;

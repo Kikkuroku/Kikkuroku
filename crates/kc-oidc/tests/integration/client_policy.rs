@@ -708,6 +708,13 @@ async fn secure_client_uris_cover_every_uri_of_the_client() {
             web_origins: WebOrigins::Listed([WebOrigin::of(&plain()).unwrap()].into()),
             ..settings.clone()
         }),
+        with(OidcSettings {
+            encryption: ClientEncryption {
+                keys: Some(JwksSource::Url(plain())),
+                ..ClientEncryption::default()
+            },
+            ..settings.clone()
+        }),
     ];
     for client in insecure {
         assert_eq!(

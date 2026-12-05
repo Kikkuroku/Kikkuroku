@@ -3,8 +3,8 @@
 use chrono::Utc;
 use kc_crypto::{DecryptionKey, EncryptionKey, JweHeader, encrypt};
 use kc_model::{
-    ContentEncryptionAlgorithm, JweAlgorithms, KeyManagementAlgorithm, RealmKeyAlgorithm,
-    RequestObjects, Timestamp,
+    ClientAuthentication, ContentEncryptionAlgorithm, JweAlgorithms, KeyManagementAlgorithm,
+    RealmKeyAlgorithm, RequestObjects, Timestamp,
 };
 use kc_oidc::authorize::{RequestObjectContext, unpacked, validate};
 use kc_oidc::client_auth::NoRemoteJwks;
@@ -76,6 +76,22 @@ async fn encrypted_request_objects_are_decrypted_then_verified() {
         let request = validate(Some(&client), Vec::new(), &opened).unwrap();
         assert_eq!(request.oidc().unwrap().state.as_deref(), Some(SIGNED_STATE));
     }
+}
+
+#[tokio::test]
+async fn nothing_is_decrypted_for_clients_without_keys_for_request_objects() {
+    let f = Fixture::new().await;
+    let keys = decryption(&f).await;
+    let elsewhere = decryption(&Fixture::new().await).await;
+    let client = f
+        .client(RequestObjects::default())
+        .await
+        .with_authentication(ClientAuthentication::None);
+    let object = signed(&f.key, &request_claims(Utc::now()));
+    assert_eq!(
+        refused(opened(&keys, &client, &encrypted(&elsewhere[0], STRICT, &object)).await),
+        Reason::InvalidRequestObject(request_object::NO_CLIENT_KEYS)
+    );
 }
 
 #[tokio::test]

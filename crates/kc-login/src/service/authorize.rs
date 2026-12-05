@@ -141,6 +141,8 @@ impl LoginService {
         Box::pin(self.start(browser, params)).await
     }
 
+    /// The restart cookie carries what the browser sent, never what a pushed request or a
+    /// request object resolved to; a pushed request, whose `request_uri` works once, gets none.
     async fn start(&self, browser: Browser<'_>, params: &Params) -> LoginResult<Login> {
         let context = browser.realm.context();
         let client = match params
@@ -151,8 +153,8 @@ impl LoginService {
             None => None,
         };
         let pushed = params.get(param::REQUEST_URI).is_some();
-        let Unpacked { params, form } = match self.resolved(browser, client.as_ref(), params).await
-        {
+        let sent = params;
+        let Unpacked { params, form } = match self.resolved(browser, client.as_ref(), sent).await {
             Ok(unpacked) => unpacked,
             Err(err) => return Ok(refused(browser, err)),
         };
@@ -180,11 +182,15 @@ impl LoginService {
         if let Err(error) = enforce(browser.tx, browser.realm, event).await {
             return Ok(refused(browser, policy_refusal(&request, error)));
         }
-        let restart = restart_cookie(
-            &browser.issuer,
-            &params,
-            TimeDelta::from_std(browser.realm.tokens.login_timeout).unwrap_or_default(),
-        )?;
-        Box::pin(self.begin(browser, client, request, hint, Some(restart))).await
+        let restart = if pushed {
+            None
+        } else {
+            Some(restart_cookie(
+                &browser.issuer,
+                sent,
+                TimeDelta::from_std(browser.realm.tokens.login_timeout).unwrap_or_default(),
+            )?)
+        };
+        Box::pin(self.begin(browser, client, request, hint, restart)).await
     }
 }

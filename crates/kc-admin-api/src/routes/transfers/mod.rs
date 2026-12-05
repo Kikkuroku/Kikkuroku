@@ -43,7 +43,8 @@ pub(super) struct ImportOptions {
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ExportParams {
-    /// Include the realm's local users with their roles and group memberships.
+    /// Include the realm's local users with their roles and group memberships. Refused when
+    /// the realm holds more than 500 users: read those page by page from `document/users`.
     #[serde(default)]
     users: bool,
     /// Include the hashes of client secrets and, with users, of passwords, and the secrets of

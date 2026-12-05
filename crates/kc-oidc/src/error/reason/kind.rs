@@ -16,6 +16,10 @@ impl Reason {
             | Self::NotOpenIdConnect
             | Self::UnsupportedResponseMode
             | Self::MissingCodeChallenge
+            | Self::InvalidCodeChallenge
+            | Self::InvalidDpopJkt
+            | Self::ParameterTooLong(_)
+            | Self::RequestTooLarge
             | Self::UnsupportedChallengeMethod
             | Self::InvalidPrompt
             | Self::InvalidMaxAge

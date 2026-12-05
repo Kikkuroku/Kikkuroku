@@ -15,7 +15,7 @@ sidebar:
 | `Validator` SPI with `ValidatorConfig` maps | one rule per `Validation` variant (`ValueRule`: a `kc_model::Rule<str>` refusing with a profile error kind; length and number ranges use the shared `Length` and `Range`); `CustomValidator` + `ValidatorRegistry` for `Validation::Custom`; awaited ones (`AsyncValidator`, e.g. WebAssembly components) give verdicts fetched before the rules run (m24-wasm-extensions.md) |
 | `double` validator | `Validation::Double` with `FiniteF64` bounds |
 | `local-date` (locale-dependent short format), `iso-date` | `Validation::LocalDate`: ISO 8601 `YYYY-MM-DD` only |
-| `DuplicateUsernameValidator`, `DuplicateEmailValidator` | left to the caller (storage); `FieldErrorKind::AlreadyInUse` renders `usernameExistsMessage` / `emailExistsMessage` |
+| `DuplicateUsernameValidator`, `DuplicateEmailValidator` | plain duplicates are left to the caller (storage, or `taken_identities` for forms); `FieldErrorKind::AlreadyInUse` renders `usernameExistsMessage` / `emailExistsMessage`. Where e-mail addresses are unique, a username that is another user's e-mail address and an e-mail address that is another user's username are taken too, as in Keycloak (`crossed_identities`): registration, profile updates, the account API, the admin API's user create and update, and the first broker login (which offers to link the account found) refuse them. Storage cannot express this rule, so imports and user federation are not checked, and rows that collided before keep working: lookups by a typed name still prefer the username |
 
 ## Submitted changes
 

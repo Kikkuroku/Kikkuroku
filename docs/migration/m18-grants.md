@@ -198,7 +198,11 @@ where noted.
 ### Requests
 
 - **Pushed requests** are stored as a JSON record of their parameters, a repeatable parameter
-  as an array, so every `resource` survives; so does the login restart cookie.
+  as an array, so every `resource` survives. The login restart cookie is signed, not
+  encrypted, so it carries the parameters the browser sent (a request object stays the
+  object it was) and a login from a pushed request gets none: its `request_uri` works once,
+  and what the client pushed never reaches the browser. Such a login whose session expired
+  ends on the expiry page instead of starting over.
 - **Request objects** may give `resource` as a string or an array of strings.
 - **Discovery** advertises nothing: RFC 8707 defines no metadata.
 - **Compatibility profile:** maps no attribute. Keycloak's `resource_url` names a resource
