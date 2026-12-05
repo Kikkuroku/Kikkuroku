@@ -4,7 +4,9 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use kc_authn::level::CredentialLevels;
-use kc_model::{AuthenticationLevel, Credential, CredentialId, CredentialKind, EventKind};
+use kc_model::{
+    AuthenticationFlowId, AuthenticationLevel, Credential, CredentialId, CredentialKind, EventKind,
+};
 use kc_openapi::{Doc, delete, get, put};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -95,7 +97,8 @@ async fn list(
     ))
 }
 
-/// Requires the session to have reached the level the client's browser flow checks the kind at.
+/// Requires the session to have reached the level the kind is checked at, by the realm's browser
+/// flow or the client's own, whichever is higher.
 async fn remove(
     request: AccountRequest<RemoveCredential>,
     State(state): State<AccountState>,
@@ -167,13 +170,26 @@ async fn find<P>(
         .ok_or_else(AccountError::not_found)
 }
 
-/// The level the client's browser flow checks credentials of `kind` at.
+/// The level credentials of `kind` are checked at: the higher of what the realm's browser flow
+/// and the token client's own browser flow ask for, so a client's flow never lowers it.
 async fn checked_at<P>(
     request: &AccountRequest<P>,
     state: &AccountState,
     kind: CredentialKind,
 ) -> Result<Option<AuthenticationLevel>, AccountError> {
-    let Some(id) = request.client.browser_flow.or(request.realm.flows.browser) else {
+    let by_realm = checked_in(request, state, request.realm.flows.browser, kind).await?;
+    let by_client = checked_in(request, state, request.client.browser_flow, kind).await?;
+    Ok(by_realm.max(by_client))
+}
+
+/// The level `flow` checks credentials of `kind` at; none without such a flow.
+async fn checked_in<P>(
+    request: &AccountRequest<P>,
+    state: &AccountState,
+    flow: Option<AuthenticationFlowId>,
+    kind: CredentialKind,
+) -> Result<Option<AuthenticationLevel>, AccountError> {
+    let Some(id) = flow else {
         return Ok(None);
     };
     let Some(flow) = request
