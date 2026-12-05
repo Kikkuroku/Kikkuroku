@@ -1,12 +1,15 @@
 mod calls;
 mod reading;
 
+use std::borrow::Cow;
+
 use axum::Router;
 use axum::http::{HeaderValue, StatusCode, Uri};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
 
 use crate::caller::Caller;
-use crate::vocabulary::{SEPARATOR, segment};
+use crate::vocabulary::{DOT_SEGMENTS, PATH_SEGMENT, SEPARATOR, segment};
 
 /// The native admin API of the tenant or realm a Keycloak-style request addresses, called in
 /// process with the caller's credentials.
@@ -41,6 +44,23 @@ fn prefix_before<'a>(uri: &'a Uri, marker: &str) -> &'a str {
         .find(marker)
         .and_then(|at| uri.path().get(..at))
         .unwrap_or_default()
+}
+
+/// `segment` as one segment of a URL path, whatever it holds: a separator, a query or a
+/// fragment inside it stays part of the name, and a dot segment names instead of walking.
+fn as_segment(segment: &str) -> Cow<'_, str> {
+    if DOT_SEGMENTS.contains(&segment) {
+        utf8_percent_encode(segment, NON_ALPHANUMERIC).into()
+    } else {
+        utf8_percent_encode(segment, PATH_SEGMENT).into()
+    }
+}
+
+/// `base` with `path` below it, each part one segment.
+fn joined(base: &str, path: &[&str]) -> String {
+    path.iter().fold(base.to_owned(), |url, part| {
+        [url.as_str(), SEPARATOR, as_segment(part).as_ref()].concat()
+    })
 }
 
 #[derive(serde::Deserialize)]
@@ -112,16 +132,19 @@ impl Native {
 
     fn below(&self, segment: &str) -> Self {
         Self {
-            base: [&self.base, SEPARATOR, segment].concat(),
-            compat_base: [&self.compat_base, SEPARATOR, segment].concat(),
+            base: joined(&self.base, &[segment]),
+            compat_base: joined(&self.compat_base, &[segment]),
             ..self.clone()
         }
     }
 
+    /// The native URL of `path` below the realm (or the tenant's realms), each part one segment.
+    fn target(&self, path: &[&str]) -> String {
+        joined(&self.base, path)
+    }
+
     /// The Keycloak-style URL of `path` below the realm (or the tenant's realms).
     pub(crate) fn location(&self, path: &[&str]) -> String {
-        path.iter().fold(self.compat_base.clone(), |url, part| {
-            [&url, SEPARATOR, part].concat()
-        })
+        joined(&self.compat_base, path)
     }
 }

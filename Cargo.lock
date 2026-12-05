@@ -2337,6 +2337,7 @@ dependencies = [
  "kc-crypto",
  "kc-media",
  "kc-model",
+ "percent-encoding",
  "serde",
  "serde_json",
  "tokio",

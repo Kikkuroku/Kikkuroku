@@ -5,9 +5,9 @@ use kc_admin_api::representation::GroupRepresentation;
 
 use crate::caller::Caller;
 use crate::error::CompatError;
-use crate::groups::KcGroup;
+use crate::groups::{KcGroup, below_group_by_path};
 use crate::native::Native;
-use crate::vocabulary::{SEPARATOR, segment};
+use crate::vocabulary::segment;
 
 use super::{MembershipPath, UserPath};
 
@@ -18,12 +18,7 @@ pub(super) async fn join_group(
     group: &str,
 ) -> Result<(), CompatError> {
     let found: GroupRepresentation = native
-        .expect(
-            Method::GET,
-            &[segment::GROUP_BY_PATH, group.trim_start_matches(SEPARATOR)],
-            &[],
-            None::<&()>,
-        )
+        .expect(Method::GET, &below_group_by_path(group), &[], None::<&()>)
         .await?;
     let group_id = found.id.map(|id| id.to_string()).unwrap_or_default();
     native
