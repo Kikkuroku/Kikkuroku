@@ -192,6 +192,7 @@ artifact binding are not supported.
 | Keycloak (`SAMLRequestParser`, `SamlProtocolUtils.verifyRedirectSignature`) | Kikkuroku |
 |----------|-------------|
 | Redirect messages inflated to at most 128 KiB (`DeflateUtil`) | inflated to at most the parse limit the caller passes (`Limits::max_bytes`), then parsed strictly |
+| messages parsed on the request thread | decoded, inflated and parsed on the blocking pool (`routes::saml_message::received` for both endpoints, the broker connector for the posted response), as up to 1 MiB of XML is CPU work; signature verification and decryption of a provider's response still run on the async worker |
 | `SigAlg` any of Keycloak's signature algorithms, SHA-1 and DSA included | one of the `SignatureMethod`s (RSA, RSA-PSS, ECDSA with SHA-2, Ed25519); others are `Unsupported` |
 | POST signatures checked against the document | the enveloped signature of the document element, by `verify_enveloped` (signature-wrapping defences) |
 
@@ -508,7 +509,15 @@ else the browser's single sign-on session, of those in which the provider has a 
 name the request gives (the noted name ID); a request naming someone else ends nothing. A
 `SessionIndex` is the user session's id, which every OpenID Connect client sees as `sid`, so an
 unsigned request naming one could come from anyone: it reaches only the session of the browser
-that carries it. The identity cookie is cleared only when the browser's own session ended. The other parts' clients are told as in any logout (OpenID Connect
+that carries it. Such a request is also one any site can make the browser send (a link is
+enough for HTTP-Redirect), so when the provider need not sign its requests
+(`RequestSigning::Optional`, the default) and the request would end the browser's session, the
+user is asked first: the logout confirmation page of OpenID Connect logouts, whose signed token
+(`LogoutConfirmation.saml`, a `SamlLogoutAsked`) keeps the provider, the request's `ID`, the
+name, the binding and the `RelayState`; posting it back ends the session and answers the
+provider. The token is stateless, so any instance takes the confirmation. Requests of providers
+that must sign end sessions at once. Keycloak ends the session without asking. The identity
+cookie is cleared only when the browser's own session ended. The other parts' clients are told as in any logout (OpenID Connect
 front- and back-channel, other SAML providers in iframes); the requesting provider is answered
 with a signed `LogoutResponse` (Success, its `RelayState`) at its logout endpoint of the
 request's binding, else its other one, once the iframes loaded: a redirect, or a form the

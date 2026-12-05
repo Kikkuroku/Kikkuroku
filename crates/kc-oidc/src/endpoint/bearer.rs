@@ -4,9 +4,10 @@ use kc_model::{Client, ClientId, ClientSession, User, UserSession, UserSessionId
 use super::EndpointContext;
 use kc_crypto::x509::CertificateThumbprint;
 
-use crate::dpop::{ProofTarget, verify_proof};
+use crate::dpop::{DpopKey, ProofTarget, proven};
 use crate::error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};
 use crate::organization::OrganizationSelection;
+use crate::single_use::UsedUp;
 use crate::token::{AccessToken, verify};
 
 /// A verified, unexpired, unrevoked access token and what it refers to.
@@ -40,6 +41,49 @@ pub enum Presented<'a> {
         proof: &'a str,
         target: ProofTarget<'a>,
     },
+    /// With a DPoP proof already verified and used up ([`proven_presentation`]): the key it
+    /// proved.
+    Proven {
+        token: &'a str,
+        key: &'a DpopKey,
+    },
+}
+
+impl<'a> Presented<'a> {
+    /// The presentation with its proof verified, having proved `key`; one without a proof as
+    /// it is.
+    #[must_use]
+    pub fn proven(self, key: &'a DpopKey) -> Self {
+        match self {
+            Self::Dpop { token, .. } | Self::Proven { token, .. } => Self::Proven { token, key },
+            Self::Bearer(token) => Self::Bearer(token),
+        }
+    }
+}
+
+/// Verifies the DPoP proof `presented` came with and uses it up: the key it proved and what
+/// it used up, which the caller keeps used up when it rolls the request's transaction back.
+/// Nothing for a presentation without a proof to verify. A refused proof is `invalid_token`.
+pub async fn proven_presentation(
+    ctx: &EndpointContext<'_>,
+    presented: Presented<'_>,
+) -> OAuthResult<Option<(DpopKey, UsedUp)>> {
+    let Presented::Dpop {
+        token,
+        proof,
+        target,
+    } = presented
+    else {
+        return Ok(None);
+    };
+    let realm = ctx.realm.context();
+    proven(ctx.tx, realm, proof, target, Some(token), ctx.issuer.now)
+        .await
+        .map(Some)
+        .map_err(|err| match err.kind() {
+            OAuthErrorKind::InvalidDpopProof => OAuthError::from(Reason::InvalidToken),
+            _ => err,
+        })
 }
 
 /// The active access token `presented`, on a request with the TLS client certificate
@@ -53,19 +97,10 @@ pub async fn presented_access_token(
 ) -> OAuthResult<ActiveToken> {
     let (token, proven) = match presented {
         Presented::Bearer(token) => (token, None),
-        Presented::Dpop {
-            token,
-            proof,
-            target,
-        } => {
-            let realm = ctx.realm.context();
-            let proven = verify_proof(ctx.tx, realm, proof, target, Some(token), ctx.issuer.now)
-                .await
-                .map_err(|err| match err.kind() {
-                    OAuthErrorKind::InvalidDpopProof => OAuthError::from(Reason::InvalidToken),
-                    _ => err,
-                })?;
-            (token, Some(proven))
+        Presented::Proven { token, key } => (token, Some(key.clone())),
+        Presented::Dpop { token, .. } => {
+            let verified = proven_presentation(ctx, presented).await?;
+            (token, verified.map(|(key, _)| key))
         }
     };
     let active = active(ctx, token).await?;

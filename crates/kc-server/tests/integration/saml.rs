@@ -546,7 +546,23 @@ async fn providers_log_their_users_out() {
     let still = redirected(app, &request("_still", ""), &jar).await;
     assert!(still.body.contains("SAMLResponse"), "{}", still.body);
 
-    let logged_out = logout_requested(app, "jane", &index, &jar.join("; ")).await;
+    let asked = logout_requested(app, "jane", &index, &jar.join("; ")).await;
+    assert_eq!(asked.status, StatusCode::OK, "{:?}", asked.location);
+    assert!(!clears_identity(&asked), "{:?}", asked.cookies);
+    let confirmation = attribute_after(&asked.body, "name=\"confirmation\" value=\"");
+    let unasked = redirected(app, &request("_unasked", ""), &jar).await;
+    assert!(unasked.body.contains("SAMLResponse"), "{}", unasked.body);
+
+    let logged_out = send(
+        app,
+        Request::post(CONFIRM)
+            .header(CONTENT_TYPE, MediaType::FormUrlEncoded.as_str())
+            .header("origin", ORIGIN)
+            .header(COOKIE, jar.join("; "))
+            .body(Body::from(encoded(&[("confirmation", &confirmation)])))
+            .unwrap(),
+    )
+    .await;
     let location = Url::parse(logged_out.location.as_deref().unwrap()).unwrap();
     assert!(location.as_str().starts_with(SLO));
     assert!(

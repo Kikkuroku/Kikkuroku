@@ -11,14 +11,13 @@ use kc_broker::endpoint_url;
 use kc_login::Login;
 use kc_model::{Alias, AuthenticationSessionId};
 use kc_oidc::Params;
-use kc_saml::Received;
-use kc_xmlsec::Limits;
 use url::form_urlencoded;
 
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{login_actions, param as path_param};
 use crate::routes::broker_saml;
+use crate::routes::saml_message::{Carried, received};
 use crate::state::AppState;
 
 use super::Site;
@@ -41,7 +40,7 @@ pub(crate) async fn broker_endpoint(
         .into_owned()
         .collect();
     if broker_saml::carries_message(&pairs) {
-        let received = Received::from_redirect(&query, &Limits::default());
+        let received = received(Carried::Redirect(query)).await?;
         return Box::pin(broker_saml::answered(
             state, request, headers, site, alias, pairs, received,
         ))
@@ -83,12 +82,7 @@ pub(crate) async fn broker_endpoint_post(
         .map(|RawForm(bytes)| form_urlencoded::parse(bytes).into_owned().collect())
         .unwrap_or_default();
     if broker_saml::carries_message(&pairs) {
-        let received = Received::from_post(
-            pairs
-                .iter()
-                .map(|(name, value)| (name.as_str(), value.as_str())),
-            &Limits::default(),
-        );
+        let received = received(Carried::Post(pairs.clone())).await?;
         return Box::pin(broker_saml::answered(
             state, request, headers, site, alias, pairs, received,
         ))
