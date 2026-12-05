@@ -20,7 +20,7 @@ use kc_crypto::KeyRing;
 use kc_model::{Client, EventKind, TenantContext, Timestamp};
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, authenticated};
 use kc_oidc::dpop::{DpopKey, ProofTarget, proven};
-use kc_oidc::endpoint::{EndpointContext, Presented};
+use kc_oidc::endpoint::{EndpointContext, Presented, proven_presentation};
 use kc_oidc::grant::GrantContext;
 use kc_oidc::vocabulary::{dpop, scheme, separator};
 use kc_oidc::{Issuer, OAuthResult, Params, Reason, allowed_origins};
@@ -113,6 +113,21 @@ impl Protocol {
         .await?;
         self.used.note(used);
         Ok(Some(key))
+    }
+
+    /// The key the DPoP proof of `presented` shows the request holds, once the proof is
+    /// verified and used up; none for a presentation without a proof.
+    pub(super) async fn proof_key(
+        &self,
+        state: &AppState,
+        request: &RealmRequest,
+        presented: Presented<'_>,
+    ) -> OAuthResult<Option<DpopKey>> {
+        let verified = proven_presentation(&self.context(state, request), presented).await?;
+        Ok(verified.map(|(key, used)| {
+            self.used.note(used);
+            key
+        }))
     }
 
     /// Settles the request's transaction `tx` with `result` ([`settle`]), keeping its client

@@ -11,7 +11,9 @@ use kc_model::{Client, Realm};
 use kc_storage::TenantTransaction;
 
 pub(crate) use self::bearer::active;
-pub use self::bearer::{ActiveToken, Presented, active_access_token, presented_access_token};
+pub use self::bearer::{
+    ActiveToken, Presented, active_access_token, presented_access_token, proven_presentation,
+};
 pub use self::discovery::{Endpoints, ProviderMetadata};
 pub use self::introspection::{Introspection, introspect};
 pub use self::revocation::revoke;

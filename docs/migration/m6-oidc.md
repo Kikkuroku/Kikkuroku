@@ -146,9 +146,11 @@ cannot be presented again. The second transaction is never held next to the firs
 request holds one pool connection at a time. When that write fails, the request answers `503`
 with `Retry-After` in place of its own error, and the client retries with a fresh assertion
 and proof. This holds on every instance at once, as the entries are in the shared storage.
-Not covered: DPoP proofs presented with an access token to userinfo and the stored provider
-tokens endpoint, which are verified inside the endpoint and are rolled back with a failed
-request as before. Keycloak keeps used `jti` values in its single-use cache, outside the
+The same holds for the DPoP proof presented with an access token to userinfo and the stored
+provider tokens endpoint: the server verifies it first (`endpoint::proven_presentation`),
+hands the endpoint the key it proved (`Presented::Proven`) and keeps the proof used up when
+the request is refused afterwards, for instance for a token without the `openid` scope.
+Keycloak keeps used `jti` values in its single-use cache, outside the
 request's transaction.
 
 A client's keys are needed before anything of a request is verified (a client assertion's
