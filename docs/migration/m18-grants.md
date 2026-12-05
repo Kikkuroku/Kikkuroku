@@ -252,6 +252,13 @@ where noted.
   e-mail where the realm allows logging in with it. Anyone else is `unknown_user_id` (CIBA
   section 13; Keycloak: `invalid_request` "invalid_user"). Users locked by brute-force
   detection are not refused here (Keycloak refuses them).
+- **One request per client and user:** while a request of the client waits for the user's
+  decision, another one for the same user is refused with `access_denied` (CIBA section 13)
+  and the authentication device is not called. The wait ends when the device reports a
+  decision, when the request expires, or when it is withdrawn because the device could not
+  be told. It is a single-use entry `ciba-pending:<client>:<user>` stored with the request,
+  so it holds across instances. Keycloak sends every request on. Requests of other clients
+  for the same user are not counted together.
 - **Other hints:** `id_token_hint` and `login_hint_token` answer `invalid_request`; Keycloak's
   default resolver finds no user for them either.
 - **`user_code`:** refused with `invalid_request`, as in Keycloak.

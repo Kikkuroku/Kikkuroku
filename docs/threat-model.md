@@ -160,6 +160,7 @@ signed JWT) and tokens.
 | TLS-terminating proxies (4.13) | <ul><li>Forwarded headers count only from trusted proxies; client certificates only from a trusted proxy's header.</li></ul> | `proxies` tests (`untrusted_peers_are_the_client_whatever_they_forward`); `mtls` tests |
 | Refresh token protection (4.14) | <ul><li>Refresh tokens are bound to their client and client session, and to the DPoP key of public clients.</li><li>Public clients' refresh tokens that no key binds always rotate; rotation is per token family.</li><li>A rotated token presented again revokes its family.</li></ul> | `rotation` tests; `refresh_rotation` tests; `concurrency::client_sessions` |
 | Assertions of identity providers (JWT bearer grant, RFC 7523) | <ul><li>An identity provider's assertion is exchanged once, unless the provider is configured to allow replays.</li></ul> | `jwt_bearer::assertions_are_exchanged_once_unless_the_provider_allows_replays` |
+| Prompt flooding through backchannel authentication (CIBA) | <ul><li>A client has one request pending per user; another is `access_denied` until the user decided, the request expired or it was withdrawn, and the authentication device is not called for it.</li></ul> | `grants::a_client_has_one_backchannel_request_pending_per_user` |
 | Client impersonating a resource owner (4.15) | <ul><li>Service accounts are users of their own, with ids no other user has; `sub` of a client credentials token is the service account.</li></ul> | `oidc::client_credentials_tokens_can_be_introspected_and_revoked` |
 | Clickjacking (4.16) | <ul><li>`X-Frame-Options: SAMEORIGIN` and `frame-ancestors 'self'` by default, per realm.</li><li>Answers other than pages: `frame-ancestors 'none'`.</li></ul> | `browser::browsers_sign_in_and_clients_exchange_the_code`; `admin::answers_are_not_sniffed_framed_or_fetched_over_http_again` |
 | Implicit grant, resource owner password credentials (2.1.2, 2.4) | <ul><li>Neither is implemented: `response_type` is `code` only, and the password grant is unknown.</li></ul> | `authorize::request::protocol_errors_go_back_to_the_client` |
@@ -182,6 +183,11 @@ The analysis behind this entry found and fixed the following.
 
 ### Open
 
+- **Backchannel authentication names users.** A CIBA client learns from `unknown_user_id`
+  which usernames and e-mail addresses exist, as the specification prescribes; and several
+  CIBA clients can each keep one prompt pending for the same user, as nothing counts a
+  user's pending requests across clients. Both take a confidential client with the CIBA
+  grant.
 - **Confidential clients without PKCE.** PKCE is required of public clients and, by default
   (`require_pkce` on), of every new client; a confidential client whose admins turned it off
   relies on its client authentication and the OpenID Connect `nonce` against code injection, as

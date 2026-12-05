@@ -13,7 +13,7 @@ use serde::Serialize;
 use super::channel::{ChannelRequest, Consent};
 use super::ping::Ping;
 use super::record::{
-    AuthenticationStatus, PendingAuthentication, callback_entry, callback_key, request_key,
+    AuthenticationStatus, PendingAuthentication, callback_key, end_wait, request_key,
 };
 use super::request::BackchannelRequest;
 use crate::error::{OAuthResult, Reason};
@@ -58,9 +58,9 @@ impl StartedAuthentication {
     ) -> OAuthResult<()> {
         let context = realm.context();
         let single_use = tx.single_use();
-        single_use
-            .take(context, &request_key(&self.response.auth_req_id), now)
-            .await?;
+        let request = request_key(&self.response.auth_req_id);
+        end_wait(tx, context, &request, now).await?;
+        single_use.take(context, &request, now).await?;
         single_use
             .take(context, &callback_key(self.channel.token.expose()), now)
             .await?;
@@ -74,7 +74,8 @@ impl StartedAuthentication {
 /// `requested_expiry`. The client must be confidential and have the CIBA grant. In the ping
 /// mode (the client's, else the realm's) the client sends a `client_notification_token` and
 /// has a notification endpoint; in the poll mode it sends none. The authentication device
-/// answers at `callback_uri`.
+/// answers at `callback_uri`. A client has one request pending per user: until the user
+/// decided it, or it expired or was withdrawn, another one is `access_denied`.
 pub async fn start_authentication(
     tx: &dyn TenantTransaction,
     realm: &Realm,
@@ -139,20 +140,9 @@ pub async fn start_authentication(
             auth_req_id: auth_req_id.expose().to_owned(),
         }),
     };
-    let fresh = tx
-        .single_use()
-        .put_if_absent(record.entry(context, key.clone(), expires_at)?, now)
-        .await?
-        && tx
-            .single_use()
-            .put_if_absent(
-                callback_entry(context, token.expose(), &key, expires_at),
-                now,
-            )
-            .await?;
-    if !fresh {
-        return Err(Reason::Internal.into());
-    }
+    record
+        .store(tx, context, (key, token.expose()), expires_at, now)
+        .await?;
     Ok(StartedAuthentication {
         response: BackchannelAuthentication {
             auth_req_id: auth_req_id.expose().to_owned(),

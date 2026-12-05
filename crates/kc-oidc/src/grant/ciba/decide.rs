@@ -95,6 +95,9 @@ pub async fn decide_authentication(
     let record = PendingAuthentication::of(&entry)
         .filter(|record| record.status == AuthenticationStatus::Pending)
         .ok_or(Reason::InvalidToken)?;
+    tx.single_use()
+        .take(context, &record.pending_key(), now)
+        .await?;
     let client = tx
         .clients()
         .get(context, record.client_id)

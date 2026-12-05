@@ -77,6 +77,7 @@ impl Reason {
             Self::InteractionRequired => OAuthErrorKind::InteractionRequired,
             Self::ConsentRequired => OAuthErrorKind::ConsentRequired,
             Self::AccessDenied
+            | Self::AuthenticationRequestPending
             | Self::SubjectTokenNotForClient
             | Self::ActorTokenNotForClient
             | Self::ImpersonationRefused => OAuthErrorKind::AccessDenied,
