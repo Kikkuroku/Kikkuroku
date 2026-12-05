@@ -42,7 +42,7 @@ pub struct PasswordPolicyRepresentation {
     /// (`breached_passwords` in the server's configuration).
     pub not_breached: bool,
     /// A regular expression the whole password must match: at most 512 characters, compiling
-    /// to at most 256 KiB.
+    /// to at most 10 MiB.
     pub pattern: Option<String>,
     /// Previous passwords that may not be reused: at most 24.
     pub history: Option<NonZeroU32>,
@@ -197,7 +197,8 @@ mod tests {
         };
         assert_eq!(refused(with("[a-z]{8,64}".to_owned())), 0);
         assert_eq!(refused(with("a".repeat(MAX_PATTERN_CHARS + 1))), 1);
-        assert_eq!(refused(with(r"\pL{100}".to_owned())), 1);
+        assert_eq!(refused(with(r"[\pL '-]{2,100}".to_owned())), 0);
+        assert_eq!(refused(with(r"(?:\pL{100}){100}".to_owned())), 1);
     }
 
     #[test]

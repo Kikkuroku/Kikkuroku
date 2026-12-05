@@ -111,6 +111,13 @@ compatibility API maps the `external.token.*` attributes, m23-keycloak-compat.md
   profile), and `Outcome::Restart { notes }` starts the flow over once per run. The first
   broker login lives in the authentication session note `broker-first-login`: the identity,
   the reviewed profile, the account found and whether the user asked to review the profile.
+- An account also collides with a new identity when its e-mail address is the identity's
+  username, or its username the identity's e-mail address (realms with unique e-mails): the
+  first login offers to link it instead of creating an account under another user's name.
+- A synchronized e-mail address that another account holds (as its address or its username,
+  in realms with unique e-mails) is not written: the account keeps its address, the login goes
+  on and a warning is logged. Keycloak fails the login. Two logins racing for one address are
+  still settled by the storage: the loser fails once and succeeds on the next attempt.
 - Synchronization: on first login every mapper runs. On later logins (and when an existing
   account is linked) only mappers whose sync mode - their own, else the provider's - is `Force`
   run; with `Force` on the provider the profile (e-mail, first and last name, never the

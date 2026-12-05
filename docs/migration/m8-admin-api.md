@@ -327,6 +327,10 @@ than they hold (`kc_admin_api` module `escalation`, checked after authorization)
 - Managing a client whose service account holds admin roles the actor does not hold is refused
   (403 `error-superior`): changing its credentials (a secret, a rotation, keys) would sign in
   as its service account. Keycloak lets `manage-clients` regenerate any client's secret.
+- A client the `admin-api` scope is bound to is changed by realm admins only (403
+  `error-realm-admin-only`): its settings, secret, protocol mappers, scope mappings and its
+  deletion. Whoever repoints such a client collects the admin roles of everyone signing in to
+  it, so `manage-clients` and fine-grained client permissions do not reach it.
 - What lets a lesser admin take over accounts is for realm admins only (403
   `error-realm-admin-only`): trusting a provider's e-mails (`trustEmail`, which links accounts
   with the same verified e-mail), pointing an identity provider at another source (which
@@ -544,7 +548,11 @@ the actor's applicable permissions are found once, then candidates are read in b
 `limit::SCAN_BATCH` with their group lineages (`UserRepository::memberships_of`, one query per
 batch) and kept when the permissions let the actor view them, with the same levels as for a
 single user. A page reads at most `limit::SCAN_BUDGET` candidates, so it may hold fewer users than
-`max` (even none) while its cursor continues the listing; the count reads every candidate.
+`max` (even none) while its cursor continues the listing. The count reads the candidates the same
+way, one batch after the other, up to `limit::COUNT_BUDGET` (10 000): a query that finds more is
+refused as too broad (`400`, `error-too-broad` on the body) instead of answering a number that
+would be a lower bound, and the admin narrows the criteria. Admins holding `view-users` count in
+the database without that limit.
 Keycloak instead turns view permissions into database filters (ids, groups without their
 subgroups), which can disagree with what a single read allows; here both use one evaluation.
 Offset listings cannot skip what they do not show, so `GET /users` keeps needing `view-users`.

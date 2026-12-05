@@ -5,7 +5,7 @@ use kc_model::realm::PasswordPolicy;
 use kc_model::{Credential, CredentialData, SaturatingTime, SecretHash, Timestamp};
 
 use crate::password_policy::PolicyViolation;
-use crate::password_work::password_work;
+use crate::password_work::{bulk_password_work, password_work};
 
 use super::storing::StoredPasswords;
 use super::{ChosenBy, PasswordChange};
@@ -54,7 +54,7 @@ pub(super) async fn reuse(
             },
         ),
         (None, ChosenBy::User) => (NonZeroU32::MIN, PolicyViolation::Current),
-        (None, ChosenBy::Administrator) => return Ok(None),
+        (None, ChosenBy::Administrator | ChosenBy::Import) => return Ok(None),
     };
     let previous = stored.recent(limit.min(MAX_PASSWORD_HISTORY));
     if previous.is_empty() {
@@ -90,4 +90,12 @@ pub async fn hash_password(
     password: String,
 ) -> Result<SecretHash, CryptoError> {
     password_work(move || hashing.hash(&password)).await?
+}
+
+/// Hashes `password` as bulk work ([`bulk_password_work`]).
+pub(super) async fn hash_password_in_bulk(
+    hashing: PasswordHashing,
+    password: String,
+) -> Result<SecretHash, CryptoError> {
+    bulk_password_work(move || hashing.hash(&password)).await?
 }

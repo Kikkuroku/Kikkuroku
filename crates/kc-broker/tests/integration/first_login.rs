@@ -144,6 +144,34 @@ async fn forced_synchronization_updates_the_profile_on_later_logins() {
 }
 
 #[tokio::test]
+async fn forced_synchronization_keeps_the_address_another_account_holds_the_new_one() {
+    let f = Fixture::new([jane()], |provider| IdentityProvider {
+        sync_mode: SyncMode::Force,
+        ..provider
+    })
+    .await;
+    let user = signed_in(f.log_in(SUBJECT).await);
+    let tx = f.tx().await;
+    tx.users()
+        .update(user.clone().with_email(OTHER_EMAIL.parse().unwrap(), true))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let holder = f
+        .create_user(|realm| local(realm, EXISTING_USERNAME, JANE_EMAIL, false))
+        .await;
+
+    let again = signed_in(f.log_in(SUBJECT).await);
+    assert_eq!(again.id, user.id);
+    let kept = again.email.unwrap();
+    assert_eq!((kept.address.as_str(), kept.verified), (OTHER_EMAIL, true));
+    assert_eq!(again.first_name.as_deref(), Some("Jane"));
+    let tx = f.tx().await;
+    let unchanged = tx.users().get(f.realm.context(), holder.id).await.unwrap();
+    assert_eq!(unchanged, Some(holder));
+}
+
+#[tokio::test]
 async fn trusted_verified_emails_link_existing_accounts() {
     let f = Fixture::new([jane()], trusted).await;
     let existing = f
@@ -190,6 +218,37 @@ async fn untrusted_or_unverified_matches_ask_to_confirm_the_link() {
     tx.commit().await.unwrap();
     assert_eq!(signed_in(linked).id, namesake.id);
     assert_eq!(signed_in(unverified.log_in(SUBJECT).await).id, namesake.id);
+}
+
+#[tokio::test]
+async fn names_that_are_another_account_s_address_ask_to_confirm_the_link() {
+    let named_like_address = Fixture::new(
+        [json!({
+            "sub": SUBJECT,
+            "preferred_username": JANE_EMAIL,
+            "email": OTHER_EMAIL,
+            "given_name": "Not",
+            "family_name": "Jane",
+        })],
+        |provider| provider,
+    )
+    .await;
+    named_like_address
+        .create_user(|realm| local(realm, EXISTING_USERNAME, JANE_EMAIL, true))
+        .await;
+    assert_eq!(
+        named_like_address.log_in(SUBJECT).await,
+        confirm_link(attribute::EMAIL, JANE_EMAIL)
+    );
+
+    let addressed_like_name = Fixture::new([jane()], |provider| provider).await;
+    addressed_like_name
+        .create_user(|realm| local(realm, JANE_EMAIL, OTHER_EMAIL, true))
+        .await;
+    assert_eq!(
+        addressed_like_name.log_in(SUBJECT).await,
+        confirm_link(attribute::USERNAME, JANE_EMAIL)
+    );
 }
 
 #[tokio::test]

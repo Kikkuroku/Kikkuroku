@@ -615,6 +615,58 @@ async fn subdomains_are_trusted_for_client_uris() {
 }
 
 #[tokio::test]
+async fn key_and_notification_endpoints_are_client_uris_of_trusted_hosts() {
+    let f = Fixture::new()
+        .await
+        .sent_from(TRUSTED_ADDRESS)
+        .with_policies(anonymous(vec![RegistrationPolicy::TrustedHosts(
+            TrustedHosts {
+                hosts: [TrustedHost::parse(APP_HOST).unwrap()].into(),
+                checks: [HostCheck::ClientUris].into(),
+            },
+        )]));
+    let authenticating = |jwks_uri: &str| ClientMetadata {
+        token_endpoint_auth_method: Some(metadata::AUTH_METHOD_PRIVATE_KEY_JWT.to_owned()),
+        jwks_uri: Some(jwks_uri.to_owned()),
+        ..web_app()
+    };
+    let encrypting = |jwks_uri: &str| ClientMetadata {
+        jwks_uri: Some(jwks_uri.to_owned()),
+        ..web_app()
+    };
+    let notified = |endpoint: &str| ClientMetadata {
+        backchannel_client_notification_endpoint: Some(endpoint.to_owned()),
+        ..web_app()
+    };
+    let untrusted =
+        Reason::RegistrationRefused([registration::UNTRUSTED_URI, FOREIGN_URI].concat());
+    let registered = f.register(None, web_app()).await.unwrap();
+    let namings: [fn(&str) -> ClientMetadata; 3] = [authenticating, encrypting, notified];
+    for naming in namings {
+        assert_eq!(
+            refused(f.register(None, naming(FOREIGN_URI)).await),
+            untrusted
+        );
+        assert_eq!(
+            refused(
+                f.update(&registered, in_place(&registered, naming(FOREIGN_URI)))
+                    .await
+            ),
+            untrusted
+        );
+        assert!(f.register(None, naming(REDIRECT_URI)).await.is_ok());
+    }
+}
+
+/// `metadata` naming the client `registered` is, as updates must.
+fn in_place(registered: &Registered, metadata: ClientMetadata) -> ClientMetadata {
+    ClientMetadata {
+        client_id: Some(registered.client.client_id.to_string()),
+        ..metadata
+    }
+}
+
+#[tokio::test]
 async fn registrations_stop_at_the_client_limit() {
     let f = Fixture::new().await;
     let count = f

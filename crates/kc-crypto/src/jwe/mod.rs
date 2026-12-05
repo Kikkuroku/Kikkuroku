@@ -17,7 +17,7 @@ use crate::decryption::DecryptionKey;
 use crate::encoding::{base64url, from_base64url};
 use crate::error::{CryptoError, CryptoResult};
 use crate::random::random_bytes;
-use crate::vocabulary::jwe::{COMPRESSION, PARTS};
+use crate::vocabulary::jwe::{COMPRESSION, MAX_UNNAMED_KEY_ATTEMPTS, PARTS};
 use crate::vocabulary::jws::{CRITICAL, SEPARATOR};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,19 +137,18 @@ impl EncryptedJwe {
     }
 
     /// The plaintext, when one of `keys` decrypts it: the key the header names by `kid`, or
-    /// without one each in turn.
+    /// without one the first [`MAX_UNNAMED_KEY_ATTEMPTS`] in turn, so content sent by anyone
+    /// costs a bounded number of private key operations.
     ///
     /// # Errors
     ///
     /// `InvalidKey` when no key decrypts it, or its content was changed.
     pub fn decrypt(&self, keys: &[DecryptionKey]) -> CryptoResult<Vec<u8>> {
+        let named = self.header.kid.as_deref();
+        let attempts = named.map_or(MAX_UNNAMED_KEY_ATTEMPTS, |_| keys.len());
         keys.iter()
-            .filter(|key| {
-                self.header
-                    .kid
-                    .as_deref()
-                    .is_none_or(|kid| key.kid() == kid)
-            })
+            .filter(|key| named.is_none_or(|kid| key.kid() == kid))
+            .take(attempts)
             .find_map(|key| self.decrypt_with(key))
             .ok_or_else(|| CryptoError::invalid_key("the JWE does not decrypt"))
     }

@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, RETRY_AFTER};
+use axum::http::header::{
+    ACCESS_CONTROL_REQUEST_METHOD, AUTHORIZATION, CONTENT_TYPE, ORIGIN, RETRY_AFTER,
+};
 use axum::http::{Request, StatusCode};
 use chrono::Utc;
 use kc_cache::{CacheConfig, CachedStore, InvalidationBus, LocalBus};
@@ -306,5 +308,97 @@ async fn unauthenticated_requests_do_not_use_up_the_admins_rate() {
         administered().await,
         StatusCode::TOO_MANY_REQUESTS,
         "authenticated ones against the tenant"
+    );
+}
+
+const UI_ORIGIN: &str = "https://admin.example";
+
+/// Requests nobody authenticated that the admin API answered with something other than 401
+/// when it told anonymous requests by that status.
+fn anonymous_requests() -> [(&'static str, Request<Body>); 3] {
+    [
+        (
+            "a method the path does not serve",
+            Request::patch(ADMIN_REALMS).body(Body::empty()).unwrap(),
+        ),
+        (
+            "a realm name that is none",
+            Request::get("/t/acme/admin/v1/realms/my%20realm")
+                .body(Body::empty())
+                .unwrap(),
+        ),
+        (
+            "a preflight of the admin UI",
+            Request::options(ADMIN_REALM)
+                .header(ORIGIN, UI_ORIGIN)
+                .header(ACCESS_CONTROL_REQUEST_METHOD, "GET")
+                .body(Body::empty())
+                .unwrap(),
+        ),
+    ]
+}
+
+#[tokio::test]
+async fn anonymous_requests_use_up_no_admin_rate_whatever_their_answer() {
+    for index in 0..anonymous_requests().len() {
+        let mut cluster = Cluster::new(TenantLimits {
+            admin_requests: Some(rate(1, 1)),
+            ..TenantLimits::default()
+        })
+        .await;
+        cluster.config.admin.ui = serde_json::from_value(serde_json::json!({
+            "redirect_uris": [format!("{UI_ORIGIN}/callback")]
+        }))
+        .unwrap();
+        let (store, router) = cluster.instance();
+        let token = admin_token(store.as_ref(), &router).await;
+        let mut answers = Vec::new();
+        for _ in 0..3 {
+            let (_, request) = anonymous_requests().into_iter().nth(index).unwrap();
+            answers.push(send(&router, request).await.status);
+        }
+        let (what, _) = anonymous_requests().into_iter().nth(index).unwrap();
+        assert_ne!(answers[0], StatusCode::TOO_MANY_REQUESTS, "{what}");
+        assert_eq!(
+            answers[1..],
+            [StatusCode::TOO_MANY_REQUESTS; 2],
+            "{what}: counted against the address"
+        );
+        let administered = send(
+            &router,
+            Request::get(ADMIN_REALM)
+                .header(AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(administered.status, StatusCode::OK, "{what}");
+    }
+}
+
+#[tokio::test]
+async fn authenticated_requests_count_against_the_tenant_whatever_their_answer() {
+    let cluster = Cluster::new(TenantLimits {
+        admin_requests: Some(rate(1, 1)),
+        ..TenantLimits::default()
+    })
+    .await;
+    let (store, router) = cluster.instance();
+    let token = admin_token(store.as_ref(), &router).await;
+    let asked = |path: String| {
+        let (router, token) = (router.clone(), token.clone());
+        async move {
+            let request = Request::get(&path)
+                .header(AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap();
+            send(&router, request).await.status
+        }
+    };
+    let missing = format!("{ADMIN_REALM}/users/{}", UserId::generate());
+    assert_eq!(asked(missing).await, StatusCode::NOT_FOUND);
+    assert_eq!(
+        asked(ADMIN_REALM.to_owned()).await,
+        StatusCode::TOO_MANY_REQUESTS
     );
 }

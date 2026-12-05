@@ -16,6 +16,7 @@ use crate::error::ApiError;
 use crate::paths::fetch_metadata;
 use crate::routes::cookies::{BrowserCookies, CookieScope};
 use crate::state::AppState;
+use crate::tenancy::path_of;
 
 use super::Site;
 
@@ -31,6 +32,11 @@ impl Site {
             .await?;
         let issuer = state.issuer(&request.tenant, &request.realm);
         let own_host = state.config().tenancy.resolution.own_host(&request.tenant);
+        let cookies = if request.shared_host {
+            CookieScope::shared(&issuer, &path_of(&request.tenant.name, &request.realm.name))
+        } else {
+            CookieScope::of(&issuer, own_host, &request.realm.name)
+        };
         let now = Utc::now();
         let trust = state
             .oidc()
@@ -45,7 +51,7 @@ impl Site {
             })
             .map(|chain| chain.leaf().clone());
         Ok(Self {
-            cookies: CookieScope::of(&issuer, own_host, &request.realm.name),
+            cookies,
             issuer,
             keys,
             now,

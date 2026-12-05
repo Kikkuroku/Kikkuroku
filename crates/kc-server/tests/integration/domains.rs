@@ -1,19 +1,23 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::{HOST, LOCATION};
+use axum::http::header::{HOST, LOCATION, SET_COOKIE};
 use axum::http::{Method, Request, StatusCode};
 use axum::routing::get as get_route;
 use chrono::Utc;
+use cookie::Cookie;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
-use kc_model::{AliasMode, RealmId, Tenant, TenantDomains, TenantId};
-use kc_server::config::{CacheConfig, StorageConfig, TenancyConfig};
+use kc_model::{
+    AliasMode, Client, ClientId, GrantType, OidcSettings, RealmId, Tenant, TenantDomains, TenantId,
+};
+use kc_server::config::{CacheConfig, HttpConfig, PublicUrl, StorageConfig, TenancyConfig};
 use kc_server::tenancy::TenantResolution;
 use kc_server::{AppState, Extensions, ServerConfig, app, open_store};
 use serde_json::Value;
 use tower::ServiceExt;
+use url::Url;
 
 const CANONICAL: &str = "login.acme.test";
 const REDIRECTING: &str = "acme.test";
@@ -264,4 +268,103 @@ async fn a_tenants_own_domain_serves_no_other_tenant_named_by_the_path() {
         StatusCode::OK,
         "a host that is no tenant's domain names no tenant"
     );
+}
+
+const PUBLIC_HOST: &str = "auth.example.test";
+const AUTHORIZATION: &str = "/realms/main/protocol/openid-connect/auth?client_id=spa&response_type=code\
+     &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256";
+
+/// An https server with the tenants `acme` and `globex`, each with a canonical domain, a realm
+/// `main` and a public client `spa`.
+async fn tenants_with_domains() -> Router {
+    let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
+        .await
+        .unwrap();
+    let now = Utc::now();
+    for name in ["acme", "globex"] {
+        let canonical = format!("login.{name}.test").parse().unwrap();
+        let tenant = Tenant::new(TenantId::generate(), name.parse().unwrap(), now)
+            .with_domains(TenantDomains::new(Some(canonical), BTreeMap::new()).unwrap());
+        let realm_id = RealmId::generate();
+        let keys = default_keys(tenant.context().realm(realm_id), now)
+            .await
+            .unwrap();
+        let (tenant, realm) = provision_tenant(
+            store.as_ref(),
+            tenant,
+            realm_id,
+            "main".parse().unwrap(),
+            keys,
+        )
+        .await
+        .unwrap();
+        let tx = store.begin(tenant.context()).await.unwrap();
+        let client = Client::new(
+            ClientId::generate(),
+            realm.context(),
+            "spa".parse().unwrap(),
+        )
+        .with_oidc(OidcSettings {
+            grant_types: [GrantType::AuthorizationCode].into(),
+            redirect_uris: [Url::parse("https://app.example/cb").unwrap()].into(),
+            ..OidcSettings::default()
+        });
+        tx.clients().create(client).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+    let config = ServerConfig {
+        http: HttpConfig {
+            public_url: PublicUrl::parse("https://auth.example.test/").unwrap(),
+            ..HttpConfig::default()
+        },
+        ..ServerConfig::default()
+    };
+    app(AppState::new(store, config))
+}
+
+/// The name and `Path` of every cookie the login page at `host` and `path` sets.
+async fn cookies_set(app: &Router, host: &str, path: &str) -> BTreeSet<(String, String)> {
+    let request = Request::get(path)
+        .header(HOST, host)
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK, "{host}{path}");
+    response
+        .headers()
+        .get_all(SET_COOKIE)
+        .iter()
+        .map(|value| {
+            let cookie = Cookie::parse(value.to_str().unwrap().to_owned()).unwrap();
+            (
+                cookie.name().to_owned(),
+                cookie.path().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn tenants_reached_by_path_keep_their_cookies_apart_on_a_shared_host() {
+    let app = tenants_with_domains().await;
+    let by_path = |tenant: &str| format!("/t/{tenant}{AUTHORIZATION}");
+    let acme = cookies_set(&app, PUBLIC_HOST, &by_path("acme")).await;
+    let globex = cookies_set(&app, PUBLIC_HOST, &by_path("globex")).await;
+    assert!(!acme.is_empty() && !globex.is_empty());
+    assert!(
+        acme.is_disjoint(&globex),
+        "the same cookies for two tenants on one host: {acme:?}"
+    );
+    for (name, path) in acme.iter().chain(&globex) {
+        assert!(!name.starts_with("__Host-"), "{name}");
+        assert_ne!(path, "/", "{name}");
+    }
+    let own = cookies_set(&app, "login.acme.test", AUTHORIZATION).await;
+    assert!(
+        own.iter()
+            .all(|(name, path)| name.starts_with("__Host-") && path == "/"),
+        "{own:?}"
+    );
+    let own_by_path = cookies_set(&app, "login.acme.test", &by_path("acme")).await;
+    assert_eq!(own_by_path, own, "the tenant's own host, whatever the path");
 }

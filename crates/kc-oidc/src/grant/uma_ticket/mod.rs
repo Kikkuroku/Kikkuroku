@@ -2,24 +2,21 @@
 //! answered as a requesting party token, a decision or the granted permissions.
 
 mod claims;
+mod judged;
 mod request;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
-use kc_authz::Identity;
 use kc_authz::protection::{Granted, Protection};
-use kc_core::{AuthorizationFacts, StoredFacts};
 use kc_model::resource_server::{ResourceScope, ResourceServer, ServerContext};
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::{
-    Client, ClientIdentifier, ClientScopeId, ClientSession, GrantType, ResourceId, ResourceName,
-    User, UserSession,
+    Client, ClientIdentifier, ClientSession, GrantType, ResourceId, ResourceName, User, UserSession,
 };
 
 use super::pipeline::{consented, granted_within, load_subject, mappers, realm_scopes};
 use super::{DecisionAnswer, Grant, GrantContext, TokenAnswer};
-use crate::claims::Claims;
 use crate::endpoint::{ActiveToken, EndpointContext, active};
 use crate::error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};
 use crate::issue::{Issuance, TokenResponse};
@@ -31,7 +28,8 @@ use crate::token::{Authorization, GrantedPermission};
 use crate::vocabulary::{param, permission_request, uma_response_mode};
 
 /// The permissions of the resource server `audience` names (the requesting client by default)
-/// for the user of `subject_token`, or without one for the client's service account. Answers a
+/// for the user of `subject_token`, or without one for the client's service account. A public
+/// client asks with tokens issued to itself only. Answers a
 /// requesting party token for the requesting client naming the granted permissions, or with
 /// `response_mode` the decision or the permissions themselves; nothing granted is refused.
 #[derive(Debug, Clone, Copy, Default)]
@@ -102,8 +100,7 @@ async fn decided(ctx: &GrantContext<'_>, params: &Params) -> OAuthResult<Decided
             tracing::warn!(server = %server.client_id, %error, "the resource server's policies do not compile");
             OAuthError::from(Reason::Internal)
         })?;
-    let identity = identity(ctx, &server, &asking).await?;
-    let granted = protection.evaluate(&identity, &requested).granted();
+    let granted = judged::granted(ctx, &server, &asking, &protection, &requested).await?;
     if granted.is_empty() {
         return Err(Reason::RequestDenied.into());
     }
@@ -174,7 +171,8 @@ async fn subject(ctx: &GrantContext<'_>, token: &str) -> OAuthResult<Asking> {
         }
         ctx.holds(bound)?;
     }
-    if !holder && !subject.claims.aud.contains(ctx.client.client_id.as_str()) {
+    let named = subject.claims.aud.contains(ctx.client.client_id.as_str());
+    if !holder && (ctx.client.is_public() || !named) {
         return Err(Reason::SubjectTokenNotForClient.into());
     }
     Ok(Asking {
@@ -221,36 +219,6 @@ async fn service_account(ctx: &GrantContext<'_>) -> OAuthResult<Asking> {
     })
 }
 
-/// What the policies of `server` know about `asking`: the stored facts, the token's client
-/// scopes and the claims `server` reads for the token; a service account has no claims.
-async fn identity(
-    ctx: &GrantContext<'_>,
-    server: &Client,
-    asking: &Asking,
-) -> OAuthResult<Identity> {
-    let realm = ctx.realm.context();
-    let claims = match &asking.token {
-        Some(token) => claims::policy_claims(ctx, server, token).await?,
-        None => Claims::new(),
-    };
-    let scopes: Vec<ClientScopeId> = realm_scopes(ctx)
-        .await?
-        .into_iter()
-        .filter(|scope| asking.scopes.contains(scope.name.as_str()))
-        .map(|scope| scope.id)
-        .collect();
-    Ok(StoredFacts(ctx.tx)
-        .identity(
-            realm,
-            asking.user.id,
-            Some(asking.client.id),
-            ctx.issuer.now,
-        )
-        .await?
-        .with_scopes(scopes)
-        .with_claims(claims))
-}
-
 /// `granted` as the token names it: the resource by id, and by name `with_names`; its scopes by
 /// name.
 fn permission(
@@ -272,7 +240,7 @@ fn permission(
 
 impl Decided {
     /// A requesting party token for the requesting client, within the scopes of the user's
-    /// token.
+    /// token and the organizations its login chose, naming the delegate the token names.
     async fn token(self, ctx: &GrantContext<'_>, params: &Params) -> OAuthResult<TokenResponse> {
         let granted = match &self.asking.token {
             Some(subject) => granted_within(ctx, params, subject).await?,
@@ -286,6 +254,10 @@ impl Decided {
             return Err(Reason::ExchangeConsentMissing.into());
         }
         let mappers = mappers(ctx.client, &granted);
+        let organizations = self.asking.token.as_ref().map_or(
+            OrganizationSelection::Unrestricted,
+            ActiveToken::organizations,
+        );
         let subject = load_subject(
             ctx,
             &self.asking.user,
@@ -293,7 +265,7 @@ impl Decided {
             &granted,
             &mappers,
             None,
-            &OrganizationSelection::Unrestricted,
+            &organizations,
         )
         .await?;
         let bounds = self.asking.session.as_ref().map(|session| {
@@ -313,7 +285,11 @@ impl Decided {
                     registry: ctx.registry,
                     requested_audience: &AudienceRestriction::default(),
                     confirmation: confirmation.as_ref(),
-                    actor: None,
+                    actor: self
+                        .asking
+                        .token
+                        .as_ref()
+                        .and_then(|subject| subject.claims.act.as_ref()),
                 },
                 &self.server,
                 Authorization {

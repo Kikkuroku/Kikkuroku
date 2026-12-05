@@ -197,6 +197,18 @@ impl Params {
         }
     }
 
+    /// The bytes of every name and value together.
+    pub fn bytes(&self) -> usize {
+        let first = self.first.iter().map(|(name, value)| (name, value.len()));
+        let later = self
+            .later
+            .iter()
+            .flat_map(|(name, values)| values.iter().map(move |value| (name, value.len())));
+        first.chain(later).fold(0, |total: usize, (name, value)| {
+            total.saturating_add(name.len()).saturating_add(value)
+        })
+    }
+
     pub fn get(&self, name: &str) -> Option<&str> {
         self.first.get(name).map(String::as_str)
     }

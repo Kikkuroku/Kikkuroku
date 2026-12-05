@@ -672,6 +672,29 @@ async fn users_export_in_pages_and_import_in_bounded_documents() {
 }
 
 #[tokio::test]
+async fn realms_with_many_users_export_them_in_pages_only() {
+    let harness = Harness::new().await;
+    let admin = tenant_admin(&harness).await;
+    let created = harness.post(&imports(""), &admin, document()).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let many: Vec<Value> = (0..kc_admin_api::transfer::USERS_PER_EXPORT)
+        .map(|index| json!({"username": format!("user{index}")}))
+        .collect();
+    let users = json!({"version": 1, "realm": {"name": "shop"}, "users": many});
+    let imported = harness.post(&shop("/imports"), &admin, users).await;
+    assert_eq!(imported.status, StatusCode::OK, "{}", imported.body);
+
+    let whole = harness.get(&shop("/document?users=true"), &admin).await;
+    assert_eq!(whole.status, StatusCode::BAD_REQUEST, "{}", whole.status);
+    assert_eq!(whole.fields(), ["users"]);
+    let without = harness.get(&shop("/document"), &admin).await;
+    assert_eq!(without.status, StatusCode::OK);
+    let paged = harness.get(&shop("/document/users?max=2"), &admin).await;
+    assert_eq!(paged.status, StatusCode::OK, "{}", paged.body);
+    assert_eq!(paged.body["items"].as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
 async fn saml_clients_travel_in_documents() {
     let harness = Harness::new().await;
     let admin = tenant_admin(&harness).await;

@@ -11,7 +11,7 @@ use chrono::Utc;
 use kc_core::{default_keys, provision_tenant};
 use kc_model::realm::TlsRequirement;
 use kc_model::{RealmId, Tenant, TenantId};
-use kc_server::config::{HttpConfig, ProxyConfig};
+use kc_server::config::{ForwardedHeader, HttpConfig, ProxyConfig};
 use kc_server::{AppState, ServerConfig, app};
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
@@ -25,6 +25,11 @@ const PUBLIC_CLIENT: &str = "1.1.1.1";
 const PORT: u16 = 50_000;
 
 async fn server() -> (Router, MemoryStore, Tenant) {
+    server_reading(ForwardedHeader::default()).await
+}
+
+/// A server whose trusted proxies name clients and schemes in `header`.
+async fn server_reading(header: ForwardedHeader) -> (Router, MemoryStore, Tenant) {
     let store = MemoryStore::new();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now());
     let realm_id = RealmId::generate();
@@ -38,7 +43,7 @@ async fn server() -> (Router, MemoryStore, Tenant) {
         http: HttpConfig {
             proxies: ProxyConfig {
                 trusted: ["10.0.0.0/8".parse().unwrap()].into(),
-                ..ProxyConfig::default()
+                header,
             },
             ..HttpConfig::default()
         },
@@ -129,5 +134,28 @@ async fn plain_http_from_external_clients_is_refused() {
     assert_eq!(
         status(&router, from(PROXY, DISCOVERY, &forwarded_https)).await,
         StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn a_scheme_the_client_wrote_does_not_stand_in_for_the_proxy_s() {
+    let (router, _, _) = server_reading(ForwardedHeader::Forwarded).await;
+    let asked = |forwarded: &'static str| {
+        let router = router.clone();
+        async move { status(&router, from(PROXY, DISCOVERY, &[("forwarded", forwarded)])).await }
+    };
+    assert_eq!(
+        asked("for=6.6.6.6;proto=https, for=1.1.1.1").await,
+        StatusCode::FORBIDDEN,
+        "the proxy's own hop names no scheme"
+    );
+    assert_eq!(
+        asked("for=6.6.6.6, for=1.1.1.1;proto=https").await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        asked("for=6.6.6.6;proto=http, for=1.1.1.1;proto=https").await,
+        StatusCode::FORBIDDEN,
+        "plain HTTP on the way"
     );
 }

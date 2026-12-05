@@ -95,6 +95,7 @@ impl Grant for TokenExchangeGrant {
         if (requested_subject.is_some() || actor.is_some()) && requested != Requested::Access {
             return Err(Reason::UnsupportedTokenType.into());
         }
+        let organizations = subject.organizations();
         let response = match (requested_subject, &actor) {
             (Some(_), Some(_)) => Err(Reason::DelegationWithImpersonation.into()),
             (Some(requested_subject), None) => {
@@ -108,6 +109,7 @@ impl Grant for TokenExchangeGrant {
                     acr: acr(&subject),
                     restriction: &restriction,
                     actor: actor.as_ref(),
+                    organizations: &organizations,
                 };
                 match requested {
                     Requested::Access => exchange.access_token(ctx).await,

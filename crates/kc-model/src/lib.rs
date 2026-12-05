@@ -6,6 +6,7 @@
 mod acr;
 mod assurance;
 mod authentication;
+mod authentication_mark;
 mod authentication_session;
 pub mod authz;
 mod certificate;
@@ -66,6 +67,7 @@ pub use assurance::{
 pub use authentication::{
     AuthenticationFlow, FlowKind, FlowStep, Requirement, StepAction, SubFlow,
 };
+pub use authentication_mark::AuthenticationMark;
 pub use authentication_session::{
     ActionStatus, AuthenticationSession, AuthorizationRequest, FlowProgress, OidcRequest, Prompt,
     ProtocolRequest, RedirectUriSource, RequestedAction, ResponseMode, ResponseSigning, StepStatus,
