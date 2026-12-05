@@ -15,6 +15,7 @@ use kc_model::{
     ResponseSigning, Role, RoleId, SecretHash, StoredSecret, Tenant, TenantId, Timestamp,
     WebOrigin, WebOrigins,
 };
+use kc_oidc::authorize::RequestForm;
 use kc_oidc::client_policy::{PolicyEvent, Setup, configured, enforce};
 use kc_oidc::vocabulary::client_policy as refusal;
 use kc_oidc::{OAuthResult, Reason};
@@ -221,6 +222,7 @@ async fn requests_are_checked_where_policies_select_them() {
                 client: &client,
                 request: &request,
                 pushed: true,
+                form: RequestForm::Parameters,
             })
             .await
         ),
@@ -236,6 +238,7 @@ async fn requests_are_checked_where_policies_select_them() {
                 client: &client,
                 request: &with_pkce,
                 pushed: false,
+                form: RequestForm::Parameters,
             })
             .await
         ),
@@ -246,6 +249,7 @@ async fn requests_are_checked_where_policies_select_them() {
             client: &client,
             request: &with_pkce,
             pushed: true,
+            form: RequestForm::Parameters,
         })
         .await
         .is_ok()
@@ -551,6 +555,7 @@ async fn pushed_and_signed_responses_are_checked() {
             f.enforce(PolicyEvent::PushedRequest {
                 client: &client,
                 request: &request,
+                form: RequestForm::Parameters,
             })
             .await
         ),
@@ -565,6 +570,7 @@ async fn pushed_and_signed_responses_are_checked() {
             f.enforce(PolicyEvent::PushedRequest {
                 client: &client,
                 request: &unsigned,
+                form: RequestForm::Parameters,
             })
             .await
         ),
@@ -582,6 +588,7 @@ async fn pushed_and_signed_responses_are_checked() {
             client: &client,
             request: &signed,
             pushed: true,
+            form: RequestForm::Parameters,
         })
         .await
         .is_ok()
@@ -611,6 +618,7 @@ async fn acr_conditions_select_requests_asking_for_them() {
         client: &client,
         request,
         pushed: false,
+        form: RequestForm::Parameters,
     };
     let gold = asking(GOLD);
     let silver = asking(SILVER);
@@ -698,6 +706,13 @@ async fn secure_client_uris_cover_every_uri_of_the_client() {
         }),
         with(OidcSettings {
             web_origins: WebOrigins::Listed([WebOrigin::of(&plain()).unwrap()].into()),
+            ..settings.clone()
+        }),
+        with(OidcSettings {
+            encryption: ClientEncryption {
+                keys: Some(JwksSource::Url(plain())),
+                ..ClientEncryption::default()
+            },
             ..settings.clone()
         }),
     ];
@@ -880,4 +895,41 @@ async fn encryption_algorithms_keep_clients_to_the_allowed_ones() {
         ),
         Reason::InvalidClientMetadata(refusal::ENCRYPTION.to_owned())
     );
+}
+
+#[tokio::test]
+async fn request_object_policies_refuse_plain_requests_of_clients_stored_before_them() {
+    let f = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![Executor::RequestObjects {
+            auto_configure: false,
+        }],
+    );
+    let client = f.client(SECURE_REDIRECT);
+    let request = AuthorizationRequest::openid_connect(Url::parse(SECURE_REDIRECT).unwrap());
+    let authorize = |form| PolicyEvent::Authorize {
+        client: &client,
+        request: &request,
+        pushed: false,
+        form,
+    };
+    let pushing = |form| PolicyEvent::PushedRequest {
+        client: &client,
+        request: &request,
+        form,
+    };
+    assert_eq!(
+        reason(f.enforce(authorize(RequestForm::Parameters)).await),
+        Reason::PolicyViolation(refusal::REQUEST_OBJECTS)
+    );
+    assert_eq!(
+        reason(f.enforce(pushing(RequestForm::Parameters)).await),
+        Reason::PolicyViolation(refusal::REQUEST_OBJECTS)
+    );
+    assert!(
+        f.enforce(authorize(RequestForm::SignedObject))
+            .await
+            .is_ok()
+    );
+    assert!(f.enforce(pushing(RequestForm::SignedObject)).await.is_ok());
 }

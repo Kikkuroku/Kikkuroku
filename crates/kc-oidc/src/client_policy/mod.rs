@@ -16,6 +16,7 @@ use kc_model::{AuthorizationRequest, Client, GrantType, Realm, SecretHash, Times
 use kc_storage::TenantTransaction;
 use url::Url;
 
+use crate::authorize::RequestForm;
 use crate::error::{OAuthResult, Reason};
 
 use self::executor::rule;
@@ -29,16 +30,19 @@ pub enum PolicyEvent<'a> {
         client: &'a Client,
         context: UpdaterContext,
     },
-    /// An authorization request; `pushed` when it came through PAR.
+    /// An authorization request; `pushed` when it came through PAR, and in the `form` it
+    /// reached the server in (for a pushed one: was pushed in).
     Authorize {
         client: &'a Client,
         request: &'a AuthorizationRequest,
         pushed: bool,
+        form: RequestForm,
     },
-    /// An authorization request being pushed (PAR).
+    /// An authorization request being pushed (PAR), in the `form` it comes in.
     PushedRequest {
         client: &'a Client,
         request: &'a AuthorizationRequest,
+        form: RequestForm,
     },
     /// A token request; `dpop` when it proved a DPoP key, `certificate` when it came with a TLS
     /// client certificate, `resources` when it names resource servers (`resource`).

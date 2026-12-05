@@ -19,7 +19,7 @@ pub use self::access::Access;
 pub use self::changes::AttributeChanges;
 pub use self::context::{NewUser, ProfileContext, ProfileTarget};
 pub use self::error::{CustomViolation, FieldError, FieldErrorKind};
-pub use self::identities::taken_identities;
+pub use self::identities::{addressed, crossed_identities, named, taken_identities};
 pub use self::member_domains::MemberDomains;
 pub use self::options::offered_options;
 pub use self::profile::{ProfileAttribute, ProfileUpdate, UserProfile, validate_profile};

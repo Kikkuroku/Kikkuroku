@@ -21,8 +21,8 @@ use crate::restriction::{AudienceRestriction, requested_resources};
 use crate::scope::GrantedScopes;
 use crate::vocabulary::{dpop, param};
 
-/// Exchanges a code for tokens of the session it was issued in; with `offline_access` the
-/// tokens belong to an offline session. `resource` may narrow the code's resources for the
+/// Exchanges a code for tokens of the session it was issued in, within the scopes its own
+/// authorization granted; with `offline_access` the tokens belong to an offline session. `resource` may narrow the code's resources for the
 /// access token.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AuthorizationCodeGrant;
@@ -78,11 +78,15 @@ impl Grant for AuthorizationCodeGrant {
             .get(realm, session.id, ctx.client.id, now)
             .await?
             .ok_or(Reason::SessionExpired)?;
-        let scopes = GrantedScopes::restore(
+        let held = GrantedScopes::restore(
             code.openid,
             &client_session.scopes,
             realm_scopes(ctx).await?,
         );
+        let scopes = match &code.scopes {
+            Some(own) => held.within(own),
+            None => held,
+        };
         let (session, client_session) = if offline_allowed(ctx, &session, &scopes).await? {
             offline_session(ctx, &session, &client_session).await?
         } else {

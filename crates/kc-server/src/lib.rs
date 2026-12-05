@@ -48,7 +48,10 @@ mod transport;
 mod user_mails;
 pub mod webhook;
 
+use std::sync::Arc;
+
 use axum::Router;
+use axum::extract::Request;
 use axum::middleware::{from_fn, from_fn_with_state};
 use axum::routing::{get, post};
 use kc_broker::vocabulary::path as broker_path;
@@ -67,6 +70,7 @@ use crate::limits::RequestClass;
 pub use crate::management::management_app;
 use crate::paths::{DISCOVERY, OIDC, realm_route, session_route};
 pub use crate::provider_http::ProviderHttp;
+use crate::routes::bodies::bounded;
 use crate::routes::oidc::resource_set;
 use crate::routes::{ciba, cors, login, logout, oidc, registration};
 pub use crate::smtp_tokens::HttpSmtpTokens;
@@ -98,6 +102,7 @@ pub fn app(state: AppState) -> Router {
     } else {
         tenant_routes
     };
+    let proxies = Arc::new(state.config().http.proxies.clone());
     routes
         .layer(answer_headers::not_framed())
         .layer(answer_headers::nosniff())
@@ -107,7 +112,7 @@ pub fn app(state: AppState) -> Router {
         .layer(from_fn(telemetry::http::track))
         .layer(
             TraceLayer::new_for_http()
-                .make_span_with(telemetry::request_span)
+                .make_span_with(move |request: &Request| telemetry::request_span(&proxies, request))
                 .on_response(telemetry::record_response),
         )
         .layer(from_fn(telemetry::request_id::with_request_id))
@@ -121,10 +126,19 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
     Router::new()
         .route(&realm_route(&[DISCOVERY]), get(oidc::discovery))
         .route(&realm_route(&[paths::DEVICE]), get(login::device))
-        .route(
-            &protocol(paths::oidc::AUTH),
-            get(login::authorize_get).post(login::authorize_post),
-        )
+        .merge(bounded(
+            Router::new()
+                .route(
+                    &protocol(paths::oidc::AUTH),
+                    get(login::authorize_get).post(login::authorize_post),
+                )
+                .route(
+                    &protocol(paths::oidc::LOGOUT),
+                    get(logout::logout_get)
+                        .post(logout::logout_post)
+                        .options(cors::preflight),
+                ),
+        ))
         .route(
             &realm_route(&[paths::SAML]),
             get(routes::saml::endpoint_get).post(routes::saml::endpoint_post),
@@ -153,12 +167,6 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
         .route(
             &realm_route(&[kc_login::vocabulary::link::PATH]),
             get(login::action_token).post(login::action_token_confirmed),
-        )
-        .route(
-            &protocol(paths::oidc::LOGOUT),
-            get(logout::logout_get)
-                .post(logout::logout_post)
-                .options(cors::preflight),
         )
         .route(
             &realm_route(&[paths::LOGIN_ACTIONS, paths::login_actions::LOGOUT]),
@@ -273,25 +281,10 @@ fn impersonation_routes(state: &AppState) -> Router<AppState> {
     }
 }
 
-/// What clients and resource servers call; answered at every host of the tenant.
-fn machine_routes(state: &AppState) -> Router<AppState> {
+/// The endpoints clients and resource servers post forms to.
+fn form_routes() -> Router<AppState> {
     let protocol = |path: &str| realm_route(&[OIDC, path]);
     Router::new()
-        .route(&protocol(paths::oidc::CERTS), get(routes::certs))
-        .merge(resource_routes())
-        .route(
-            &realm_route(&[paths::SAML, paths::saml::DESCRIPTOR]),
-            get(routes::saml::descriptor),
-        )
-        .route(
-            &realm_route(&[
-                broker_path::BROKER,
-                paths::ALIAS_SEGMENT,
-                broker_path::ENDPOINT,
-                paths::saml::DESCRIPTOR,
-            ]),
-            get(routes::broker_saml::descriptor),
-        )
         .route(
             &protocol(paths::oidc::TOKEN),
             post(oidc::token).options(cors::preflight),
@@ -316,6 +309,34 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
             &protocol(paths::oidc::BACKCHANNEL_AUTHENTICATION),
             post(ciba::backchannel_authentication),
         )
+        .route(
+            &protocol(paths::oidc::USERINFO),
+            get(oidc::user_info)
+                .post(oidc::user_info)
+                .options(cors::preflight),
+        )
+}
+
+/// What clients and resource servers call; answered at every host of the tenant.
+fn machine_routes(state: &AppState) -> Router<AppState> {
+    let protocol = |path: &str| realm_route(&[OIDC, path]);
+    Router::new()
+        .route(&protocol(paths::oidc::CERTS), get(routes::certs))
+        .merge(resource_routes())
+        .route(
+            &realm_route(&[paths::SAML, paths::saml::DESCRIPTOR]),
+            get(routes::saml::descriptor),
+        )
+        .route(
+            &realm_route(&[
+                broker_path::BROKER,
+                paths::ALIAS_SEGMENT,
+                broker_path::ENDPOINT,
+                paths::saml::DESCRIPTOR,
+            ]),
+            get(routes::broker_saml::descriptor),
+        )
+        .merge(bounded(form_routes()))
         .route(
             &protocol(paths::oidc::BACKCHANNEL_CALLBACK),
             post(ciba::callback),
@@ -345,12 +366,6 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
                 broker_path::TOKEN,
             ]),
             post(oidc::provider_tokens),
-        )
-        .route(
-            &protocol(paths::oidc::USERINFO),
-            get(oidc::user_info)
-                .post(oidc::user_info)
-                .options(cors::preflight),
         )
         .merge(state.extensions().realm_routes())
         .merge(routes::component_routes())
@@ -382,7 +397,8 @@ fn api(routes: Router<AppState>, state: &AppState, class: RequestClass) -> Route
 }
 
 /// With the `keycloak-compat` feature, also Keycloak's admin REST API, answered through the
-/// native admin routes of `routes`.
+/// native admin routes of `routes`, which hold each call to the realm's TLS requirement and
+/// rate as they hold the callers who ask them directly.
 #[cfg(feature = "keycloak-compat")]
 fn keycloak_compat(routes: Router<AppState>, state: &AppState) -> Router<AppState> {
     let prefix = match state.config().tenancy.resolution {
@@ -390,7 +406,8 @@ fn keycloak_compat(routes: Router<AppState>, state: &AppState) -> Router<AppStat
         TenantResolution::Host { .. } => "",
     };
     let native = routes.clone().with_state(state.clone());
-    routes.merge(kc_admin_compat::router(native, prefix))
+    let carried = std::sync::Arc::new(transport::ConnectionFacts);
+    routes.merge(kc_admin_compat::router(native, prefix, carried))
 }
 
 #[cfg(not(feature = "keycloak-compat"))]

@@ -136,6 +136,49 @@ async fn invalid_users_are_rejected_with_field_paths() {
 }
 
 #[tokio::test]
+async fn names_that_are_another_user_s_other_name_are_rejected() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let path = admin_path("/users");
+    create(
+        &harness,
+        &admin,
+        json!({"username": "jane", "email": "jane@corp.example"}),
+    )
+    .await;
+    let named = harness
+        .post(&path, &admin, json!({"username": "jane@corp.example"}))
+        .await;
+    assert_eq!(named.fields(), ["username"], "{}", named.body);
+
+    create(&harness, &admin, json!({"username": "joe@corp.example"})).await;
+    let addressed = harness
+        .post(
+            &path,
+            &admin,
+            json!({"username": "joseph", "email": "joe@corp.example"}),
+        )
+        .await;
+    assert_eq!(addressed.fields(), ["email"], "{}", addressed.body);
+
+    let joseph = create(&harness, &admin, json!({"username": "joseph"})).await;
+    let joseph = format!("{path}/{joseph}");
+    let mut moved = harness.get(&joseph, &admin).await.body;
+    moved["email"] = json!("joe@corp.example");
+    let moved = harness.put(&joseph, &admin, moved).await;
+    assert_eq!(moved.fields(), ["email"], "{}", moved.body);
+
+    let own = harness
+        .post(
+            &path,
+            &admin,
+            json!({"username": "ann@corp.example", "email": "ann@corp.example"}),
+        )
+        .await;
+    assert_eq!(own.status, StatusCode::CREATED, "{}", own.body);
+}
+
+#[tokio::test]
 async fn users_are_searched_counted_and_paged() {
     let harness = Harness::new().await;
     let admin = harness.admin().await;

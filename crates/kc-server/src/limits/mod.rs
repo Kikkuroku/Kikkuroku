@@ -5,6 +5,7 @@
 
 mod gcra;
 mod limiter;
+mod source;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -16,7 +17,9 @@ use axum::http::header::{HOST, RETRY_AFTER};
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use kc_model::{ClientAddress, Limit, RequestRate, ResolvedTenant, TenantLimits};
+use kc_model::{
+    AuthenticationMark, ClientAddress, Limit, RequestRate, ResolvedTenant, TenantLimits,
+};
 use serde::Serialize;
 
 use kc_storage::{ErrorKind, StorageError};
@@ -69,11 +72,12 @@ impl RequestClass {
 
 /// Refuses requests of `class` beyond their tenant's rate with 429 and `Retry-After`. Requests
 /// whose tenant is unknown pass on to be answered as such; when the storage cannot tell, they
-/// are answered as unavailable at once rather than waiting for it again. Admin requests count once answered:
-/// against the tenant when they were authenticated, so anonymous traffic cannot use up the
-/// rate of the tenant's admins; else against their address, beyond whose rate their 401
-/// becomes a 429. Addresses are often shared (a proxy not trusted), so they never hold up an
-/// authenticated request.
+/// are answered as unavailable at once rather than waiting for it again. Admin requests count
+/// once answered: against the tenant when the admin API authenticated their caller (it sets
+/// the request's [`AuthenticationMark`]), so anonymous traffic cannot use up the rate of the
+/// tenant's admins; else, whatever their answer, against their address (the network of an
+/// IPv6 address), beyond whose rate the answer becomes a 429. Addresses are often shared (a
+/// proxy not trusted), so they never hold up an authenticated request.
 pub(crate) async fn limit_requests(
     State((state, class)): State<(AppState, RequestClass)>,
     params: Result<Path<BTreeMap<String, String>>, PathRejection>,
@@ -124,20 +128,23 @@ pub(crate) async fn limit_requests(
             let address = request
                 .extensions()
                 .get::<ClientAddress>()
-                .and_then(|address| address.ip());
+                .and_then(|address| address.ip())
+                .map(source::source);
+            let authenticated = AuthenticationMark::default();
+            request.extensions_mut().insert(authenticated.clone());
             let admins = Counted::Requests(class);
             if let Err(wait) = limiter.room(tenant, admins, rate) {
                 return refused(class, wait);
             }
             let response = next.run(request).await;
-            if response.status() == StatusCode::UNAUTHORIZED {
+            if authenticated.is_set() {
+                let _served = limiter.take(tenant, admins, rate);
+                response
+            } else {
                 match limiter.take(tenant, Counted::Unauthenticated(address), rate) {
                     Ok(()) => response,
                     Err(wait) => refused(class, wait),
                 }
-            } else {
-                let _served = limiter.take(tenant, admins, rate);
-                response
             }
         }
     }

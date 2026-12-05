@@ -9,11 +9,18 @@ use tower::ServiceExt;
 use kc_media::MediaType;
 
 use crate::error::CompatError;
-use crate::vocabulary::{MAX_BODY_BYTES, QUERY_START, SEPARATOR};
+use crate::vocabulary::{MAX_BODY_BYTES, QUERY_START};
 
 use super::{Answer, Native};
 
 impl Native {
+    /// `request` with what the server established about the caller's connection.
+    fn carrying(&self, request: Request<Body>) -> Request<Body> {
+        let (mut parts, body) = request.into_parts();
+        parts.extensions.extend(self.caller.carried.clone());
+        Request::from_parts(parts, body)
+    }
+
     /// Sends `method` to `path` below the realm, with `query` and an optional JSON `body`.
     pub(crate) async fn call(
         &self,
@@ -34,9 +41,7 @@ impl Native {
         body: Option<&impl Serialize>,
         version: Option<&HeaderValue>,
     ) -> Result<Answer, CompatError> {
-        let target = path.iter().fold(self.base.clone(), |url, part| {
-            [&url, SEPARATOR, part].concat()
-        });
+        let target = self.target(path);
         let encoded = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(query.iter().map(|(name, value)| (*name, value.as_str())))
             .finish();
@@ -50,7 +55,8 @@ impl Native {
             .transpose()
             .map_err(CompatError::internal)?;
         let request = self
-            .forwarded
+            .caller
+            .headers
             .iter()
             .fold(
                 Request::builder().method(method).uri(uri),
@@ -66,6 +72,7 @@ impl Native {
                 builder.header(IF_MATCH, version)
             })
             .body(payload.map_or_else(Body::empty, Body::from))
+            .map(|request| self.carrying(request))
             .map_err(CompatError::internal)?;
         let response = self
             .router
@@ -119,5 +126,106 @@ impl Native {
         } else {
             Err(CompatError::from_native(&answer))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::Json;
+    use axum::Router;
+    use axum::http::{Extensions, HeaderMap, Uri};
+    use serde_json::json;
+
+    use crate::caller::Caller;
+
+    use super::*;
+
+    const COMPAT_URI: &str = "/t/acme/admin/realms/main/users";
+    const REALM: &str = "main";
+    const USERS: &str = "users";
+
+    /// A fact the server established about the caller's connection.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    struct Reached(&'static str);
+
+    const OVER_HTTP: Reached = Reached("http");
+
+    /// A native router answering what it was asked.
+    async fn asked(request: Request<Body>) -> Json<Value> {
+        Json(json!({
+            "path": request.uri().path(),
+            "query": request.uri().query(),
+            "reached": request.extensions().get::<Reached>().map(|reached| reached.0),
+        }))
+    }
+
+    fn native(carried: Extensions) -> Native {
+        let caller = Caller {
+            headers: HeaderMap::new(),
+            carried,
+        };
+        Native::new(
+            Router::new().fallback(asked),
+            &Uri::from_static(COMPAT_URI),
+            &caller,
+            REALM,
+        )
+    }
+
+    #[tokio::test]
+    async fn native_calls_carry_what_the_server_established_about_the_caller() {
+        let mut carried = Extensions::new();
+        carried.insert(OVER_HTTP);
+        let answer = native(carried)
+            .call(Method::GET, &[USERS], &[], None::<&()>)
+            .await
+            .unwrap();
+        assert_eq!(answer.body["path"], "/t/acme/admin/v1/realms/main/users");
+        assert_eq!(answer.body["reached"], OVER_HTTP.0);
+    }
+
+    async fn asked_for(realm: &str, path: &[&str]) -> Value {
+        let caller = Caller::default();
+        Native::new(
+            Router::new().fallback(asked),
+            &Uri::from_static(COMPAT_URI),
+            &caller,
+            realm,
+        )
+        .call(Method::GET, path, &[("max", "1".to_owned())], None::<&()>)
+        .await
+        .unwrap()
+        .body
+    }
+
+    #[tokio::test]
+    async fn a_part_of_the_path_stays_one_segment_whatever_it_holds() {
+        let asked = asked_for(REALM, &[USERS, "a/b?c=d#e f"]).await;
+        assert_eq!(
+            asked["path"],
+            "/t/acme/admin/v1/realms/main/users/a%2Fb%3Fc=d%23e%20f"
+        );
+        assert_eq!(asked["query"], "max=1");
+    }
+
+    #[tokio::test]
+    async fn dot_segments_name_instead_of_walking() {
+        let asked = asked_for(REALM, &[USERS, "..", "."]).await;
+        assert_eq!(
+            asked["path"],
+            "/t/acme/admin/v1/realms/main/users/%2E%2E/%2E"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_realm_is_one_segment_too() {
+        let asked = asked_for("main/users?first=0", &[USERS]).await;
+        assert_eq!(
+            asked["path"],
+            "/t/acme/admin/v1/realms/main%2Fusers%3Ffirst=0/users"
+        );
+        assert_eq!(asked["query"], "max=1");
+        let asked = asked_for("..", &[USERS]).await;
+        assert_eq!(asked["path"], "/t/acme/admin/v1/realms/%2E%2E/users");
     }
 }

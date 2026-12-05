@@ -5,6 +5,7 @@ mod device;
 mod jwt_bearer;
 pub(crate) mod pipeline;
 mod refresh_token;
+pub(crate) mod refreshable;
 mod rotation;
 mod set_up;
 mod token_exchange;

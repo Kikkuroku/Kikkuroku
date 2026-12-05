@@ -17,6 +17,7 @@ pub use schema::component_schema;
 const LIMITS: Limits = Limits {
     cpu: Duration::from_millis(100),
     wall: Duration::from_secs(10),
+    queue: Duration::from_secs(10),
     memory: 16 << 20,
     concurrency: 1,
     http: kc_wasm::HttpLimits {

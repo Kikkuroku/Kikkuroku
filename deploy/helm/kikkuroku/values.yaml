@@ -201,7 +201,9 @@ httpRoute:
 metrics:
   # The secret's key holding the bearer token `/metrics` asks for (`management.metrics_token`).
   # Empty: `metrics-token` when `secret.metricsToken` is set, else metrics are open to whoever
-  # reaches the management port.
+  # reaches the management port: every pod of the cluster unless `networkPolicy` limits it.
+  # With `secret.existingSecret` the chart stores no token: put it into that secret and name
+  # its key here (setting `secret.metricsToken` instead fails the render).
   tokenKey: ""
   serviceMonitor:
     enabled: false

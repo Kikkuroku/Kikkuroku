@@ -4,27 +4,21 @@
 mod directory;
 mod error;
 mod export;
+mod file;
 mod import;
 mod providers;
 mod tenant;
 
-use std::io;
-use std::path::Path;
-
-use kc_admin_api::transfer::{
-    DocumentFormat, ImportPolicy, ImportReport, ImportStrategy, Pruning, Run,
-};
+use kc_admin_api::transfer::{ImportPolicy, ImportReport, ImportStrategy, Pruning, Run};
 use kc_model::{RealmName, Tenant, TenantName};
 use kc_storage::Store;
-use serde::Serialize;
-use serde::de::DeserializeOwned;
-use tokio::fs;
 
 use crate::config::ExistingRealms;
 
 pub use self::directory::import_directory;
 pub use self::error::TransferError;
 pub use self::export::{export_document, export_tenant_document};
+pub use self::file::{Overwrite, read_document, write_document};
 pub use self::import::import_document;
 pub use self::providers::ImportProviders;
 pub use self::tenant::import_tenant_document;
@@ -103,31 +97,6 @@ impl Outcome {
             }
         }
     }
-}
-
-/// The document at `path`, a realm or a tenant document, in YAML for `.yaml` and `.yml` files
-/// and JSON otherwise.
-pub async fn read_document<D: DeserializeOwned>(path: &Path) -> Result<D, TransferError> {
-    let bytes = fs::read(path)
-        .await
-        .map_err(|error| TransferError::Read(path.to_owned(), error))?;
-    DocumentFormat::of_path(path)
-        .parse(&bytes)
-        .map_err(|error| TransferError::Parse(path.to_owned(), error))
-}
-
-/// Writes `document` to `path` in `format`.
-pub async fn write_document(
-    path: &Path,
-    document: &impl Serialize,
-    format: DocumentFormat,
-) -> Result<(), TransferError> {
-    let bytes = format
-        .render(document)
-        .map_err(|error| TransferError::Write(path.to_owned(), io::Error::other(error)))?;
-    fs::write(path, bytes)
-        .await
-        .map_err(|error| TransferError::Write(path.to_owned(), error))
 }
 
 pub(super) async fn tenant(store: &dyn Store, name: &str) -> Result<Tenant, TransferError> {

@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use kc_core::PasswordChangeError;
 use kc_core::security_log::Refusal;
-use kc_crypto::CryptoError;
+use kc_crypto::{CryptoError, CryptoErrorKind};
 use kc_media::MediaType;
 use kc_model::{AcrValue, FieldPath, Invalid, Refusals, Refused, Violation};
 use kc_oidc::step_up;
@@ -31,6 +31,7 @@ mod detail {
     pub(super) const VALIDATION: &str = "the request has invalid fields";
     pub(super) const RETRY: &str = "concurrent modification, retry";
     pub(super) const STORAGE_UNAVAILABLE: &str = "the storage is unavailable, retry later";
+    pub(super) const BUSY: &str = "too many password checks at once, retry later";
     pub(super) const INTERNAL: &str = "internal error";
     pub(super) const MEDIA_TYPE: &str = "expected application/json";
     pub(super) const SCANNER_UNAVAILABLE: &str = "the malware scanner is unavailable, retry later";
@@ -342,6 +343,10 @@ impl From<PasswordChangeError> for AdminError {
 
 impl From<CryptoError> for AdminError {
     fn from(err: CryptoError) -> Self {
+        if err.kind() == CryptoErrorKind::Busy {
+            tracing::warn!(error = %err, "password hashing is saturated");
+            return Self::new(AdminErrorKind::Unavailable, detail::BUSY);
+        }
         tracing::error!(error = %err, "crypto failure");
         Self::internal()
     }
@@ -430,6 +435,15 @@ mod tests {
     fn answer(reason: Reason) -> (AdminErrorKind, String) {
         let error = AdminError::from(OAuthError::from(reason));
         (error.kind(), error.0.detail.into_owned())
+    }
+
+    #[test]
+    fn saturated_password_hashing_asks_admins_to_come_back_later() {
+        let busy = AdminError::from(CryptoError::busy("line full"));
+        assert_eq!(busy.kind(), AdminErrorKind::Unavailable);
+        assert_eq!(busy.0.detail, detail::BUSY);
+        let failed = AdminError::from(CryptoError::internal("no randomness"));
+        assert_eq!(failed.kind(), AdminErrorKind::Internal);
     }
 
     #[test]

@@ -81,7 +81,11 @@ sidebar:
   host to itself (host mode, or its canonical domain) and the server runs over HTTPS, they are
   `__Host-` cookies on `/`, named after the realm (`__Host-KC_IDENTITY-{realm}`) so that the
   tenant's realms keep theirs apart; on a host shared by tenants they live on the realm's path,
-  with the `__Secure-` prefix over HTTPS. Keycloak scopes its cookies to the realm path without
+  with the `__Secure-` prefix over HTTPS. The host of the request decides, not only the
+  tenant's settings: a tenant with a canonical domain that is reached by path on the server's
+  own host (`/t/{tenant}/realms/{realm}` in path mode) gets path cookies there, since
+  `__Host-` cookies on `/` of that host would replace those of every other such tenant with a
+  realm of the same name (M22). Keycloak scopes its cookies to the realm path without
   prefixes. The identity cookie of a remembered session (remember me) lasts as long as the
   session; otherwise it ends with the browser session. A login that authenticates the user
   again in the session (`prompt=login`, `max_age`, a step-up) gives it a new secret and the

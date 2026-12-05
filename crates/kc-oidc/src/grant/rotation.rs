@@ -17,7 +17,8 @@ pub(super) fn policy_for(
 }
 
 /// The rotation state after the refresh token `jti` of `family` was presented, or `None` when
-/// the token may not be used. Under rotation only the newest token of its family is usable,
+/// the token may not be used: under every policy when `state` does not keep its family, which
+/// is how tokens are revoked. Under rotation only the newest token of its family is usable,
 /// and the token presented last may be presented again `max_reuse` times (for retries after
 /// lost responses).
 pub fn present_refresh_token(
@@ -26,10 +27,10 @@ pub fn present_refresh_token(
     jti: &str,
     policy: RefreshTokenPolicy,
 ) -> Option<RefreshTokenState> {
+    let chain = state.family(family)?;
     let RefreshTokenPolicy::Rotating { max_reuse } = policy else {
         return Some(state.clone());
     };
-    let chain = state.family(family)?;
     let retry = chain
         .presented
         .as_ref()
@@ -113,10 +114,16 @@ mod tests {
     }
 
     #[test]
-    fn reusable_tokens_are_always_accepted() {
+    fn reusable_tokens_are_accepted_while_the_session_keeps_their_family() {
         let state = issued("a", "a").issued("a", "b");
         let reusable = RefreshTokenPolicy::Reusable;
-        assert!(present_refresh_token(&state, "a", "a", reusable).is_some());
-        assert!(present_refresh_token(&state, "gone", "x", reusable).is_some());
+        assert_eq!(
+            present_refresh_token(&state, "a", "a", reusable),
+            Some(state.clone())
+        );
+        assert!(
+            present_refresh_token(&state, "gone", "x", reusable).is_none(),
+            "a revoked family"
+        );
     }
 }

@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use kc_model::{ModuleHash, ProviderId, StringMap};
+use kc_model::{ModuleHash, ProviderId, StringMap, TenantId};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
@@ -54,10 +54,11 @@ pub trait RealmComponents: Send + Sync {
     /// cannot take.
     fn provides(&self, name: &ProviderId) -> bool;
 
-    /// The module `hash` (`bytes`, which hash to it) compiled and described, or why the server
-    /// does not run it.
+    /// The module `hash` (`bytes`, which hash to it) compiled and described for `tenant`,
+    /// whose share of the server's compilations it takes, or why the server does not run it.
     async fn inspect(
         &self,
+        tenant: TenantId,
         hash: &ModuleHash,
         bytes: Vec<u8>,
     ) -> Result<Arc<dyn InspectedComponent>, String>;
@@ -80,6 +81,7 @@ impl RealmComponents for NoRealmComponents {
 
     async fn inspect(
         &self,
+        _: TenantId,
         _: &ModuleHash,
         _: Vec<u8>,
     ) -> Result<Arc<dyn InspectedComponent>, String> {

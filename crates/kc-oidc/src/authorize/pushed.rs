@@ -4,6 +4,7 @@ use kc_model::{Client, Realm, SaturatingTime, SingleUseEntry};
 use kc_storage::TenantTransaction;
 use serde::Serialize;
 
+use super::form::{RequestForm, Unpacked};
 use super::object::{RequestObjectContext, unpacked};
 use super::request::{AuthorizeError, validate};
 use crate::client_policy::{PolicyEvent, enforce};
@@ -37,7 +38,7 @@ pub async fn push(
         return Err(Reason::RequestUriInPushedRequest.into());
     }
     let now = objects.now;
-    let params = &unpacked(objects, client, params).await?;
+    let Unpacked { params, form } = &unpacked(objects, client, params).await?;
     let requested_jkt = params.get(param::DPOP_JKT);
     if let (Some(requested), Some(proven)) = (requested_jkt, dpop)
         && requested != proven.jkt
@@ -60,6 +61,7 @@ pub async fn push(
     let event = PolicyEvent::PushedRequest {
         client,
         request: &request,
+        form: *form,
     };
     enforce(tx, realm, event).await?;
     let lifespan = TimeDelta::from_std(realm.oauth.par.request_uri_lifespan)
@@ -75,7 +77,8 @@ pub async fn push(
         entry_key(&request_uri),
         now.saturating_add(lifespan),
     )
-    .with(namespace::RECORD, record);
+    .with(namespace::RECORD, record)
+    .with(namespace::REQUEST_FORM, form.as_str());
     if tx.single_use().put_if_absent(entry, now).await? {
         Ok(PushedRequest {
             request_uri,
@@ -87,15 +90,15 @@ pub async fn push(
 }
 
 /// The parameters of the authorization request: the pushed ones a `request_uri` names, those
-/// of a request object, or `params` themselves. Clients that require pushed requests must use
-/// one.
+/// of a request object, or `params` themselves, with the form they came in (a pushed request
+/// keeps the form it was pushed in). Clients that require pushed requests must use one.
 pub async fn resolve(
     tx: &dyn TenantTransaction,
     realm: &Realm,
     client: Option<&Client>,
     params: &Params,
     objects: &RequestObjectContext<'_>,
-) -> Result<Params, AuthorizeError> {
+) -> Result<Unpacked, AuthorizeError> {
     let show = |reason: Reason| AuthorizeError::Show(reason.into());
     let now = objects.now;
     let Some(request_uri) = params.get(param::REQUEST_URI) else {
@@ -109,7 +112,7 @@ pub async fn resolve(
             Some(client) => unpacked(objects, client, params)
                 .await
                 .map_err(AuthorizeError::Show),
-            None => Ok(params.clone()),
+            None => Ok(Unpacked::plain(params.clone())),
         };
     };
     let client = client.ok_or_else(|| show(Reason::UnknownClient))?;
@@ -119,11 +122,13 @@ pub async fn resolve(
         .await
         .map_err(|err| AuthorizeError::Show(err.into()))?
         .ok_or_else(|| show(Reason::InvalidRequestUri))?;
+    let form = RequestForm::of_record(entry.value.get(namespace::REQUEST_FORM).map(String::as_str));
     entry
         .value
         .get(namespace::RECORD)
         .and_then(|record| serde_json::from_str::<Params>(record).ok())
         .filter(|pushed| pushed.get(param::CLIENT_ID) == Some(client.client_id.as_str()))
+        .map(|params| Unpacked { params, form })
         .ok_or_else(|| show(Reason::InvalidRequestUri))
 }
 

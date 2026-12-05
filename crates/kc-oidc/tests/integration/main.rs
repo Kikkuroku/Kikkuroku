@@ -12,12 +12,15 @@
 mod client_encryption;
 mod client_policy;
 mod dpop;
+mod exchange_scopes;
+mod grant_scopes;
 mod grants;
 mod impersonation;
 mod introspection;
 mod jwt_bearer;
 mod logout;
 mod mtls;
+mod organizations;
 mod refresh_rotation;
 mod registration;
 mod request_object;

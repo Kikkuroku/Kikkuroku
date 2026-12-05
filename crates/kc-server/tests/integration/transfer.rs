@@ -10,7 +10,7 @@ use kc_server::ServerConfig;
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{ExistingRealms, ImportConfig};
 use kc_server::transfer::{
-    Existing, ImportMode, ImportProviders, Outcome, TransferError, export_document,
+    Existing, ImportMode, ImportProviders, Outcome, Overwrite, TransferError, export_document,
     export_tenant_document, import_directory, import_document, import_tenant_document,
     read_document, write_document,
 };
@@ -359,9 +359,14 @@ async fn yaml_documents_import_and_export_like_json_ones() {
     .await
     .unwrap();
     let path = setup.directory.join(OUTLET_YAML_FILE);
-    write_document(&path, &exported, DocumentFormat::of_path(&path))
-        .await
-        .unwrap();
+    write_document(
+        &path,
+        &exported,
+        DocumentFormat::of_path(&path),
+        Overwrite::Refused,
+    )
+    .await
+    .unwrap();
     let text = fs::read_to_string(&path).await.unwrap();
     assert!(text.starts_with("version: 1"), "{text}");
     let read: RealmDocument = read_document(&path).await.unwrap();

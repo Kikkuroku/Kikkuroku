@@ -153,6 +153,16 @@ out through brute-force protection. Every hop a trusted proxy makes the leftmost
 no header leaves the proxy itself; more than 32 trusted hops leave the client unknown. Ports and
 quoted, bracketed IPv6 addresses (`for="[2001:db8::7]:4711"`) are read.
 
+The request's scheme, which a realm's `tls` setting is checked against, comes from the same
+header style: `Forwarded`'s `proto` parameters or `X-Forwarded-Proto`. It is `https` only when
+every scheme named is. In a `Forwarded` header the last hop, the one the nearest trusted proxy
+appended, must name its scheme (M22): a `proto=https` on an earlier hop may be the client's
+own, so a proxy that appends `for=...` without `proto` forwards plain HTTP as far as the
+server can tell, and realms requiring TLS refuse such requests until the proxy adds
+`;proto=$scheme`. `X-Forwarded-Proto` has no hops to tell apart: the proxy must set it, not
+append to it or pass a client's value on. When the storage cannot tell a realm's `tls` setting
+the request fails instead of passing unchecked.
+
 ## Health and probes
 
 Keycloak's `/health/ready` (Quarkus SmallRye Health) pings the database on every probe. Here a
@@ -334,9 +344,15 @@ others'.
   tenants pass on and are answered as such. `kc_requests_limited_total{class}` counts refusals.
 - **Admin requests count once answered,** so anonymous traffic cannot keep a tenant's admins
   out: a request goes on while the tenant's `admin` bucket has room and is then taken from it,
-  unless it was not authenticated (`401`). Those are counted per client address at the same
-  rate instead, and beyond it their `401` becomes a `429`. An address never holds up an
+  unless its caller was not authenticated. The admin API says so itself (it sets the
+  `AuthenticationMark` the rate layer put into the request) once the bearer token verified,
+  whatever the request is then answered with; the status is not looked at, since a `405`, a
+  `404` for a malformed realm name or a CORS preflight need no token (M22). Requests nobody
+  authenticated are counted per client address (the /64 network of an IPv6 address) at the same
+  rate instead, and beyond it their answer becomes a `429`. An address never holds up an
   authenticated request, since many clients may share one (a proxy not configured as trusted).
+  The bearer token is read before the path's realm name is parsed, so a request without a
+  token is `401` whatever its path.
   Requests answered at once may pass the rate by the few that run together.
 
 ## Quotas per tenant

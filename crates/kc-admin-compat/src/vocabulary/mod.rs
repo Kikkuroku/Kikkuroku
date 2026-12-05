@@ -181,6 +181,27 @@ pub(crate) mod credential_type {
 }
 
 pub(crate) const SEPARATOR: &str = "/";
+
+/// What is written as an escape in one segment of a URL path: everything that would end the
+/// segment, begin a query or a fragment, read as an escape itself, or cannot stand in a URL.
+pub(crate) const PATH_SEGMENT: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS
+    .add(b' ')
+    .add(b'"')
+    .add(b'#')
+    .add(b'%')
+    .add(b'/')
+    .add(b'<')
+    .add(b'>')
+    .add(b'?')
+    .add(b'\\')
+    .add(b'^')
+    .add(b'`')
+    .add(b'{')
+    .add(b'|')
+    .add(b'}');
+
+/// The segments a URL path reads as "here" and "one up" instead of as names.
+pub(crate) const DOT_SEGMENTS: [&str; 2] = [".", ".."];
 pub(crate) const QUERY_START: &str = "?";
 
 /// Rows Keycloak returns when a user query names no `max`.

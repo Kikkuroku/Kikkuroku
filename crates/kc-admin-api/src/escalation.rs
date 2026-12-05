@@ -14,6 +14,7 @@ use kc_core::{StoredFacts, effective_roles, expand_roles};
 use kc_model::{ClientId, RealmContext, RoleContainer, RoleId, Timestamp, UserId};
 use kc_storage::TenantTransaction;
 
+use crate::admin_scope::reaches_admin_api;
 use crate::auth::bearer::management_client_id;
 use crate::auth::{AdminAction, AdminActor, AdminArea, AdminRole, AdminTarget};
 use crate::delegation::{Beyond, covers_organizations};
@@ -101,7 +102,9 @@ pub(crate) async fn may_manage(
 }
 
 /// Fails with 403 unless `actor` holds every admin role the service account of `client`
-/// holds: managing a client sets its credentials, which sign in as its service account.
+/// holds: managing a client sets its credentials, which sign in as its service account. A
+/// client whose tokens reach the admin API is for realm admins: whoever changes where it
+/// answers collects the roles of every administrator signing in to it.
 async fn may_manage_client(
     tx: &dyn TenantTransaction,
     realm: RealmContext,
@@ -109,6 +112,14 @@ async fn may_manage_client(
     client: ClientId,
     now: Timestamp,
 ) -> Result<(), AdminError> {
+    let reaches = tx
+        .clients()
+        .get(realm, client)
+        .await?
+        .is_some_and(|client| reaches_admin_api(&client));
+    if reaches {
+        only_realm_admins(actor, realm)?;
+    }
     match tx.users().get_service_account(realm, client).await? {
         Some(account) => may_manage(tx, realm, actor, account.id, now).await,
         None => Ok(()),

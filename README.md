@@ -47,7 +47,7 @@ KC_BOOTSTRAP__ADMIN_CLIENT__SECRET=change-me-to-32-or-more-characters \
   cargo run -p kc-server
 ```
 
-The server listens on port 8080 (health and metrics on 9000) with the `system` tenant and its
+The server listens on port 8080 (health and metrics on 9000, on loopback unless `management.bind` says otherwise) with the `system` tenant and its
 `master` realm. Get a token for the automation client and call the admin API:
 
 ```sh

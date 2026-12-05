@@ -454,7 +454,7 @@
         },
         "memory_mib": {
           "default": 64,
-          "description": "Memory of each instance: its linear memory, and the garbage-collected heap of languages\ncompiled to Wasm GC (Scala), where live objects get about half; `concurrency` times this\nis what calls may hold at once.",
+          "description": "Memory of each call: its linear memories and the garbage-collected heap of languages\ncompiled to Wasm GC (Scala), where live objects get about half, together; `concurrency`\ntimes this is what calls may hold at once.",
           "format": "uint32",
           "minimum": 1,
           "type": "integer"
@@ -495,7 +495,7 @@
             },
             "memory_mib": {
               "default": 16,
-              "description": "Memory of each instance: its linear memory, and its garbage-collected heap.",
+              "description": "Memory of each call: its linear memories and its garbage-collected heap together.",
               "format": "uint32",
               "minimum": 1,
               "type": "integer"
@@ -505,6 +505,13 @@
               "description": "The largest module a realm may upload, in bytes.",
               "format": "uint",
               "minimum": 0,
+              "type": "integer"
+            },
+            "queue_millis": {
+              "default": 250,
+              "description": "Time a call waits for a free slot at most, its tenant's and the instance's; after that\nit fails as unavailable. Logins and token requests wait with their database\ntransaction open, so this stays short.",
+              "format": "uint64",
+              "minimum": 1,
               "type": "integer"
             },
             "wall_millis": {
@@ -1212,7 +1219,7 @@
       "description": "The management listener: health probes and metrics, kept off the public port.",
       "properties": {
         "bind": {
-          "default": "0.0.0.0:9000",
+          "default": "127.0.0.1:9000",
           "description": "The address and port to listen on.",
           "type": "string"
         },

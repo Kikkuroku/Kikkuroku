@@ -19,6 +19,14 @@ use crate::vocabulary::{SEPARATOR, capture, param, segment};
 
 const INVALID_NAME: &str = "invalid group name";
 
+/// The native path of the group at the Keycloak path `path` (`/staff/leads`), each of its names
+/// one segment.
+pub(crate) fn below_group_by_path(path: &str) -> Vec<&str> {
+    std::iter::once(segment::GROUP_BY_PATH)
+        .chain(path.trim_start_matches(SEPARATOR).split(SEPARATOR))
+        .collect()
+}
+
 /// Keycloak's `GroupRepresentation`, with the members applications use.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -127,12 +135,7 @@ async fn by_path(
 ) -> Result<Json<KcGroup>, CompatError> {
     let path = params.get(param::PATH).map_or("", String::as_str);
     let found: GroupRepresentation = native
-        .expect(
-            Method::GET,
-            &[segment::GROUP_BY_PATH, path.trim_start_matches(SEPARATOR)],
-            &[],
-            None::<&()>,
-        )
+        .expect(Method::GET, &below_group_by_path(path), &[], None::<&()>)
         .await?;
     Ok(Json(counted(&native, found).await?))
 }

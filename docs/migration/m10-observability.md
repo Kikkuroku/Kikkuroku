@@ -7,7 +7,7 @@ sidebar:
 
 | Keycloak | Kikkuroku |
 |----------|-------------|
-| Management interface, `http-management-port` (default `9000`), `http-management-host` | `[management] bind` (default `0.0.0.0:9000`); always on |
+| Management interface, `http-management-port` (default `9000`), `http-management-host` | `[management] bind` (default `127.0.0.1:9000`: health and metrics are for the host itself until the operator names an address; the container image and the Helm chart set `0.0.0.0:9000`, where the container's network is the boundary); always on. Startup warns while the listener is reachable from other hosts and `management.metrics_token` is unset |
 | `metrics-enabled`, `health-enabled` (both off by default) | always served on the management listener; no switches |
 | `http-management-health-enabled=false` (health on the main port) | `management.health_on_public_port = true` (default `false`) |
 | `legacy-observability-interface` | not ported (deprecated) |
@@ -20,7 +20,7 @@ sidebar:
 | `tracing-service-name` (default `keycloak`) | fixed `service.name = kikkuroku` |
 | `tracing-sampler-type` (default `traceidratio`), `tracing-sampler-ratio` (default `1.0`) | `[telemetry] sample_ratio` (default `1`, from 0 to 1): a parent-based trace id ratio sampler, so a caller's decision carries over and only traces starting here are sampled by ratio; a ratio outside 0 to 1 fails the configuration |
 | `tracing-compression`, `tracing-header-*`, `tracing-resource-attributes` | not yet: no compression, headers or extra resource attributes |
-| W3C trace context in and out (Quarkus OpenTelemetry) | the same with the `otel` feature: `traceparent`/`tracestate` of a request make it a child of the caller's trace, and the JWKS fetches, back-channel logouts, identity provider calls and SMTP token requests carry the trace context of the current span |
+| W3C trace context in and out (Quarkus OpenTelemetry) | the same with the `otel` feature: `traceparent`/`tracestate` of a request from a trusted proxy (`http.proxies.trusted`) make it a child of the caller's trace, and the JWKS fetches, back-channel logouts, identity provider calls and SMTP token requests carry the trace context of the current span |
 | `telemetry-*` (OTLP logs and metrics) | not planned: logs stay on stdout, metrics on Prometheus (decision 17) |
 | `event-metrics-user-enabled`, `event-metrics-user-tags`, `event-metrics-user-events` | always on, labels `event` and `error`; `[telemetry] realm_labels = true` adds `tenant_id` and `realm_id` to the event counters (ids, not names); no client or identity provider labels |
 
@@ -30,6 +30,14 @@ sidebar:
   the public listener serves neither unless `health_on_public_port` is set
   (`/metrics` never). Neither listener has its own TLS: put the management port on a private
   network (Keycloak can inherit the main interface's HTTPS settings).
+  The listener's default address is loopback, so a server started without a `[management]`
+  section exposes neither metrics nor health reasons to its network (Keycloak's management
+  interface listens on every address). Whoever needs it from another host sets
+  `management.bind`; the container image does (`KC_MANAGEMENT__BIND=0.0.0.0:9000`), as does
+  the Helm chart. Startup logs a warning while the listener is beyond loopback and
+  `management.metrics_token` is unset. The chart refuses `secret.metricsToken` together with
+  `secret.existingSecret`, a combination that used to leave `/metrics` open without a word:
+  the token belongs into the existing secret, its key into `metrics.tokenKey`.
 - Both listeners share one `CancellationToken`; either listener stopping on its own cancels
   it, and the purge, outbox and metrics upkeep jobs end with it.
 - SIGINT/SIGTERM starts the shutdown: readiness fails at once (`serving` down) while both
@@ -149,10 +157,18 @@ repository operation and commit to a `kc_storage::StorageObserver`; the server's
   session and token attributes are still missing here.
 - Logs keep going through the non-blocking writer (plain or JSON); a `DEBUG` event
   `request finished` carries the span fields.
-- No value starts a line of its own: JSON escapes control characters, and the plain format,
-  which writes messages and `%`-recorded values as they are, writes them as escapes (`\n`,
-  `\u{1b}`). Keycloak keeps line breaks out of its event listener's lines only (`sanitize`, on
-  by default); here every line of either format is kept to one.
+- No value starts a line of its own: JSON escapes control characters, and the plain format
+  writes them as escapes (`\n`, `\u{1b}`). Keycloak keeps line breaks out of its event
+  listener's lines only (`sanitize`, on by default); here every line of either format is kept
+  to one.
+- No value reads as further fields of its line: the plain format writes a field's value as it
+  is only when it is one token (no whitespace, `=`, `"` or `\`) or already one string in
+  quotes, and otherwise in quotes with its own quotes escaped, whether the call site recorded
+  it with `%`, `?` or as a string. So the text of a remote server (an identity provider's
+  `error_description`, an LDAP or extension failure) logged as `error = %err` stays one value
+  (`error="x kind=refused"`) and cannot pass for the line's `kind=`, `actor=` or `status=`.
+  Multi-word values therefore carry quotes in plain lines; messages are written as they are,
+  and JSON output is unchanged.
 - With the `otel` feature and `telemetry.otlp_endpoint` set, a `tracing-opentelemetry` layer sends
   spans in batches over OTLP/gRPC (`tonic`). An `https` endpoint is reached over TLS (rustls),
   its certificate verified against the Mozilla root store and the certificate authorities of the
@@ -160,6 +176,13 @@ repository operation and commit to a `kc_storage::StorageObserver`; the server's
   the start. An `http` endpoint gets plain HTTP/2, for collectors on the same host or network.
   The span is named `{method} {route}` with kind `server` and status `error` on 5xx; status and
   latency are recorded as signed integers because the exporter turns unsigned ones into strings.
+  A trace context is continued only when the request's peer is a trusted proxy
+  (`http.proxies.trusted`); any other request starts a trace of its own (M22). A client could
+  otherwise choose the trace id its requests are logged and exported under, set the sampled
+  flag to pass `telemetry.sample_ratio`, and have its `tracestate` sent on in the server's
+  requests to JWKS hosts, identity providers and back-channel logout endpoints. Without
+  trusted proxies every trace starts at the server; a proxy that should not pass its clients'
+  trace context on has to strip it itself.
   At shutdown the provider is flushed on a blocking thread. Without the feature a configured
   endpoint only produces a warning.
 - Storage work of the PostgreSQL backend runs in `INFO` spans `storage` below the span it is

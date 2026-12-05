@@ -11,16 +11,19 @@ use kc_storage::{StorageError, TenantTransaction};
 use crate::breached_passwords::{BreachedPasswords, breach_violation};
 use crate::password_policy::{PolicyViolation, password_violations};
 
-use self::history::reuse;
 pub use self::history::{MAX_PASSWORD_HISTORY, hash_password, password_expired};
+use self::history::{hash_password_in_bulk, reuse};
 use self::storing::StoredPasswords;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChosenBy {
     /// The user, who may not keep the current password.
     User,
-    /// An administrator, or an import.
+    /// An administrator.
     Administrator,
+    /// An import, which sets many passwords in one request: checked like an administrator's,
+    /// hashed as bulk work.
+    Import,
 }
 
 /// How a new password is checked and hashed.
@@ -73,7 +76,12 @@ pub async fn change_password(
     if let Some(breached) = breach_violation(change.policy, change.breaches, password).await {
         return Ok(Err(vec![breached]));
     }
-    let hash = hash_password(change.hashing, password.to_owned()).await?;
+    let hash = match change.chosen_by {
+        ChosenBy::Import => hash_password_in_bulk(change.hashing, password.to_owned()).await?,
+        ChosenBy::User | ChosenBy::Administrator => {
+            hash_password(change.hashing, password.to_owned()).await?
+        }
+    };
     stored
         .replace(tx, user, hash, change.policy, change.now)
         .await?;

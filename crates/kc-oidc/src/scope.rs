@@ -123,7 +123,9 @@ impl GrantedScopes {
     }
 
     /// Only the requested subset; requesting a scope outside the grant is `invalid_scope`
-    /// (RFC 6749 section 6). An empty request keeps every scope.
+    /// (RFC 6749 section 6). An empty request keeps every scope. What stays is what the
+    /// narrowed token's `scope` claim carries ([`Self::carried_by`]), so scopes never shown in
+    /// it are not narrowed away.
     pub fn narrow(self, request: &ScopeRequest) -> OAuthResult<Self> {
         if request.names.is_empty() {
             return Ok(self);
@@ -142,23 +144,11 @@ impl GrantedScopes {
         if !outside.is_empty() {
             return Err(Reason::ScopesOutsideGrant(outside).into());
         }
-        Ok(Self {
-            openid: request.openid(),
-            scopes: self
-                .scopes
-                .into_iter()
-                .filter(|scope| {
-                    request
-                        .scope_names()
-                        .any(|name| ScopeRequest::asks_for(name, scope))
-                })
-                .collect(),
-        })
+        Ok(self.carried_by(request))
     }
 
     /// Only what a token whose `scope` claim is `carried` stands for: the scopes the claim
-    /// names, and those never shown in it unless the claim leaves out one that is shown, as
-    /// narrowing a grant drops them too.
+    /// names, and those never shown in it, which every token of the grant carries.
     #[must_use]
     pub fn carried_by(self, carried: &ScopeRequest) -> Self {
         let named = |scope: &ClientScope| {
@@ -166,16 +156,25 @@ impl GrantedScopes {
                 .scope_names()
                 .any(|name| ScopeRequest::asks_for(name, scope))
         };
-        let narrowed = self
-            .scopes
-            .iter()
-            .any(|scope| scope.include_in_token_scope && !named(scope));
         Self {
             openid: self.openid && carried.openid(),
             scopes: self
                 .scopes
                 .into_iter()
-                .filter(|scope| named(scope) || !(scope.include_in_token_scope || narrowed))
+                .filter(|scope| named(scope) || !scope.include_in_token_scope)
+                .collect(),
+        }
+    }
+
+    /// Only the scopes among `ids`, those of one authorization.
+    #[must_use]
+    pub fn within(self, ids: &BTreeSet<ClientScopeId>) -> Self {
+        Self {
+            openid: self.openid,
+            scopes: self
+                .scopes
+                .into_iter()
+                .filter(|scope| ids.contains(&scope.id))
                 .collect(),
         }
     }
@@ -274,21 +273,59 @@ mod tests {
         };
         let scopes = vec![scope("profile"), scope("email"), hidden];
         let ids = scopes.iter().map(|scope| scope.id).collect();
+        let ids_of_email = scopes[1].id;
         let session = GrantedScopes::restore(true, &ids, scopes);
 
         let whole = session
             .clone()
             .carried_by(&ScopeRequest::parse(Some("openid profile email")));
-        assert_eq!(whole, session, "scopes never shown stay with a whole grant");
+        assert_eq!(whole, session);
 
         let narrowed = session
             .clone()
             .carried_by(&ScopeRequest::parse(Some("openid email")));
         assert!(narrowed.openid() && narrowed.contains("email"));
-        assert!(!narrowed.contains("profile") && !narrowed.contains("hidden"));
+        assert!(!narrowed.contains("profile"));
+        assert!(
+            narrowed.contains("hidden"),
+            "scopes never shown stay with every token"
+        );
 
-        let bare = session.carried_by(&ScopeRequest::parse(Some("email")));
+        let bare = session
+            .clone()
+            .carried_by(&ScopeRequest::parse(Some("email")));
         assert!(!bare.openid());
+
+        let own = session.within(&BTreeSet::from([ids_of_email]));
+        assert!(own.openid() && own.contains("email"));
+        assert!(!own.contains("profile") && !own.contains("hidden"));
+    }
+
+    #[test]
+    fn narrowing_keeps_what_the_narrowed_tokens_claim_carries() {
+        let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
+        let scope =
+            |name: &str| ClientScope::new(ClientScopeId::generate(), realm, name.parse().unwrap());
+        let hidden = ClientScope {
+            include_in_token_scope: false,
+            ..scope("hidden")
+        };
+        let scopes = vec![scope("profile"), scope("email"), hidden];
+        let ids = scopes.iter().map(|scope| scope.id).collect();
+        let session = GrantedScopes::restore(true, &ids, scopes);
+        for asked in ["openid profile email", "openid email", "profile"] {
+            let request = ScopeRequest::parse(Some(asked));
+            let narrowed = session.clone().narrow(&request).unwrap();
+            let read_back = ScopeRequest::parse(Some(&narrowed.scope_claim()));
+            assert_eq!(
+                session.clone().carried_by(&read_back),
+                narrowed,
+                "userinfo reads `{asked}` as the token was issued"
+            );
+        }
+        let fewer = ScopeRequest::parse(Some("openid email"));
+        assert!(session.clone().narrow(&fewer).unwrap().contains("hidden"));
+        assert!(session.narrow(&ScopeRequest::parse(Some("hidden"))).is_ok());
     }
 
     #[test]

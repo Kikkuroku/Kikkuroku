@@ -59,11 +59,20 @@ sidebar:
 ### Scopes and consent
 
 - **Scopes:** the requesting client's default scopes plus requested optional ones. A scope the
-  subject token does not carry is `invalid_scope` (narrowing only).
+  subject token does not carry is `invalid_scope` (narrowing only). For a scope that is never
+  written to `scope` claims (`include_in_token_scope` off) the claim says nothing, so an
+  optional one has to be among the client scopes the subject token's client session holds
+  (for a token without a session: the default scopes of its client); asked for otherwise, it
+  is `invalid_scope` too. Default scopes of the requesting client of that kind come with
+  every exchange, as its own tokens always carry them. The `uma-ticket` grant bounds the
+  scopes of a requesting party token the same way.
 - **Consent:** a client that asks for consent needs the user's consent to every exchanged
   scope shown on consent screens. Otherwise the exchange answers `invalid_scope`, as Keycloak's
   `validateConsents` does.
 - **Session:** access tokens keep the user session (`sid`) and never outlive it.
+- **Organizations:** exchanged tokens keep to the organizations the login behind the subject
+  token chose (`docs/migration/m15-organizations.md`), also for the user an impersonation
+  acts as. Keycloak has no such selection to carry.
 
 ## JWT bearer grant (RFC 7523)
 
@@ -189,7 +198,11 @@ where noted.
 ### Requests
 
 - **Pushed requests** are stored as a JSON record of their parameters, a repeatable parameter
-  as an array, so every `resource` survives; so does the login restart cookie.
+  as an array, so every `resource` survives. The login restart cookie is signed, not
+  encrypted, so it carries the parameters the browser sent (a request object stays the
+  object it was) and a login from a pushed request gets none: its `request_uri` works once,
+  and what the client pushed never reaches the browser. Such a login whose session expired
+  ends on the expiry page instead of starting over.
 - **Request objects** may give `resource` as a string or an array of strings.
 - **Discovery** advertises nothing: RFC 8707 defines no metadata.
 - **Compatibility profile:** maps no attribute. Keycloak's `resource_url` names a resource

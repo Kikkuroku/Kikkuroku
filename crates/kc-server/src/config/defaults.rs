@@ -29,6 +29,8 @@ const fn nonzero_usize(value: usize) -> NonZeroUsize {
 
 pub(super) const BIND_ADDRESS: Ipv4Addr = Ipv4Addr::UNSPECIFIED;
 pub(super) const PORT: u16 = 8080;
+/// Health and metrics are for the host itself unless the operator names an address.
+pub(super) const MANAGEMENT_BIND_ADDRESS: Ipv4Addr = Ipv4Addr::LOCALHOST;
 pub(super) const MANAGEMENT_PORT: u16 = 9000;
 /// A year, as the realms' page headers ask by default.
 pub(super) const STRICT_TRANSPORT_MAX_AGE_SECS: u64 = 31_536_000;
@@ -105,6 +107,7 @@ pub(super) const REALM_COMPONENT_MODULE_MAX_BYTES: usize = 8 * 1024 * 1024;
 pub(super) const ADMIN_DOCUMENT_MAX_BYTES: usize = kc_admin_api::vocabulary::limit::DOCUMENT_BYTES;
 pub(super) const REALM_COMPONENT_CPU_MILLIS: NonZeroU64 = nonzero_u64(10);
 pub(super) const REALM_COMPONENT_WALL_MILLIS: NonZeroU64 = nonzero_u64(5_000);
+pub(super) const REALM_COMPONENT_QUEUE_MILLIS: NonZeroU64 = nonzero_u64(250);
 pub(super) const REALM_COMPONENT_MEMORY_MIB: NonZeroU32 = nonzero_u32(16);
 pub(super) const REALM_COMPONENT_COMPILED_MODULES: NonZeroU64 = nonzero_u64(64);
 pub(super) const REALM_COMPONENT_CONCURRENCY: NonZeroU32 = nonzero_u32(8);

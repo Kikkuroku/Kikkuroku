@@ -296,12 +296,26 @@ One wasmtime `Engine` per server, with the pooling allocator and epoch interrupt
 advances the epoch every millisecond while the engine lives. A call's CPU budget counts the
 ticks that pass while it runs: at each one it yields to tokio, and once the budget is spent it
 traps. Its wall time (waiting for a slot included) is a timeout around the whole call. Slots
-are the pool's size: calls beyond them wait.
+are the pool's size: calls beyond them wait, the operator's components for their wall time,
+realms' for `components.realms.queue_millis` (250 ms) at most. A call that found no slot in
+that time fails as unavailable (`503` from a route, a retry for an event sink, a server error
+for a login or token request). The wait is short because logins and token requests wait with
+their database transaction open: a realm whose components hold every slot (waiting on HTTP or
+on a clock costs no CPU budget) would otherwise keep one pooled connection per queued request
+for the whole wall time and empty the pool for every tenant. With the bound, at most
+`concurrency` calls hold a connection for long. Keep the storage pool larger than
+`components.realms.concurrency`, and raise `queue_millis` only together with the pool.
+Keycloak has no counterpart.
 
 The engine also runs components compiled to Wasm GC, as scala-wasm compiles Scala: the GC,
 typed function references and exception handling proposals are on, with wasmtime's copying
 collector. Each slot has one garbage-collected heap (`total_gc_heaps` is the concurrency), which
-the pooling allocator sizes like linear memory, so `memory_mib` bounds it too. The copying
+the pooling allocator sizes like linear memory, so `memory_mib` bounds it too. `memory_mib` is
+what one call holds in all: a component may have up to four linear memories besides the heap,
+and the call's store counts every growth of any of them against the one limit (wasmtime's own
+`StoreLimits` bounds each memory separately, which would allow four times the limit). Tables
+stay outside it, bounded by the pool (16 per component, 20,000 elements each), and a call
+holds at most 1,024 host resources (WASI streams and pollables) at once. The copying
 collector keeps two halves, so live objects get about half of it; a call keeping more alive traps
 with "GC heap out of memory", and the next call runs (tested with
 `sdk/scala/fixtures/gc-hog`). Keycloak has no counterpart.
@@ -311,7 +325,8 @@ with "GC heap out of memory", and the next call runs (tested with
 | CPU per call: mappers and validators | 10 ms | 50 ms |
 | CPU per call: IdP mappers, event sinks, routes | 100 ms | 1 s |
 | Wall time per call, including outbound HTTP | 5 s | 30 s |
-| Memory per instance | 16 MiB | 64 MiB |
+| Wait for a free slot, within the wall time | 250 ms (`components.realms.queue_millis`) | the wall time |
+| Memory per call, all its memories and its garbage-collected heap together | 16 MiB | 64 MiB |
 | Size of a component | 8 MiB | 64 MiB |
 | Concurrent calls | 8 per instance | 16 per instance |
 | Components per tenant | unlimited (`limits.extensions`) | - |
@@ -328,7 +343,8 @@ at
 most concurrency × memory (1 GiB by default), which pods are sized for. The tenants' are the
 defaults of `components.realms.module_max_bytes`, `components.realms.cpu_millis` (for every
 world for now), `components.realms.wall_millis`, `components.realms.memory_mib` and
-`components.realms.concurrency`, which bounds compilations of uploaded modules too; their
+`components.realms.concurrency`, which bounds compilations of modules too (one tenant's to
+half of it, see Storage, instances and HA); their
 outbound requests take the operator's limits. The number of components and the bytes of their
 stored modules are tenant quotas (m21-ha.md): like the other quotas they are unlimited unless the
 server's `limits` or the tenant's own set them, for instance `limits.extensions = 20` and
@@ -344,8 +360,8 @@ A tenant's share of the realms' runtime is a tenant limit too, set like the quot
 components cannot take every slot:
 
 - `extension_concurrency` is how many of the tenant's calls run at once on each instance: a call
-  holds one of the tenant's slots besides one of the runtime's, and waits for both within its
-  wall time. Waiting for the tenant's own slots does not count as the runtime being busy
+  holds one of the tenant's slots besides one of the runtime's, and waits for both within the
+  queue time. Waiting for the tenant's own slots does not count as the runtime being busy
   (`CallObserver::waited`, the health report's `components` check): other tenants are not held
   up.
 - `extension_cpu_millis` and `extension_memory_mib` lower the CPU budget of each call and the
@@ -358,7 +374,8 @@ components cannot take every slot:
   new set of slots while calls holding the old ones finish. `kc-server import` runs components
   with the server's default limits.
 
-- A call that runs past its CPU budget traps; one that waits past its wall time is cancelled.
+- A call that runs past its CPU budget traps; one that waits past its wall time is cancelled,
+  and one that found no slot within the queue time never starts.
   Both become the trait's error, never a panic. Mappers and validators fail closed: the token
   request or the profile update fails with a server error naming the component in the log. An
   event sink's failure is `Retryable`, so the outbox delivers again.
@@ -428,10 +445,26 @@ components cannot take every slot:
   bytes, read only to compile, bypass the cache. An update is one write of the module hash, so
   no instance ever runs half of it.
 - Compiling is CPU-heavy and runs in `spawn_blocking`, once per instance and module hash,
-  whichever realms install the module. Compiled modules stay in a cache of
+  whichever realms install the module. The modules installations run stay in a cache of
   `components.realms.compiled_modules` entries (64), the least recently used dropped first;
   requests needing a module being compiled wait for that compilation instead of starting their
-  own. Each installation runs the shared compiled code under its own name, which its guest log
+  own. Modules compiled only to be inspected (an upload, a description, an import, the check
+  of an installation's settings) stay in a cache of their own (8 entries, dropped after ten
+  idle minutes), so that uploads never take the place of a module that runs; a module that
+  starts to run after its inspection is taken from there instead of compiling again.
+- Compilations are bounded per instance and per tenant. `components.realms.concurrency`
+  modules compile at once on an instance; one tenant's compilations take at most half of
+  those slots, and always one, so a tenant uploading module after module leaves slots to the
+  others (with a concurrency of 1 there is nothing to divide). A compilation waits for its
+  slots at most `components.realms.wall_millis`: after that an upload is refused as too busy,
+  and a call of the component fails as unavailable, which callers may retry (an event sink's
+  delivery is `Retryable`). The slots are held until the compilation ends, also when the
+  request that asked for it is gone, since the blocking work cannot be cancelled. The bound is
+  per instance, like the slots of calls: each instance compiles what its own requests need.
+  The component describes itself under its tenant's share of the runtime.
+- An upload asks the tenant's quota of module bytes before it compiles, so a tenant at its
+  quota costs the server no compilation; the upload's transaction stays open while its module
+  compiles, as before. Each installation runs the shared compiled code under its own name, which its guest log
   lines carry. Because the cache is shared by every tenant, the bytes are checked against their
   hash before they compile: a module stored under another hash never runs. A component is
   compiled when it is uploaded, so a broken one is refused then, and again on each instance at

@@ -4,7 +4,7 @@ use axum::Json;
 use axum::http::header::{RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use kc_crypto::CryptoError;
+use kc_crypto::{CryptoError, CryptoErrorKind};
 use kc_login::LoginError;
 use kc_oidc::{OAuthError, OAuthErrorKind, Reason};
 use kc_storage::{ErrorKind, StorageError};
@@ -24,6 +24,7 @@ mod description {
     pub(super) const INTERNAL: &str = "internal error";
     pub(super) const RETRY: &str = "concurrent modification, retry";
     pub(super) const STORAGE_UNAVAILABLE: &str = "the storage is unavailable, retry later";
+    pub(super) const BUSY: &str = "too many password checks at once, retry later";
     pub(super) const TOO_LARGE: &str = "the body is too large";
     pub(super) const EXTENSION_FAILED: &str = "the extension gave no answer";
 }
@@ -103,6 +104,14 @@ impl ApiError {
         }
     }
 
+    /// Too many password hashes run and wait; the client should come back after a while.
+    pub(crate) fn busy() -> Self {
+        Self {
+            retry_after: Some(retry_after::OUTAGE),
+            ..Self::unavailable(description::BUSY)
+        }
+    }
+
     pub(crate) const fn too_large() -> Self {
         Self::new(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -148,6 +157,10 @@ impl From<StorageError> for ApiError {
 
 impl From<CryptoError> for ApiError {
     fn from(err: CryptoError) -> Self {
+        if err.kind() == CryptoErrorKind::Busy {
+            tracing::warn!(error = %err, "password hashing is saturated");
+            return Self::busy();
+        }
         tracing::error!(error = %err, "crypto failure");
         Self::internal()
     }
@@ -158,6 +171,9 @@ impl From<LoginError> for ApiError {
         if err.is_unavailable() {
             tracing::warn!(error = %err, "storage unavailable");
             Self::storage_unavailable()
+        } else if err.is_busy() {
+            tracing::warn!(error = %err, "password hashing is saturated");
+            Self::busy()
         } else if err.is_retryable() {
             Self::unavailable(description::RETRY)
         } else {
@@ -224,6 +240,21 @@ mod tests {
 
     fn answered(error: impl Into<ApiError>) -> Response {
         error.into().into_response()
+    }
+
+    #[test]
+    fn saturated_password_hashing_asks_clients_to_come_back_later() {
+        let busy = || CryptoError::busy("line full");
+        for response in [
+            answered(busy()),
+            answered(LoginError::from(busy())),
+            answered(LoginError::from(kc_authn::AuthError::from(busy()))),
+        ] {
+            assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(response.headers()[RETRY_AFTER], retry_after::OUTAGE);
+        }
+        let failure = answered(CryptoError::internal("no randomness"));
+        assert_eq!(failure.status(), StatusCode::INTERNAL_SERVER_ERROR);
     }
 
     #[test]

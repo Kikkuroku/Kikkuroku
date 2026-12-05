@@ -26,9 +26,9 @@ pub struct ComponentsConfig {
     pub cpu_millis: NonZeroU64,
     /// Time a call may take in all, waiting for a free slot included.
     pub wall_millis: NonZeroU64,
-    /// Memory of each instance: its linear memory, and the garbage-collected heap of languages
-    /// compiled to Wasm GC (Scala), where live objects get about half; `concurrency` times this
-    /// is what calls may hold at once.
+    /// Memory of each call: its linear memories and the garbage-collected heap of languages
+    /// compiled to Wasm GC (Scala), where live objects get about half, together; `concurrency`
+    /// times this is what calls may hold at once.
     pub memory_mib: NonZeroU32,
     /// Calls running at once on an instance; more wait.
     pub concurrency: NonZeroU32,
@@ -79,7 +79,11 @@ pub struct RealmComponentsConfig {
     pub cpu_millis: NonZeroU64,
     /// Time a call may take in all.
     pub wall_millis: NonZeroU64,
-    /// Memory of each instance: its linear memory, and its garbage-collected heap.
+    /// Time a call waits for a free slot at most, its tenant's and the instance's; after that
+    /// it fails as unavailable. Logins and token requests wait with their database
+    /// transaction open, so this stays short.
+    pub queue_millis: NonZeroU64,
+    /// Memory of each call: its linear memories and its garbage-collected heap together.
     pub memory_mib: NonZeroU32,
     /// Calls of realms' components, and compilations of their modules, running at once on an
     /// instance; more wait.
@@ -95,6 +99,7 @@ impl Default for RealmComponentsConfig {
             module_max_bytes: defaults::REALM_COMPONENT_MODULE_MAX_BYTES,
             cpu_millis: defaults::REALM_COMPONENT_CPU_MILLIS,
             wall_millis: defaults::REALM_COMPONENT_WALL_MILLIS,
+            queue_millis: defaults::REALM_COMPONENT_QUEUE_MILLIS,
             memory_mib: defaults::REALM_COMPONENT_MEMORY_MIB,
             concurrency: defaults::REALM_COMPONENT_CONCURRENCY,
             compiled_modules: defaults::REALM_COMPONENT_COMPILED_MODULES,

@@ -24,6 +24,33 @@ fn realm_key() -> (DecryptionKey, EncryptionKey) {
 }
 
 #[test]
+fn unnamed_keys_are_tried_only_up_to_the_limit() {
+    let ring: Vec<(DecryptionKey, EncryptionKey)> = (0..=MAX_UNNAMED_KEY_ATTEMPTS)
+        .map(|_| realm_key())
+        .collect();
+    let (keys, recipients): (Vec<_>, Vec<_>) = ring.into_iter().unzip();
+    let sealed = |recipient: &EncryptionKey, named: bool| {
+        let header = JweHeader::new(
+            KeyManagementAlgorithm::RsaOaep256,
+            ContentEncryptionAlgorithm::A256Gcm,
+            recipient,
+        );
+        let header = JweHeader {
+            kid: header.kid.filter(|_| named),
+            ..header
+        };
+        EncryptedJwe::parse(&encrypt(&header, b"claims", recipient).unwrap()).unwrap()
+    };
+    let (within, beyond) = (
+        &recipients[MAX_UNNAMED_KEY_ATTEMPTS - 1],
+        &recipients[MAX_UNNAMED_KEY_ATTEMPTS],
+    );
+    assert_eq!(sealed(within, false).decrypt(&keys).unwrap(), b"claims");
+    assert!(sealed(beyond, false).decrypt(&keys).is_err());
+    assert_eq!(sealed(beyond, true).decrypt(&keys).unwrap(), b"claims");
+}
+
+#[test]
 fn another_implementations_jwe_decrypts() {
     let key = DecryptionKey::from_pkcs8(&pkcs8()).unwrap();
     let jwe = EncryptedJwe::parse(COMPACT).unwrap();

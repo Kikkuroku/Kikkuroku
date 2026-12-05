@@ -9,6 +9,7 @@ use kc_model::{
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
+use super::form::{RequestForm, Unpacked};
 use crate::client_auth::{JwksResolver, client_key};
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::params::Params;
@@ -55,18 +56,21 @@ struct ObjectClaims {
 /// (`request`, RFC 9101), encrypted for the realm or not, and `client_id` when it has one,
 /// otherwise `params` themselves. Only a request object's parameters count (RFC 9101 section
 /// 6.3), and a repeatable one may be an array. Clients that require request objects must send
-/// one.
+/// one. The answer says which of the two forms the request came in.
 pub async fn unpacked(
     ctx: &RequestObjectContext<'_>,
     client: &Client,
     params: &Params,
-) -> OAuthResult<Params> {
+) -> OAuthResult<Unpacked> {
     let settings = client.oidc().cloned().unwrap_or_default();
     let Some(object) = params.get(param::REQUEST) else {
         return match settings.request_objects.requirement {
-            RequestObjectRequirement::Optional => Ok(params.clone()),
+            RequestObjectRequirement::Optional => Ok(Unpacked::plain(params.clone())),
             RequestObjectRequirement::Required => Err(Reason::RequestObjectRequired.into()),
         };
+    };
+    let ClientAuthentication::PrivateKeyJwt(source) = &client.authentication else {
+        return Err(refused(NO_CLIENT_KEYS));
     };
     let signed = signed_object(ctx, settings.request_objects, object)?;
     let jws = UnverifiedJws::parse(&signed).map_err(|_| refused(MALFORMED))?;
@@ -80,9 +84,6 @@ pub async fn unpacked(
     if !allowed {
         return Err(refused(ALGORITHM));
     }
-    let ClientAuthentication::PrivateKeyJwt(source) = &client.authentication else {
-        return Err(refused(NO_CLIENT_KEYS));
-    };
     let key = client_key(source, jws.header().kid.as_deref(), ctx.jwks)
         .await
         .map_err(|err| match err.reason() {
@@ -98,7 +99,10 @@ pub async fn unpacked(
     if members.contains_key(param::REQUEST) || members.contains_key(param::REQUEST_URI) {
         return Err(refused(NESTED));
     }
-    Params::parse(members.into_iter().flat_map(parameters))
+    Ok(Unpacked {
+        params: Params::parse(members.into_iter().flat_map(parameters))?,
+        form: RequestForm::SignedObject,
+    })
 }
 
 /// The signed request object in `object`: `object` itself, or decrypted with the realm's keys
@@ -137,7 +141,8 @@ fn parameters((name, value): (String, Value)) -> Vec<(String, String)> {
     }
 }
 
-/// Addressed by the client to this server, and valid now for at most an hour.
+/// Addressed by the client to this server, and valid now for at most an hour: from its `nbf`,
+/// or without one from now, so that no object outlives the hour.
 fn checked(
     ctx: &RequestObjectContext<'_>,
     client: &Client,
@@ -156,13 +161,15 @@ fn checked(
     if expires_at <= ctx.now {
         return Err(refused(EXPIRED));
     }
-    match claims.nbf.map(instant).transpose()? {
-        Some(not_before) if not_before > ctx.now => Err(refused(NOT_YET_VALID)),
-        Some(not_before) if expires_at.signed_duration_since(not_before) > MAX_LIFETIME => {
-            Err(refused(LIFETIME))
-        }
-        _ => Ok(()),
+    let not_before = claims.nbf.map(instant).transpose()?;
+    if not_before.is_some_and(|not_before| not_before > ctx.now) {
+        return Err(refused(NOT_YET_VALID));
     }
+    let valid_from = not_before.unwrap_or(ctx.now);
+    if expires_at.signed_duration_since(valid_from) > MAX_LIFETIME {
+        return Err(refused(LIFETIME));
+    }
+    Ok(())
 }
 
 /// A member of a request object as a request parameter: strings as they are, other values as
