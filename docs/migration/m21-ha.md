@@ -331,6 +331,20 @@ others'.
   admin API (`PUT /admin/v1/tenants/{tenant}`: `{"realmRequests": {"perSecond": 50,
   "burst": 100}}`, or `"unlimited"`), else the server's `limits.realm_requests` and
   `limits.admin_requests`, else none. A tenant's admins cannot change their own limits.
+- **One address gets a part of the realm rate (M22).** Nothing has authenticated a caller
+  when a realm request is counted, so one client sending cheap requests (an unknown realm, a
+  method the path does not serve) could keep the tenant's bucket empty and lock out its
+  logins, tokens and account API. A realm request is therefore first taken from the bucket of
+  its client address (the /64 network of an IPv6 address) and only then from the tenant's; a
+  request refused for its address uses up nothing of the tenant's rate.
+  `limits.realm_requests_per_address` (`realmRequestsPerAddress` on a tenant) sets the rate of
+  one address, `"unlimited"` turns the check off, and unset it is half of `realm_requests`
+  (at least one request per second with a burst of one). `realm_requests` keeps its meaning:
+  what all callers of the tenant share on an instance. Clients behind one address (a NAT, a
+  backend calling introspection, a proxy missing from `http.proxies.trusted`) share one
+  bucket: raise the limit, or set it to `"unlimited"`, where one address legitimately sends
+  more than half of the traffic. An attacker with many addresses still needs as many as it
+  takes to fill the tenant's rate.
 - **Changes apply at once:** the limits are part of the stored tenant; an update reaches every
   instance through the cache's invalidations and applies with the tenant's next request, without
   a restart. The server's defaults change with the configuration (a rolling update).

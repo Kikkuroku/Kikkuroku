@@ -18,6 +18,10 @@ pub struct LimitsRepresentation {
     /// unset: the server's default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub realm_requests: Option<RateLimitRepresentation>,
+    /// Requests to its realms from one client address (the /64 network of an IPv6 address) on
+    /// each instance; unset: the server's default, else half of `realmRequests`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub realm_requests_per_address: Option<RateLimitRepresentation>,
     /// Requests to its admin API on each instance; unset: the server's default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub admin_requests: Option<RateLimitRepresentation>,
@@ -56,6 +60,7 @@ impl From<&TenantLimits> for LimitsRepresentation {
     fn from(limits: &TenantLimits) -> Self {
         Self {
             realm_requests: limits.realm_requests.map(Into::into),
+            realm_requests_per_address: limits.realm_requests_per_address.map(Into::into),
             admin_requests: limits.admin_requests.map(Into::into),
             realms: limits.realms.map(Into::into),
             clients: limits.clients.map(Into::into),
@@ -73,6 +78,7 @@ impl From<LimitsRepresentation> for TenantLimits {
     fn from(limits: LimitsRepresentation) -> Self {
         Self {
             realm_requests: limits.realm_requests.map(Into::into),
+            realm_requests_per_address: limits.realm_requests_per_address.map(Into::into),
             admin_requests: limits.admin_requests.map(Into::into),
             realms: limits.realms.map(Into::into),
             clients: limits.clients.map(Into::into),
@@ -98,6 +104,7 @@ mod tests {
     fn limits_are_written_in_camel_case_or_as_unlimited() {
         let limits: LimitsRepresentation = serde_json::from_value(serde_json::json!({
             "realmRequests": {"perSecond": 50, "burst": 100},
+            "realmRequestsPerAddress": {"perSecond": 5, "burst": 10},
             "adminRequests": "unlimited",
             "realms": 3,
             "users": "unlimited",
@@ -109,6 +116,13 @@ mod tests {
             Some(Limit::At(RequestRate {
                 per_second: NonZeroU32::new(50).unwrap(),
                 burst: NonZeroU32::new(100).unwrap(),
+            }))
+        );
+        assert_eq!(
+            model.realm_requests_per_address,
+            Some(Limit::At(RequestRate {
+                per_second: NonZeroU32::new(5).unwrap(),
+                burst: NonZeroU32::new(10).unwrap(),
             }))
         );
         assert_eq!(model.admin_requests, Some(Limit::Unlimited));

@@ -23,6 +23,31 @@ pub struct RequestRate {
     pub burst: NonZeroU32,
 }
 
+/// The part of a tenant's realm rate one client address gets unless a limit says otherwise.
+const ADDRESS_SHARE_DIVISOR: NonZeroU32 = match NonZeroU32::new(2) {
+    Some(divisor) => divisor,
+    None => NonZeroU32::MIN,
+};
+
+impl RequestRate {
+    /// This rate divided by `divisor`, rounded down to at least one request per second with
+    /// a burst of one.
+    #[must_use]
+    pub fn divided_by(self, divisor: NonZeroU32) -> Self {
+        let part = |whole: NonZeroU32| {
+            whole
+                .get()
+                .checked_div(divisor.get())
+                .and_then(NonZeroU32::new)
+                .unwrap_or(NonZeroU32::MIN)
+        };
+        Self {
+            per_second: part(self.per_second),
+            burst: part(self.burst),
+        }
+    }
+}
+
 /// A limit, or none: written as the limit itself or as `"unlimited"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Limit<T> {
@@ -104,6 +129,10 @@ pub struct TenantLimits {
     /// Requests to its realms (protocol endpoints, logins, the account API) on each instance.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub realm_requests: Option<Limit<RequestRate>>,
+    /// Requests to its realms from one client address (the /64 network of an IPv6 address) on
+    /// each instance; unset, half of `realm_requests`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub realm_requests_per_address: Option<Limit<RequestRate>>,
     /// Requests to its admin API on each instance.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub admin_requests: Option<Limit<RequestRate>>,
@@ -139,11 +168,27 @@ impl TenantLimits {
         *self == Self::default()
     }
 
+    /// The rate of requests to its realms one client address gets: the limit set for it, else
+    /// half of `realm_requests`; none is unlimited.
+    #[must_use]
+    pub fn realm_rate_per_address(&self) -> Option<RequestRate> {
+        match self.realm_requests_per_address {
+            Some(Limit::At(rate)) => Some(rate),
+            Some(Limit::Unlimited) => None,
+            None => {
+                Limit::bound(self.realm_requests).map(|rate| rate.divided_by(ADDRESS_SHARE_DIVISOR))
+            }
+        }
+    }
+
     /// These limits where they are set, else `defaults`'.
     #[must_use]
     pub fn over(self, defaults: Self) -> Self {
         Self {
             realm_requests: self.realm_requests.or(defaults.realm_requests),
+            realm_requests_per_address: self
+                .realm_requests_per_address
+                .or(defaults.realm_requests_per_address),
             admin_requests: self.admin_requests.or(defaults.admin_requests),
             realms: self.realms.or(defaults.realms),
             clients: self.clients.or(defaults.clients),
@@ -164,6 +209,51 @@ impl TenantLimits {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn rate(per_second: u32, burst: u32) -> RequestRate {
+        RequestRate {
+            per_second: NonZeroU32::new(per_second).unwrap(),
+            burst: NonZeroU32::new(burst).unwrap(),
+        }
+    }
+
+    #[test]
+    fn an_address_gets_half_of_the_realm_rate_unless_a_limit_says_otherwise() {
+        let limited = |realm, per_address| TenantLimits {
+            realm_requests: realm,
+            realm_requests_per_address: per_address,
+            ..TenantLimits::default()
+        };
+        let realm = Some(Limit::At(rate(50, 101)));
+        assert_eq!(
+            limited(realm, None).realm_rate_per_address(),
+            Some(rate(25, 50))
+        );
+        assert_eq!(
+            limited(Some(Limit::At(rate(1, 1))), None).realm_rate_per_address(),
+            Some(rate(1, 1)),
+            "never less than one request"
+        );
+        assert_eq!(
+            limited(realm, Some(Limit::At(rate(5, 5)))).realm_rate_per_address(),
+            Some(rate(5, 5))
+        );
+        assert_eq!(
+            limited(realm, Some(Limit::Unlimited)).realm_rate_per_address(),
+            None
+        );
+        assert_eq!(limited(None, None).realm_rate_per_address(), None);
+        assert_eq!(
+            limited(Some(Limit::Unlimited), None).realm_rate_per_address(),
+            None
+        );
+        let own = limited(None, Some(Limit::Unlimited)).over(limited(realm, None));
+        assert_eq!(
+            own.realm_rate_per_address(),
+            None,
+            "the tenant's own limit wins"
+        );
+    }
 
     #[test]
     fn limits_are_written_as_themselves_or_unlimited() {

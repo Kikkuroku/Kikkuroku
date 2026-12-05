@@ -274,7 +274,9 @@ The analysis behind this entry found and fixed the following.
 
 - **Lockouts as denial of service.** Counting is per user; whoever knows a username can lock
   its account, permanently under a permanent policy. There is no throttling per address and no
-  detection of guessing spread over many users; the tenant's request limit is the only rate.
+  detection of guessing spread over many users; the tenant's request limit and the part of it
+  one address gets (`limits.realm_requests_per_address`, where a realm rate is set) are the
+  only rates.
 - **Reset e-mails.** Each new login can send one; the human check (off by default, no vendor
   built in) is the defence against flooding a user's mailbox.
 - **Links to new e-mail addresses.** Where a realm verifies addresses and enables

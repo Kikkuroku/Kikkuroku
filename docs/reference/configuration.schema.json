@@ -1115,6 +1115,45 @@
           ],
           "description": "Requests to its realms (protocol endpoints, logins, the account API) on each instance."
         },
+        "realm_requests_per_address": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "description": "A sustained rate of requests with a burst on top: up to `burst` at once, refilled at\n`per_second`.",
+                  "properties": {
+                    "burst": {
+                      "description": "Requests at once on top.",
+                      "format": "uint32",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "per_second": {
+                      "description": "Requests per second, sustained.",
+                      "format": "uint32",
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "per_second",
+                    "burst"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "const": "unlimited",
+                  "description": "No limit."
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Requests to its realms from one client address (the /64 network of an IPv6 address) on\neach instance; unset, half of `realm_requests`."
+        },
         "realms": {
           "anyOf": [
             {

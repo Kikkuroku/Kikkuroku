@@ -2,11 +2,13 @@
 //! every instance applies at once.
 
 use std::collections::BTreeSet;
+use std::net::SocketAddr;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
+use axum::extract::ConnectInfo;
 use axum::http::header::{
     ACCESS_CONTROL_REQUEST_METHOD, AUTHORIZATION, CONTENT_TYPE, ORIGIN, RETRY_AFTER,
 };
@@ -126,6 +128,7 @@ async fn a_tenant_s_new_limits_apply_at_once_on_every_instance() {
         first.as_ref(),
         TenantLimits {
             realm_requests: Some(rate(1, 2)),
+            realm_requests_per_address: Some(Limit::Unlimited),
             ..TenantLimits::default()
         },
     )
@@ -400,5 +403,100 @@ async fn authenticated_requests_count_against_the_tenant_whatever_their_answer()
     assert_eq!(
         asked(ADMIN_REALM.to_owned()).await,
         StatusCode::TOO_MANY_REQUESTS
+    );
+}
+
+const PORT: u16 = 50_000;
+
+/// `request` as sent from `address`.
+fn from(address: &str, mut request: Request<Body>) -> Request<Body> {
+    let peer = SocketAddr::new(address.parse().unwrap(), PORT);
+    request.extensions_mut().insert(ConnectInfo(peer));
+    request
+}
+
+/// What a flood is made of, and one request of it.
+type Flood = (&'static str, fn() -> Request<Body>);
+
+/// Requests one address floods a tenant's realm routes with, none of them authenticated.
+fn floods() -> [Flood; 3] {
+    [
+        ("discovery", || get(DISCOVERY, &[])),
+        ("a realm that does not exist", || {
+            get("/t/acme/realms/none/protocol/openid-connect/certs", &[])
+        }),
+        ("a method the path does not serve", || {
+            Request::delete(TOKEN).body(Body::empty()).unwrap()
+        }),
+    ]
+}
+
+#[tokio::test]
+async fn one_address_cannot_use_up_the_tenant_s_realm_rate() {
+    for (what, request) in floods() {
+        let cluster = Cluster::new(TenantLimits {
+            realm_requests: Some(rate(1, 4)),
+            ..TenantLimits::default()
+        })
+        .await;
+        let (_, router) = cluster.instance();
+        let mut answers = Vec::new();
+        for _ in 0..8 {
+            answers.push(send(&router, from("203.0.113.7", request())).await.status);
+        }
+        let refused = answers
+            .iter()
+            .filter(|status| **status == StatusCode::TOO_MANY_REQUESTS)
+            .count();
+        assert_eq!(
+            refused, 6,
+            "{what}: half of the tenant's burst each, {answers:?}"
+        );
+        for other in ["203.0.113.8", "2001:db8:1::1"] {
+            let served = send(&router, from(other, get(DISCOVERY, &[]))).await;
+            assert_eq!(served.status, StatusCode::OK, "{what}: {other}");
+        }
+        let neighbour = send(&router, from("2001:db8:1::2", get(DISCOVERY, &[]))).await;
+        assert_eq!(
+            neighbour.status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "{what}: the tenant's own rate still holds"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_address_s_own_limit_applies_instead_of_its_half() {
+    let cluster = Cluster::new(TenantLimits {
+        realm_requests: Some(rate(1, 4)),
+        realm_requests_per_address: Some(rate(1, 1)),
+        ..TenantLimits::default()
+    })
+    .await;
+    let (store, router) = cluster.instance();
+    let asked = |address: &'static str| {
+        let router = router.clone();
+        async move {
+            send(&router, from(address, get(DISCOVERY, &[])))
+                .await
+                .status
+        }
+    };
+    assert_eq!(asked("203.0.113.7").await, StatusCode::OK);
+    assert_eq!(asked("203.0.113.7").await, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(asked("203.0.113.8").await, StatusCode::OK);
+
+    limit_acme(
+        store.as_ref(),
+        TenantLimits {
+            realm_requests_per_address: Some(Limit::Unlimited),
+            ..TenantLimits::default()
+        },
+    )
+    .await;
+    assert_eq!(
+        asked("203.0.113.7").await,
+        StatusCode::OK,
+        "the tenant's own limit, applied at once"
     );
 }
