@@ -209,6 +209,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   (#782).
 - The login restart cookie carries only what the browser sent; logins from pushed
   authorization requests get none (#756).
+- The client assertion and DPoP proof of a request that failed after authenticating can no longer be replayed: their `jti` is kept when the request's transaction is rolled back, and the request answers 503 when it cannot be kept (#757).
 - Password policy and user profile patterns are compiled once per instance and kept in a bounded cache (1024 patterns, 128 MiB) instead of for every check (#729, #778).
 - User profile patterns are limited to 512 characters and 10 MiB compiled; larger ones are refused when the profile is saved (#778).
 - A page of `GET document/users` reads only the names user documents need, not the realm's whole configuration and module bytes (#793).

@@ -17,13 +17,14 @@ use axum::http::{HeaderMap, HeaderValue, Method};
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use kc_crypto::KeyRing;
-use kc_model::{Client, EventKind, Timestamp};
-use kc_oidc::client_auth::{AuthContext, ClientCredentials, authenticate_client};
-use kc_oidc::dpop::{DpopKey, ProofTarget, verify_proof};
+use kc_model::{Client, EventKind, TenantContext, Timestamp};
+use kc_oidc::client_auth::{AuthContext, ClientCredentials, authenticated};
+use kc_oidc::dpop::{DpopKey, ProofTarget, proven};
 use kc_oidc::endpoint::{EndpointContext, Presented};
 use kc_oidc::grant::GrantContext;
 use kc_oidc::vocabulary::{dpop, scheme, separator};
 use kc_oidc::{Issuer, OAuthResult, Params, Reason, allowed_origins};
+use kc_storage::TenantTransaction;
 
 use super::cors::{self, with_headers};
 use crate::client_certificates::ClientCertificates;
@@ -40,6 +41,7 @@ pub(crate) use self::introspection::{introspection, revocation};
 pub(crate) use self::provider_tokens::provider_tokens;
 pub(crate) use self::session_end::{broker_backchannel_logout, token_logout};
 pub(crate) use self::settle::settle;
+use self::settle::{Remembering, Used, settle_used};
 pub(crate) use self::token::token;
 pub(crate) use self::userinfo::user_info;
 
@@ -54,6 +56,8 @@ pub(super) struct Protocol {
     issuer: String,
     keys: std::sync::Arc<KeyRing>,
     pub(super) now: Timestamp,
+    /// What the request's client assertion and DPoP proof used up.
+    used: Used,
 }
 
 impl Protocol {
@@ -67,6 +71,7 @@ impl Protocol {
             issuer: state.issuer(&request.tenant, &request.realm),
             keys,
             now: Utc::now(),
+            used: Used::default(),
         })
     }
 
@@ -97,7 +102,7 @@ impl Protocol {
             method: Method::POST.as_str(),
             url: &url,
         };
-        verify_proof(
+        let (key, used) = proven(
             request.tx.as_ref(),
             request.realm.context(),
             proof,
@@ -105,8 +110,26 @@ impl Protocol {
             None,
             self.now,
         )
-        .await
-        .map(Some)
+        .await?;
+        self.used.note(used);
+        Ok(Some(key))
+    }
+
+    /// Settles the request's transaction `tx` with `result` ([`settle`]), keeping its client
+    /// assertion and DPoP proof used up when the transaction is rolled back.
+    pub(super) async fn settle<T>(
+        &self,
+        state: &AppState,
+        tenant: TenantContext,
+        tx: Box<dyn TenantTransaction>,
+        result: OAuthResult<T>,
+    ) -> Result<T, ApiError> {
+        let remembering = Remembering {
+            store: state.store(),
+            tenant,
+            now: self.now,
+        };
+        settle_used(tx, result, &self.used, remembering).await
     }
 
     /// The context of `client`'s request, with the DPoP key it proved.
@@ -161,7 +184,7 @@ impl Protocol {
         let token_endpoint = self.endpoint(oidc::TOKEN);
         let endpoint = self.endpoint(endpoint);
         let audiences = [self.issuer.as_str(), &token_endpoint, &endpoint];
-        authenticate_client(
+        let (client, used) = authenticated(
             &credentials,
             &AuthContext {
                 tx: request.tx.as_ref(),
@@ -177,7 +200,9 @@ impl Protocol {
                     .and_then(ClientCertificates::trust),
             },
         )
-        .await
+        .await?;
+        self.used.note(used);
+        Ok(client)
     }
 }
 

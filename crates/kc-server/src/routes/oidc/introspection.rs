@@ -8,7 +8,7 @@ use kc_model::EventKind;
 use kc_oidc::endpoint::{introspect, revoke};
 use kc_oidc::vocabulary::param;
 
-use super::{Protocol, counted, form, no_store, realm_labels, settle, with_cors};
+use super::{Protocol, counted, form, no_store, realm_labels, with_cors};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::oidc;
@@ -39,7 +39,9 @@ pub(crate) async fn introspection(
     counted(
         EventKind::IntrospectToken,
         realm,
-        settle(request.tx, result).await,
+        protocol
+            .settle(&state, request.tenant.context(), request.tx, result)
+            .await,
     )
     .map(|introspection| no_store(Json(introspection.into_json())))
 }
@@ -79,7 +81,9 @@ pub(crate) async fn revocation(
     let response = counted(
         EventKind::RevokeToken,
         realm,
-        settle(request.tx, result).await,
+        protocol
+            .settle(&state, request.tenant.context(), request.tx, result)
+            .await,
     )
     .map(|()| StatusCode::OK);
     Ok(with_cors(&headers, client.as_ref(), response))

@@ -364,8 +364,35 @@ async fn private_key_jwt_clients_authenticate_with_remote_keys() {
     )
     .await;
     assert_eq!(rejected.status, StatusCode::UNAUTHORIZED);
+
+    let used_in_vain = assertion(&key, "signer", token_endpoint, "assertion-3");
+    let asking = |scope: Option<&'static str>| {
+        let grant = [
+            (param::GRANT_TYPE, GrantType::ClientCredentials.as_str()),
+            (param::CLIENT_ASSERTION_TYPE, JWT_BEARER_ASSERTION),
+            (param::CLIENT_ASSERTION, used_in_vain.as_str()),
+        ];
+        let scoped: Vec<(&str, &str)> = grant
+            .into_iter()
+            .chain(scope.map(|scope| (param::SCOPE, scope)))
+            .collect();
+        form("/token", &scoped)
+    };
+    let failed = send(&app, asking(Some(NO_SUCH_SCOPE))).await;
+    assert_eq!(failed.status, StatusCode::BAD_REQUEST, "{}", failed.body);
+    let replayed = send(&app, asking(None)).await;
+    assert_eq!(
+        replayed.status,
+        StatusCode::UNAUTHORIZED,
+        "the assertion of a failed request is used up too"
+    );
+    assert_eq!(
+        replayed.body["error_description"],
+        "client assertion replayed"
+    );
 }
 
+const NO_SUCH_SCOPE: &str = "no-such-scope";
 const ORIGIN: &str = "http://localhost:8080";
 const POST: &str = "POST";
 const GET: &str = "GET";
@@ -399,6 +426,32 @@ fn proven(request: Request<Body>, proof: &str) -> Request<Body> {
         .headers_mut()
         .insert(dpop::HEADER, proof.parse().unwrap());
     request
+}
+
+#[tokio::test]
+async fn the_dpop_proof_of_a_failed_request_is_used_up_too() {
+    let app = server().await;
+    let stored = generate_key(
+        RealmKeyId::generate(),
+        TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
+        KeyAlgorithm::Es256,
+        Utc::now(),
+    )
+    .unwrap();
+    let key = SigningKey::load(&stored).unwrap();
+    let proof = dpop_proof(&key, POST, TOKEN_PATH, None);
+    let failing = authenticated(&[
+        (param::GRANT_TYPE, GrantType::ClientCredentials.as_str()),
+        (param::SCOPE, NO_SUCH_SCOPE),
+    ]);
+    let failed = send(&app, proven(form(TOKEN_PATH, &failing), &proof)).await;
+    assert_eq!(failed.status, StatusCode::BAD_REQUEST, "{}", failed.body);
+    assert_ne!(failed.body["error"], INVALID_DPOP_PROOF);
+
+    let grant = authenticated(&[(param::GRANT_TYPE, GrantType::ClientCredentials.as_str())]);
+    let replayed = send(&app, proven(form(TOKEN_PATH, &grant), &proof)).await;
+    assert_eq!(replayed.status, StatusCode::BAD_REQUEST);
+    assert_eq!(replayed.body["error"], INVALID_DPOP_PROOF);
 }
 
 #[tokio::test]

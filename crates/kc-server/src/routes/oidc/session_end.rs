@@ -13,7 +13,7 @@ use kc_oidc::logout::{LoggedOut, log_out_with_refresh_token};
 use kc_oidc::vocabulary::param;
 use kc_oidc::{OAuthError, Params, Reason};
 
-use super::{Protocol, cache, counted, form, no_store, realm_labels, settle, with_cors};
+use super::{Protocol, cache, counted, form, no_store, realm_labels, with_cors};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{oidc, param as path_param};
@@ -60,7 +60,10 @@ pub(crate) async fn token_logout(
     }
     .await;
     let realm = realm_labels(&state, &request);
-    let response = match counted(EventKind::Logout, realm, settle(request.tx, result).await) {
+    let settled = protocol
+        .settle(&state, request.tenant.context(), request.tx, result)
+        .await;
+    let response = match counted(EventKind::Logout, realm, settled) {
         Ok((logged_out, events)) => {
             logout::notify_clients(&state, &protocol.issuer(), &request.realm, &logged_out);
             futures::future::join_all(events.into_iter().map(Dispatch::send)).await;

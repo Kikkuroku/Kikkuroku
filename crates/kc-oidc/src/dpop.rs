@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use url::{Position, Url};
 
 use crate::error::{OAuthError, OAuthResult, Reason};
-use crate::single_use;
+use crate::single_use::{self, UsedUp};
 use crate::vocabulary::dpop::{
     CLAIMS, MALFORMED, METHOD, NO_KEY, PROOF_TYPE, REPLAYED, SIGNATURE, STALE, SYMMETRIC,
     TOKEN_HASH, URL, WRONG_TYPE,
@@ -62,6 +62,21 @@ pub async fn verify_proof(
     access_token: Option<&str>,
     now: Timestamp,
 ) -> OAuthResult<DpopKey> {
+    proven(tx, realm, raw, target, access_token, now)
+        .await
+        .map(|(key, _)| key)
+}
+
+/// [`verify_proof`], with what the proof used up: the caller keeps it used up when it rolls
+/// the request's transaction back.
+pub async fn proven(
+    tx: &dyn TenantTransaction,
+    realm: RealmContext,
+    raw: &str,
+    target: ProofTarget<'_>,
+    access_token: Option<&str>,
+    now: Timestamp,
+) -> OAuthResult<(DpopKey, UsedUp)> {
     let proof = checked(raw, target, access_token, now)?;
     let key = fingerprint([proof.htu.as_str(), proof.jti.as_str()].concat().as_bytes());
     let entry = SingleUseEntry::new(
@@ -72,8 +87,8 @@ pub async fn verify_proof(
             .saturating_add(PROOF_LIFETIME)
             .saturating_add(CLOCK_SKEW),
     );
-    if tx.single_use().put_if_absent(entry, now).await? {
-        Ok(proof.confirmation)
+    if tx.single_use().put_if_absent(entry.clone(), now).await? {
+        Ok((proof.confirmation, UsedUp::of(entry)))
     } else {
         Err(refused(REPLAYED))
     }
