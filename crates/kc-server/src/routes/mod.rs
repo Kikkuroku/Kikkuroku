@@ -17,6 +17,7 @@ pub(crate) mod oidc;
 pub(crate) mod registration;
 pub(crate) mod resources;
 pub(crate) mod saml;
+pub(crate) mod saml_message;
 pub(crate) mod tenant_host;
 
 use axum::extract::{FromRef, State};

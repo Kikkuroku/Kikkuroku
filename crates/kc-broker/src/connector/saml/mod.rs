@@ -134,9 +134,16 @@ impl IdentityProviderConnector for SamlConnector {
             .params
             .get(parameter::SAML_RESPONSE)
             .ok_or_else(|| BrokerError::invalid_response("the answer carries no SAML response"))?;
-        let received =
-            Received::from_post([(parameter::SAML_RESPONSE, message)], &Limits::default())
-                .map_err(BrokerError::invalid_response)?;
+        let posted = message.to_owned();
+        let received = tokio::task::spawn_blocking(move || {
+            Received::from_post(
+                [(parameter::SAML_RESPONSE, posted.as_str())],
+                &Limits::default(),
+            )
+        })
+        .await
+        .map_err(BrokerError::internal)?
+        .map_err(BrokerError::invalid_response)?;
         let certificates: Vec<Certificate> = config
             .certificates
             .iter()

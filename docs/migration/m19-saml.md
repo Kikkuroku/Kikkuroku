@@ -192,6 +192,7 @@ artifact binding are not supported.
 | Keycloak (`SAMLRequestParser`, `SamlProtocolUtils.verifyRedirectSignature`) | Kikkuroku |
 |----------|-------------|
 | Redirect messages inflated to at most 128 KiB (`DeflateUtil`) | inflated to at most the parse limit the caller passes (`Limits::max_bytes`), then parsed strictly |
+| messages parsed on the request thread | decoded, inflated and parsed on the blocking pool (`routes::saml_message::received` for both endpoints, the broker connector for the posted response), as up to 1 MiB of XML is CPU work; signature verification and decryption of a provider's response still run on the async worker |
 | `SigAlg` any of Keycloak's signature algorithms, SHA-1 and DSA included | one of the `SignatureMethod`s (RSA, RSA-PSS, ECDSA with SHA-2, Ed25519); others are `Unsupported` |
 | POST signatures checked against the document | the enveloped signature of the document element, by `verify_enveloped` (signature-wrapping defences) |
 
