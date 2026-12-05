@@ -212,6 +212,8 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - Password policy and user profile patterns are compiled once per instance and kept in a bounded cache (1024 patterns, 128 MiB) instead of for every check (#729, #778).
 - User profile patterns are limited to 512 characters and 10 MiB compiled; larger ones are refused when the profile is saved (#778).
 - A page of `GET document/users` reads only the names user documents need, not the realm's whole configuration and module bytes (#793).
+- Removing a credential through the account API needs the higher of the levels the realm's browser flow and the client's own flow check it at, so a client with a weaker flow no longer lowers the bar (#742, partial).
+- Dependencies with security advisories are updated: `url` 2.5.9 (a nested `blob:` URL could overflow the stack in `Url::origin()` and end the process), `wasmtime` 50.0.4 (RUSTSEC-2026-0633, -0634, -0635), `cookie` 0.18.3 (RUSTSEC-2026-0594, not reachable here: the server never forks and uses no private cookies); the yanked `pin-project-lite` 0.2.17 is replaced.
 
 ## 0.1.0 - 2026-11-16
 
