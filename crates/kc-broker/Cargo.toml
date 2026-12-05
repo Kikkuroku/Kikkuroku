@@ -20,6 +20,7 @@ futures.workspace = true
 http-body-util = { workspace = true, optional = true }
 kc-authn.workspace = true
 kc-core.workspace = true
+tracing.workspace = true
 kc-crypto.workspace = true
 kc-model.workspace = true
 kc-oidc.workspace = true

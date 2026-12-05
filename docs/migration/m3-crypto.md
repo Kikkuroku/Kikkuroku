@@ -148,8 +148,10 @@ for the rate limits (M21), not for this queue.
 
 ## Password rehashing
 
-After a successful password login, a hash made with other Argon2 parameters than the current
-ones is replaced in the same transaction (Keycloak: `PasswordHashProvider.policyCheck` on login).
+After a successful password login, a hash that is weaker than the current parameters make one
+(another algorithm or Argon2 version, less memory or fewer iterations) is replaced in the same
+transaction (Keycloak: `PasswordHashProvider.policyCheck` on login, which replaces any hash
+whose parameters differ). An imported Argon2id hash that costs at least as much stays as it is.
 When two logins race, the first update wins; the other one's write conflict (a stale version or
 a serialization failure) is ignored and its login goes on.
 
@@ -162,7 +164,7 @@ algorithm): Argon2 with any parameters, and PBKDF2-HMAC-SHA-256/512 as Keycloak 
 `additionalParameters`, base64 `salt` and `value`) into a PHC string for imports:
 `$pbkdf2-sha512$i=27500$…$…`, or `$argon2id$v=19$m=7168,t=5,p=1$…$…` from Keycloak's `argon2`
 (`type`, `version`, `memory`, `parallelism`). The result must pass `HashVerifiers::accepts`;
-the first successful login rehashes anything but current Argon2id parameters. Keycloak's plain
+the first successful login rehashes anything weaker than the current Argon2id parameters. Keycloak's plain
 `pbkdf2` (HMAC-SHA-1) is not supported.
 Hashes with more than 10 000 000 iterations are refused, so an imported hash cannot stall logins.
 
