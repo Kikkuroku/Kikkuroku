@@ -1,20 +1,18 @@
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use chrono::{TimeDelta, Utc};
 use futures::future::BoxFuture;
-use futures::{FutureExt, StreamExt, TryStreamExt, stream};
+use futures::{FutureExt, StreamExt};
 use kc_cache::{CachedStore, Coherence};
-use kc_core::counted_since;
-use kc_model::{InstanceId, JobName, Realm, SaturatingTime, Tenant, Timestamp};
-use kc_storage::{Page, StorageResult, Store, TenantTransaction};
+use kc_model::{InstanceId, JobName};
+use kc_storage::{StorageResult, Store};
 use tokio::task::JoinHandle;
 use tokio_stream::wrappers::IntervalStream;
 use tokio_util::sync::CancellationToken;
 
-use crate::telemetry::{self, Metrics};
+use crate::telemetry::Metrics;
 use crate::theme::{self, ThemeCell};
 
 mod claims;
@@ -22,11 +20,13 @@ mod event_outbox;
 mod federation_sync;
 mod lease;
 mod outbox;
+mod purge;
 
 pub use self::event_outbox::{DeliveryRound, EventOutboxJob};
 pub use self::federation_sync::{FederationSyncJob, FederationSyncRound};
 pub use self::lease::Leased;
 pub use self::outbox::{OutboxJob, OutboxRound, OutboxWaker};
+pub use self::purge::{PurgeRound, purge_all};
 
 /// Names of the jobs one instance runs at a time.
 pub mod job {
@@ -67,7 +67,7 @@ pub async fn at_startup<T>(
 /// Periodically removes expired sessions, authentication sessions, single-use entries,
 /// revocations, initial access tokens and events past their realm's retention, in every
 /// tenant, until `shutdown` is cancelled. One instance purges at a time, `holder` while it
-/// holds the purge's lease.
+/// holds the purge's lease, which it renews while a round runs.
 pub fn spawn_purge(
     store: Arc<dyn Store>,
     holder: InstanceId,
@@ -82,7 +82,7 @@ pub fn spawn_purge(
     )
     .spawn(every, shutdown, move || {
         let store = Arc::clone(&store);
-        async move { purge_round(store.as_ref()).await }
+        async move { purge::purge_round(store.as_ref()).await }
     })
 }
 
@@ -174,99 +174,4 @@ where
             .take_until(shutdown.cancelled_owned())
             .for_each(move |_| run()),
     )
-}
-
-async fn purge_round(store: &dyn Store) {
-    let started = Instant::now();
-    match purge_all(store).await {
-        Ok(removed) => telemetry::purge_succeeded(removed, started.elapsed()),
-        Err(err) => {
-            telemetry::purge_failed(started.elapsed());
-            tracing::warn!(error = %err, "purge failed");
-        }
-    }
-}
-
-/// One purge round over all tenants; returns how many entries were removed.
-pub async fn purge_all(store: &dyn Store) -> StorageResult<u64> {
-    let sys = store.begin_system().await?;
-    let tenants = sys.tenants().list(Page::ALL).await?;
-    sys.rollback().await?;
-    stream::iter(tenants)
-        .then(|tenant| async move { purge_tenant(store, &tenant).await })
-        .try_fold(0_u64, |total, removed| async move {
-            Ok(total.saturating_add(removed))
-        })
-        .await
-}
-
-async fn purge_tenant(store: &dyn Store, tenant: &Tenant) -> StorageResult<u64> {
-    let now = Utc::now();
-    let tx = store.begin(tenant.context()).await?;
-    let expired = [
-        tx.revoked_tokens().purge(now).await?,
-        tx.client_initial_access().purge(now).await?,
-        tx.user_sessions().purge(now).await?,
-        tx.single_use().purge(now).await?,
-        tx.authentication_sessions().purge(now).await?,
-        tx.organization_invitations().purge(now).await?,
-    ]
-    .into_iter()
-    .fold(0_u64, u64::saturating_add);
-    let realms = tx.realms().list().await?;
-    let scoped = tx.as_ref();
-    let of_realms = stream::iter(realms)
-        .then(|realm| async move { purge_realm(scoped, &realm, now).await })
-        .try_fold(0_u64, |total, removed| async move {
-            Ok(total.saturating_add(removed))
-        })
-        .await?;
-    tx.commit().await?;
-    let removed = expired.saturating_add(of_realms);
-    if removed > 0 {
-        tracing::debug!(tenant = %tenant.name, removed, "purged expired entries");
-    }
-    Ok(removed)
-}
-
-/// Removes the realm's events older than its retention, and the lockout records its brute-force
-/// protection no longer counts.
-async fn purge_realm(
-    tx: &dyn TenantTransaction,
-    realm: &Realm,
-    now: Timestamp,
-) -> StorageResult<u64> {
-    let events = purge_events(tx, realm, now).await?;
-    let failures = match counted_since(&realm.brute_force, now) {
-        Some(before) => {
-            tx.login_failures()
-                .purge(realm.context(), before, now)
-                .await?
-        }
-        None => 0,
-    };
-    Ok(events.saturating_add(failures))
-}
-
-/// Removes events older than the realm's retention.
-async fn purge_events(
-    tx: &dyn TenantTransaction,
-    realm: &Realm,
-    now: Timestamp,
-) -> StorageResult<u64> {
-    let cutoff = |retention: Option<Duration>| {
-        retention
-            .and_then(|retention| TimeDelta::from_std(retention).ok())
-            .map(|retention| now.saturating_sub(retention))
-    };
-    let settings = &realm.events;
-    let login = match cutoff(settings.login_events.as_ref().and_then(|s| s.expiration)) {
-        Some(before) => tx.events().purge_login(realm.context(), before).await?,
-        None => 0,
-    };
-    let admin = match cutoff(settings.admin_events.as_ref().and_then(|s| s.expiration)) {
-        Some(before) => tx.events().purge_admin(realm.context(), before).await?,
-        None => 0,
-    };
-    Ok(login.saturating_add(admin))
 }

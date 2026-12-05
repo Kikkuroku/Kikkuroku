@@ -55,9 +55,20 @@ A job lease (`JobLease`, `SystemTransaction::job_leases`) names its holder, a ra
 three rounds and runs; the other instances find it held and skip the round. An instance that
 shuts down releases the lease after its round in progress, so another takes over at its next
 round; one that stops without releasing it is replaced once the lease expired, after at most
-three rounds. A round longer than three rounds may overlap with the next holder's; purging is
-idempotent. Instance clocks are compared through the leases, so they are expected to be in
-sync (NTP), within far less than a round.
+three rounds. While a round runs the holder renews the lease every interval, so a round longer
+than three rounds still runs on one instance. Leases are taken and renewed at the storage's
+time (`SystemTransaction::clock`), not the instance's, so instances whose clocks differ agree
+on when one expired.
+
+A purge round goes through the tenants one after another and, per tenant, removes each kind of
+expired entry (revocations, initial access tokens, sessions, single-use entries, authentication
+sessions, invitations, and per realm old events and lockout records) in a transaction of its
+own. A kind or a tenant that fails, for instance because a statement ran into the statement
+timeout, is logged and counted, and the round goes on: it keeps neither the tenant's other kinds
+nor the tenants after it from being purged. The round then counts as failed
+(`kc_purge_runs_total{outcome="failure"}`), with what it removed still counted. Each kind is
+still removed by one statement, without a batch size: a backlog one statement cannot remove
+within the statement timeout stays until an operator removes it or raises the timeout.
 
 The bootstrap (system tenant, `master` realm, initial administrator) and the startup import run
 before an instance serves, and `kc-server import` bootstraps too. Instances starting together,

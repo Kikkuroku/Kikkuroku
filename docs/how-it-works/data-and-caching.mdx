@@ -187,7 +187,7 @@ flowchart TB
 
 | Job | Who runs it | If that instance dies |
 |---|---|---|
-| Purge | Whoever holds the `purge` lease, renewed every round | Another instance takes over when the lease runs out (15 minutes with the defaults). |
+| Purge | Whoever holds the `purge` lease, renewed every round and while a round runs | Another instance takes over when the lease runs out (15 minutes with the defaults). A tenant whose purge fails is skipped until the next round; the others are purged. |
 | Bootstrap and import | Whoever holds the `startup` lease | The lease runs out after 15 s; the next starting instance takes it. |
 | E-mails and events | Every instance, each taking a different batch | What it took is due again after the backoff (1 minute, doubling up to 1 hour, 8 attempts). Delivery is at least once. |
 | LDAP synchronization | The instance that claimed the provider’s period, one synchronization per tenant at a time | Tried again in the next period; cut short after 30 minutes (`federation_sync_max_run_secs`). |
