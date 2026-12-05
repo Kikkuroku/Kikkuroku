@@ -21,9 +21,10 @@ use kc_model::{ProvidedSecret, Secret};
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{
     AdminClientConfig, BootstrapConfig, CacheConfig, EncryptionConfig, KeyConfig, KeyId, KeySource,
-    Migrations, PoolConfig, StorageConfig,
+    Migrations, PoolConfig, PrivilegedRole, StorageConfig,
 };
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_storage};
+use kc_storage_postgres::IsolationBypassed;
 use serde_json::Value;
 use testcontainers_modules::postgres::Postgres;
 use testcontainers_modules::testcontainers::runners::AsyncRunner;
@@ -108,6 +109,7 @@ async fn server(
                 ..PoolConfig::default()
             },
             migrations: Migrations::Apply,
+            privileged_role: PrivilegedRole::Warn,
         },
         bootstrap: BootstrapConfig {
             admin_client: Some(AdminClientConfig {
@@ -215,4 +217,37 @@ async fn a_frozen_or_stopped_database_is_unavailable_within_the_acquire_timeout(
 #[tokio::test]
 async fn a_cache_that_still_trusts_itself_does_not_turn_the_outage_into_a_conflict() {
     outage(Some(CacheConfig::default())).await;
+}
+
+#[tokio::test]
+async fn a_database_role_that_bypasses_row_level_security_is_refused_at_startup() {
+    let database = Postgres::default()
+        .with_tag(POSTGRES_TAG)
+        .with_label(LABEL, LABEL_VALUE)
+        .start()
+        .await
+        .unwrap();
+    let host = database.get_host().await.unwrap();
+    let port = database.get_host_port_ipv4(5432).await.unwrap();
+    let as_superuser = |privileged_role| StorageConfig::Postgres {
+        url: Secret::new(format!(
+            "postgres://postgres:postgres@{host}:{port}/postgres"
+        )),
+        encryption: None,
+        pool: PoolConfig::default(),
+        migrations: Migrations::Apply,
+        privileged_role,
+    };
+
+    let refused = open_storage(&as_superuser(PrivilegedRole::Refuse), None)
+        .await
+        .unwrap_err();
+    assert!(
+        std::error::Error::source(&refused)
+            .is_some_and(<dyn std::error::Error>::is::<IsolationBypassed>),
+        "unexpected error: {refused}"
+    );
+    open_storage(&as_superuser(PrivilegedRole::Warn), None)
+        .await
+        .expect("the setting lets a privileged role serve");
 }

@@ -10,13 +10,13 @@ use kc_storage::{Rekeying, StorageError, StorageResult, Store};
 #[cfg(feature = "memory")]
 use kc_storage_memory::MemoryStore;
 #[cfg(feature = "postgres")]
-use kc_storage_postgres::{PgInvalidationBus, PgStore, SchemaMismatch};
+use kc_storage_postgres::{IsolationBypassed, PgInvalidationBus, PgStore, SchemaMismatch};
 
 #[cfg(any(feature = "memory", feature = "postgres"))]
 use crate::config::CacheInvalidation;
-#[cfg(feature = "postgres")]
-use crate::config::Migrations;
 use crate::config::{CacheConfig, PoolConfig, StorageConfig};
+#[cfg(feature = "postgres")]
+use crate::config::{Migrations, PrivilegedRole};
 use crate::jobs::FollowsInvalidations;
 #[cfg(feature = "postgres")]
 use crate::key_encryption;
@@ -87,10 +87,11 @@ pub async fn open_storage(
             encryption,
             pool,
             migrations,
+            privileged_role,
         } => {
-            let store = connected(url, pool, *migrations)
-                .await?
-                .with_observer(Arc::new(StorageMetrics));
+            let store = connected(url, pool, *migrations).await?;
+            isolated(&store, *privileged_role).await?;
+            let store = store.with_observer(Arc::new(StorageMetrics));
             let store = if let Some(encryption) = encryption {
                 store.with_encryption(key_encryption::key_encryption_keys(encryption).await?)
             } else {
@@ -135,6 +136,28 @@ pub(crate) async fn migrate_database(
 #[cfg(not(feature = "postgres"))]
 pub(crate) async fn migrate_database(_: &kc_model::Secret, _: &PoolConfig) -> StorageResult<()> {
     Err(StorageError::backend(PostgresDisabled))
+}
+
+/// Fails when the role `store` connects as bypasses row-level security, unless
+/// `privileged_role` lets such a role serve with a warning.
+#[cfg(feature = "postgres")]
+async fn isolated(store: &PgStore, privileged_role: PrivilegedRole) -> StorageResult<()> {
+    match store.verify_isolation().await {
+        Err(err) if privileged_role == PrivilegedRole::Warn && bypassed(&err) => {
+            tracing::warn!(
+                "the database role bypasses row-level security (superuser or BYPASSRLS): the \
+                 database does not keep tenants apart; storage.privileged_role = \"warn\" is \
+                 meant for development"
+            );
+            Ok(())
+        }
+        verified => verified,
+    }
+}
+
+#[cfg(feature = "postgres")]
+fn bypassed(err: &StorageError) -> bool {
+    std::error::Error::source(err).is_some_and(<dyn std::error::Error>::is::<IsolationBypassed>)
 }
 
 /// The store at `url`, connected, its schema migrated or verified as `migrations` says, trying

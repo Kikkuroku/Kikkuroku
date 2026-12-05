@@ -2549,6 +2549,22 @@
               },
               "type": "object"
             },
+            "privileged_role": {
+              "default": "refuse",
+              "description": "What startup does when the database role bypasses row-level security.",
+              "oneOf": [
+                {
+                  "const": "refuse",
+                  "description": "Refuses to start.",
+                  "type": "string"
+                },
+                {
+                  "const": "warn",
+                  "description": "Starts with a warning. For development only: never set it where tenants share a\ndatabase.",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "description": "The connection URL, e.g.\n`postgres://kikkuroku@db.example.com/kikkuroku?sslmode=verify-full`.",
               "type": "string",

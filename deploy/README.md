@@ -69,6 +69,10 @@ CREATE ROLE kikkuroku LOGIN PASSWORD '...';
 CREATE DATABASE kikkuroku OWNER kikkuroku;
 ```
 
+PostgreSQL applies no row-level security to a superuser or a `BYPASSRLS` role, so the server
+refuses to start as one. `storage.privileged_role = "warn"` lets it start with a warning; that
+is for development only, never for a database tenants share.
+
 Each instance opens up to `storage.pool.max_connections` (40) connections plus one to listen for
 cache invalidations: keep replicas × (`max_connections` + 1) below the database's
 `max_connections` (the Helm chart sizes the pool from `database.maxConnections`). Behind

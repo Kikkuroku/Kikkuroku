@@ -21,7 +21,12 @@ Replaces Keycloak's JPA/Hibernate storage and Liquibase changelogs. Schema and i
 Operational notes:
 
 - PostgreSQL 15+ (`ON DELETE SET NULL (column)`, `NULLS NOT DISTINCT`).
-- The application role must not be superuser or `BYPASSRLS`. It owns the schema, or, for least
+- The application role must not be superuser or `BYPASSRLS`: PostgreSQL applies no policy to
+  such a role, silently. Startup checks it once the schema is there
+  (`PgStore::verify_isolation`: `row_security_active` on a tenant table) and refuses to serve
+  (`IsolationBypassed`); `storage.privileged_role = "warn"` starts anyway with a warning, for
+  development only. `kc-server migrate` is not checked: the migrating role serves no requests.
+  The role owns the schema, or, for least
   privilege, only reads and writes rows while another role owns and migrates the schema; the
   Helm chart's migrate job then connects as that role (`migrations.databaseUrlKey`). Grants:
   [`crates/kc-storage-postgres/README.md`](../../crates/kc-storage-postgres/README.md).

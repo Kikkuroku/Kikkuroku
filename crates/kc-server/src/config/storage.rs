@@ -31,7 +31,24 @@ pub enum StorageConfig {
         /// What startup does with the database schema.
         #[serde(default)]
         migrations: Migrations,
+        /// What startup does when the database role bypasses row-level security.
+        #[serde(default)]
+        privileged_role: PrivilegedRole,
     },
+}
+
+/// What startup does when the database role is a superuser or has `BYPASSRLS`. PostgreSQL
+/// applies no row-level security to such a role, so the database no longer keeps tenants
+/// apart and only the queries' own conditions do.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PrivilegedRole {
+    /// Refuses to start.
+    #[default]
+    Refuse,
+    /// Starts with a warning. For development only: never set it where tenants share a
+    /// database.
+    Warn,
 }
 
 /// What startup does with the database schema.
@@ -186,6 +203,7 @@ mod tests {
             encryption: None,
             pool: PoolConfig::default(),
             migrations: Migrations::default(),
+            privileged_role: PrivilegedRole::default(),
         };
         assert_eq!(postgres.invalidation(), CacheInvalidation::Postgres);
     }

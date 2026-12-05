@@ -4,7 +4,9 @@ title: "Data protection"
 
 What the server stores, sends and logs, how sensitive each kind of data is, and what protects it
 (OWASP ASVS 14.1.1, 14.1.2, 14.2.4). Every stored row belongs to one tenant: row-level security
-keeps tenants apart, and deleting a tenant deletes its rows and its data keys.
+keeps tenants apart, and deleting a tenant deletes its rows and its data keys. The server
+refuses to start as a database role that bypasses row-level security (a superuser or
+`BYPASSRLS`), unless `storage.privileged_role = "warn"` is set for development.
 
 ## Levels
 

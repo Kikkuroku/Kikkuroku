@@ -69,7 +69,9 @@ pub use self::public_url::PublicUrl;
 #[cfg(feature = "wasm")]
 pub(crate) use self::reference::resolve as resolve_reference;
 pub use self::schema::schema;
-pub use self::storage::{CacheConfig, CacheInvalidation, Migrations, PoolConfig, StorageConfig};
+pub use self::storage::{
+    CacheConfig, CacheInvalidation, Migrations, PoolConfig, PrivilegedRole, StorageConfig,
+};
 pub use self::telemetry::{LogConfig, LogFormat, SampleRatio, TelemetryConfig};
 pub use self::theme::ThemeConfig;
 pub use self::webhook::{WebhookConfig, WebhookDeliveryConfig, WebhookSecret};
