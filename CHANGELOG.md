@@ -209,6 +209,8 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   (#782).
 - The login restart cookie carries only what the browser sent; logins from pushed
   authorization requests get none (#756).
+- One client address gets a part of a tenant's realm request rate (`limits.realm_requests_per_address`, half by default), so one client cannot lock a tenant out (#747).
+- Listeners close connections that stall in a request's head or body and cap open connections (`connections.*`) (#801).
 
 ## 0.1.0 - 2026-11-16
 
