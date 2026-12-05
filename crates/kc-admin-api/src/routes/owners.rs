@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use super::client_scopes::ScopePath;
 use super::clients::{ClientPath, is_built_in};
 use super::realm_route;
-use crate::admin_scope::admin_api_scope;
+use crate::admin_scope::{admin_api_scope, reaches_admin_api};
 use crate::error::AdminError;
 use crate::request::{
     AdminRequest, ManageClients, ManageRealm, Permission, ViewClients, ViewRealm,
@@ -71,7 +71,7 @@ impl MapperOwner for Client {
     }
 
     fn for_realm_admins(&self) -> bool {
-        is_built_in(self)
+        is_built_in(self) || reaches_admin_api(self)
     }
 
     async fn load(

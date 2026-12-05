@@ -1,6 +1,6 @@
 use std::net::IpAddr;
 
-use kc_model::{Client, ClientAuthentication, JwksSource, WebOrigins};
+use kc_model::{Client, WebOrigins};
 use url::{Host, Url};
 
 use crate::vocabulary::client_policy as refusal;
@@ -43,16 +43,10 @@ impl PolicyExecutor for SecureUris {
     }
 }
 
-/// Every URI `client` names: its pages, redirect and logout URIs, web origins, key and
-/// notification endpoints.
+/// Every URI `client` names: the URLs it names and its web origins.
 fn client_uris(client: &Client) -> Vec<Url> {
-    let keys = match &client.authentication {
-        ClientAuthentication::PrivateKeyJwt(JwksSource::Url(url))
-        | ClientAuthentication::SelfSignedTlsClientAuth(JwksSource::Url(url)) => Some(url),
-        _ => None,
-    };
-    let settings = client.oidc();
-    let origins = settings
+    let origins = client
+        .oidc()
         .into_iter()
         .flat_map(|settings| match &settings.web_origins {
             WebOrigins::Listed(origins) => origins
@@ -61,26 +55,7 @@ fn client_uris(client: &Client) -> Vec<Url> {
                 .collect(),
             WebOrigins::FromRedirectUris => Vec::new(),
         });
-    [client.root_url.as_ref(), client.home_url.as_ref(), keys]
-        .into_iter()
-        .flatten()
-        .chain(settings.into_iter().flat_map(|settings| {
-            settings
-                .redirect_uris
-                .iter()
-                .chain(&settings.post_logout_redirect_uris)
-                .chain(&settings.frontchannel_logout_url)
-                .chain(
-                    settings
-                        .backchannel_logout
-                        .as_ref()
-                        .map(|logout| &logout.url),
-                )
-                .chain(&settings.ciba.notification_endpoint)
-        }))
-        .cloned()
-        .chain(origins)
-        .collect()
+    client.named_urls().cloned().chain(origins).collect()
 }
 
 pub(super) struct SecureLogout(pub(super) bool);

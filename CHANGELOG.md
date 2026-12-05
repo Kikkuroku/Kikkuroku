@@ -171,6 +171,19 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - A forwarded `https` scheme counts only when the proxy's own `Forwarded` hop names it; the TLS requirement fails closed on storage errors (#802).
 - W3C trace context is continued only from trusted proxies (#803).
 - Tenants with their own domain no longer share `__Host-` cookies when reached by path on the server's host.
+- Client JWK Sets: one `jwks_uri` is fetched by one request at a time and failed fetches are remembered for `min_refresh_interval_secs`, so anonymous token and authorization requests can no longer make the server send one outbound request each or hold database connections for the fetch timeout (#714, #764).
+- Dynamic client registration: the trusted-hosts policy also checks a client's `jwks_uri` and CIBA notification endpoint (#768); the `secure_client_uris` executor also checks the URL of a client's encryption keys (#771).
+- Request objects: nothing is decrypted for clients without request object keys, and a JWE without `kid` is tried against at most two realm keys (#800).
+- A username can no longer be another user's e-mail address, nor an e-mail address another
+  user's username, in realms with unique e-mails (#724).
+- Only realm admins change or delete a client the `admin-api` scope is bound to, its secret,
+  mappers and scope mappings (#735).
+- A forced profile sync whose new e-mail address belongs to another account keeps the old
+  address instead of failing the brokered login (#783).
+- Rehash on login no longer replaces password hashes stronger than the current parameters
+  (#782).
+- The login restart cookie carries only what the browser sent; logins from pushed
+  authorization requests get none (#756).
 
 ## 0.1.0 - 2026-11-16
 
