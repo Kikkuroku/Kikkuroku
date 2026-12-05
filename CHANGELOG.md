@@ -209,6 +209,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   (#782).
 - The login restart cookie carries only what the browser sent; logins from pushed
   authorization requests get none (#756).
+- Removing a credential through the account API needs the higher of the levels the realm's browser flow and the client's own flow check it at, so a client with a weaker flow no longer lowers the bar (#742, partial).
 
 ## 0.1.0 - 2026-11-16
 
