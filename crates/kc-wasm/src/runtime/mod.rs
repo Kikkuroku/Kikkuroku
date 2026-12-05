@@ -116,7 +116,7 @@ impl Runtime {
         &self.shared.client
     }
 
-    /// A store for one call: its memory limited, and interrupted once it ran for the CPU
+    /// A store for one call: its memory limited in all, and interrupted once it ran for the CPU
     /// budget, yielding to tokio at every tick until then.
     pub(crate) fn store(&self, host: HostState) -> Store<HostState> {
         let mut store = Store::new(&self.shared.engine, host);

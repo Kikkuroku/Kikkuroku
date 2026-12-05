@@ -17,7 +17,8 @@ const TABLES_PER_COMPONENT: u32 = 16;
 
 /// The engine's configuration: a pool of instance slots sized by `limits`, epoch interruption,
 /// and the garbage-collected heaps that languages compiled to Wasm GC (Scala, Kotlin, Dart)
-/// allocate in, one per call slot and bounded like linear memory.
+/// allocate in, one per call slot. The pool bounds each memory and heap by the memory limit;
+/// what a call holds in all of them together is bounded by its store.
 pub(super) fn config(limits: Limits) -> Config {
     let mut pool = PoolingAllocationConfig::default();
     pool.total_component_instances(limits.concurrency)

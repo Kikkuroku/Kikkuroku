@@ -310,7 +310,12 @@ Keycloak has no counterpart.
 The engine also runs components compiled to Wasm GC, as scala-wasm compiles Scala: the GC,
 typed function references and exception handling proposals are on, with wasmtime's copying
 collector. Each slot has one garbage-collected heap (`total_gc_heaps` is the concurrency), which
-the pooling allocator sizes like linear memory, so `memory_mib` bounds it too. The copying
+the pooling allocator sizes like linear memory, so `memory_mib` bounds it too. `memory_mib` is
+what one call holds in all: a component may have up to four linear memories besides the heap,
+and the call's store counts every growth of any of them against the one limit (wasmtime's own
+`StoreLimits` bounds each memory separately, which would allow four times the limit). Tables
+stay outside it, bounded by the pool (16 per component, 20,000 elements each), and a call
+holds at most 1,024 host resources (WASI streams and pollables) at once. The copying
 collector keeps two halves, so live objects get about half of it; a call keeping more alive traps
 with "GC heap out of memory", and the next call runs (tested with
 `sdk/scala/fixtures/gc-hog`). Keycloak has no counterpart.
@@ -321,7 +326,7 @@ with "GC heap out of memory", and the next call runs (tested with
 | CPU per call: IdP mappers, event sinks, routes | 100 ms | 1 s |
 | Wall time per call, including outbound HTTP | 5 s | 30 s |
 | Wait for a free slot, within the wall time | 250 ms (`components.realms.queue_millis`) | the wall time |
-| Memory per instance | 16 MiB | 64 MiB |
+| Memory per call, all its memories and its garbage-collected heap together | 16 MiB | 64 MiB |
 | Size of a component | 8 MiB | 64 MiB |
 | Concurrent calls | 8 per instance | 16 per instance |
 | Components per tenant | unlimited (`limits.extensions`) | - |

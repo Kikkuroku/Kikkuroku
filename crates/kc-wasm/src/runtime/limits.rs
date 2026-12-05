@@ -14,8 +14,8 @@ pub struct Limits {
     /// Time the call waits for a free slot at most, within its wall time: callers hold what
     /// they came with (a database transaction) while they wait.
     pub queue: Duration,
-    /// Linear memory of each instance, in bytes; `concurrency` times this is what calls may
-    /// hold at once.
+    /// Memory of a call, in bytes: its linear memories and its garbage-collected heap together;
+    /// `concurrency` times this is what calls may hold at once.
     pub memory: usize,
     /// Calls running at once; more wait for a free slot.
     pub concurrency: u32,
