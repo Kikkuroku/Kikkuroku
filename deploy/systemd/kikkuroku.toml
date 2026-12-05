@@ -7,6 +7,12 @@ public_url = "https://id.example.com"
 # The load balancers; what they forward about clients is believed from them only.
 trusted = ["192.0.2.10/32", "192.0.2.11/32"]
 
+[management]
+# Health and metrics, for the load balancers' checks and the scraper: this VM's private
+# address, never a public one (loopback when left out). Keep the port to those hosts with
+# the firewall, and give `metrics_token` so that `/metrics` asks for it.
+bind = "192.0.2.20:9000"
+
 [shutdown]
 # Requests are still served while the load balancer's health checks take the instance out.
 delay_secs = 10

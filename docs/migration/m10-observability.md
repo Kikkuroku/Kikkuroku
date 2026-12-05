@@ -7,7 +7,7 @@ sidebar:
 
 | Keycloak | Kikkuroku |
 |----------|-------------|
-| Management interface, `http-management-port` (default `9000`), `http-management-host` | `[management] bind` (default `0.0.0.0:9000`); always on |
+| Management interface, `http-management-port` (default `9000`), `http-management-host` | `[management] bind` (default `127.0.0.1:9000`: health and metrics are for the host itself until the operator names an address; the container image and the Helm chart set `0.0.0.0:9000`, where the container's network is the boundary); always on. Startup warns while the listener is reachable from other hosts and `management.metrics_token` is unset |
 | `metrics-enabled`, `health-enabled` (both off by default) | always served on the management listener; no switches |
 | `http-management-health-enabled=false` (health on the main port) | `management.health_on_public_port = true` (default `false`) |
 | `legacy-observability-interface` | not ported (deprecated) |
@@ -30,6 +30,14 @@ sidebar:
   the public listener serves neither unless `health_on_public_port` is set
   (`/metrics` never). Neither listener has its own TLS: put the management port on a private
   network (Keycloak can inherit the main interface's HTTPS settings).
+  The listener's default address is loopback, so a server started without a `[management]`
+  section exposes neither metrics nor health reasons to its network (Keycloak's management
+  interface listens on every address). Whoever needs it from another host sets
+  `management.bind`; the container image does (`KC_MANAGEMENT__BIND=0.0.0.0:9000`), as does
+  the Helm chart. Startup logs a warning while the listener is beyond loopback and
+  `management.metrics_token` is unset. The chart refuses `secret.metricsToken` together with
+  `secret.existingSecret`, a combination that used to leave `/metrics` open without a word:
+  the token belongs into the existing secret, its key into `metrics.tokenKey`.
 - Both listeners share one `CancellationToken`; either listener stopping on its own cancels
   it, and the purge, outbox and metrics upkeep jobs end with it.
 - SIGINT/SIGTERM starts the shutdown: readiness fails at once (`serving` down) while both
@@ -148,10 +156,18 @@ repository operation and commit to a `kc_storage::StorageObserver`; the server's
   session and token attributes are still missing here.
 - Logs keep going through the non-blocking writer (plain or JSON); a `DEBUG` event
   `request finished` carries the span fields.
-- No value starts a line of its own: JSON escapes control characters, and the plain format,
-  which writes messages and `%`-recorded values as they are, writes them as escapes (`\n`,
-  `\u{1b}`). Keycloak keeps line breaks out of its event listener's lines only (`sanitize`, on
-  by default); here every line of either format is kept to one.
+- No value starts a line of its own: JSON escapes control characters, and the plain format
+  writes them as escapes (`\n`, `\u{1b}`). Keycloak keeps line breaks out of its event
+  listener's lines only (`sanitize`, on by default); here every line of either format is kept
+  to one.
+- No value reads as further fields of its line: the plain format writes a field's value as it
+  is only when it is one token (no whitespace, `=`, `"` or `\`) or already one string in
+  quotes, and otherwise in quotes with its own quotes escaped, whether the call site recorded
+  it with `%`, `?` or as a string. So the text of a remote server (an identity provider's
+  `error_description`, an LDAP or extension failure) logged as `error = %err` stays one value
+  (`error="x kind=refused"`) and cannot pass for the line's `kind=`, `actor=` or `status=`.
+  Multi-word values therefore carry quotes in plain lines; messages are written as they are,
+  and JSON output is unchanged.
 - With the `otel` feature and `telemetry.otlp_endpoint` set, a `tracing-opentelemetry` layer sends
   spans in batches over OTLP/gRPC (`tonic`). An `https` endpoint is reached over TLS (rustls),
   its certificate verified against the Mozilla root store and the certificate authorities of the

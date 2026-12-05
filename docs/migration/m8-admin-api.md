@@ -261,8 +261,11 @@ grant):
   changed by later starts.
 
 The bootstrap credentials apply only to an installation nobody administers: every start (and
-`kc-server import`) first looks for a direct holder of `realm-admin` in the system tenant's
-`master` realm, a person or a service account, enabled or not. With none, the configured
+`kc-server import`) first looks for an effective holder of `realm-admin` in the system tenant's
+`master` realm, a person or a service account, enabled or not: a user with the role mapped
+directly or through a composite role, a member of a group (or of a subgroup of a group) mapped
+to such a role, or any user at all when the realm's default role contains it. A group without
+members administers nothing. With none, the configured
 administrator and admin client are created (both on the same start); with one, nothing is
 created, whatever became of the accounts the settings once created, and a warning names each
 bootstrap credential that is still configured (the setting, never its value). So deleting or

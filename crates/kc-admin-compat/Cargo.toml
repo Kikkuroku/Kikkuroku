@@ -15,6 +15,7 @@ futures.workspace = true
 kc-admin-api.workspace = true
 kc-crypto.workspace = true
 kc-model.workspace = true
+percent-encoding.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tower.workspace = true

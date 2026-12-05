@@ -1,10 +1,11 @@
 //! Secret settings given by reference.
 
 use std::env::VarError;
+use std::fmt;
 use std::path::PathBuf;
 
-use serde::de::{DeserializeOwned, Error as _, IntoDeserializer};
-use serde::{Deserialize, Deserializer};
+use serde::Deserializer;
+use serde::de::{self, DeserializeOwned, IntoDeserializer, Visitor};
 
 use super::source;
 
@@ -64,9 +65,13 @@ where
     D: Deserializer<'de>,
     T: DeserializeOwned,
 {
-    let given = Given::from(String::deserialize(deserializer)?);
-    let value = given.resolved().map_err(D::Error::custom)?;
-    T::deserialize(IntoDeserializer::<D::Error>::into_deserializer(value))
+    let text = deserializer.deserialize_string(Text)?;
+    taken(text)
+}
+
+fn taken<T: DeserializeOwned, E: de::Error>(text: String) -> Result<T, E> {
+    let value = Given::from(text).resolved().map_err(E::custom)?;
+    T::deserialize(IntoDeserializer::<E>::into_deserializer(value))
 }
 
 /// [`secret`] of an optional setting.
@@ -75,13 +80,78 @@ where
     D: Deserializer<'de>,
     T: DeserializeOwned,
 {
-    Option::<String>::deserialize(deserializer)?
-        .map(|text| {
-            let value = Given::from(text).resolved().map_err(D::Error::custom)?;
-            T::deserialize(IntoDeserializer::<D::Error>::into_deserializer(value))
-        })
+    deserializer
+        .deserialize_option(OptionalText)?
+        .map(taken)
         .transpose()
 }
+
+/// The text of a secret setting. A value of another type is refused without being shown: a
+/// number or a boolean where a secret belongs is most likely the secret itself, unquoted.
+struct Text;
+
+impl Visitor<'_> for Text {
+    type Value = String;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(TEXT_EXPECTED)
+    }
+
+    fn visit_str<E: de::Error>(self, text: &str) -> Result<String, E> {
+        Ok(text.to_owned())
+    }
+
+    fn visit_bool<E: de::Error>(self, _: bool) -> Result<String, E> {
+        Err(E::custom(NOT_TEXT))
+    }
+
+    fn visit_i64<E: de::Error>(self, _: i64) -> Result<String, E> {
+        Err(E::custom(NOT_TEXT))
+    }
+
+    fn visit_i128<E: de::Error>(self, _: i128) -> Result<String, E> {
+        Err(E::custom(NOT_TEXT))
+    }
+
+    fn visit_u64<E: de::Error>(self, _: u64) -> Result<String, E> {
+        Err(E::custom(NOT_TEXT))
+    }
+
+    fn visit_u128<E: de::Error>(self, _: u128) -> Result<String, E> {
+        Err(E::custom(NOT_TEXT))
+    }
+
+    fn visit_f64<E: de::Error>(self, _: f64) -> Result<String, E> {
+        Err(E::custom(NOT_TEXT))
+    }
+}
+
+/// [`Text`] of a setting that may be left out.
+struct OptionalText;
+
+impl<'de> Visitor<'de> for OptionalText {
+    type Value = Option<String>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(TEXT_EXPECTED)
+    }
+
+    fn visit_none<E: de::Error>(self) -> Result<Option<String>, E> {
+        Ok(None)
+    }
+
+    fn visit_unit<E: de::Error>(self) -> Result<Option<String>, E> {
+        Ok(None)
+    }
+
+    fn visit_some<D: Deserializer<'de>>(self, deserializer: D) -> Result<Option<String>, D::Error> {
+        deserializer.deserialize_string(Text).map(Some)
+    }
+}
+
+const TEXT_EXPECTED: &str = "a secret as text";
+const NOT_TEXT: &str = "a secret setting must be text, in quotes where the format reads it as a \
+                        number or a boolean otherwise; its value is not shown";
 
 #[cfg(test)]
 mod tests {

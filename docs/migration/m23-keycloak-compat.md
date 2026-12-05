@@ -17,6 +17,23 @@ route translates the request into calls of the native admin API in the same proc
 caller's `Authorization` and `Host` headers, and translates the answers back. Authorization,
 validation, admin events and transactions are therefore the native ones.
 
+A native call also carries what the server established about the caller's connection: how the
+request reached the server (plain HTTP or TLS, as trusted proxies forward it, from an internal
+or an external client) and the client's address. The native routes therefore hold a
+Keycloak-style request to the realm's `tls` setting exactly as a native one (403
+`HTTPS required` over plain HTTP where the realm forbids it), and admin events and the
+security log of calls made through this API carry the caller's address. Nothing else of the
+outer request (its routing, its other headers) reaches the native call.
+
+Path parameters stay names. A Keycloak-style route takes its parameters decoded (`{user}`,
+`{realm}`, a role or client id) and writes each of them into the native path as one escaped
+segment: a `/`, `?`, `#` or `%` inside a parameter is part of the name, and `.` and `..` are
+written as escapes too, so a parameter can neither add segments or a query to the native request
+nor walk out of its place. A parameter that is no id of the native resource is answered by the
+native route as such (404 or 400). Group paths (`/group-by-path/{path}`, the `groups` of a new
+user) are split at `/` into group names, each one segment, so names with spaces or other
+characters that need escaping are found.
+
 Keycloak semantics reproduced:
 
 - Representations in Keycloak's shape; unknown members (e.g. `access`) are ignored.

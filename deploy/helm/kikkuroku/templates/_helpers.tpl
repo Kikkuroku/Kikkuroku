@@ -184,7 +184,9 @@ app.kubernetes.io/component: server
 {{- define "kikkuroku.metricsTokenKey" -}}
 {{- if .Values.metrics.tokenKey }}
 {{- .Values.metrics.tokenKey }}
-{{- else if and .Values.secret.metricsToken (not .Values.secret.existingSecret) }}
+{{- else if and .Values.secret.metricsToken .Values.secret.existingSecret }}
+{{- fail "secret.metricsToken is not stored when secret.existingSecret names a secret, which would leave /metrics open: put the token into that secret and name its key in metrics.tokenKey" }}
+{{- else if .Values.secret.metricsToken }}
 {{- "metrics-token" }}
 {{- end }}
 {{- end }}

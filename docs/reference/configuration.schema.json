@@ -1198,7 +1198,7 @@
       "description": "The management listener: health probes and metrics, kept off the public port.",
       "properties": {
         "bind": {
-          "default": "0.0.0.0:9000",
+          "default": "127.0.0.1:9000",
           "description": "The address and port to listen on.",
           "type": "string"
         },

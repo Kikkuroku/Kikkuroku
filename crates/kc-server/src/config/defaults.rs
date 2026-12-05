@@ -29,6 +29,8 @@ const fn nonzero_usize(value: usize) -> NonZeroUsize {
 
 pub(super) const BIND_ADDRESS: Ipv4Addr = Ipv4Addr::UNSPECIFIED;
 pub(super) const PORT: u16 = 8080;
+/// Health and metrics are for the host itself unless the operator names an address.
+pub(super) const MANAGEMENT_BIND_ADDRESS: Ipv4Addr = Ipv4Addr::LOCALHOST;
 pub(super) const MANAGEMENT_PORT: u16 = 9000;
 /// A year, as the realms' page headers ask by default.
 pub(super) const STRICT_TRANSPORT_MAX_AGE_SECS: u64 = 31_536_000;

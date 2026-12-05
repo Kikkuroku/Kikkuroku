@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use super::{BoxError, print, write_out};
 use crate::bootstrap::bootstrap;
-use crate::transfer::{self, Existing, ImportMode, ImportProviders, Outcome};
+use crate::transfer::{self, Existing, ImportMode, ImportProviders, Outcome, Overwrite};
 use crate::{ServerConfig, jobs, open_storage};
 
 #[derive(Debug, Args)]
@@ -52,9 +52,13 @@ pub(super) struct ExportArgs {
     /// identity providers and the secret settings of components in plain text.
     #[arg(long)]
     secrets: bool,
-    /// Where to write the document; standard output without it.
+    /// Where to write the document, as a new file only its owner can read; standard output
+    /// without it.
     #[arg(long)]
     file: Option<PathBuf>,
+    /// Replace the file when it exists.
+    #[arg(long, requires = "file")]
+    force: bool,
     /// The document's format; without it YAML for `.yaml` and `.yml` files, JSON otherwise.
     #[arg(long, value_enum)]
     format: Option<Format>,
@@ -118,6 +122,14 @@ impl ImportArgs {
 }
 
 impl ExportArgs {
+    fn overwrite(&self) -> Overwrite {
+        if self.force {
+            Overwrite::Allowed
+        } else {
+            Overwrite::Refused
+        }
+    }
+
     fn format(&self) -> DocumentFormat {
         self.format.map_or_else(
             || {
@@ -212,7 +224,7 @@ pub(super) async fn export(config: ServerConfig, args: ExportArgs) -> Result<(),
 async fn emit(args: &ExportArgs, document: &impl Serialize) -> Result<(), BoxError> {
     let format = args.format();
     match &args.file {
-        Some(path) => Ok(transfer::write_document(path, document, format).await?),
+        Some(path) => Ok(transfer::write_document(path, document, format, args.overwrite()).await?),
         None => write_out(&format.render(document)?).await,
     }
 }

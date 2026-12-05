@@ -1,17 +1,17 @@
 use kc_core::built_in_client_role;
 use kc_model::Realm;
 use kc_model::vocabulary::management;
-use kc_storage::{Page, StorageResult, Store};
+use kc_storage::{StorageResult, Store};
 
-/// One holder answers whether the realm has an administrator.
-const ONE: Page = Page::first(1);
+use super::holders::has_holder;
 
 /// Whether anybody administers the installation yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Installation {
     /// Nobody holds `realm-admin` of the `master` realm: the bootstrap credentials apply.
     Unadministered,
-    /// A user or a service account holds `realm-admin`: the bootstrap credentials create nothing.
+    /// A user or a service account effectively holds `realm-admin`: the bootstrap credentials
+    /// create nothing.
     Administered,
 }
 
@@ -29,7 +29,8 @@ impl Installation {
     }
 }
 
-/// Looks for a direct holder of `realm-admin`, enabled or not, a person or a service account.
+/// Looks for an effective holder of `realm-admin`: mapped directly, through a composite role,
+/// a group or the realm's default role; enabled or not, a person or a service account.
 pub(super) async fn installation(store: &dyn Store, realm: &Realm) -> StorageResult<Installation> {
     let realm_admin = built_in_client_role(
         realm.id,
@@ -37,14 +38,11 @@ pub(super) async fn installation(store: &dyn Store, realm: &Realm) -> StorageRes
         management::role::REALM_ADMIN,
     );
     let tx = store.begin(realm.context().tenant()).await?;
-    let holders = tx
-        .users()
-        .users_with_role(realm.context(), realm_admin, ONE)
-        .await?;
+    let administered = has_holder(tx.as_ref(), realm.context(), realm_admin).await?;
     tx.rollback().await?;
-    Ok(if holders.is_empty() {
-        Installation::Unadministered
-    } else {
+    Ok(if administered {
         Installation::Administered
+    } else {
+        Installation::Unadministered
     })
 }

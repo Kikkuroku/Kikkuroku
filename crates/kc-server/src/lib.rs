@@ -397,7 +397,8 @@ fn api(routes: Router<AppState>, state: &AppState, class: RequestClass) -> Route
 }
 
 /// With the `keycloak-compat` feature, also Keycloak's admin REST API, answered through the
-/// native admin routes of `routes`.
+/// native admin routes of `routes`, which hold each call to the realm's TLS requirement and
+/// rate as they hold the callers who ask them directly.
 #[cfg(feature = "keycloak-compat")]
 fn keycloak_compat(routes: Router<AppState>, state: &AppState) -> Router<AppState> {
     let prefix = match state.config().tenancy.resolution {
@@ -405,7 +406,8 @@ fn keycloak_compat(routes: Router<AppState>, state: &AppState) -> Router<AppStat
         TenantResolution::Host { .. } => "",
     };
     let native = routes.clone().with_state(state.clone());
-    routes.merge(kc_admin_compat::router(native, prefix))
+    let carried = std::sync::Arc::new(transport::ConnectionFacts);
+    routes.merge(kc_admin_compat::router(native, prefix, carried))
 }
 
 #[cfg(not(feature = "keycloak-compat"))]

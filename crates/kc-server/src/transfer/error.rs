@@ -12,6 +12,8 @@ use kc_storage::StorageError;
 pub enum TransferError {
     Read(PathBuf, io::Error),
     Write(PathBuf, io::Error),
+    /// A document is not written over what is at its path unless asked to.
+    Exists(PathBuf),
     Parse(PathBuf, DocumentError),
     UnknownTenant(String),
     UnknownRealm(String),
@@ -28,6 +30,7 @@ impl fmt::Display for TransferError {
         match self {
             Self::Read(path, error) => write!(f, "cannot read {}: {error}", path.display()),
             Self::Write(path, error) => write!(f, "cannot write {}: {error}", path.display()),
+            Self::Exists(path) => write!(f, "{} exists; --force replaces it", path.display()),
             Self::Parse(path, error) => {
                 write!(f, "{} is no realm document: {error}", path.display())
             }

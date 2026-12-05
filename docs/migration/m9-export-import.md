@@ -298,7 +298,11 @@ and `start --import-realm` for the files in `data/import`, skipping realms that 
 
 - `kc-server export --tenant T --realm R [--users] [--secrets] [--file F]` writes the realm's
   document (standard output without `--file`), as `GET …/document` does; `kc-server schema`
-  prints the documents' JSON Schema.
+  prints the documents' JSON Schema. The file is always created new, readable and writable by
+  its owner only (mode 0600 whatever the umask), since a document may carry secrets and
+  personal data. A file already at the path is refused; `--force` removes it first and creates
+  the document in its place, so a link at the path is replaced itself and nothing is written
+  through it. Keycloak's export overwrites its target with the process's default permissions.
 - `kc-server import --tenant T --file F [--strategy fail|skip|overwrite] [--prune] [--dry-run]`
   creates the realm the document names from the blueprint, or imports into it when it exists,
   as the admin endpoints do, and prints the report. Both run against the configured storage,
