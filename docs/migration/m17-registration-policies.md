@@ -77,7 +77,7 @@ sidebar:
 
   | Policy | Keycloak provider | Effect |
   |--------|-------------------|--------|
-  | `trusted_hosts` | `trusted-hosts` | `sender`: the request's address is a trusted address, or one a trusted name resolves to; `client_uris`: redirect URIs, post-logout redirect URIs, root and home URL and logout URLs point to trusted hosts |
+  | `trusted_hosts` | `trusted-hosts` | `sender`: the request's address is a trusted address, or one a trusted name resolves to; `client_uris`: every URL the client names points to a trusted host: redirect URIs, post-logout redirect URIs, root and home URL, logout URLs, the `jwks_uri` (of its authentication or of its encryption keys) and the CIBA notification endpoint, the last two being URLs the server itself sends requests to. Keycloak checks the root, admin and base URL and the redirect URIs |
   | `consent_required` | `consent-required` | new clients ask for consent |
   | `full_scope_disabled` | `scope` | new clients have no full scope |
   | `client_disabled` | `client-disabled` | new clients start disabled |
@@ -169,7 +169,10 @@ sidebar:
   - `request` and `request_uri` inside the object are refused;
   - an object of five parts is a JWE encrypted for the realm (RSA-OAEP or RSA-OAEP-256 with
     A128CBC-HS256, A256CBC-HS512, A128GCM or A256GCM): it is decrypted with the realm's
-    encryption keys, the one its `kid` names or each in turn, and has to hold a signed object,
+    encryption keys, the one its `kid` names or without a `kid` the first two in turn, only for
+    clients that have keys to verify request objects with (a client without them is refused
+    before anything is decrypted, since the authorization endpoint is anonymous and a
+    decryption is an RSA private key operation), and has to hold a signed object,
     verified as above.
 - **Parameters:** string members are taken as they are, others as JSON (`max_age`, `claims`);
   `client_id` comes from the object. Query parameters besides `client_id` and `request` are
@@ -253,9 +256,12 @@ sidebar:
 - **Secure client URIs** (Keycloak's `secure-client-uris`): every URI of the client must use
   `https` (loopback `http` when allowed): root and home URLs, redirect and post-logout redirect
   URIs, front- and back-channel logout URLs, listed web origins, the `jwks_uri` of
-  `private_key_jwt` and `self_signed_tls_client_auth`, and the CIBA notification endpoint;
+  `private_key_jwt` and `self_signed_tls_client_auth` and that of the keys ID tokens and user
+  info are encrypted for, and the CIBA notification endpoint;
   requests are held to it for their `redirect_uri` and `post_logout_redirect_uri`. Keycloak also
-  checks the logo, terms of service and policy URIs, which are not stored here.
+  checks the logo, terms of service and policy URIs, which are not stored here. The executor
+  and the trusted-hosts registration policy read the same list (`Client::named_urls`), so a URL
+  added to clients is checked by both.
 - **Logout requests:** an RP-initiated logout naming a client (by `client_id` or the ID token
   hint) is a `Logout` event. `secure_client_uris` checks its `post_logout_redirect_uri` and
   `secure_logout` refuses clients with a front-channel logout URL, which catches clients set up

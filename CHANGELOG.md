@@ -166,6 +166,9 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   view that user. Before, an organization's admin could turn existing accounts into managed
   members, and evaluation told whether a user exists
   ([m15](docs/migration/m15-organizations.md)).
+- Client JWK Sets: one `jwks_uri` is fetched by one request at a time and failed fetches are remembered for `min_refresh_interval_secs`, so anonymous token and authorization requests can no longer make the server send one outbound request each or hold database connections for the fetch timeout (#714, #764).
+- Dynamic client registration: the trusted-hosts policy also checks a client's `jwks_uri` and CIBA notification endpoint (#768); the `secure_client_uris` executor also checks the URL of a client's encryption keys (#771).
+- Request objects: nothing is decrypted for clients without request object keys, and a JWE without `kid` is tried against at most two realm keys (#800).
 - A username can no longer be another user's e-mail address, nor an e-mail address another
   user's username, in realms with unique e-mails (#724).
 - Only realm admins change or delete a client the `admin-api` scope is bound to, its secret,

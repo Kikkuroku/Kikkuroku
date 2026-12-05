@@ -120,8 +120,10 @@ Decisions:
 | `zip: DEF` | refused |
 
 - **Reading:** five parts, no `crit` and no `zip`; the content encryption key is decrypted with
-  the realm key the header's `kid` names, or with each in turn, and has to have the length of
-  `enc`; CBC-HMAC checks its tag in constant time before decrypting.
+  the realm key the header's `kid` names, or without a `kid` with the first two keys in turn
+  (`MAX_UNNAMED_KEY_ATTEMPTS`; Keycloak tries every key), and has to have the length of
+  `enc`. Anyone may send a JWE, so one costs a bounded number of private key operations however
+  many passive keys rotations left behind; senders name the `kid` from the realm's JWKS; CBC-HMAC checks its tag in constant time before decrypting.
 - **Writing:** a fresh key and IV per JWE; RSA keys content is encrypted for have at least 2048
   bits (`EncryptionKey::from_jwk`).
 - **Tested** against RFC 7518 appendix B.1 (CBC-HMAC) and RFC 7516 appendix A.1 (RSA-OAEP with

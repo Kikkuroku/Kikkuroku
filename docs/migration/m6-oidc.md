@@ -107,6 +107,18 @@ Using more than one method is `invalid_request`. Remote JWK Sets go through the
 refetches for unknown key ids at most once per `min_refresh_interval_secs`. Setting
 `client_jwks` to `None` accepts inline JWK Sets only.
 
+A client's keys are needed before anything of a request is verified (a client assertion's
+`sub`, the `client_id` of an authorization request with a request object), so anonymous
+requests reach the fetch. Per instance, one URL is therefore fetched by one request at a time:
+requests asking meanwhile wait for its outcome instead of sending their own. A failed fetch
+(unreachable, timed out, an error status, too large, not a JWK Set, a URL outside the allowed
+destinations) is remembered for `min_refresh_interval_secs` and answered
+(`RemoteKeysUnavailable`) without a request, and the refetch for an unknown key id is limited to
+once per interval whether the last attempt succeeded or not. Keys in use survive a failed
+refetch until `cache_ttl_secs` after they were fetched. A client whose key host recovers is thus
+refused for at most one interval longer. Each instance keeps its own cache: with N instances a
+failing URL is asked at most N times per interval.
+
 A client assertion's times are checked as Keycloak checks them, with its defaults:
 - it needs `exp`, and `exp` and `nbf` count with 15 seconds of clock skew;
 - with `iat`, it is usable for a minute after `iat`, and an `iat` in the future is refused;
