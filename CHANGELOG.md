@@ -209,6 +209,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   (#782).
 - The login restart cookie carries only what the browser sent; logins from pushed
   authorization requests get none (#756).
+- The client assertion and DPoP proof of a request that failed after authenticating can no longer be replayed: their `jti` is kept when the request's transaction is rolled back, and the request answers 503 when it cannot be kept (#757).
 
 ## 0.1.0 - 2026-11-16
 
