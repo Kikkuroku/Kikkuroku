@@ -6,6 +6,7 @@
 mod binding;
 mod error;
 mod invalidation;
+mod isolation;
 mod migrations;
 mod pool;
 mod rekeying;
@@ -40,6 +41,7 @@ use crate::tx::{PgSystemTransaction, PgTenantTransaction};
 use crate::vocabulary::setting;
 
 pub use crate::invalidation::{Liveness, PgInvalidationBus};
+pub use crate::isolation::IsolationBypassed;
 pub use crate::migrations::SchemaMismatch;
 pub use crate::pool::PoolSettings;
 
@@ -106,6 +108,12 @@ impl PgStore {
     /// ([`SchemaMismatch`]); writes nothing.
     pub async fn verify_schema(&self) -> StorageResult<()> {
         migrations::verify(&self.pool).await
+    }
+
+    /// Fails when the connected role bypasses row-level security ([`IsolationBypassed`]): a
+    /// superuser or a `BYPASSRLS` role. Needs the migrated schema; writes nothing.
+    pub async fn verify_isolation(&self) -> StorageResult<()> {
+        isolation::verify(&self.pool).await
     }
 
     pub fn pool(&self) -> &PgPool {

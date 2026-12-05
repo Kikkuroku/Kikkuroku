@@ -166,6 +166,7 @@ fn storage_encryption_keys_come_from_the_file_and_the_environment() {
                     ..PoolConfig::default()
                 },
                 migrations: Migrations::Verify,
+                privileged_role: PrivilegedRole::Refuse,
             }
         );
         Ok(())
