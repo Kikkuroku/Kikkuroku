@@ -1,5 +1,6 @@
 use kc_model::{Client, RequestObjectRequirement};
 
+use crate::authorize::RequestForm;
 use crate::vocabulary::client_policy as refusal;
 
 use super::executor::{PolicyExecutor, required, setting, with_oidc};
@@ -94,9 +95,10 @@ impl PolicyExecutor for Objects {
                 }),
                 refusal::REQUEST_OBJECTS,
             ),
-            PolicyEvent::Authorize { .. }
-            | PolicyEvent::PushedRequest { .. }
-            | PolicyEvent::Token { .. }
+            PolicyEvent::Authorize { form, .. } | PolicyEvent::PushedRequest { form, .. } => {
+                required(*form == RequestForm::SignedObject, refusal::REQUEST_OBJECTS)
+            }
+            PolicyEvent::Token { .. }
             | PolicyEvent::Logout { .. }
             | PolicyEvent::Revocation { .. } => Ok(()),
         }

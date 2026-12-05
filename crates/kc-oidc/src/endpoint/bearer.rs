@@ -6,6 +6,7 @@ use kc_crypto::x509::CertificateThumbprint;
 
 use crate::dpop::{ProofTarget, verify_proof};
 use crate::error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};
+use crate::organization::OrganizationSelection;
 use crate::token::{AccessToken, verify};
 
 /// A verified, unexpired, unrevoked access token and what it refers to.
@@ -16,6 +17,17 @@ pub struct ActiveToken {
     /// The session's user, or the client's service account for tokens without a session.
     pub user: User,
     pub session: Option<(UserSession, ClientSession)>,
+}
+
+impl ActiveToken {
+    /// The organizations the login behind the token chose; every one for a token without a
+    /// session.
+    pub fn organizations(&self) -> OrganizationSelection {
+        self.session.as_ref().map_or(
+            OrganizationSelection::Unrestricted,
+            |(_, client_session)| OrganizationSelection::of(&client_session.notes),
+        )
+    }
 }
 
 /// How a request presents its access token (RFC 6750, RFC 9449 section 7).

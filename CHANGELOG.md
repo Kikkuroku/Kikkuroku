@@ -166,6 +166,11 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   view that user. Before, an organization's admin could turn existing accounts into managed
   members, and evaluation told whether a user exists
   ([m15](docs/migration/m15-organizations.md)).
+- Tokens made from another token (token exchange, `uma-ticket`) keep to the organizations of the login behind it, to the scopes its grant held, and keep naming a delegate in `act`; public clients no longer turn another client's token into their own (#716, #762, #765).
+- Resource server policies judge the client that receives the answer of the `uma-ticket` grant (#772).
+- Authorization codes and refresh tokens yield tokens for the scopes and `acr` of their own authorization; a replayed code ends its refresh tokens under every refresh token policy; introspection reports a refresh token active only while it can still be used (#761, #760, #766).
+- Scopes never shown in `scope` stay with every token of their session, fixing lost `sub`/roles after a wider re-authorization (follow-up to #717).
+- Request objects without `nbf` live at most an hour; the `request-objects` client policy now refuses plain authorization and pushed requests (#758, #759).
 - Password hashing lets a bounded number of callers wait (twice the permits, five seconds each) and answers the rest with 503 and `Retry-After`, so queued logins can no longer hold every database connection (#730).
 - Imports hash passwords on at most half of the hashing permits and cannot starve logins (#741).
 - The user count for admins without `view-users` reads at most 10 000 candidates and is refused as too broad beyond that; it no longer nests one future per batch (#739).

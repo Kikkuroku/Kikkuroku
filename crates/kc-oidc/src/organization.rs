@@ -113,6 +113,36 @@ impl OrganizationSelection {
         (note::ORGANIZATIONS.to_owned(), ids.join(SPACE_DELIMITED))
     }
 
+    /// The notes of a client session keeping this selection: `notes` with it written or, for
+    /// every organization, left out.
+    #[must_use]
+    pub fn noted(&self, notes: StringMap) -> StringMap {
+        let others = notes
+            .into_iter()
+            .filter(|(name, _)| name != note::ORGANIZATIONS);
+        match self {
+            Self::Unrestricted => others.collect(),
+            Self::Chosen(ids) => {
+                let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+                others
+                    .chain([(note::ORGANIZATIONS.to_owned(), ids.join(SPACE_DELIMITED))])
+                    .collect()
+            }
+        }
+    }
+
+    /// The organizations both selections keep.
+    #[must_use]
+    pub fn within(self, other: &Self) -> Self {
+        match (self, other) {
+            (kept, Self::Unrestricted) => kept,
+            (Self::Unrestricted, Self::Chosen(ids)) => Self::Chosen(ids.clone()),
+            (Self::Chosen(ours), Self::Chosen(theirs)) => {
+                Self::Chosen(ours.intersection(theirs).copied().collect())
+            }
+        }
+    }
+
     pub fn keeps(&self, organization: &Organization) -> bool {
         match self {
             Self::Unrestricted => true,
@@ -181,5 +211,27 @@ mod tests {
         assert!(OrganizationSelection::of(&StringMap::new()).keeps(&globex));
         let none = StringMap::from([OrganizationSelection::note([])]);
         assert!(!OrganizationSelection::of(&none).keeps(&acme));
+        assert_eq!(
+            OrganizationSelection::of(&selection.noted(StringMap::new())),
+            selection
+        );
+        assert!(OrganizationSelection::Unrestricted.noted(notes).is_empty());
+    }
+
+    #[test]
+    fn two_selections_keep_what_both_keep() {
+        let (acme, globex) = (organization("acme"), organization("globex"));
+        let chosen = |organizations: &[&Organization]| {
+            OrganizationSelection::Chosen(organizations.iter().map(|o| o.id).collect())
+        };
+        let any = OrganizationSelection::Unrestricted;
+        assert_eq!(any.clone().within(&any), any);
+        assert_eq!(any.clone().within(&chosen(&[&acme])), chosen(&[&acme]));
+        assert_eq!(chosen(&[&acme]).within(&any), chosen(&[&acme]));
+        assert_eq!(
+            chosen(&[&acme, &globex]).within(&chosen(&[&globex])),
+            chosen(&[&globex])
+        );
+        assert_eq!(chosen(&[&acme]).within(&chosen(&[&globex])), chosen(&[]));
     }
 }

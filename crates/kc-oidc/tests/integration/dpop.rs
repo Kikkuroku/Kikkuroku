@@ -288,7 +288,8 @@ impl Fixture {
         let resolved = resolve(tx.as_ref(), &self.realm, Some(client), &reference, &objects)
             .await
             .ok()
-            .unwrap();
+            .unwrap()
+            .params;
         let scopes = tx.client_scopes().list(self.realm.context()).await?;
         tx.commit().await.unwrap();
         Ok(validate(Some(client), scopes, &resolved)

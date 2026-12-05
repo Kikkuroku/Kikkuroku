@@ -4,8 +4,8 @@ use kc_model::{
     Alias, AuthorizationRequest, Client, ClientIdentifier, ClientScope, ProtocolRequest,
 };
 use kc_oidc::authorize::{
-    AuthorizationResponse, AuthorizeError, RequestObjectContext, ResponseTarget, resolve, validate,
-    with_id_token_hint,
+    AuthorizationResponse, AuthorizeError, RequestObjectContext, ResponseTarget, Unpacked, resolve,
+    validate, with_id_token_hint,
 };
 use kc_oidc::client_policy::{PolicyEvent, enforce};
 use kc_oidc::organization::OrganizationScope;
@@ -94,7 +94,7 @@ impl LoginService {
         browser: Browser<'_>,
         client: Option<&Client>,
         params: &Params,
-    ) -> Result<Params, AuthorizeError> {
+    ) -> Result<Unpacked, AuthorizeError> {
         let objects = RequestObjectContext {
             issuer: browser.issuer.url,
             jwks: self.client_keys.0.as_ref(),
@@ -154,8 +154,8 @@ impl LoginService {
         };
         let pushed = params.get(param::REQUEST_URI).is_some();
         let sent = params;
-        let params = match self.resolved(browser, client.as_ref(), sent).await {
-            Ok(params) => params,
+        let Unpacked { params, form } = match self.resolved(browser, client.as_ref(), sent).await {
+            Ok(unpacked) => unpacked,
             Err(err) => return Ok(refused(browser, err)),
         };
         let realm_scopes = browser.tx.client_scopes().list(context).await?;
@@ -177,6 +177,7 @@ impl LoginService {
             client: &client,
             request: &request,
             pushed,
+            form,
         };
         if let Err(error) = enforce(browser.tx, browser.realm, event).await {
             return Ok(refused(browser, policy_refusal(&request, error)));

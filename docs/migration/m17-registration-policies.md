@@ -165,7 +165,11 @@ sidebar:
     such keys cannot send request objects (Keycloak also takes HMAC with the client secret,
     which is stored hashed here);
   - `iss` and `client_id` name the client, `aud` names the realm's issuer, `exp` lies ahead, and
-    with `nbf` the object is valid already and for at most an hour (FAPI 2.0 Message Signing);
+    the object is valid already and for at most an hour (FAPI 2.0 Message Signing): from its
+    `nbf`, or without one from now, so an object whose `exp` is more than an hour ahead and
+    that has no `nbf` is refused (`nbf` stays optional). Objects are not checked for replay:
+    one sent by value can be presented again until it expires, at most an hour; a pushed one
+    is taken once, as its `request_uri` is single-use;
   - `request` and `request_uri` inside the object are refused;
   - an object of five parts is a JWE encrypted for the realm (RSA-OAEP or RSA-OAEP-256 with
     A128CBC-HS256, A256CBC-HS512, A128GCM or A256GCM): it is decrypted with the realm's
@@ -180,6 +184,13 @@ sidebar:
 - **Required request objects:** a client with `requirement: required` sends every authorization
   request as a request object, directly or pushed. Keycloak's `request only` and `request_uri
   only` are not told apart; `require_par` asks for pushed requests.
+- **The `request-objects` executor** (alone or in the message signing profiles) holds for
+  requests, not only for what a client is stored with: at the authorization and the pushed
+  authorization request endpoint a request of a selected client that did not come as a
+  verified request object is refused, also when the client was stored before the policy or is
+  selected by a condition about the request, and its own `requirement` is still `optional`.
+  A pushed request keeps the form it was pushed in, so its `request_uri` passes when the
+  pushed request was a signed object.
 - **Refusals:** invalid objects answer `invalid_request_object`, a missing required one
   `invalid_request`; at the authorization endpoint both show the error page, since the object's
   redirect URI cannot be trusted.

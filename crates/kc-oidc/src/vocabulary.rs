@@ -353,6 +353,14 @@ pub mod single_use {
     pub const DPOP_PROOF: &str = "dpop";
     /// The value key that holds an entry's serialized record.
     pub const RECORD: &str = "record";
+    /// The value key that holds the form a pushed request came in.
+    pub const REQUEST_FORM: &str = "form";
+}
+
+/// The forms of an authorization request, as pushed requests keep them.
+pub mod request_form {
+    pub const PARAMETERS: &str = "parameters";
+    pub const SIGNED_OBJECT: &str = "signed-object";
 }
 
 pub mod separator {
