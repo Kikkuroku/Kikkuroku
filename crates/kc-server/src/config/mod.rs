@@ -3,6 +3,7 @@ mod administration;
 mod aws_kms;
 mod azure_key_vault;
 mod components;
+mod connections;
 mod defaults;
 mod destinations;
 mod encryption;
@@ -44,6 +45,7 @@ pub use self::administration::{
 pub use self::aws_kms::{AwsCredentialsConfig, AwsKmsConfig, AwsName, AwsRegion};
 pub use self::azure_key_vault::{AzureCredentialsConfig, AzureKeyVaultConfig, AzureName};
 pub use self::components::{ComponentsConfig, RealmComponentsConfig, RegistryConfig};
+pub use self::connections::ConnectionConfig;
 pub use self::destinations::{OutboundConfig, PlaintextConnections};
 pub use self::encryption::{
     EncryptionConfig, KeyConfig, KeyId, KeySource, MAX_KEY_ID_CHARS, TransitAuth, TransitConfig,
@@ -100,6 +102,8 @@ pub struct ServerConfig {
     pub http: HttpConfig,
     /// The management listener: health probes and metrics, kept off the public port.
     pub management: ManagementConfig,
+    /// Bounds on the connections of both listeners.
+    pub connections: ConnectionConfig,
     /// How the server stops on `SIGTERM` or Ctrl-C.
     pub shutdown: ShutdownConfig,
     /// How requests name their tenant.
@@ -231,6 +235,7 @@ impl Default for ServerConfig {
         Self {
             http: HttpConfig::default(),
             management: ManagementConfig::default(),
+            connections: ConnectionConfig::default(),
             shutdown: ShutdownConfig::default(),
             tenancy: TenancyConfig::default(),
             storage: StorageConfig::Memory,

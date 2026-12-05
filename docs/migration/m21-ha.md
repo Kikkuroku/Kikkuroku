@@ -317,6 +317,31 @@ Keycloak's cross-site operations (taking a site offline in Infinispan, synchroni
 when it returns) have no counterpart: a site comes back by starting its instances. Request rates
 are per instance (decision 19), so a tenant's rate adds up over the instances of every site.
 
+## Connections of the listeners
+
+Keycloak leaves connections to Quarkus (its `quarkus.http` idle timeout and limits). The
+server used to serve with no bound at all, so a client could
+hold any number of connections open by sending a request head or body a byte at a time. Both
+listeners, the public and the management one, now accept connections themselves
+(`kc_server::listener::serve`, HTTP/1.1 as before) within `connections` (M22):
+
+| Setting | Default | Meaning |
+|---------|---------|---------|
+| `connections.header_timeout_secs` | 30 | how long a connection may take to send a request's head, and how long it may idle before its first request and between two; then it is closed |
+| `connections.body_timeout_secs` | 30 | how long a request's body may pause between two chunks; then reading it fails and the request is answered `400` |
+| `connections.max` | 10000 | connections open at once on each listener; further ones wait in the listen queue until one closes |
+
+- The header timeout is also the keep-alive idle timeout, so keep it above the idle timeout of
+  the proxy in front (or lower the proxy's): a proxy that reuses a connection the server just
+  closed sees a reset.
+- Keep `connections.max` below the process's limit of open files, which also covers the
+  database pool and outgoing requests.
+- There is no deadline for a whole request, on purpose: imports and other long admin requests
+  may take as long as they need, and a client that reads its answer slowly is not cut off
+  either. Capping connections per client address is left to the proxy.
+- Stopping is unchanged: on shutdown a listener stops accepting, closes idle connections and
+  finishes the requests in flight within `shutdown.timeout_secs`.
+
 ## Request rates per tenant
 
 Keycloak has no rate limits of its own: brute force detection locks users out, and

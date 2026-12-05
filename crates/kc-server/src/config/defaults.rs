@@ -34,6 +34,9 @@ pub(super) const MANAGEMENT_BIND_ADDRESS: Ipv4Addr = Ipv4Addr::LOCALHOST;
 pub(super) const MANAGEMENT_PORT: u16 = 9000;
 /// A year, as the realms' page headers ask by default.
 pub(super) const STRICT_TRANSPORT_MAX_AGE_SECS: u64 = 31_536_000;
+pub(super) const CONNECTION_HEADER_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(30);
+pub(super) const CONNECTION_BODY_TIMEOUT_SECS: NonZeroU64 = nonzero_u64(30);
+pub(super) const MAX_CONNECTIONS: NonZeroUsize = nonzero_usize(10_000);
 pub(super) const SHUTDOWN_DELAY_SECS: u64 = 1;
 pub(super) const SHUTDOWN_TIMEOUT_SECS: u64 = 10;
 pub(super) const SYSTEM_TENANT: &str = "system";
