@@ -80,6 +80,16 @@ its last presented one within `max_reuse`, is accepted.
   same URL as parsed; when the request left it out and the client's only registered one stood
   in (`RedirectUriSource::Registered`), the exchange may leave it out too (RFC 6749 section
   4.1.3). Keycloak does the same, comparing the text.
+- Authorization requests are bounded before anything is stored or signed (M22): all parameter
+  names and values together 32 KiB, `state` 4096 bytes, `scope` 4096, `claims` 8192, `nonce`,
+  `login_hint`, `acr_values` and `ui_locales` 1024 each (`kc_oidc::vocabulary::limit`). A
+  request too large as a whole or with a longer `state` is shown an error page, since its
+  answer would carry the `state`; the other parameters go back to the client as
+  `invalid_request`. `code_challenge` and `dpop_jkt` must be SHA-256 digests in unpadded
+  base64url (43 characters). The same checks apply to pushed requests and to request objects
+  once unpacked. The form endpoints (`/auth`, `/token`, `/token/introspect`, `/revoke`,
+  `/userinfo`, `/logout`, PAR, device authorization, CIBA) read bodies of at most 64 KiB and
+  answer `413` to a longer declared one.
 - `authorization_code`: codes are single-use entries keyed by a hash of the code; PKCE is
   `S256` only, required for public clients and clients with `require_pkce`, and a
   `code_verifier` without a challenge is rejected (downgrade protection, RFC 9700). A redeemed
@@ -106,6 +116,18 @@ Using more than one method is `invalid_request`. Remote JWK Sets go through the
 `outbound.allowed_networks` ([m4-server.md](m4-server.md#outbound-destinations-m22)), within a timeout and size limit, caches them and
 refetches for unknown key ids at most once per `min_refresh_interval_secs`. Setting
 `client_jwks` to `None` accepts inline JWK Sets only.
+
+A client's keys are needed before anything of a request is verified (a client assertion's
+`sub`, the `client_id` of an authorization request with a request object), so anonymous
+requests reach the fetch. Per instance, one URL is therefore fetched by one request at a time:
+requests asking meanwhile wait for its outcome instead of sending their own. A failed fetch
+(unreachable, timed out, an error status, too large, not a JWK Set, a URL outside the allowed
+destinations) is remembered for `min_refresh_interval_secs` and answered
+(`RemoteKeysUnavailable`) without a request, and the refetch for an unknown key id is limited to
+once per interval whether the last attempt succeeded or not. Keys in use survive a failed
+refetch until `cache_ttl_secs` after they were fetched. A client whose key host recovers is thus
+refused for at most one interval longer. Each instance keeps its own cache: with N instances a
+failing URL is asked at most N times per interval.
 
 A client assertion's times are checked as Keycloak checks them, with its defaults:
 - it needs `exp`, and `exp` and `nbf` count with 15 seconds of clock skew;

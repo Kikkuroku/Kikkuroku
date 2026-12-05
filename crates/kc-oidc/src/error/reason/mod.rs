@@ -18,6 +18,14 @@ pub enum Reason {
     NotOpenIdConnect,
     UnsupportedResponseMode,
     MissingCodeChallenge,
+    /// A `code_challenge` that is no SHA-256 digest in base64url.
+    InvalidCodeChallenge,
+    /// A `dpop_jkt` that is no SHA-256 thumbprint in base64url.
+    InvalidDpopJkt,
+    /// An authorization request parameter over its limit.
+    ParameterTooLong(&'static str),
+    /// An authorization request whose parameters are too large together.
+    RequestTooLarge,
     UnsupportedChallengeMethod,
     InvalidPrompt,
     InvalidMaxAge,

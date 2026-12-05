@@ -14,7 +14,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use kc_model::realm::TlsRequirement;
 use kc_model::{RealmName, ResolvedTenant, Tenant};
-use kc_storage::{ErrorKind, StorageResult};
+use kc_storage::StorageResult;
 use serde::Serialize;
 
 use crate::config::ProxyConfig;
@@ -85,7 +85,8 @@ impl Transport {
 }
 
 /// Refuses requests to a realm that do not meet its `tls` setting with 403. Requests without a
-/// known transport (no peer address), tenant or realm pass on to be answered as such.
+/// known transport (no peer address), tenant or realm pass on to be answered as such; a
+/// storage that cannot tell the realm's setting fails the request.
 pub(crate) async fn require_tls(
     State((state, class)): State<(AppState, RequestClass)>,
     params: Result<Path<BTreeMap<String, String>>, PathRejection>,
@@ -108,10 +109,7 @@ pub(crate) async fn require_tls(
                 Ok(requirement) => {
                     requirement.is_some_and(|requirement| !transport.meets(requirement))
                 }
-                Err(error) if error.kind() == ErrorKind::Unavailable => {
-                    return class.failed(error);
-                }
-                Err(_) => false,
+                Err(error) => return class.failed(error),
             }
         }
         _ => false,

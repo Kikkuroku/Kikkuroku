@@ -27,6 +27,12 @@ impl fmt::Display for Reason {
             Self::NotOpenIdConnect => f.write_str("not an OpenID Connect request"),
             Self::UnsupportedResponseMode => f.write_str("unsupported response_mode"),
             Self::MissingCodeChallenge => f.write_str("PKCE code_challenge is required"),
+            Self::InvalidCodeChallenge => {
+                f.write_str("code_challenge must be a base64url SHA-256 digest")
+            }
+            Self::InvalidDpopJkt => f.write_str("dpop_jkt must be a base64url SHA-256 thumbprint"),
+            Self::ParameterTooLong(name) => write!(f, "parameter {name} is too long"),
+            Self::RequestTooLarge => f.write_str("the request is too large"),
             Self::UnsupportedChallengeMethod => f.write_str("code_challenge_method must be S256"),
             Self::InvalidPrompt => f.write_str("invalid prompt"),
             Self::InvalidMaxAge => f.write_str("invalid max_age"),

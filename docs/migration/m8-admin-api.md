@@ -324,6 +324,10 @@ than they hold (`kc_admin_api` module `escalation`, checked after authorization)
 - Managing a client whose service account holds admin roles the actor does not hold is refused
   (403 `error-superior`): changing its credentials (a secret, a rotation, keys) would sign in
   as its service account. Keycloak lets `manage-clients` regenerate any client's secret.
+- A client the `admin-api` scope is bound to is changed by realm admins only (403
+  `error-realm-admin-only`): its settings, secret, protocol mappers, scope mappings and its
+  deletion. Whoever repoints such a client collects the admin roles of everyone signing in to
+  it, so `manage-clients` and fine-grained client permissions do not reach it.
 - What lets a lesser admin take over accounts is for realm admins only (403
   `error-realm-admin-only`): trusting a provider's e-mails (`trustEmail`, which links accounts
   with the same verified e-mail), pointing an identity provider at another source (which

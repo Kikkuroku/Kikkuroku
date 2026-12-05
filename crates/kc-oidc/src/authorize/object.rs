@@ -68,6 +68,9 @@ pub async fn unpacked(
             RequestObjectRequirement::Required => Err(Reason::RequestObjectRequired.into()),
         };
     };
+    let ClientAuthentication::PrivateKeyJwt(source) = &client.authentication else {
+        return Err(refused(NO_CLIENT_KEYS));
+    };
     let signed = signed_object(ctx, settings.request_objects, object)?;
     let jws = UnverifiedJws::parse(&signed).map_err(|_| refused(MALFORMED))?;
     let algorithm = jws.header().alg;
@@ -80,9 +83,6 @@ pub async fn unpacked(
     if !allowed {
         return Err(refused(ALGORITHM));
     }
-    let ClientAuthentication::PrivateKeyJwt(source) = &client.authentication else {
-        return Err(refused(NO_CLIENT_KEYS));
-    };
     let key = client_key(source, jws.header().kid.as_deref(), ctx.jwks)
         .await
         .map_err(|err| match err.reason() {

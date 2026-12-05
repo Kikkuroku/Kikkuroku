@@ -20,7 +20,7 @@ sidebar:
 | `tracing-service-name` (default `keycloak`) | fixed `service.name = kikkuroku` |
 | `tracing-sampler-type` (default `traceidratio`), `tracing-sampler-ratio` (default `1.0`) | `[telemetry] sample_ratio` (default `1`, from 0 to 1): a parent-based trace id ratio sampler, so a caller's decision carries over and only traces starting here are sampled by ratio; a ratio outside 0 to 1 fails the configuration |
 | `tracing-compression`, `tracing-header-*`, `tracing-resource-attributes` | not yet: no compression, headers or extra resource attributes |
-| W3C trace context in and out (Quarkus OpenTelemetry) | the same with the `otel` feature: `traceparent`/`tracestate` of a request make it a child of the caller's trace, and the JWKS fetches, back-channel logouts, identity provider calls and SMTP token requests carry the trace context of the current span |
+| W3C trace context in and out (Quarkus OpenTelemetry) | the same with the `otel` feature: `traceparent`/`tracestate` of a request from a trusted proxy (`http.proxies.trusted`) make it a child of the caller's trace, and the JWKS fetches, back-channel logouts, identity provider calls and SMTP token requests carry the trace context of the current span |
 | `telemetry-*` (OTLP logs and metrics) | not planned: logs stay on stdout, metrics on Prometheus (decision 17) |
 | `event-metrics-user-enabled`, `event-metrics-user-tags`, `event-metrics-user-events` | always on, labels `event` and `error`; `[telemetry] realm_labels = true` adds `tenant_id` and `realm_id` to the event counters (ids, not names); no client or identity provider labels |
 
@@ -159,6 +159,13 @@ repository operation and commit to a `kc_storage::StorageObserver`; the server's
   the start. An `http` endpoint gets plain HTTP/2, for collectors on the same host or network.
   The span is named `{method} {route}` with kind `server` and status `error` on 5xx; status and
   latency are recorded as signed integers because the exporter turns unsigned ones into strings.
+  A trace context is continued only when the request's peer is a trusted proxy
+  (`http.proxies.trusted`); any other request starts a trace of its own (M22). A client could
+  otherwise choose the trace id its requests are logged and exported under, set the sampled
+  flag to pass `telemetry.sample_ratio`, and have its `tracestate` sent on in the server's
+  requests to JWKS hosts, identity providers and back-channel logout endpoints. Without
+  trusted proxies every trace starts at the server; a proxy that should not pass its clients'
+  trace context on has to strip it itself.
   At shutdown the provider is flushed on a blocking thread. Without the feature a configured
   endpoint only produces a warning.
 - Storage work of the PostgreSQL backend runs in `INFO` spans `storage` below the span it is
