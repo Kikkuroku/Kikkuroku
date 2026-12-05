@@ -38,7 +38,7 @@ pub use self::client_scope::ClientScopeRequested;
 pub use self::conditional::UserConfigured;
 pub use self::cookie::CookieAuthenticator;
 pub use self::credential::CredentialPresence;
-pub(crate) use self::failures::{locked, record, succeeded};
+pub(crate) use self::failures::{attempts, locked, record, succeeded};
 pub use self::human::with_human_checks;
 pub use self::identity_first::{PasswordForm, UsernameForm};
 pub use self::identity_provider::IdentityProviderRedirector;

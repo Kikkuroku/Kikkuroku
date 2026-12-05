@@ -51,6 +51,19 @@ emitting `UserDisabledBy*Lockout`) is the caller's job; `after_success` gives wh
 login leaves of the record (see m7-browser-login.md). Counters and waits saturate: a policy
 with absurdly long waits locks until the latest representable instant instead of failing.
 
+Answers for one user take turns. With protection on, a step that checks a credential
+(password, OTP, recovery code, WebAuthn, a step component's answer) first guards the user's
+attempts (`GuardKey::LoginAttempts`, `TenantTransaction::guard`) and only then reads the
+failures and checks the answer. Of answers sent at once, the first to commit is checked and
+counted; the others fail with a retryable conflict (503 with `Retry-After`, as a saturated
+password hashing does) before they are checked, and the retry sees the failure the first
+recorded. Without the turn, guesses sent in parallel were all checked against the same
+record, and a right one beside them wrote nothing and signed in: a batch of guesses for one
+counted failure. The turn is a row in the storage, so it holds across instances. Keycloak
+counts failures asynchronously after the answer and has the same window. Two logins of one
+user that answer at the same instant can thus see one 503; this is a default the owner may
+change.
+
 The purge job deletes records that no longer count (`counted_since`): their last failure is
 older than `failure_reset` and they lock nobody. With protection off, every record goes once
 its lock is over. Under a lockout that is permanent from the first lock, records are kept,

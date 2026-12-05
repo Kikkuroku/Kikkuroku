@@ -1,6 +1,7 @@
 use kc_core::{Factor, Verdict, after_success, record_failure};
 use kc_model::realm::BruteForceProtection;
-use kc_model::{EventKind, LoginFailures, Timestamp, User};
+use kc_model::{EventKind, LoginFailures, Realm, Timestamp, User, UserId};
+use kc_storage::{GuardKey, TenantTransaction};
 
 use crate::engine::FlowContext;
 use crate::error::AuthResult;
@@ -11,6 +12,20 @@ use crate::vocabulary::event_detail;
 /// checking or counting them.
 pub(crate) fn locked(failures: Option<&LoginFailures>, now: Timestamp) -> bool {
     failures.is_some_and(|failures| failures.is_locked(now))
+}
+
+/// `user`'s failures, for a step about to check an answer. Where the realm counts failures the
+/// step first takes the user's turn: of answers checked at once the one finishing second fails
+/// with a retryable conflict, so none is checked against failures that miss the others.
+pub(crate) async fn attempts(
+    tx: &dyn TenantTransaction,
+    realm: &Realm,
+    user: UserId,
+) -> AuthResult<Option<LoginFailures>> {
+    if matches!(realm.brute_force, BruteForceProtection::Enabled(_)) {
+        tx.guard(GuardKey::LoginAttempts(user)).await?;
+    }
+    Ok(tx.login_failures().get(realm.context(), user).await?)
 }
 
 /// Clears from `user`'s failures what a successful check of `factor` proves.

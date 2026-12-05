@@ -11,6 +11,8 @@ pub enum GuardKey {
     Quota(Quota),
     /// A user's sessions, which session limits count.
     UserSessions(UserId),
+    /// The answers a user's login steps check, which brute-force protection counts.
+    LoginAttempts(UserId),
     /// The parents of a realm's groups, which a move checks for cycles.
     GroupTree(RealmId),
     /// The parents of a realm's components, which a move checks for cycles.
@@ -24,6 +26,7 @@ impl GuardKey {
         match self {
             Self::Quota(quota) => [guard::QUOTA, quota_name(quota)].concat(),
             Self::UserSessions(user) => [guard::USER_SESSIONS, &user.to_string()].concat(),
+            Self::LoginAttempts(user) => [guard::LOGIN_ATTEMPTS, &user.to_string()].concat(),
             Self::GroupTree(realm) => [guard::GROUP_TREE, &realm.to_string()].concat(),
             Self::ComponentTree(realm) => [guard::COMPONENT_TREE, &realm.to_string()].concat(),
         }
@@ -58,6 +61,7 @@ mod tests {
             GuardKey::Quota(Quota::ExtensionModuleBytes),
             GuardKey::UserSessions(user),
             GuardKey::UserSessions(UserId::generate()),
+            GuardKey::LoginAttempts(user),
             GuardKey::GroupTree(realm),
             GuardKey::ComponentTree(realm),
             GuardKey::GroupTree(RealmId::generate()),

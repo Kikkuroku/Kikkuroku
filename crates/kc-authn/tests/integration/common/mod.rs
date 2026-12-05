@@ -286,7 +286,7 @@ impl Fixture {
             quotas: self.quotas,
         };
         let run = self.engine.run(ctx, &self.flow, session, answer).await?;
-        tx.commit().await.unwrap();
+        tx.commit().await?;
         Ok(run)
     }
 

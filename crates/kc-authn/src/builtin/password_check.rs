@@ -2,7 +2,7 @@ use kc_core::{Factor, password_expired};
 use kc_federation::PasswordCheck;
 use kc_model::{Credential, LoginFailures, User};
 
-use super::failures::{locked, record, succeeded};
+use super::failures::{attempts, locked, record, succeeded};
 use super::lookup::passes_over;
 use super::refusal::Refusal;
 use super::stored_password::{
@@ -56,11 +56,7 @@ pub(crate) async fn verify_password(
     user: User,
     password: &str,
 ) -> AuthResult<Result<Proof, Refusal>> {
-    let failures = ctx
-        .tx
-        .login_failures()
-        .get(ctx.realm.context(), user.id)
-        .await?;
+    let failures = attempts(ctx.tx, ctx.realm, user.id).await?;
     if locked(failures.as_ref(), ctx.request.now) {
         verify(ctx.verifiers, decoy()?, password.to_owned()).await?;
         return Ok(Err(
