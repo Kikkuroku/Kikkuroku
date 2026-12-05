@@ -29,6 +29,7 @@ pub mod separator {
 pub mod guard {
     pub const QUOTA: &str = "quota:";
     pub const USER_SESSIONS: &str = "sessions:";
+    pub const LOGIN_ATTEMPTS: &str = "login-attempts:";
     pub const GROUP_TREE: &str = "group-tree:";
     pub const COMPONENT_TREE: &str = "component-tree:";
 

@@ -7,7 +7,7 @@ use kc_authn::vocabulary::{event_detail, field};
 use kc_authn::{ActionEvent, FlowResult, Form, Page, Run};
 use kc_model::realm::{BruteForcePolicy, BruteForceProtection, Lockout};
 use kc_model::{EventKind, Realm, User};
-use kc_storage::Store;
+use kc_storage::{StorageError, Store};
 
 const WRONG_PASSWORD: &str = "nope";
 const WRONG_CODE: &str = "not-a-code";
@@ -197,4 +197,30 @@ async fn locked_out_users_are_refused_even_the_right_code() {
         "and not counted"
     );
     assert!(stored(&f, &user).await.enabled);
+}
+
+/// A right password sent beside a wrong one is not a free guess: the answers for one user take
+/// turns, and the one finishing second fails with a retryable error instead of being checked
+/// against failures it did not see.
+#[tokio::test]
+async fn parallel_answers_for_one_user_take_turns() {
+    let f = Fixture::new(guarded(locking_after_two(Lockout::Temporary))).await;
+    f.user(false).await;
+    let wrong = f.run(f.session(&[]), None, None).await;
+    let right = f.run(f.session(&[]), None, None).await;
+    let answers = tokio::join!(
+        f.try_run(wrong.session, Some(credentials(WRONG_PASSWORD)), None),
+        f.try_run(right.session, Some(credentials(PASSWORD)), None),
+    );
+    let lost: Vec<bool> = [answers.0, answers.1]
+        .iter()
+        .map(|answer| {
+            answer.as_ref().is_err_and(|error| {
+                std::error::Error::source(error)
+                    .and_then(|source| source.downcast_ref::<StorageError>())
+                    .is_some_and(StorageError::is_retryable)
+            })
+        })
+        .collect();
+    assert_eq!(lost.iter().filter(|lost| **lost).count(), 1, "{lost:?}");
 }

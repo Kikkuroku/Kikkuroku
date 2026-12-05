@@ -9,7 +9,7 @@ use kc_crypto::webauthn::{
 use kc_model::realm::{SignCountRegression, WebAuthnPolicy};
 use kc_model::{Credential, CredentialData, StringMap, User};
 
-use super::failures::{locked, record, succeeded};
+use super::failures::{attempts, locked, record, succeeded};
 use super::refusal::Refusal;
 use crate::error::AuthResult;
 use crate::form::Form;
@@ -73,8 +73,7 @@ pub(super) async fn verify_assertion(
         },
         _ => return invalid,
     };
-    let realm = ctx.realm.context();
-    let failures = ctx.tx.login_failures().get(realm, user.id).await?;
+    let failures = attempts(ctx.tx, ctx.realm, user.id).await?;
     if locked(failures.as_ref(), ctx.request.now) {
         return invalid;
     }
