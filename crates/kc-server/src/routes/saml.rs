@@ -11,11 +11,12 @@ use kc_media::MediaType;
 use kc_model::Alias;
 use kc_saml::vocabulary::parameter;
 use kc_saml::{IdentityProvider, Received, SamlMessage, SamlResult};
-use kc_xmlsec::{Limits, serialize};
+use kc_xmlsec::serialize;
 use url::form_urlencoded;
 
 use super::login::{Site, respond};
 use super::logout::finish;
+use super::saml_message::{Carried, received};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{SAML, param};
@@ -28,8 +29,7 @@ pub(crate) async fn endpoint_get(
     headers: HeaderMap,
     RawQuery(query): RawQuery,
 ) -> Result<Response, ApiError> {
-    let received =
-        Received::from_redirect(query.as_deref().unwrap_or_default(), &Limits::default());
+    let received = received(Carried::Redirect(query.unwrap_or_default())).await?;
     Box::pin(endpoint(state, request, headers, received)).await
 }
 
@@ -43,12 +43,7 @@ pub(crate) async fn endpoint_post(
     let pairs: Vec<(String, String)> = body
         .map(|RawForm(bytes)| form_urlencoded::parse(&bytes).into_owned().collect())
         .unwrap_or_default();
-    let received = Received::from_post(
-        pairs
-            .iter()
-            .map(|(name, value)| (name.as_str(), value.as_str())),
-        &Limits::default(),
-    );
+    let received = received(Carried::Post(pairs)).await?;
     Box::pin(endpoint(state, request, headers, received)).await
 }
 

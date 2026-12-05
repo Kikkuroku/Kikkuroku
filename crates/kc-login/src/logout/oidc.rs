@@ -67,6 +67,11 @@ impl LoginService {
         let Some(confirmed) = confirmed(&browser.issuer, confirmation) else {
             return Ok(Logout::error(Message::InvalidRequest));
         };
+        if let Some(asked) = confirmed.saml {
+            return self
+                .confirm_saml_log_out(browser, registry, confirmed.sid, &asked)
+                .await;
+        }
         let ctx = endpoint(browser, registry);
         let request = match LogoutRequest::validate(&ctx, &Params::from(confirmed.params)).await {
             Ok(request) => request,

@@ -1,5 +1,6 @@
 mod oidc;
 mod outcome;
+mod saml_confirmation;
 mod saml_logout;
 
 use chrono::{DateTime, TimeDelta};
@@ -15,18 +16,22 @@ use kc_oidc::{
 };
 use serde::{Deserialize, Serialize};
 
+pub use self::saml_confirmation::SamlLogoutAsked;
 use crate::error::LoginResult;
 use crate::service::Browser;
 use crate::vocabulary::LOGOUT_CONFIRMATION_TOKEN_TYPE;
 
-/// The logout confirmation form's token: the request's parameters and the session it ends,
-/// signed with the realm's HS512 key and valid as long as a login may take.
+/// The logout confirmation form's token: the request's parameters, or the SAML logout request
+/// asked about, and the session it ends, signed with the realm's HS512 key and valid as long
+/// as a login may take.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LogoutConfirmation {
     pub iss: String,
     pub exp: i64,
     pub sid: UserSessionId,
     pub params: StringMap,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saml: Option<SamlLogoutAsked>,
 }
 
 impl TokenClaims for LogoutConfirmation {
@@ -98,6 +103,17 @@ pub(super) fn confirmation(
     session: UserSessionId,
     params: &Params,
 ) -> OAuthResult<String> {
+    sealed(issuer, realm, session, params.to_map(), None)
+}
+
+/// The confirmation form's token for ending `session` as `params`, or else `saml`, ask.
+fn sealed(
+    issuer: &Issuer<'_>,
+    realm: &Realm,
+    session: UserSessionId,
+    params: StringMap,
+    saml: Option<SamlLogoutAsked>,
+) -> OAuthResult<String> {
     let key = issuer
         .keys
         .signer(KeyAlgorithm::Hs512)
@@ -111,7 +127,8 @@ pub(super) fn confirmation(
             iss: issuer.url.to_owned(),
             exp: expires_at.timestamp(),
             sid: session,
-            params: params.to_map(),
+            params,
+            saml,
         },
         key,
     )

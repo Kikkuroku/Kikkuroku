@@ -25,17 +25,7 @@ pub(crate) async fn logout_request(
             return Ok(None);
         }
     };
-    let client = match ClientIdentifier::parse(&request.issuer) {
-        Ok(issuer) => {
-            browser
-                .tx
-                .clients()
-                .get_by_client_id(browser.realm.context(), &issuer)
-                .await?
-        }
-        Err(_) => None,
-    };
-    let Some(client) = client.filter(|client| client.enabled) else {
+    let Some(client) = provider_client(browser, &request.issuer).await? else {
         return Ok(None);
     };
     let Some(settings) = client.saml() else {
@@ -48,6 +38,24 @@ pub(crate) async fn logout_request(
             Ok(None)
         }
     }
+}
+
+/// The enabled client of the provider with the entity ID `issuer`.
+pub(crate) async fn provider_client(
+    browser: Browser<'_>,
+    issuer: &str,
+) -> LoginResult<Option<Client>> {
+    let client = match ClientIdentifier::parse(issuer) {
+        Ok(issuer) => {
+            browser
+                .tx
+                .clients()
+                .get_by_client_id(browser.realm.context(), &issuer)
+                .await?
+        }
+        Err(_) => None,
+    };
+    Ok(client.filter(|client| client.enabled))
 }
 
 /// The sessions `request` of `client` ends: those its session indexes name when the client

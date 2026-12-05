@@ -31,6 +31,7 @@ moka.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tokio.workspace = true
 tower = { workspace = true, optional = true }
 url.workspace = true
 
@@ -38,7 +39,6 @@ url.workspace = true
 kc-broker = { workspace = true, features = ["testkit"] }
 kc-federation = { workspace = true, features = ["testkit"] }
 kc-storage-memory.workspace = true
-tokio.workspace = true
 
 [lints]
 workspace = true
