@@ -21,7 +21,7 @@ use crate::service::{Browser, Outcome};
 
 use self::answer::failure;
 pub(crate) use self::answer::{SignedUser, answer, refusal};
-pub(crate) use self::logout::{logout_request, logout_response, logout_sessions};
+pub(crate) use self::logout::{logout_request, logout_response, logout_sessions, provider_client};
 pub use self::send::logout_urls;
 use self::send::send;
 

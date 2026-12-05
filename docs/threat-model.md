@@ -592,7 +592,7 @@ consumers, logout requests and responses, and the realm's metadata.
 | Misdirected or replayed assertions | <ul><li>The audience is the client, `Recipient` and `Destination` the checked consumer, `InResponseTo` the request; assertions expire and are always signed; encryption is AES-GCM with RSA-OAEP for the client's certificate.</li></ul> | `response::successful_responses_carry_a_signed_assertion`, `encrypted_assertions_decrypt_for_the_provider_only`; `encryption::weak_or_mismatched_algorithms_are_refused`; `saml_interop::simplesamlphp_signs_users_in_through_the_realm` |
 | Correlating users across clients | <ul><li>Persistent name IDs are pairwise (an HMAC per client); a forced format wins over the request.</li></ul> | `name_id::persistent_name_ids_are_pairwise_and_stable`; `authn_request::name_id_formats_follow_the_provider_policy` |
 | Script injection through `RelayState` | <ul><li>The auto-posting form escapes every value.</li></ul> | `rendering::form_post_responses_carry_escaped_fields` |
-| Logging users out from elsewhere | <ul><li>A logout request ends sessions only where the client has a part under the name it gives; session indexes count only in requests the client must sign, otherwise only the session of the browser carrying the request ends.</li><li>The identity cookie is cleared only when the browser's own session ended; `LogoutResponse`s, which nothing checks, end nothing and leave it alone.</li></ul> | `saml::providers_log_their_users_out`, `unsigned_or_stray_logout_messages_leave_other_sessions_alone` |
+| Logging users out from elsewhere | <ul><li>A logout request ends sessions only where the client has a part under the name it gives; session indexes count only in requests the client must sign, otherwise only the session of the browser carrying the request ends, and only after the user confirmed it, so a cross-site link logs nobody out.</li><li>The identity cookie is cleared only when the browser's own session ended; `LogoutResponse`s, which nothing checks, end nothing and leave it alone.</li></ul> | `saml::providers_log_their_users_out`, `unsigned_or_stray_logout_messages_leave_other_sessions_alone` |
 | Unsolicited logins | <ul><li>Only clients that enable them, with a configured name; the response goes to their registered consumer.</li></ul> | `saml::providers_take_logins_they_did_not_ask_for_when_enabled`; `authn_request::unsolicited_logins_answer_the_provider_s_consumer` |
 
 The analysis behind this entry found and fixed the following.
@@ -605,9 +605,8 @@ The analysis behind this entry found and fixed the following.
 
 ### Open
 
-- **Unsigned requests are the default.** Logout through a cross-site link carrying the
-  browser's cookie ends the browser's session without asking (as in Keycloak); a request
-  signed by a client that need not sign is not verified.
+- **Unsigned requests are the default.** A request signed by a client that need not sign is
+  not verified; its logout requests ask the user before ending the browser's session.
 - **Replays:** for clients' logout requests `IssueInstant` is not checked and request ids are
   not kept, so a signed logout request without `NotOnOrAfter` stays usable (those of identity
   providers are taken once and only shortly after they were issued, see

@@ -508,7 +508,15 @@ else the browser's single sign-on session, of those in which the provider has a 
 name the request gives (the noted name ID); a request naming someone else ends nothing. A
 `SessionIndex` is the user session's id, which every OpenID Connect client sees as `sid`, so an
 unsigned request naming one could come from anyone: it reaches only the session of the browser
-that carries it. The identity cookie is cleared only when the browser's own session ended. The other parts' clients are told as in any logout (OpenID Connect
+that carries it. Such a request is also one any site can make the browser send (a link is
+enough for HTTP-Redirect), so when the provider need not sign its requests
+(`RequestSigning::Optional`, the default) and the request would end the browser's session, the
+user is asked first: the logout confirmation page of OpenID Connect logouts, whose signed token
+(`LogoutConfirmation.saml`, a `SamlLogoutAsked`) keeps the provider, the request's `ID`, the
+name, the binding and the `RelayState`; posting it back ends the session and answers the
+provider. The token is stateless, so any instance takes the confirmation. Requests of providers
+that must sign end sessions at once. Keycloak ends the session without asking. The identity
+cookie is cleared only when the browser's own session ended. The other parts' clients are told as in any logout (OpenID Connect
 front- and back-channel, other SAML providers in iframes); the requesting provider is answered
 with a signed `LogoutResponse` (Success, its `RelayState`) at its logout endpoint of the
 request's binding, else its other one, once the iframes loaded: a redirect, or a form the
