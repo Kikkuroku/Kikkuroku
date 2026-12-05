@@ -76,6 +76,7 @@ impl Issuer<'_> {
             client_id: issuance.subject.client.client_id.clone(),
             sid: client_session.user_session_id,
             scope,
+            acr: issuance.subject.acr.clone(),
             restriction,
             cnf: issuance
                 .confirmation

@@ -10,6 +10,7 @@ use kc_model::{
 use url::Url;
 
 use super::acr::requested_acr;
+use super::limits::{bounded, sendable, sha256_digest, thumbprint};
 use super::redirect::registered;
 use super::response::ResponseTarget;
 use crate::error::{OAuthError, Reason};
@@ -42,6 +43,7 @@ pub fn validate(
     params: &Params,
 ) -> Result<AuthorizationRequest, AuthorizeError> {
     let show = |reason: Reason| AuthorizeError::Show(reason.into());
+    sendable(params).map_err(show)?;
     let client = client
         .filter(|client| client.enabled)
         .ok_or_else(|| show(Reason::UnknownClient))?;
@@ -68,6 +70,7 @@ pub fn validate(
     if mode == Some(None) {
         return Err(fail(Reason::UnsupportedResponseMode));
     }
+    bounded(params).map_err(fail)?;
     if params.get(param::REQUEST).is_some() {
         return Err(fail(Reason::RequestObjectUnsupported));
     }
@@ -108,7 +111,7 @@ pub fn validate(
             nonce: params.get(param::NONCE).map(str::to_owned),
             code_challenge,
             response_mode,
-            dpop_jkt: params.get(param::DPOP_JKT).map(str::to_owned),
+            dpop_jkt: thumbprint(params).map_err(fail)?,
             response_jwt,
             resources,
             redirect_uri_source,
@@ -196,13 +199,17 @@ fn parse_response_mode(raw: &str) -> Option<(ResponseMode, bool)> {
     }
 }
 
-/// The `S256` challenge; `plain` is refused, and a missing challenge when PKCE is required.
+/// The `S256` challenge, a SHA-256 digest; `plain` is refused, and a missing challenge when
+/// PKCE is required.
 fn challenge(params: &Params, required: bool) -> Result<Option<String>, Reason> {
     match (
         params.get(param::CODE_CHALLENGE),
         params.get(param::CODE_CHALLENGE_METHOD),
     ) {
-        (Some(challenge), Some(pkce::S256)) => Ok(Some(challenge.to_owned())),
+        (Some(challenge), Some(pkce::S256)) if sha256_digest(challenge) => {
+            Ok(Some(challenge.to_owned()))
+        }
+        (Some(_), Some(pkce::S256)) => Err(Reason::InvalidCodeChallenge),
         (Some(_), _) => Err(Reason::UnsupportedChallengeMethod),
         (None, _) if required => Err(Reason::MissingCodeChallenge),
         (None, _) => Ok(None),

@@ -37,6 +37,17 @@ sidebar:
 - `aud` is a string for one audience and an array otherwise.
 - Refresh tokens are HS512 JWTs bound to a client session; their `scope` is the original
   grant's, narrowing applies to the access token only (RFC 6749 section 6).
+- A client session keeps one set of scopes and one `acr`, those of its latest authorization,
+  but every grant keeps to its own: an authorization code records the client scopes its
+  authorization granted, a refresh token names its grant's scopes in `scope` and its
+  authentication's `acr` in an `acr` claim, and device and CIBA approvals take the scopes
+  their request asked for. Tokens are issued for these, as far as the client session still
+  holds them, so a later, wider authorization or a step-up of the same client in the same
+  session (another tab, incremental authorization) widens no token of an earlier grant; a
+  later, narrower one does narrow them. Keycloak reads scopes and `acr` from the client
+  session on every refresh. Refresh tokens issued before this carry no `acr`, and the tokens
+  refreshed from them none either, until the user signs in again; codes without recorded
+  scopes (in flight during an upgrade) take their session's.
 - Lightweight access tokens: `OidcSettings::access_token_format = Lightweight` selects the
   mappers targeting `LightweightAccessToken`.
 
@@ -63,6 +74,15 @@ its last presented one within `max_reuse`, is accepted.
   tell whether the owner or a thief presented the old one, so neither keeps it. Other families
   and the session stay. The answer is `invalid_grant` (stale refresh token), and the revocation
   is committed with it (`OAuthError::keeps_writes`). Keycloak only refuses the old token.
+- A family is what revocation acts on, so it counts under every policy: a refresh token whose
+  family the client session no longer keeps is refused (`invalid_grant`, stale refresh token)
+  also under `Reusable`, where the token itself may be used any number of times. A replayed
+  authorization code thus ends the refresh tokens of its first redemption for confidential
+  and key-bound clients too. Two consequences: a client session keeps the 16 newest families,
+  so the 17th grant of one client in one session (a code exchange, a device or CIBA approval,
+  an exchange for a refresh token) ends the oldest one's reusable tokens; and whatever
+  replaces a client session has to keep its families, which the offline session of a second
+  `offline_access` code and a device approval in an existing session now do.
 - Rotation reads the client session and writes it back. Two refreshes of one client session at
   once (tabs waking together) do not lose either family's update: the second fails to write as
   a conflict (PostgreSQL's `REPEATABLE READ`, the memory backend's snapshots) and answers `503`
@@ -80,6 +100,16 @@ its last presented one within `max_reuse`, is accepted.
   same URL as parsed; when the request left it out and the client's only registered one stood
   in (`RedirectUriSource::Registered`), the exchange may leave it out too (RFC 6749 section
   4.1.3). Keycloak does the same, comparing the text.
+- Authorization requests are bounded before anything is stored or signed (M22): all parameter
+  names and values together 32 KiB, `state` 4096 bytes, `scope` 4096, `claims` 8192, `nonce`,
+  `login_hint`, `acr_values` and `ui_locales` 1024 each (`kc_oidc::vocabulary::limit`). A
+  request too large as a whole or with a longer `state` is shown an error page, since its
+  answer would carry the `state`; the other parameters go back to the client as
+  `invalid_request`. `code_challenge` and `dpop_jkt` must be SHA-256 digests in unpadded
+  base64url (43 characters). The same checks apply to pushed requests and to request objects
+  once unpacked. The form endpoints (`/auth`, `/token`, `/token/introspect`, `/revoke`,
+  `/userinfo`, `/logout`, PAR, device authorization, CIBA) read bodies of at most 64 KiB and
+  answer `413` to a longer declared one.
 - `authorization_code`: codes are single-use entries keyed by a hash of the code; PKCE is
   `S256` only, required for public clients and clients with `require_pkce`, and a
   `code_verifier` without a challenge is rejected (downgrade protection, RFC 9700). A redeemed
@@ -107,6 +137,18 @@ Using more than one method is `invalid_request`. Remote JWK Sets go through the
 refetches for unknown key ids at most once per `min_refresh_interval_secs`. Setting
 `client_jwks` to `None` accepts inline JWK Sets only.
 
+A client's keys are needed before anything of a request is verified (a client assertion's
+`sub`, the `client_id` of an authorization request with a request object), so anonymous
+requests reach the fetch. Per instance, one URL is therefore fetched by one request at a time:
+requests asking meanwhile wait for its outcome instead of sending their own. A failed fetch
+(unreachable, timed out, an error status, too large, not a JWK Set, a URL outside the allowed
+destinations) is remembered for `min_refresh_interval_secs` and answered
+(`RemoteKeysUnavailable`) without a request, and the refetch for an unknown key id is limited to
+once per interval whether the last attempt succeeded or not. Keys in use survive a failed
+refetch until `cache_ttl_secs` after they were fetched. A client whose key host recovers is thus
+refused for at most one interval longer. Each instance keeps its own cache: with N instances a
+failing URL is asked at most N times per interval.
+
 A client assertion's times are checked as Keycloak checks them, with its defaults:
 - it needs `exp`, and `exp` and `nbf` count with 15 seconds of clock skew;
 - with `iat`, it is usable for a minute after `iat`, and an `iat` in the future is refused;
@@ -125,7 +167,12 @@ revoke,userinfo}` below each realm. Token, introspection and userinfo responses 
 `WWW-Authenticate` challenge, `insufficient_scope` 403.
 
 - Introspection: confidential callers only; refresh tokens only for the client they were issued
-  to. An access token's response is built anew, as in Keycloak since 25: the token's own
+  to. A refresh token is active exactly when the refresh grant would take it (the two share
+  `grant::refreshable`): its session lives and is its user's, the user is enabled, nothing
+  revoked tokens of its age (`revoked_before` of realm, client or user), and under rotation it
+  is the token its family accepts. Asking about a rotated-out token only answers
+  `active: false`; it ends no family, as the caller may be checking a token it keeps for
+  another instance. An access token's response is built anew, as in Keycloak since 25: the token's own
   claims (`iss`, `aud`, `exp`, `iat`, `jti`, `client_id`, `sid`, `scope`, `act`, `may_act`,
   `cnf`), `username`, what the mappers of its scopes and client target at `introspection`,
   then `sub` (the user's id) and `token_type`. Lightweight access tokens thus get their full
@@ -141,11 +188,14 @@ revoke,userinfo}` below each realm. Token, introspection and userinfo responses 
   client session's scopes only those named in the token's `scope` claim count
   (`GrantedScopes::carried_by`), so a token narrowed with `scope=` on the refresh grant gets
   the claims, and the roles reaching it through scope mappings, of its own scopes only. A
-  scope that is never shown in `scope` (`include_in_token_scope` off) cannot be read from the
-  claim: it counts while the claim names every shown scope of the session and is dropped as
-  soon as one is missing, as narrowing drops it from the token too. A token narrowed to
-  exactly the shown scopes therefore still gets such a scope's claims here; telling these
-  apart needs the granted scope ids in the token.
+  scope that is never shown in `scope` (`include_in_token_scope` off: the built-in `basic`,
+  `roles`, `web-origins` and `acr`) cannot be read from the claim and cannot be asked for by
+  a party reading it, so it belongs to every token of its client session: narrowing on the
+  refresh grant keeps it too (`GrantedScopes::narrow` keeps what `carried_by` reads back),
+  and userinfo and introspection say about a token exactly what it was issued with. A
+  narrowed token therefore still names its subject and roles; to keep roles out of narrowed
+  tokens, show the scope carrying them in `scope`. Keycloak keeps every default scope when a
+  refresh narrows.
 - Realm key rings are parsed once per key set (`CachedKeys`), off the async workers.
 
 ## Encryption for clients (M22)

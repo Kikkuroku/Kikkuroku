@@ -11,13 +11,14 @@ use crate::endpoint::ActiveToken;
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::grant::GrantContext;
 use crate::issue::TokenResponse;
+use crate::organization::OrganizationSelection;
 use crate::restriction::AudienceRestriction;
 use crate::scope::GrantedScopes;
 
 /// Starts acting for the requested user in a new session bound to the actor's, ending the
 /// actor's previous impersonation; requesting oneself only ends it. Unknown, disabled and
 /// forbidden subjects are refused alike, and so are users holding a role the actor does not
-/// supervise.
+/// supervise. The tokens keep to the organizations the actor's login chose.
 pub(super) async fn impersonate(
     ctx: &GrantContext<'_>,
     subject: &ActiveToken,
@@ -33,6 +34,7 @@ pub(super) async fn impersonate(
         return Err(Reason::ImpersonationDisabled.into());
     }
     let actor = &subject.user;
+    let organizations = subject.organizations();
     let actor_session = subject
         .session
         .as_ref()
@@ -41,11 +43,29 @@ pub(super) async fn impersonate(
         .ok_or_else(refused)?;
     if names(requested, actor) {
         let ended = stop(ctx, actor_session).await?;
-        return issue(ctx, actor, &ended, granted, acr(subject), restriction).await;
+        return issue(
+            ctx,
+            actor,
+            &ended,
+            granted,
+            acr(subject),
+            restriction,
+            &organizations,
+        )
+        .await;
     }
     let target = target(ctx, actor, requested).await?.ok_or_else(refused)?;
     let session = start(ctx, actor, actor_session, &target, granted).await?;
-    issue(ctx, &target, &session, granted, None, restriction).await
+    issue(
+        ctx,
+        &target,
+        &session,
+        granted,
+        None,
+        restriction,
+        &organizations,
+    )
+    .await
 }
 
 async fn issue(
@@ -55,6 +75,7 @@ async fn issue(
     granted: &GrantedScopes,
     acr: Option<&str>,
     restriction: &AudienceRestriction,
+    organizations: &OrganizationSelection,
 ) -> OAuthResult<TokenResponse> {
     Exchange {
         user,
@@ -63,6 +84,7 @@ async fn issue(
         acr,
         restriction,
         actor: None,
+        organizations,
     }
     .access_token(ctx)
     .await

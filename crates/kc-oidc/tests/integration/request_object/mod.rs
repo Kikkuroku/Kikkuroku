@@ -9,7 +9,7 @@ use kc_model::{
     Realm, RealmId, RealmKeyId, RequestObjectRequirement, RequestObjects, ResourceIndicator,
     Tenant, TenantId, Timestamp,
 };
-use kc_oidc::authorize::{RequestObjectContext, push, resolve, unpacked, validate};
+use kc_oidc::authorize::{RequestForm, RequestObjectContext, push, resolve, unpacked, validate};
 use kc_oidc::client_auth::NoRemoteJwks;
 use kc_oidc::vocabulary::pkce::S256;
 use kc_oidc::vocabulary::request_object;
@@ -99,6 +99,7 @@ impl Fixture {
                     query(&[(kc_oidc::vocabulary::param::REQUEST_URI, &pushed.request_uri)]);
                 resolve(tx.as_ref(), &self.realm, Some(client), &reference, &objects)
                     .await
+                    .map(|resolved| resolved.params)
                     .map_err(|_| Reason::InvalidRequestUri.into())
             }
             Err(err) => Err(err),
@@ -172,7 +173,7 @@ fn signed(key: &SigningKey, claims: &Value) -> String {
     sign(&JwsHeader::for_key(key), claims.to_string().as_bytes(), key).unwrap()
 }
 
-fn refused(result: OAuthResult<Params>) -> Reason {
+fn refused<T: std::fmt::Debug>(result: OAuthResult<T>) -> Reason {
     result.unwrap_err().reason().clone()
 }
 
@@ -187,16 +188,17 @@ async fn only_the_request_object_counts() {
         (kc_oidc::vocabulary::param::STATE, QUERY_STATE),
     ]);
     let opened = unpacked(&context(now), &client, &params).await.unwrap();
+    assert_eq!(opened.form, RequestForm::SignedObject);
+    let opened = opened.params;
     assert_eq!(opened.get(kc_oidc::vocabulary::param::REQUEST), None);
     let request = validate(Some(&client), Vec::new(), &opened).unwrap();
     assert_eq!(request.oidc().unwrap().state.as_deref(), Some(SIGNED_STATE));
     assert_eq!(request.max_age.map(|age| age.as_secs()), Some(300));
 
     let plain = query(&[(kc_oidc::vocabulary::param::STATE, QUERY_STATE)]);
-    assert_eq!(
-        unpacked(&context(now), &client, &plain).await.unwrap(),
-        plain
-    );
+    let sent = unpacked(&context(now), &client, &plain).await.unwrap();
+    assert_eq!(sent.form, RequestForm::Parameters);
+    assert_eq!(sent.params, plain);
 }
 
 #[tokio::test]
@@ -257,6 +259,37 @@ async fn request_objects_are_addressed_and_short_lived() {
             refused(unpacked(&context(now), &client, &params).await),
             Reason::InvalidRequestObject(reason),
             "{claims}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn request_objects_without_nbf_expire_within_the_hour_too() {
+    let f = Fixture::new().await;
+    let client = f.client(RequestObjects::default()).await;
+    let now = Utc::now();
+    let expiring = |after: TimeDelta| {
+        let claims: serde_json::Map<String, Value> = request_claims(now)
+            .as_object()
+            .unwrap()
+            .clone()
+            .into_iter()
+            .filter(|(name, _)| name != "nbf")
+            .chain([("exp".to_owned(), json!((now + after).timestamp()))])
+            .collect();
+        query(&[(
+            kc_oidc::vocabulary::param::REQUEST,
+            &signed(&f.key, &Value::Object(claims)),
+        )])
+    };
+    unpacked(&context(now), &client, &expiring(TimeDelta::minutes(10)))
+        .await
+        .expect("nbf is optional");
+    for after in [TimeDelta::hours(2), TimeDelta::days(3650)] {
+        assert_eq!(
+            refused(unpacked(&context(now), &client, &expiring(after)).await),
+            Reason::InvalidRequestObject(request_object::LIFETIME),
+            "{after}"
         );
     }
 }
@@ -356,7 +389,10 @@ async fn resources_come_as_arrays_in_request_objects_and_survive_pushing() {
         .collect();
     let claims = with(&request_claims(now), param::RESOURCE, json!(RESOURCES));
     let object = query(&[(param::REQUEST, &signed(&f.key, &claims))]);
-    let opened = unpacked(&context(now), &client, &object).await.unwrap();
+    let opened = unpacked(&context(now), &client, &object)
+        .await
+        .unwrap()
+        .params;
     assert_eq!(opened.values(param::RESOURCE), RESOURCES);
     let request = validate(Some(&client), Vec::new(), &opened).unwrap();
     assert_eq!(request.oidc().unwrap().resources, asked);

@@ -48,9 +48,16 @@ pub async fn decide_device(
                 realm_scopes_of(tx, realm).await?,
                 &ScopeRequest::parse(record.scope.as_deref()),
             )?;
+            let refresh_tokens = tx
+                .client_sessions()
+                .get(context, session.id, client.id, now)
+                .await?
+                .map(|kept| kept.refresh_tokens)
+                .unwrap_or_default();
             tx.client_sessions()
                 .put(ClientSession {
                     scopes: scopes.ids(),
+                    refresh_tokens,
                     ..ClientSession::new(
                         session,
                         client.id,

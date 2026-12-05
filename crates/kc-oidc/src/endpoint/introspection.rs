@@ -6,6 +6,7 @@ use super::bearer::{active, unless_invalid};
 use super::subject::{granted_scopes, mapped_claims};
 use crate::claims::Claims;
 use crate::error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};
+use crate::grant::refreshable::refreshable;
 use crate::scope::ScopeRequest;
 use crate::token::{AccessToken, RefreshToken, unreserved, verify};
 use crate::vocabulary::{BEARER, dpop, introspection, token_type_hint};
@@ -114,6 +115,7 @@ async fn access(ctx: &EndpointContext<'_>, token: &str) -> OAuthResult<Option<Cl
     ))
 }
 
+/// What a refresh token of `caller` says while the refresh grant would take it.
 async fn refresh(
     ctx: &EndpointContext<'_>,
     caller: &Client,
@@ -122,22 +124,15 @@ async fn refresh(
     let Some(claims) = unless_invalid(verify::<RefreshToken>(token, ctx.issuer.keys))? else {
         return Ok(None);
     };
-    let now = ctx.issuer.now;
-    let realm = ctx.realm.context();
-    let usable = claims.iss == ctx.issuer.url
-        && claims.client_id == caller.client_id
-        && claims.exp > now.timestamp();
-    let live = usable
-        && ctx
-            .tx
-            .client_sessions()
-            .get(realm, claims.sid, caller.id, now)
-            .await?
-            .is_some();
-    if live {
-        to_claims(&claims).map(Some)
-    } else {
-        Ok(None)
+    let grant = ctx.for_client(caller);
+    if !claims.issued_to(&grant) {
+        return Ok(None);
+    }
+    match refreshable(&grant, &claims).await {
+        Ok(found) if found.rotation.is_some() => to_claims(&claims).map(Some),
+        Ok(_) => Ok(None),
+        Err(err) if err.kind() == OAuthErrorKind::InvalidGrant => Ok(None),
+        Err(err) => Err(err),
     }
 }
 

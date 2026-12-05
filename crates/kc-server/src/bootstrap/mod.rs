@@ -2,6 +2,7 @@ mod admin;
 mod administrators;
 mod client;
 mod error;
+mod holders;
 #[cfg(test)]
 mod tests;
 

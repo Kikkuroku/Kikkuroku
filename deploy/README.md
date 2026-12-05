@@ -50,7 +50,9 @@ networks.
 - `kc-server` as a static binary on `gcr.io/distroless/static-debian13:nonroot`: no libc, no
   shell, user 65532.
 - Ports 8080 (public) and 9000 (management: `/health/live`, `/health/started`,
-  `/health/ready`, `/health`, `/metrics`). The probes read the report of a background monitor
+  `/health/ready`, `/health`, `/metrics`). The image sets `KC_MANAGEMENT__BIND=0.0.0.0:9000`
+  (the binary's own default is loopback): publish 9000 only to what probes and scrapes it,
+  and set `KC_MANAGEMENT__METRICS_TOKEN` when others share that network. The probes read the report of a background monitor
   (`health.interval_secs`) and never reach the database; `/health/live` fails only when that
   monitor stalls, `/health/ready` when this instance cannot serve (storage, draining, clock
   skew), not when one tenant has a problem. See `docs/migration/m21-ha.md` "Health and probes".
@@ -157,6 +159,14 @@ Upgrades:
 On `SIGTERM` an instance fails its readiness check for `shutdown.delay_secs` while it still
 serves, then finishes the requests in flight. Point the load balancer's health check at
 `http://<vm>:9000/health/ready` with an interval below `shutdown.delay_secs`.
+
+The management port (health and metrics) listens on loopback unless `management.bind` names
+another address: set it to the VM's private address, as the sample `kikkuroku.toml` does, and
+let only the load balancers and the metrics scraper reach port 9000 (host firewall or security
+group). `/metrics` and the reasons in the health report are served without credentials unless
+`management.metrics_token` is set (`LoadCredential` it like the other secrets and name it as
+`file:` reference); the server warns at startup while the listener is reachable from other
+hosts without one.
 
 ## Realms as files
 

@@ -7,8 +7,9 @@ use regex::{Regex, RegexBuilder};
 
 /// The longest pattern a password policy may carry, in characters.
 pub const MAX_PATTERN_CHARS: usize = 512;
-/// The largest program a pattern may compile to, in bytes.
-const MAX_PROGRAM_BYTES: usize = 256 * 1024;
+/// The largest program a pattern may compile to, in bytes: counted repetitions of Unicode
+/// classes, such as `\w{8,64}` or `[\pL '-]{2,100}`, compile to several mebibytes.
+const MAX_PROGRAM_BYTES: usize = 10 * 1024 * 1024;
 const ANCHOR_START: &str = "^(?:";
 const ANCHOR_END: &str = ")$";
 
@@ -83,8 +84,15 @@ mod tests {
     }
 
     #[test]
+    fn ordinary_unicode_patterns_compile() {
+        for pattern in [r"\w{8,64}", r"[\pL\d]{8,64}", r"[\pL '-]{2,100}"] {
+            assert!(password_pattern(pattern).is_ok(), "{pattern}");
+        }
+    }
+
+    #[test]
     fn a_pattern_whose_program_is_too_large_is_refused() {
-        let huge = password_pattern(r"\pL{100}").unwrap_err();
+        let huge = password_pattern(r"(?:\pL{100}){100}").unwrap_err();
         assert_eq!(huge.kind(), PatternErrorKind::Malformed);
         assert_eq!(
             password_pattern("(").unwrap_err().kind(),

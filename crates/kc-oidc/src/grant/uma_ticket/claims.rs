@@ -6,7 +6,6 @@ use super::super::pipeline::{load_subject, mappers, realm_scopes};
 use crate::claims::Claims;
 use crate::endpoint::ActiveToken;
 use crate::error::OAuthResult;
-use crate::organization::OrganizationSelection;
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::token::{AccessToken, unreserved};
 
@@ -58,7 +57,7 @@ async fn mapped_by(
         &scopes,
         &mappers,
         None,
-        &OrganizationSelection::Unrestricted,
+        &token.organizations(),
     )
     .await?;
     let (claims, audiences) = ctx

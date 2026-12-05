@@ -383,6 +383,64 @@ async fn expired_logins_start_over_from_the_restart_cookie() {
 }
 
 #[tokio::test]
+async fn pushed_requests_get_no_restart_cookie() {
+    let f = Fixture::new().await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let realm = tx.realms().get(f.realm.context()).await.unwrap().unwrap();
+    let spa = tx
+        .clients()
+        .get_by_client_id(f.realm.context(), &ClientIdentifier::parse(SPA).unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let challenge = kc_crypto::s256_challenge(crate::common::VERIFIER);
+    let params = Params::parse(
+        [
+            (param::RESPONSE_TYPE, response_type::CODE),
+            (param::REDIRECT_URI, REDIRECT_URI),
+            (param::SCOPE, "openid"),
+            (param::LOGIN_HINT, PUSHED_HINT),
+            (param::CODE_CHALLENGE, challenge.as_str()),
+            (
+                param::CODE_CHALLENGE_METHOD,
+                kc_oidc::vocabulary::pkce::S256,
+            ),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned())),
+    )
+    .unwrap();
+    let objects = kc_oidc::authorize::RequestObjectContext {
+        issuer: ISSUER,
+        jwks: &kc_oidc::client_auth::NoRemoteJwks,
+        decryption: &[],
+        now: Utc::now(),
+    };
+    let pushed = kc_oidc::authorize::push(tx.as_ref(), &realm, &spa, &params, None, &objects)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let started = f
+        .authorize(
+            &Jar::default(),
+            SPA,
+            &[(param::REQUEST_URI, &pushed.request_uri)],
+        )
+        .await;
+    assert!(
+        matches!(started.outcome, Outcome::Page { .. }),
+        "got {:?}",
+        started.outcome
+    );
+    assert!(
+        started.cookies.restart.is_none(),
+        "the cookie would hand the browser what the client pushed"
+    );
+}
+
+const PUSHED_HINT: &str = "pushed-hint@corp.example";
+
+#[tokio::test]
 async fn remembered_users_get_a_persistent_identity_cookie() {
     let f = Fixture::new().await;
     let tx = f.store.begin(f.tenant.context()).await.unwrap();

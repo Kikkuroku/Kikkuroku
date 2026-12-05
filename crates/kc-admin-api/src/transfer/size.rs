@@ -1,10 +1,12 @@
 //! How much one realm document may hold for the admin endpoints to import it in one request.
 
-use kc_model::Invalid;
 use kc_model::validation::{FieldPath, Refused, validated};
+use kc_model::{Invalid, RealmContext};
+use kc_storage::{Page, TenantTransaction};
 
-use super::batch::too_many_users;
+use super::batch::{USERS_PER_IMPORT, too_many_users};
 use super::document::{ClientDocument, GroupDocument, OrganizationDocument, RealmDocument};
+use super::export::users_after;
 use crate::error::AdminError;
 use crate::vocabulary::document as member;
 
@@ -12,6 +14,31 @@ use crate::vocabulary::document as member;
 /// scopes, clients with their roles and authorization, groups at every depth, identity
 /// providers, organizations with their groups, policies, permissions, extensions and modules.
 pub const ENTITIES_PER_IMPORT: usize = 10_000;
+
+/// The most users the admin endpoint exports within one realm document: as many as one import
+/// takes. Larger realms export their users page by page.
+pub const USERS_PER_EXPORT: usize = USERS_PER_IMPORT;
+
+/// Fails, at the `users` parameter, unless the realm holds at most [`USERS_PER_EXPORT`] users
+/// besides service accounts; reads no more than one user beyond that.
+pub(crate) async fn within_one_export(
+    tx: &dyn TenantTransaction,
+    realm: RealmContext,
+) -> Result<(), AdminError> {
+    let probe = u32::try_from(USERS_PER_EXPORT)
+        .unwrap_or(u32::MAX)
+        .saturating_add(1);
+    let read = users_after(tx, realm, None, Page::first(probe)).await?;
+    if read.len() <= USERS_PER_EXPORT {
+        return Ok(());
+    }
+    Err(AdminError::validation(vec![Refused::new(
+        member::USERS,
+        Invalid::TooMany {
+            max: USERS_PER_EXPORT,
+        },
+    )]))
+}
 
 /// Fails unless `document` holds at most [`USERS_PER_IMPORT`](super::USERS_PER_IMPORT) users
 /// and [`ENTITIES_PER_IMPORT`] other entities.

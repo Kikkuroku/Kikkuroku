@@ -551,6 +551,7 @@ pub(super) fn code_for(login: &Login) -> AuthorizationCode {
         acr: Some("1".to_owned()),
         dpop_jkt: None,
         resources: BTreeSet::new(),
+        scopes: None,
     }
 }
 

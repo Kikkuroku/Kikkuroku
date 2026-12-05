@@ -20,6 +20,8 @@ pub(super) struct Exchange<'a> {
     pub(super) restriction: &'a AudienceRestriction,
     /// The delegate acting for `user`.
     pub(super) actor: Option<&'a Actor>,
+    /// The organizations the login behind the subject token chose, which the tokens keep to.
+    pub(super) organizations: &'a OrganizationSelection,
 }
 
 impl Exchange<'_> {
@@ -37,7 +39,7 @@ impl Exchange<'_> {
             self.granted,
             mappers,
             self.acr,
-            &OrganizationSelection::Unrestricted,
+            self.organizations,
         )
         .await?;
         let requested = &self.restriction.clients;

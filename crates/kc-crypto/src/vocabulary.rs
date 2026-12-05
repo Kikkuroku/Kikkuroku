@@ -36,6 +36,8 @@ pub(crate) mod jwe {
     pub(crate) const COMPRESSION: &str = "zip";
     /// Parts of the compact serialization.
     pub(crate) const PARTS: usize = 5;
+    /// The most keys tried for a JWE whose header names none.
+    pub(crate) const MAX_UNNAMED_KEY_ATTEMPTS: usize = 2;
 }
 
 /// PEM encapsulation boundaries (RFC 7468).

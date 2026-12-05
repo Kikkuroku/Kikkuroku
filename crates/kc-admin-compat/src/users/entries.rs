@@ -2,12 +2,13 @@ use std::collections::BTreeMap;
 
 use axum::extract::{OriginalUri, Path, Query, State};
 use axum::http::header::LOCATION;
-use axum::http::{HeaderMap, Method, StatusCode};
+use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use futures::{TryStreamExt, stream};
 use kc_admin_api::representation::{Count, UserRepresentation};
 
+use crate::caller::Caller;
 use crate::credentials::NativePassword;
 use crate::error::CompatError;
 use crate::native::Native;
@@ -21,11 +22,11 @@ use super::{RealmPath, UserPath, user_query};
 pub(super) async fn list(
     State(router): State<Router>,
     OriginalUri(uri): OriginalUri,
-    headers: HeaderMap,
+    caller: Caller,
     Path(path): Path<RealmPath>,
     Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<Json<Vec<KcUser>>, CompatError> {
-    let native = Native::new(router, &uri, &headers, &path.realm);
+    let native = Native::new(router, &uri, &caller, &path.realm);
     let (filters, first, max) = user_query(&query);
     let users: Vec<UserRepresentation> = native
         .collect(&[segment::USERS], &filters, first, max)
@@ -36,11 +37,11 @@ pub(super) async fn list(
 pub(super) async fn count(
     State(router): State<Router>,
     OriginalUri(uri): OriginalUri,
-    headers: HeaderMap,
+    caller: Caller,
     Path(path): Path<RealmPath>,
     Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<Json<u64>, CompatError> {
-    let native = Native::new(router, &uri, &headers, &path.realm);
+    let native = Native::new(router, &uri, &caller, &path.realm);
     let (filters, _, _) = user_query(&query);
     let counted: Count = native
         .expect(
@@ -56,11 +57,11 @@ pub(super) async fn count(
 pub(super) async fn read(
     State(router): State<Router>,
     OriginalUri(uri): OriginalUri,
-    headers: HeaderMap,
+    caller: Caller,
     Path(path): Path<UserPath>,
     Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<Json<KcUser>, CompatError> {
-    let native = Native::new(router, &uri, &headers, &path.realm);
+    let native = Native::new(router, &uri, &caller, &path.realm);
     let user: UserRepresentation = native
         .expect(Method::GET, &[segment::USERS, &path.user], &[], None::<&()>)
         .await?;
@@ -83,11 +84,11 @@ pub(super) async fn read(
 pub(super) async fn create(
     State(router): State<Router>,
     OriginalUri(uri): OriginalUri,
-    headers: HeaderMap,
+    caller: Caller,
     Path(path): Path<RealmPath>,
     Json(body): Json<KcUser>,
 ) -> Result<Response, CompatError> {
-    let native = Native::new(router, &uri, &headers, &path.realm);
+    let native = Native::new(router, &uri, &caller, &path.realm);
     let id = create_user(&native, body).await?;
     Ok((
         StatusCode::CREATED,
@@ -144,11 +145,11 @@ async fn complete(
 pub(super) async fn update(
     State(router): State<Router>,
     OriginalUri(uri): OriginalUri,
-    headers: HeaderMap,
+    caller: Caller,
     Path(path): Path<UserPath>,
     Json(body): Json<KcUser>,
 ) -> Result<StatusCode, CompatError> {
-    let native = Native::new(router, &uri, &headers, &path.realm);
+    let native = Native::new(router, &uri, &caller, &path.realm);
     let user = [segment::USERS, path.user.as_str()];
     let read = native.read::<UserRepresentation>(&user).await?;
     let merged = body.merged_into(read.value)?;
@@ -161,10 +162,10 @@ pub(super) async fn update(
 pub(super) async fn remove(
     State(router): State<Router>,
     OriginalUri(uri): OriginalUri,
-    headers: HeaderMap,
+    caller: Caller,
     Path(path): Path<UserPath>,
 ) -> Result<StatusCode, CompatError> {
-    let native = Native::new(router, &uri, &headers, &path.realm);
+    let native = Native::new(router, &uri, &caller, &path.realm);
     native
         .empty(Method::DELETE, &[segment::USERS, &path.user], None::<&()>)
         .await

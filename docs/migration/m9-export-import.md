@@ -54,7 +54,11 @@ hashes of client secrets (`{"secret": {"hash"}}`) and, with users, of passwords,
 the realm authenticates to identity providers with, in plain text, as the server needs them to
 call the provider. Every list is sorted by natural key, so documents diff well in git.
 
-Users are read from storage in pages of 500. For realms too large for one answer,
+Users are read from storage in pages of 500. `GET …/document?users=true` answers only while the
+realm holds at most 500 users besides service accounts (`USERS_PER_EXPORT`, what one import
+takes); above that it is refused with `too many` at `users` after reading 501 of them, because
+the whole document is built in memory within one transaction. The command line exports realms
+of any size. For realms too large for one answer,
 `GET /admin/v1/realms/{realm}/document/users?max=&cursor=` (`?secrets=true` for password hashes,
 realm admins only)
 answers one page of the local users as the realm's document would show them, by username, with
@@ -294,7 +298,11 @@ and `start --import-realm` for the files in `data/import`, skipping realms that 
 
 - `kc-server export --tenant T --realm R [--users] [--secrets] [--file F]` writes the realm's
   document (standard output without `--file`), as `GET …/document` does; `kc-server schema`
-  prints the documents' JSON Schema.
+  prints the documents' JSON Schema. The file is always created new, readable and writable by
+  its owner only (mode 0600 whatever the umask), since a document may carry secrets and
+  personal data. A file already at the path is refused; `--force` removes it first and creates
+  the document in its place, so a link at the path is replaced itself and nothing is written
+  through it. Keycloak's export overwrites its target with the process's default permissions.
 - `kc-server import --tenant T --file F [--strategy fail|skip|overwrite] [--prune] [--dry-run]`
   creates the realm the document names from the blueprint, or imports into it when it exists,
   as the admin endpoints do, and prints the report. Both run against the configured storage,
@@ -326,7 +334,9 @@ and tenant documents (operators only) are not counted.
 ## Many users
 
 One import takes at most 500 users (`USERS_PER_IMPORT`): plain passwords are hashed while
-applying, and one transaction should stay short. The admin endpoints refuse larger documents at
+applying, and one transaction should stay short. Those hashes are bulk work, which takes at most
+half of the server's hashing permits (`docs/migration/m3-crypto.md`); an import that finds no
+turn within five seconds fails with `503` and writes nothing. The admin endpoints refuse larger documents at
 `users` (`realms[i].users` for tenant documents); clients import the document without users, then
 its users in documents of their own, `{"version": 1, "realm": {"name"}, "users": […]}`, with
 `fail` or `skip`. The command line and the startup import directory do that themselves: a

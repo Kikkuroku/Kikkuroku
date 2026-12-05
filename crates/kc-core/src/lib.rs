@@ -57,7 +57,9 @@ pub use password_change::{
 pub use password_check::{PasswordSubject, PasswordVerdict, UncheckedRule, check_password};
 pub use password_pattern::{MAX_PATTERN_CHARS, PatternError, PatternErrorKind, password_pattern};
 pub use password_policy::{MAX_PASSWORD_CHARS, PolicyViolation, password_violations};
-pub use password_work::{PasswordWorkLoad, limit_password_work, password_work, password_work_load};
+pub use password_work::{
+    PasswordWorkLoad, bulk_password_work, limit_password_work, password_work, password_work_load,
+};
 pub use provisioning::{
     FirstAdmin, TenantProvisioning, appoint_admin, create_realm, default_keys, provision,
     provision_tenant,

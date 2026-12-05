@@ -195,8 +195,17 @@ handles dynamic scopes separately.
 
 - The choice is made once the user is known and the required actions are done, before consent,
   and kept as a note of the client session, so refresh tokens and userinfo keep it. Tokens of
-  logins that did not ask the scope (client credentials, token exchange) name every
+  logins that did not ask the scope (client credentials, the JWT bearer grant) name every
   organization of the user.
+- A token made from another token keeps to the organizations of the login behind that token:
+  token exchange (access, ID and refresh tokens, and the tokens an impersonation starts or
+  ends with) and the `uma-ticket` grant (the requesting party token and the claims its
+  policies read) take the selection of the subject token's client session. The `scope` claim
+  names only `organization`, so an argument in the exchange's own `scope`
+  (`organization:<other>`, `organization:*`) neither widens nor changes it. An exchange for a
+  refresh token writes the selection into the requesting client's session; when that session
+  already has one, it keeps the organizations both name, so its later refreshes stay as
+  narrow. Subject tokens without a session (service accounts) are not limited.
 - The `scope` of issued tokens names `organization` without the argument (Keycloak repeats the
   requested form).
 - Realms with organizations off put no organization into tokens.

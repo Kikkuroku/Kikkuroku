@@ -120,8 +120,10 @@ Decisions:
 | `zip: DEF` | refused |
 
 - **Reading:** five parts, no `crit` and no `zip`; the content encryption key is decrypted with
-  the realm key the header's `kid` names, or with each in turn, and has to have the length of
-  `enc`; CBC-HMAC checks its tag in constant time before decrypting.
+  the realm key the header's `kid` names, or without a `kid` with the first two keys in turn
+  (`MAX_UNNAMED_KEY_ATTEMPTS`; Keycloak tries every key), and has to have the length of
+  `enc`. Anyone may send a JWE, so one costs a bounded number of private key operations however
+  many passive keys rotations left behind; senders name the `kid` from the realm's JWKS; CBC-HMAC checks its tag in constant time before decrypting.
 - **Writing:** a fresh key and IV per JWE; RSA keys content is encrypted for have at least 2048
   bits (`EncryptionKey::from_jwk`).
 - **Tested** against RFC 7518 appendix B.1 (CBC-HMAC) and RFC 7516 appendix A.1 (RSA-OAEP with
@@ -137,7 +139,18 @@ for its duration and runs on tokio's blocking thread pool, which grows to 512 th
 logins could take gigabytes and starve the pool's other work (file reads, key generation).
 Every hash and verification therefore goes through `kc_core::password_work`, which runs at
 most `password_hashing.concurrency` of them at once in the process (unset: the CPUs the process
-may use, cgroup quotas included); the others wait for their turn. A permit is held until the
+may use, cgroup quotas included); the others wait for their turn, but not without bound: a
+waiting request keeps what it holds, a database transaction above all, so at most twice as many
+callers as permits wait, and none longer than five seconds. A caller beyond that is refused at
+once (`CryptoErrorKind::Busy`) and answered `503` with `Retry-After: 5`, by the login pages and
+the admin API alike; its transaction rolls back. Hashing callers therefore
+hold at most three times `password_hashing.concurrency` database connections, which should stay
+below the pool's `max_connections` (40 by default). The line is shared by all tenants; a tenant's
+request rate (`limits`) is what keeps one tenant from filling it. Imports, which hash every
+plain password of a document in one request, are bulk work (`kc_core::bulk_password_work`,
+`ChosenBy::Import`): they hold at most half of the permits at once (at least one), waiting for
+their turn at most five seconds, so logins never wait behind more than that many import hashes.
+A permit is held until the
 hash ends, also when the request that wanted it went away, and a hash that panics fails its
 request with an internal error instead of taking the process down. `kc_password_hashes`
 (`running`, `waiting`) and `kc_password_hashes_max` show the load. Keycloak's
@@ -148,8 +161,10 @@ for the rate limits (M21), not for this queue.
 
 ## Password rehashing
 
-After a successful password login, a hash made with other Argon2 parameters than the current
-ones is replaced in the same transaction (Keycloak: `PasswordHashProvider.policyCheck` on login).
+After a successful password login, a hash that is weaker than the current parameters make one
+(another algorithm or Argon2 version, less memory or fewer iterations) is replaced in the same
+transaction (Keycloak: `PasswordHashProvider.policyCheck` on login, which replaces any hash
+whose parameters differ). An imported Argon2id hash that costs at least as much stays as it is.
 When two logins race, the first update wins; the other one's write conflict (a stale version or
 a serialization failure) is ignored and its login goes on.
 
@@ -162,7 +177,7 @@ algorithm): Argon2 with any parameters, and PBKDF2-HMAC-SHA-256/512 as Keycloak 
 `additionalParameters`, base64 `salt` and `value`) into a PHC string for imports:
 `$pbkdf2-sha512$i=27500$…$…`, or `$argon2id$v=19$m=7168,t=5,p=1$…$…` from Keycloak's `argon2`
 (`type`, `version`, `memory`, `parallelism`). The result must pass `HashVerifiers::accepts`;
-the first successful login rehashes anything but current Argon2id parameters. Keycloak's plain
+the first successful login rehashes anything weaker than the current Argon2id parameters. Keycloak's plain
 `pbkdf2` (HMAC-SHA-1) is not supported.
 Hashes with more than 10 000 000 iterations are refused, so an imported hash cannot stall logins.
 

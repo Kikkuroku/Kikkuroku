@@ -69,6 +69,7 @@ mod tests {
             client: &client,
             request,
             pushed: false,
+            form: crate::authorize::RequestForm::Parameters,
         };
         assert!(ResourceIndicators.check(&authorize(&plain)).is_err());
         assert!(ResourceIndicators.check(&authorize(&naming)).is_ok());

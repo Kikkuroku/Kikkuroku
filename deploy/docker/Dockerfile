@@ -75,6 +75,9 @@ LABEL org.opencontainers.image.title="kikkuroku" \
       org.opencontainers.image.revision="${REVISION}"
 COPY --from=build /out/kc-server /usr/local/bin/kc-server
 USER 65532:65532
+# The container's network is the boundary: probes and scrapers reach the management port from
+# outside it. The binary alone listens there on loopback only.
+ENV KC_MANAGEMENT__BIND=0.0.0.0:9000
 EXPOSE 8080 9000
 ENTRYPOINT ["/usr/local/bin/kc-server"]
 CMD ["serve"]

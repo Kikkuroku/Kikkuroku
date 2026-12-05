@@ -765,3 +765,85 @@ fn key_ids_that_look_like_numbers_are_refused_with_how_to_give_them() {
         Ok(())
     });
 }
+
+const PASSWORD_VARIABLE: &str = "KC_BOOTSTRAP__ADMIN_PASSWORD";
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn secrets_in_the_environment_are_taken_as_written() {
+    for written in [
+        "12345678",
+        "0123",
+        "true",
+        "1.50",
+        "\"quoted\"",
+        "[1,2]",
+        "{a=1}",
+        " spaced ",
+    ] {
+        Jail::expect_with(|jail| {
+            jail.set_env(PASSWORD_VARIABLE, written);
+            jail.set_env("KC_MANAGEMENT__METRICS_TOKEN", written);
+            jail.set_env(
+                "KC_COMPONENTS__REGISTRIES__INTERNAL__HOST",
+                "registry.example",
+            );
+            jail.set_env("KC_COMPONENTS__REGISTRIES__INTERNAL__PASSWORD", written);
+            let config: ServerConfig = ServerConfig::figment(None).extract()?;
+            assert_eq!(
+                config.bootstrap.admin_password,
+                Some(Secret::new(written)),
+                "{written}"
+            );
+            assert_eq!(config.management.metrics_token, Some(Secret::new(written)));
+            assert_eq!(
+                config.components.registries["internal"].password,
+                Some(Secret::new(written))
+            );
+            Ok(())
+        });
+    }
+}
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn other_settings_in_the_environment_stay_typed() {
+    Jail::expect_with(|jail| {
+        jail.set_env(PASSWORD_VARIABLE, "12345678");
+        jail.set_env("KC_SHUTDOWN__TIMEOUT_SECS", "25");
+        let config: ServerConfig = ServerConfig::figment(None).extract()?;
+        assert_eq!(config.shutdown.timeout_secs, 25);
+        Ok(())
+    });
+}
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn a_secret_that_is_no_text_is_refused_without_being_shown() {
+    const UNQUOTED: &str = "8675309";
+    Jail::expect_with(|jail| {
+        jail.create_file(
+            CONFIG_FILE,
+            &format!(
+                "[bootstrap]\nadmin_password = {UNQUOTED}\n[management]\nmetrics_token = true\n"
+            ),
+        )?;
+        let refused = ServerConfig::figment(Some(Path::new(CONFIG_FILE)))
+            .extract::<ServerConfig>()
+            .err()
+            .map(|error| error.to_string())
+            .unwrap_or_default();
+        assert!(refused.contains("admin_password"), "{refused}");
+        assert!(!refused.contains(UNQUOTED), "{refused}");
+        Ok(())
+    });
+}

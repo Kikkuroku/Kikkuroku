@@ -46,16 +46,16 @@ impl PasswordHashing {
         random_bytes(SALT_BYTES).and_then(|salt| self.hash_with_salt(password, &salt))
     }
 
-    /// Whether `hash` was produced with other parameters and should be replaced after the next
-    /// successful login.
+    /// Whether `hash` is weaker than these parameters make one and should be replaced after
+    /// the next successful login: another algorithm or version, or less memory or fewer
+    /// iterations. A hash that costs at least as much stays, whatever its parallelism.
     pub fn needs_rehash(self, hash: &SecretHash) -> bool {
         PasswordHash::new(hash.as_phc())
             .ok()
             .filter(|phc| phc.algorithm == ARGON2ID_IDENT && phc.version == Some(VERSION.into()))
             .and_then(|phc| Params::try_from(&phc).ok())
             .is_none_or(|params| {
-                (params.m_cost(), params.t_cost(), params.p_cost())
-                    != (self.memory_kib, self.iterations, self.parallelism)
+                params.m_cost() < self.memory_kib || params.t_cost() < self.iterations
             })
     }
 
@@ -93,6 +93,32 @@ mod tests {
             CHEAP.hash_with_salt("pw", &salt),
             CHEAP.hash_with_salt("pw", &salt)
         );
+    }
+
+    const STRONG: PasswordHashing = PasswordHashing {
+        memory_kib: 128,
+        iterations: 2,
+        parallelism: 2,
+    };
+
+    #[test]
+    fn stronger_hashes_are_kept_and_weaker_ones_replaced() {
+        let strong = STRONG.hash("pw").unwrap();
+        assert!(!CHEAP.needs_rehash(&strong));
+        assert!(STRONG.needs_rehash(&CHEAP.hash("pw").unwrap()));
+        let more_memory = PasswordHashing {
+            iterations: CHEAP.iterations,
+            ..STRONG
+        };
+        let more_iterations = PasswordHashing {
+            memory_kib: CHEAP.memory_kib,
+            ..STRONG
+        };
+        for weaker_in_one in [more_memory, more_iterations] {
+            let hash = weaker_in_one.hash("pw").unwrap();
+            assert!(STRONG.needs_rehash(&hash), "{weaker_in_one:?}");
+            assert!(!CHEAP.needs_rehash(&hash), "{weaker_in_one:?}");
+        }
     }
 
     #[test]
