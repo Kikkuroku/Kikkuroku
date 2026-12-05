@@ -222,6 +222,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - SAML logout requests of clients that need not sign their requests ask the user before ending the browser's session, so a cross-site link no longer logs users out (#784).
 - SAML messages are inflated and parsed on the blocking pool instead of the async workers.
 - The single-use rule of #757 also holds for DPoP proofs sent with an access token to userinfo and the provider tokens endpoint: a proof stays used up when its request fails (#757).
+- Login answers for one user are checked one at a time, so guesses sent in parallel no longer count as one failure; the answer that loses the turn gets 503 with `Retry-After` (#726).
 
 ## 0.1.0 - 2026-11-16
 
