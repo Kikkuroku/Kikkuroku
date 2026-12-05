@@ -9,7 +9,7 @@ use kc_oidc::grant::TokenAnswer;
 use kc_oidc::vocabulary::param;
 use kc_oidc::{OAuthResult, Params, token_response_for};
 
-use super::{Protocol, error_code, form, no_store, realm_labels, settle, with_cors};
+use super::{Protocol, error_code, form, no_store, realm_labels, with_cors};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::oidc;
@@ -70,7 +70,9 @@ pub(super) async fn answer(
     }
     .await;
     let realm = realm_labels(state, &request);
-    let settled = settle(request.tx, result).await;
+    let settled = protocol
+        .settle(state, request.tenant.context(), request.tx, result)
+        .await;
     telemetry::token_request(grant, error_code(&settled), realm);
     let response = settled.map(|response| no_store(Json(response)));
     Ok(with_cors(headers, client.as_ref(), response))

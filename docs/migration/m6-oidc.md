@@ -137,6 +137,20 @@ Using more than one method is `invalid_request`. Remote JWK Sets go through the
 refetches for unknown key ids at most once per `min_refresh_interval_secs`. Setting
 `client_jwks` to `None` accepts inline JWK Sets only.
 
+The `jti` of a client assertion and of a DPoP proof is written in the request's transaction.
+A request that fails after it authenticated (a wrong code, an invalid scope) rolls that
+transaction back, so the server writes what the request used up again, in a short
+transaction begun after the rollback (`settle_used` in `kc-server`, the entries returned by
+`client_auth::authenticated` and `dpop::proven`): the assertion and proof of a failed request
+cannot be presented again. The second transaction is never held next to the first, so a
+request holds one pool connection at a time. When that write fails, the request answers `503`
+with `Retry-After` in place of its own error, and the client retries with a fresh assertion
+and proof. This holds on every instance at once, as the entries are in the shared storage.
+Not covered: DPoP proofs presented with an access token to userinfo and the stored provider
+tokens endpoint, which are verified inside the endpoint and are rolled back with a failed
+request as before. Keycloak keeps used `jti` values in its single-use cache, outside the
+request's transaction.
+
 A client's keys are needed before anything of a request is verified (a client assertion's
 `sub`, the `client_id` of an authorization request with a request object), so anonymous
 requests reach the fetch. Per instance, one URL is therefore fetched by one request at a time:

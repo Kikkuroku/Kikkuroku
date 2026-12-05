@@ -8,7 +8,7 @@ use serde::Deserialize;
 use super::lifetime::Stated;
 use super::{AuthContext, ClientCredentials, CredentialCheck, JwksResolver};
 use crate::error::{OAuthResult, Reason};
-use crate::single_use;
+use crate::single_use::{self, UsedUp};
 use crate::vocabulary::single_use::CLIENT_ASSERTION;
 
 #[derive(Deserialize)]
@@ -104,7 +104,7 @@ impl CredentialCheck for JwksSource {
         client: &Client,
         presented: &ClientCredentials,
         ctx: &AuthContext<'_>,
-    ) -> OAuthResult<()> {
+    ) -> OAuthResult<UsedUp> {
         let ClientCredentials::Assertion { assertion, .. } = presented else {
             return Err(Reason::AssertionRequired.into());
         };
@@ -137,8 +137,13 @@ impl CredentialCheck for JwksSource {
             single_use::key(CLIENT_ASSERTION, &[&client.id.to_string(), &claims.jti]),
             usable_until,
         );
-        if ctx.tx.single_use().put_if_absent(entry, ctx.now).await? {
-            Ok(())
+        if ctx
+            .tx
+            .single_use()
+            .put_if_absent(entry.clone(), ctx.now)
+            .await?
+        {
+            Ok(UsedUp::of(entry))
         } else {
             Err(Reason::AssertionReplayed.into())
         }
