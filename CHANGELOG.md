@@ -217,6 +217,8 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - A page of `GET document/users` reads only the names user documents need, not the realm's whole configuration and module bytes (#793).
 - Removing a credential through the account API needs the higher of the levels the realm's browser flow and the client's own flow check it at, so a client with a weaker flow no longer lowers the bar (#742, partial).
 - Dependencies with security advisories are updated: `url` 2.5.9 (a nested `blob:` URL could overflow the stack in `Url::origin()` and end the process), `wasmtime` 50.0.4 (RUSTSEC-2026-0633, -0634, -0635), `cookie` 0.18.3 (RUSTSEC-2026-0594, not reachable here: the server never forks and uses no private cookies); the yanked `pin-project-lite` 0.2.17 is replaced.
+- A login that completes as another user in the same browser ends the previous user's single sign-on session (#775).
+- The headless login API answers only logins it started, for clients that still allow headless login; logins with pages cannot be finished without the page's form token (#773).
 
 ## 0.1.0 - 2026-11-16
 
