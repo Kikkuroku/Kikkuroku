@@ -8,8 +8,8 @@ use crate::negotiation::{Accepted, Formatted};
 use crate::paging::{CursorPage, CursorParams, Keyset, LISTING, cursor};
 use crate::request::{AdminRequest, AdministerRealm};
 use crate::transfer::{
-    Contents, ExportOptions, RealmDocument, Secrets, UserContents, UserDocument, UserExporter,
-    Users, export_realm, users_after, within_one_export,
+    Contents, RealmDocument, Secrets, UserContents, UserDocument, UserExporter, Users,
+    export_realm, users_after, within_one_export,
 };
 
 use super::ExportParams;
@@ -42,11 +42,7 @@ pub(super) async fn export_users(
         .state
         .tenancy()
         .administration(&request.tenant.name, &realm.name);
-    let options = ExportOptions {
-        users: Users::Omitted,
-        secrets,
-    };
-    let contents = Contents::load(tx, realm.clone(), administration, options).await?;
+    let contents = Contents::naming_users(tx, realm.clone(), administration).await?;
     let read = users_after(tx, realm.context(), keyset.after.clone(), keyset.probe()).await?;
     let more = read.len() > keyset.max();
     let read: Vec<User> = read.into_iter().take(keyset.max()).collect();

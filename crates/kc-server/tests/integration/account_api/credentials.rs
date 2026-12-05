@@ -9,10 +9,10 @@ use kc_model::realm::{FlowBindings, OtpAlgorithm, OtpDigits};
 use kc_model::vocabulary::authenticator::{self as auth, config};
 use kc_model::vocabulary::{credential_kind, required_action};
 use kc_model::{
-    AcrLevels, Alias, AuthenticationFlow, AuthenticationFlowId, AuthenticationLevel, Credential,
-    CredentialData, CredentialId, CredentialKind, EventKind, FlowKind, FlowStep, FlowStepId,
-    OtpCredential, OtpMode, ProviderId, Realm, RequestedAction, Requirement, Secret, StepAction,
-    StringMap, SubFlow, UserId, Username,
+    AcrLevels, Alias, AuthenticationFlow, AuthenticationFlowId, AuthenticationLevel, Client,
+    Credential, CredentialData, CredentialId, CredentialKind, EventKind, FlowKind, FlowStep,
+    FlowStepId, OtpCredential, OtpMode, ProviderId, Realm, RequestedAction, Requirement, Secret,
+    StepAction, StringMap, SubFlow, UserId, Username,
 };
 use serde_json::{Value, json};
 
@@ -29,6 +29,7 @@ const BLANK: &str = " ";
 const OTP_SECRET: &str = "JBSWY3DPEHPK3PXP";
 const OTP_PERIOD: Duration = Duration::from_secs(30);
 const STEP_UP: &str = "step-up";
+const PASSWORD_ONLY: &str = "password-only";
 const LEVELS: &str = "levels";
 const GOLD: &str = "gold";
 const GOLD_LEVEL: u32 = 2;
@@ -201,6 +202,42 @@ impl Server {
         tx.commit().await.unwrap();
     }
 
+    /// Gives `client` a browser flow of its own that checks the password only.
+    async fn check_only_the_password_for(&self, client: &str) {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let flow = tx
+            .authentication_flows()
+            .create(
+                AuthenticationFlow::new(
+                    AuthenticationFlowId::generate(),
+                    self.realm.context(),
+                    Alias::parse(PASSWORD_ONLY).unwrap(),
+                    FlowKind::User,
+                )
+                .with_steps([FlowStep::authenticator(
+                    FlowStepId::generate(),
+                    Requirement::Required,
+                    ProviderId::parse(auth::USERNAME_PASSWORD_FORM).unwrap(),
+                )]),
+            )
+            .await
+            .unwrap();
+        let found = tx
+            .clients()
+            .get_by_client_id(self.realm.context(), &client.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        tx.clients()
+            .update(Client {
+                browser_flow: Some(flow.id),
+                ..found
+            })
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
     async fn credential_exists(&self, id: CredentialId) -> bool {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let credential = tx
@@ -327,6 +364,23 @@ async fn users_relabel_and_remove_their_own_credentials() {
 async fn removing_a_credential_needs_the_level_its_kind_is_checked_at() {
     let server = server().await;
     server.check_otp_at_gold().await;
+    let otp = server.give_otp(JANE).await;
+    let token = server.token(SPA).await;
+
+    let refused = server
+        .call(Method::DELETE, &credential(otp, &[]), &token, None)
+        .await;
+
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{}", refused.body);
+    assert_eq!(refused.headers[WWW_AUTHENTICATE], GOLD_CHALLENGE);
+    assert!(server.credential_exists(otp).await);
+}
+
+#[tokio::test]
+async fn a_client_s_own_flow_does_not_lower_the_level_a_removal_needs() {
+    let server = server().await;
+    server.check_otp_at_gold().await;
+    server.check_only_the_password_for(SPA).await;
     let otp = server.give_otp(JANE).await;
     let token = server.token(SPA).await;
 
