@@ -103,6 +103,7 @@ pub(super) const REALM_COMPONENT_MODULE_MAX_BYTES: usize = 8 * 1024 * 1024;
 pub(super) const ADMIN_DOCUMENT_MAX_BYTES: usize = kc_admin_api::vocabulary::limit::DOCUMENT_BYTES;
 pub(super) const REALM_COMPONENT_CPU_MILLIS: NonZeroU64 = nonzero_u64(10);
 pub(super) const REALM_COMPONENT_WALL_MILLIS: NonZeroU64 = nonzero_u64(5_000);
+pub(super) const REALM_COMPONENT_QUEUE_MILLIS: NonZeroU64 = nonzero_u64(250);
 pub(super) const REALM_COMPONENT_MEMORY_MIB: NonZeroU32 = nonzero_u32(16);
 pub(super) const REALM_COMPONENT_COMPILED_MODULES: NonZeroU64 = nonzero_u64(64);
 pub(super) const REALM_COMPONENT_CONCURRENCY: NonZeroU32 = nonzero_u32(8);

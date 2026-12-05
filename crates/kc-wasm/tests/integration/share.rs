@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use kc_model::StringMap;
 use kc_oidc::{CustomMapper, MappedToken};
@@ -36,6 +36,55 @@ async fn a_share_s_calls_wait_for_its_own_slots_and_no_one_else_s_do() {
     );
     drop(held);
     assert!(mapped(&tenant).await);
+}
+
+#[tokio::test]
+async fn a_share_s_calls_wait_for_its_slots_no_longer_than_the_queue_time() {
+    let runtime = Runtime::new(Limits {
+        queue: Duration::from_millis(50),
+        ..limits()
+    })
+    .unwrap();
+    let slots = Arc::new(Semaphore::new(1));
+    let tenant = mapper(&runtime.share(Share {
+        slots: Some(Arc::clone(&slots)),
+        ..Share::default()
+    }))
+    .await;
+    let other = mapper(&runtime).await;
+    let _held = Arc::clone(&slots).acquire_owned().await.unwrap();
+
+    let started = Instant::now();
+    let refused = behaving(&tenant, "claim").await;
+
+    assert!(refused.contains("no slot"), "{refused}");
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert!(mapped(&other).await);
+}
+
+#[tokio::test]
+async fn calls_wait_for_a_slot_no_longer_than_the_queue_time() {
+    let runtime = Runtime::new(Limits {
+        cpu: Duration::from_secs(60),
+        wall: Duration::from_secs(2),
+        queue: Duration::from_millis(50),
+        concurrency: 1,
+        ..limits()
+    })
+    .unwrap();
+    let busy = Arc::new(mapper(&runtime).await);
+    let running = tokio::spawn({
+        let busy = Arc::clone(&busy);
+        async move { behaving(&busy, "loop").await }
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    let started = Instant::now();
+    let refused = behaving(&busy, "claim").await;
+
+    assert!(refused.contains("no slot"), "{refused}");
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert!(running.await.unwrap().contains("longer than"));
 }
 
 async fn mapped(mapper: &ComponentMapper) -> bool {

@@ -296,7 +296,16 @@ One wasmtime `Engine` per server, with the pooling allocator and epoch interrupt
 advances the epoch every millisecond while the engine lives. A call's CPU budget counts the
 ticks that pass while it runs: at each one it yields to tokio, and once the budget is spent it
 traps. Its wall time (waiting for a slot included) is a timeout around the whole call. Slots
-are the pool's size: calls beyond them wait.
+are the pool's size: calls beyond them wait, the operator's components for their wall time,
+realms' for `components.realms.queue_millis` (250 ms) at most. A call that found no slot in
+that time fails as unavailable (`503` from a route, a retry for an event sink, a server error
+for a login or token request). The wait is short because logins and token requests wait with
+their database transaction open: a realm whose components hold every slot (waiting on HTTP or
+on a clock costs no CPU budget) would otherwise keep one pooled connection per queued request
+for the whole wall time and empty the pool for every tenant. With the bound, at most
+`concurrency` calls hold a connection for long. Keep the storage pool larger than
+`components.realms.concurrency`, and raise `queue_millis` only together with the pool.
+Keycloak has no counterpart.
 
 The engine also runs components compiled to Wasm GC, as scala-wasm compiles Scala: the GC,
 typed function references and exception handling proposals are on, with wasmtime's copying
@@ -311,6 +320,7 @@ with "GC heap out of memory", and the next call runs (tested with
 | CPU per call: mappers and validators | 10 ms | 50 ms |
 | CPU per call: IdP mappers, event sinks, routes | 100 ms | 1 s |
 | Wall time per call, including outbound HTTP | 5 s | 30 s |
+| Wait for a free slot, within the wall time | 250 ms (`components.realms.queue_millis`) | the wall time |
 | Memory per instance | 16 MiB | 64 MiB |
 | Size of a component | 8 MiB | 64 MiB |
 | Concurrent calls | 8 per instance | 16 per instance |
@@ -345,8 +355,8 @@ A tenant's share of the realms' runtime is a tenant limit too, set like the quot
 components cannot take every slot:
 
 - `extension_concurrency` is how many of the tenant's calls run at once on each instance: a call
-  holds one of the tenant's slots besides one of the runtime's, and waits for both within its
-  wall time. Waiting for the tenant's own slots does not count as the runtime being busy
+  holds one of the tenant's slots besides one of the runtime's, and waits for both within the
+  queue time. Waiting for the tenant's own slots does not count as the runtime being busy
   (`CallObserver::waited`, the health report's `components` check): other tenants are not held
   up.
 - `extension_cpu_millis` and `extension_memory_mib` lower the CPU budget of each call and the
@@ -359,7 +369,8 @@ components cannot take every slot:
   new set of slots while calls holding the old ones finish. `kc-server import` runs components
   with the server's default limits.
 
-- A call that runs past its CPU budget traps; one that waits past its wall time is cancelled.
+- A call that runs past its CPU budget traps; one that waits past its wall time is cancelled,
+  and one that found no slot within the queue time never starts.
   Both become the trait's error, never a panic. Mappers and validators fail closed: the token
   request or the profile update fails with a server error naming the component in the log. An
   event sink's failure is `Retryable`, so the outbox delivers again.

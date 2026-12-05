@@ -73,6 +73,7 @@ impl Realms {
         let realm_limits = Limits {
             cpu: Duration::from_millis(realms.cpu_millis.get()),
             wall: Duration::from_millis(realms.wall_millis.get()),
+            queue: Duration::from_millis(realms.queue_millis.get()),
             memory: usize::try_from(realms.memory_mib.get())
                 .unwrap_or(usize::MAX)
                 .saturating_mul(MIB),
