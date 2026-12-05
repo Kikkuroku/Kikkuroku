@@ -138,7 +138,7 @@ async fn start(
 }
 
 /// Answers the current challenge of a headless login; the login's client's origins may read
-/// the answer.
+/// the answer once the session token is proven.
 pub(crate) async fn headless_continue(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -151,7 +151,7 @@ pub(crate) async fn headless_continue(
             headless_error::MALFORMED,
         ));
     };
-    let client = login_client(&request, answer.session).await?;
+    let client = login_client(&request, answer.session, &answer.session_token).await?;
     let answered = Box::pin(answer_challenge(&state, request, answer)).await;
     Ok(granted(&headers, client.as_ref(), answered))
 }
@@ -178,10 +178,12 @@ async fn answer_challenge(
     Ok(no_store_json(step))
 }
 
-/// The client of the login `session`, while it lasts.
+/// The client of the login `session` that `token` proves, while it lasts: a caller without the
+/// token learns nothing of the login, not even whether it exists.
 async fn login_client(
     request: &RealmRequest,
     session: AuthenticationSessionId,
+    token: &str,
 ) -> Result<Option<Client>, ApiError> {
     let context = request.realm.context();
     match request
@@ -189,6 +191,7 @@ async fn login_client(
         .authentication_sessions()
         .get(context, session, Utc::now())
         .await?
+        .filter(|session| kc_crypto::verify_secret(&session.browser, token))
     {
         Some(session) => Ok(request.tx.clients().get(context, session.client_id).await?),
         None => Ok(None),
