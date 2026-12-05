@@ -279,14 +279,63 @@ async fn only_realm_admins_let_clients_reach_the_admin_api() {
     assert_eq!(refused.body["code"], REALM_ADMIN_ONLY);
     let granted = harness.put(&path, &admin, bound.clone()).await;
     assert_eq!(granted.status, StatusCode::OK, "{}", granted.body);
-    let mut described = bound;
-    described["description"] = json!("bound by a realm admin");
-    let kept = harness.put(&path, &manager, described).await;
-    assert_eq!(
-        kept.status,
-        StatusCode::OK,
-        "a binding kept is no new grant"
-    );
+}
+
+#[tokio::test]
+async fn only_realm_admins_change_clients_that_reach_the_admin_api() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let manager = harness.token(TENANT, REALM, &[role::MANAGE_CLIENTS]).await;
+    let admin_api = admin_api_scope(&harness, &admin).await;
+    let mut portal = confidential_client("portal");
+    portal["clientScopes"] = json!({admin_api: "default"});
+    let portal = created_id(&harness, &admin, "/clients", portal).await;
+    let path = admin_path(&format!("/clients/{portal}"));
+    let mut repointed = harness.get(&path, &manager).await.body;
+    repointed["oidc"]["redirectUris"] = json!(["https://attacker.example/callback"]);
+    let realm_admin = realm_admin_role(&harness, &admin).await;
+    let audience = json!({"mapping": {"type": "custom_audience", "audience": "elsewhere"}});
+    let mapper = format!("{path}/protocol-mappers/elsewhere");
+    let mapping = format!("{path}/scope-mappings/{realm_admin}");
+    let secret = format!("{path}/secret");
+
+    for (what, refused) in [
+        (
+            "update",
+            harness.put(&path, &manager, repointed.clone()).await,
+        ),
+        ("secret", harness.post(&secret, &manager, json!({})).await),
+        (
+            "mapper",
+            harness.put(&mapper, &manager, audience.clone()).await,
+        ),
+        ("mapping", harness.put(&mapping, &manager, json!({})).await),
+        ("delete", harness.delete(&path, &manager).await),
+    ] {
+        assert_eq!(
+            refused.status,
+            StatusCode::FORBIDDEN,
+            "{what}: {}",
+            refused.body
+        );
+        assert_eq!(refused.body["code"], REALM_ADMIN_ONLY, "{what}");
+    }
+    for (what, done) in [
+        ("update", harness.put(&path, &admin, repointed).await),
+        ("secret", harness.post(&secret, &admin, json!({})).await),
+        ("mapper", harness.put(&mapper, &admin, audience).await),
+        ("mapping", harness.put(&mapping, &admin, json!({})).await),
+        ("delete", harness.delete(&path, &admin).await),
+    ] {
+        assert!(done.status.is_success(), "{what}: {}", done.body);
+    }
+
+    let plain = created_id(&harness, &manager, "/clients", confidential_client("app")).await;
+    let path = admin_path(&format!("/clients/{plain}"));
+    let mut described = harness.get(&path, &manager).await.body;
+    described["description"] = json!("no way to the admin API");
+    let changed = harness.put(&path, &manager, described).await;
+    assert_eq!(changed.status, StatusCode::OK, "{}", changed.body);
 }
 
 #[tokio::test]

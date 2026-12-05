@@ -1,3 +1,4 @@
+use kc_core::user_profile::named;
 use kc_model::{
     AdminRoleMapping, IdentityProvider, IdentityProviderMapper, StringMap, SyncMode, User,
 };
@@ -56,7 +57,8 @@ impl Broker {
     }
 
     /// Applies the synchronizing mappers, and the identity's profile when the provider
-    /// forces it.
+    /// forces it. A mapped e-mail address another account holds is left out: the account keeps
+    /// its own and the login goes on.
     pub(super) async fn synchronize(
         &self,
         ctx: BrokerContext<'_>,
@@ -72,7 +74,45 @@ impl Broker {
         let mapped = self
             .mapped(ctx, provider, mappers, MapperPhase::Update, base, identity)
             .await?;
+        let mapped = without_taken_email(ctx, provider, &user, mapped).await?;
         let updated = updated_user(user.clone(), &mapped);
         accounts::update(ctx.tx, ctx.realm, &provider.alias, user, updated, &mapped).await
+    }
+}
+
+/// `mapped` without a new e-mail address that another account of the realm holds, as its
+/// address or as its username, where the realm wants addresses unique.
+async fn without_taken_email(
+    ctx: BrokerContext<'_>,
+    provider: &IdentityProvider,
+    user: &User,
+    mapped: MappedUser,
+) -> BrokerResult<MappedUser> {
+    let other = |found: Option<User>| found.is_some_and(|found| found.id != user.id);
+    let new = mapped
+        .email
+        .as_ref()
+        .filter(|email| user.email_address() != Some(*email));
+    let taken = match new {
+        Some(email) if ctx.realm.login.email.requires_unique_email() => {
+            let users = ctx.tx.users();
+            other(users.get_by_email(ctx.realm.context(), email).await?)
+                || other(named(ctx.tx, ctx.realm, email).await?)
+        }
+        _ => false,
+    };
+    if taken {
+        tracing::warn!(
+            user = %user.id,
+            provider = %provider.alias,
+            "identity provider e-mail address is held by another account; kept the account's own"
+        );
+        Ok(MappedUser {
+            email: None,
+            email_verified: false,
+            ..mapped
+        })
+    } else {
+        Ok(mapped)
     }
 }
