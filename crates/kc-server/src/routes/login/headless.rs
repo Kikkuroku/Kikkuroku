@@ -125,7 +125,7 @@ async fn start(
         state
             .oidc()
             .login
-            .authorize(site.browser(request.tx.as_ref(), &cookies), params),
+            .authorize_headless(site.browser(request.tx.as_ref(), &cookies), params),
     )
     .await?;
     request.tx.commit().await?;

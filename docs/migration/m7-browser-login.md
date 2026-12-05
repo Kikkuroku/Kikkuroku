@@ -24,7 +24,7 @@ sidebar:
 | `AUTH_SESSION_ID` cookie | `KC_BINDING`: a random secret; only its hash is stored |
 | `KEYCLOAK_SESSION`, `AUTH_SESSION_ID_LEGACY`, `KC_STATE_CHECKER` cookies | not ported |
 | `LoginActionsService`, `session_code`, `execution`, `tab_id` | `POST …/login-actions/{session}/{step}` answers the page `{step}` of the authentication session: its version when the page was shown (`kc_login::Step`). Each form carries `form_token`, a MAC of session and step keyed with the hash of the browser's binding secret (`FormToken`); the hash never leaves the server, so only pages shown to that browser have valid tokens. An answer to an earlier page (back button, second tab, double submit) shows the current page instead, as Keycloak does for a replayed `session_code`; a token the session did not issue is `invalid_request`. `GET …/login-actions/{session}` shows the current page (also with `kc_locale`) |
-| `LoginActionsService.restartSession` (`…/login-actions/restart`, "Restart login") | a `restart` field on the page's form: the session starts the browser flow over, forgetting the user, the secrets the attempt kept (an OTP enrolment secret shown, identity provider tokens) and its user session notes, and records `restart_authentication`. What the session is for survives a restart or a switch to registration or credential reset: a device approval still approves the device and an invitation is still accepted instead of issuing a code; a session opened from a link that only runs required actions refuses both. Pages offer it once the browser flow got past one of its pages, whether or not the user exists, so the offer reveals nothing about accounts; registration and credential reset link back to the login instead. Keycloak also logs out a user session found during re-authentication; here the single sign-on session stays |
+| `LoginActionsService.restartSession` (`…/login-actions/restart`, "Restart login") | a `restart` field on the page's form: the session starts the browser flow over, forgetting the user, the secrets the attempt kept (an OTP enrolment secret shown, identity provider tokens) and its user session notes, and records `restart_authentication`. What the session is for survives a restart or a switch to registration or credential reset: a device approval still approves the device and an invitation is still accepted instead of issuing a code; a session opened from a link that only runs required actions refuses both. Pages offer it once the browser flow got past one of its pages, whether or not the user exists, so the offer reveals nothing about accounts; registration and credential reset link back to the login instead. Keycloak also logs out a user session found during re-authentication; here the single sign-on session stays until the login completes: a login that completes as another user than the one the browser was signed in as ends that session (logout event, back-channel logout of its clients), where Keycloak refuses with "already authenticated as different user"; the same user keeps their session |
 | `AuthorizationEndpoint` | `GET/POST …/protocol/openid-connect/auth`, validated by a pure `kc_oidc::authorize::validate` |
 | PAR endpoint | `POST …/protocol/openid-connect/ext/par/request`; `request_uri` is single-use and stored hashed |
 
@@ -265,6 +265,12 @@ the current `value`, the `input` kind and its `options`) and, after a refused an
 Clients opt in with `OidcSettings::headless_login` (off by default): the app sees the user's
 credentials, so only first-party clients should enable it. The `session_token` replaces the
 browser binding cookie; no single sign-on cookie is set.
+A login is bound to the transport it was started over: `continue` answers only logins that
+`start` began, and only while the client still has headless login on, so a login started at
+the authorization endpoint cannot be finished as JSON without the page's form token and
+origin check; the page routes in turn refuse headless logins, so a `session_token` is never
+usable as a binding cookie. The mark is part of the stored authentication session and
+survives a restart of the flow, so every instance decides the same.
 Single-page apps call both endpoints from the client's web origins: they answer preflights,
 and their answers are readable from those origins only, as the token endpoint's.
 

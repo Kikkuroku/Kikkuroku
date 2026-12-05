@@ -15,6 +15,7 @@ mod restarts;
 mod show;
 mod signing;
 mod silently;
+mod transport;
 
 use std::fmt;
 use std::sync::Arc;

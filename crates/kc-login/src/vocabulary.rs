@@ -28,12 +28,16 @@ pub mod note {
     pub const INVITATION: &str = "organization-invitation";
     /// Set once the page asking to join the invitation's organization was shown.
     pub const JOIN_PHASE: &str = "join-phase";
+    /// Set when the login was started over the headless API: its challenges are answered
+    /// there and never as pages.
+    pub const HEADLESS: &str = "headless";
     /// Notes a session keeps when the user switches to another flow: what the login is for.
-    pub const KEPT_ACROSS_FLOWS: [&str; 4] = [
+    pub const KEPT_ACROSS_FLOWS: [&str; 5] = [
         INVITATION,
         kc_authn::vocabulary::note::INVITED_ADDRESS,
         DEVICE_USER_CODE,
         END_AFTER_ACTIONS,
+        HEADLESS,
     ];
     pub const SET: &str = "true";
 }
