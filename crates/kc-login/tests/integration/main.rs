@@ -15,6 +15,7 @@ mod broker_login;
 mod browser_login;
 mod common;
 mod disabled_users;
+mod headless_transport;
 mod id_token_hint;
 mod invitations;
 mod locales;

@@ -393,9 +393,7 @@ impl Fixture {
 
     async fn answer(&self, jar: &Jar, session: AuthenticationSessionId, form: Form) -> Login {
         self.with_browser(jar, async |browser| {
-            Box::pin(self.service.answer(browser, session, form))
-                .await
-                .unwrap()
+            crate::common::post_current(&self.service, browser, session, form).await
         })
         .await
     }

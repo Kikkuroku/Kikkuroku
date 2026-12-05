@@ -1,0 +1,149 @@
+use crate::common::{Fixture, Jar, PASSWORD, query_value};
+use kc_authn::vocabulary::field;
+use kc_authn::{Form, Message};
+use kc_crypto::s256_challenge;
+use kc_login::Posted;
+use kc_login::{Login, Outcome};
+use kc_model::{AuthenticationSessionId, HeadlessLogin, OidcSettings};
+use kc_oidc::Params;
+use kc_oidc::vocabulary::{param, pkce, response_type};
+use kc_storage::Store;
+
+use crate::common::{REDIRECT_URI, VERIFIER};
+
+const CLIENT: &str = "spa";
+
+fn credentials() -> Form {
+    Form::new([
+        (field::USERNAME.to_owned(), "jane".to_owned()),
+        (field::PASSWORD.to_owned(), PASSWORD.to_owned()),
+    ])
+}
+
+fn session_of(login: &Login) -> AuthenticationSessionId {
+    match &login.outcome {
+        Outcome::Page { session, .. } => *session,
+        other => panic!("a page was expected, got {other:?}"),
+    }
+}
+
+/// Answers the login's page with the binding secret alone, as the headless API does.
+async fn answer_without_token(f: &Fixture, jar: &Jar, login: &Login) -> Login {
+    let session = session_of(login);
+    f.with_browser(jar, async |browser| {
+        Box::pin(f.service.answer(browser, session, credentials()))
+            .await
+            .unwrap()
+    })
+    .await
+}
+
+fn refused(login: &Login) -> bool {
+    matches!(login.outcome, Outcome::Error(Message::InvalidRequest))
+}
+
+#[tokio::test]
+async fn logins_started_with_pages_are_not_answered_without_the_page_token() {
+    let f = Fixture::new().await;
+    let started = f.authorize(&Jar::default(), CLIENT, &[]).await;
+    let jar = Jar::default().absorb(&started);
+    let answered = answer_without_token(&f, &jar, &started).await;
+    assert!(refused(&answered), "{:?}", answered.outcome);
+
+    let done = f.answer(&jar, &started, PASSWORD).await;
+    assert!(
+        query_value(&done, param::CODE).is_some(),
+        "the refused answer left the session where it was"
+    );
+}
+
+/// Turns headless login of the client on or off.
+async fn headless(f: &Fixture, setting: HeadlessLogin) {
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let client = tx
+        .clients()
+        .get_by_client_id(f.realm.context(), &CLIENT.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let settings = OidcSettings {
+        headless_login: setting,
+        ..client.oidc().unwrap().clone()
+    };
+    tx.clients()
+        .update(client.with_oidc(settings))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// Starts a login of the client over the headless API.
+async fn start_headless(f: &Fixture, jar: &Jar) -> Login {
+    let challenge = s256_challenge(VERIFIER);
+    let params = Params::parse(
+        [
+            (param::CLIENT_ID, CLIENT),
+            (param::RESPONSE_TYPE, response_type::CODE),
+            (param::REDIRECT_URI, REDIRECT_URI),
+            (param::SCOPE, "openid"),
+            (param::CODE_CHALLENGE, challenge.as_str()),
+            (param::CODE_CHALLENGE_METHOD, pkce::S256),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned())),
+    )
+    .unwrap();
+    f.with_browser(jar, async |browser| {
+        Box::pin(f.service.authorize_headless(browser, &params))
+            .await
+            .unwrap()
+    })
+    .await
+}
+
+#[tokio::test]
+async fn headless_logins_are_answered_over_the_headless_api_only() {
+    let f = Fixture::new().await;
+    headless(&f, HeadlessLogin::Enabled).await;
+    let started = start_headless(&f, &Jar::default()).await;
+    let jar = Jar::default().absorb(&started);
+
+    let Outcome::Page {
+        session,
+        step,
+        token,
+        ..
+    } = &started.outcome
+    else {
+        panic!("a challenge was expected, got {:?}", started.outcome)
+    };
+    let posted = Posted {
+        step: *step,
+        token: token.clone(),
+    };
+    let as_page = f.post(&jar, *session, &posted, credentials()).await;
+    assert!(refused(&as_page), "{:?}", as_page.outcome);
+
+    let done = answer_without_token(&f, &jar, &started).await;
+    assert!(query_value(&done, param::CODE).is_some());
+}
+
+#[tokio::test]
+async fn turning_headless_login_off_stops_logins_in_flight() {
+    let f = Fixture::new().await;
+    headless(&f, HeadlessLogin::Enabled).await;
+    let started = start_headless(&f, &Jar::default()).await;
+    let jar = Jar::default().absorb(&started);
+    headless(&f, HeadlessLogin::Disabled).await;
+    let answered = answer_without_token(&f, &jar, &started).await;
+    assert!(refused(&answered), "{:?}", answered.outcome);
+}
+
+#[tokio::test]
+async fn browser_logins_of_headless_clients_keep_the_page_token() {
+    let f = Fixture::new().await;
+    headless(&f, HeadlessLogin::Enabled).await;
+    let started = f.authorize(&Jar::default(), CLIENT, &[]).await;
+    let jar = Jar::default().absorb(&started);
+    let answered = answer_without_token(&f, &jar, &started).await;
+    assert!(refused(&answered), "{:?}", answered.outcome);
+}

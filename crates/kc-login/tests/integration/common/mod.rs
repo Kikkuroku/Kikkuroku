@@ -396,3 +396,42 @@ pub(crate) fn query_value(login: &Login, name: &str) -> Option<String> {
         other => panic!("a redirect was expected, got {other:?}"),
     }
 }
+
+/// Posts `form` from the page `login` shows, with the page's token, as its forms do.
+pub(crate) async fn post_page(
+    service: &LoginService,
+    browser: Browser<'_>,
+    login: &Login,
+    form: Form,
+) -> Login {
+    let Outcome::Page {
+        session,
+        step,
+        token,
+        ..
+    } = &login.outcome
+    else {
+        panic!("a page was expected, got {:?}", login.outcome)
+    };
+    let posted = Posted {
+        step: *step,
+        token: token.clone(),
+    };
+    Box::pin(service.answer_page(browser, *session, &posted, form))
+        .await
+        .unwrap()
+}
+
+/// Posts `form` from the page `session` is at, loading the page first as a browser would.
+pub(crate) async fn post_current(
+    service: &LoginService,
+    browser: Browser<'_>,
+    session: AuthenticationSessionId,
+    form: Form,
+) -> Login {
+    let shown = Box::pin(service.current(browser, session)).await.unwrap();
+    match shown.outcome {
+        Outcome::Page { .. } => post_page(service, browser, &shown, form).await,
+        _ => shown,
+    }
+}

@@ -140,6 +140,7 @@ mod tests {
             note::DEVICE_USER_CODE,
             note::END_AFTER_ACTIONS,
             note::INVITATION,
+            note::HEADLESS,
             kc_authn::vocabulary::note::INVITED_ADDRESS,
         ] {
             let started = AuthenticationSession {

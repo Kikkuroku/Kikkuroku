@@ -265,6 +265,12 @@ the current `value`, the `input` kind and its `options`) and, after a refused an
 Clients opt in with `OidcSettings::headless_login` (off by default): the app sees the user's
 credentials, so only first-party clients should enable it. The `session_token` replaces the
 browser binding cookie; no single sign-on cookie is set.
+A login is bound to the transport it was started over: `continue` answers only logins that
+`start` began, and only while the client still has headless login on, so a login started at
+the authorization endpoint cannot be finished as JSON without the page's form token and
+origin check; the page routes in turn refuse headless logins, so a `session_token` is never
+usable as a binding cookie. The mark is part of the stored authentication session and
+survives a restart of the flow, so every instance decides the same.
 Single-page apps call both endpoints from the client's web origins: they answer preflights,
 and their answers are readable from those origins only, as the token endpoint's.
 

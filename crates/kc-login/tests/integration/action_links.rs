@@ -185,16 +185,13 @@ impl Fixture {
     }
 
     async fn submit(&self, jar: &Jar, login: &Login, fields: &[(&str, &str)]) -> Login {
-        let session = session_of(login);
         let form = Form::new(
             fields
                 .iter()
                 .map(|&(name, value)| (name.to_owned(), value.to_owned())),
         );
         Box::pin(self.with_browser(jar, async |browser| {
-            Box::pin(self.service.answer(browser, session, form))
-                .await
-                .unwrap()
+            crate::common::post_page(&self.service, browser, login, form).await
         }))
         .await
     }

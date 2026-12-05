@@ -14,6 +14,7 @@ use super::LoginService;
 use super::browser::Browser;
 use super::finish::with_note;
 use super::login::{Login, Outcome};
+use super::transport::Transport;
 
 /// Whether `session` came from a link that only runs required actions for the user it names:
 /// such a session has no login to start over or to switch away from.
@@ -22,16 +23,19 @@ fn only_runs_actions(session: &AuthenticationSession) -> bool {
 }
 
 impl LoginService {
-    /// Continues `session` with the answer to the page it shows. The browser proves itself by
-    /// its binding secret alone, as over the headless API; page forms go through
-    /// [`LoginService::answer_page`].
+    /// Continues `session`, started by [`LoginService::authorize_headless`], with the answer to
+    /// its challenge. The caller proves itself by the binding secret alone; page forms go
+    /// through [`LoginService::answer_page`], and neither path answers the other's sessions.
     pub async fn answer(
         &self,
         browser: Browser<'_>,
         session: AuthenticationSessionId,
         form: Form,
     ) -> LoginResult<Login> {
-        let (session, client) = match self.resume(browser, session).await? {
+        let (session, client) = match self
+            .resume_over(browser, session, Transport::Headless)
+            .await?
+        {
             Ok(resumed) => resumed,
             Err(login) => return Ok(login),
         };
@@ -48,7 +52,7 @@ impl LoginService {
         posted: &Posted,
         form: Form,
     ) -> LoginResult<Login> {
-        let (session, client) = match self.resume(browser, session).await? {
+        let (session, client) = match self.resume_over(browser, session, Transport::Pages).await? {
             Ok(resumed) => resumed,
             Err(login) => return Ok(login),
         };
@@ -77,7 +81,7 @@ impl LoginService {
         browser: Browser<'_>,
         session: AuthenticationSessionId,
     ) -> LoginResult<Login> {
-        match self.resume(browser, session).await? {
+        match self.resume_over(browser, session, Transport::Pages).await? {
             Ok((session, client)) => self.again(browser, &client, session).await,
             Err(login) => Ok(login),
         }
@@ -133,7 +137,7 @@ impl LoginService {
         session: AuthenticationSessionId,
         flow: LoginFlow,
     ) -> LoginResult<Login> {
-        let (session, client) = match self.resume(browser, session).await? {
+        let (session, client) = match self.resume_over(browser, session, Transport::Pages).await? {
             Ok(resumed) => resumed,
             Err(login) => return Ok(login),
         };
