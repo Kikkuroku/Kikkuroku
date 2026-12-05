@@ -43,6 +43,10 @@ pub async fn tenant_crud(store: &dyn Store) {
             per_second: NonZeroU32::MIN,
             burst: NonZeroU32::MAX,
         })),
+        realm_requests_per_address: Some(Limit::At(RequestRate {
+            per_second: NonZeroU32::MIN,
+            burst: NonZeroU32::MIN,
+        })),
         admin_requests: Some(Limit::Unlimited),
         realms: Some(Limit::At(3)),
         clients: Some(Limit::Unlimited),
