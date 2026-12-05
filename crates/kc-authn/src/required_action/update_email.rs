@@ -1,26 +1,26 @@
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;
-use chrono::{DateTime, TimeDelta};
 use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{AttributeChanges, ProfileContext, ProfileTarget, UserProfile};
 use kc_model::vocabulary::attribute;
-use kc_model::{Email, EventKind, Realm, SecretMap, StringMap, Timestamp, User};
+use kc_model::{Email, EventKind, Realm, SecretMap, StringMap, User};
 use kc_storage::TenantTransaction;
 
-use super::verify_email::RESEND_COOLDOWN;
+use super::link_cooldown::take_turn;
 use super::{ActionContext, ActionEvent, ActionOutcome, RequiredActionProvider};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::notification::Notification;
 use crate::outcome::{FormError, Message, Page};
 use crate::profile_form;
-use crate::vocabulary::{event_detail, note};
+use crate::vocabulary::{event_detail, note, single_use};
 
 /// The user changes their e-mail address. When the realm verifies addresses, the address
 /// changes once the link sent to the new one was opened, and is verified then; otherwise it
 /// changes at once and is no longer verified. The new address passes the realm's user profile
-/// in the update e-mail context and must not be another user's.
+/// in the update e-mail context and must not be another user's. A user is sent one link per
+/// cooldown, whatever the address and the login.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UpdateEmail;
 
@@ -89,13 +89,19 @@ impl RequiredActionProvider for UpdateEmail {
             ));
         }
         let now = ctx.flow.request.now;
-        let too_soon = pending(ctx).as_ref() == Some(&address)
-            && sent_at(ctx).is_some_and(|sent| !cooled_down(sent, now));
-        Ok(if too_soon {
-            waiting(ctx, &address, Some(Message::ResendTooSoon))
-        } else {
-            send(ctx, address, now)
-        })
+        Ok(
+            if take_turn(ctx, single_use::UPDATE_EMAIL_SENT, now).await? {
+                send(ctx, address)
+            } else {
+                ActionOutcome::page(page(
+                    ctx,
+                    Some(address.to_string()),
+                    pending(ctx),
+                    Some(Message::ResendTooSoon),
+                    Vec::new(),
+                ))
+            },
+        )
     }
 }
 
@@ -147,20 +153,6 @@ fn current(user: &User) -> Option<String> {
     user.email.as_ref().map(|email| email.address.to_string())
 }
 
-/// When this login last sent a link to a new address.
-fn sent_at(ctx: &ActionContext<'_>) -> Option<Timestamp> {
-    ctx.session
-        .notes
-        .get(note::UPDATE_EMAIL_SENT_AT)
-        .and_then(|sent| sent.parse().ok())
-        .and_then(|sent| DateTime::from_timestamp(sent, 0))
-}
-
-fn cooled_down(sent: Timestamp, now: Timestamp) -> bool {
-    TimeDelta::from_std(RESEND_COOLDOWN)
-        .is_ok_and(|cooldown| now.signed_duration_since(sent) >= cooldown)
-}
-
 /// The form for a new address, pre-filled with `address`.
 fn page(
     ctx: &ActionContext<'_>,
@@ -192,7 +184,7 @@ fn waiting(ctx: &ActionContext<'_>, address: &Email, message: Option<Message>) -
 }
 
 /// Sends a link to `address` that changes the user's address to it once opened.
-fn send(ctx: &ActionContext<'_>, address: Email, now: Timestamp) -> ActionOutcome {
+fn send(ctx: &ActionContext<'_>, address: Email) -> ActionOutcome {
     ActionOutcome::Challenge {
         page: page(
             ctx,
@@ -201,13 +193,7 @@ fn send(ctx: &ActionContext<'_>, address: Email, now: Timestamp) -> ActionOutcom
             Some(Message::EmailSent),
             Vec::new(),
         ),
-        notes: StringMap::from([
-            (note::UPDATE_EMAIL_PENDING.to_owned(), address.to_string()),
-            (
-                note::UPDATE_EMAIL_SENT_AT.to_owned(),
-                now.timestamp().to_string(),
-            ),
-        ]),
+        notes: StringMap::from([(note::UPDATE_EMAIL_PENDING.to_owned(), address.to_string())]),
         secret_notes: SecretMap::new(),
         notifications: vec![Notification::UpdateEmail {
             user: ctx.user.id,

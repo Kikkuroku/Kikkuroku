@@ -79,9 +79,9 @@ sequenceDiagram
 		realm). Reads in the same transaction skip the cache for those scopes, so a request always
 		sees its own changes.
 	</FlowStep>
-	<FlowStep n={3} title="Instance A forgets its own copies" cached={['epoch of the realm + 1']} code={['crates/kc-cache/src/shared.rs']}>
-		Right after the commit, A raises the realm’s **epoch**, a version number that is part of
-		every cache key. Entries stored under the old number can no longer be found.
+	<FlowStep n={3} title="Instance A forgets its own copies" cached={['epoch of the realm + 1']} code={['crates/kc-cache/src/shared.rs', 'crates/kc-cache/src/entries.rs']}>
+		Right after the commit, A raises the realm’s **epoch**, a version number kept with
+		every cached value. Values stored under the old number no longer answer a lookup.
 	</FlowStep>
 	<FlowStep
 		n={4}
@@ -96,8 +96,8 @@ sequenceDiagram
 		Each instance listens on one extra database connection of its own, outside its pool.
 	</FlowStep>
 	<FlowStep n={6} title="Instance B forgets its copies" cached={['epoch of the realm + 1']}>
-		Nothing is deleted one by one; raising the epoch is enough. The old entries age out of
-		memory on their own.
+		Nothing is deleted one by one; raising the epoch is enough. An old value is replaced
+		by the next read of the same lookup, or ages out of memory on its own.
 	</FlowStep>
 	<FlowStep n={7} title="The next read loads the new client" reads={['the client row']} cached={['stored under the new epoch']}>
 		The first request on B that needs the client misses the cache, reads PostgreSQL and caches
@@ -187,10 +187,10 @@ flowchart TB
 
 | Job | Who runs it | If that instance dies |
 |---|---|---|
-| Purge | Whoever holds the `purge` lease, renewed every round | Another instance takes over when the lease runs out (15 minutes with the defaults). |
+| Purge | Whoever holds the `purge` lease, renewed every round and while a round runs | Another instance takes over when the lease runs out (15 minutes with the defaults). A tenant whose purge fails is skipped until the next round; the others are purged. |
 | Bootstrap and import | Whoever holds the `startup` lease | The lease runs out after 15 s; the next starting instance takes it. |
 | E-mails and events | Every instance, each taking a different batch | What it took is due again after the backoff (1 minute, doubling up to 1 hour, 8 attempts). Delivery is at least once. |
-| LDAP synchronization | The instance that claimed the provider’s period | Tried again in the next period. |
+| LDAP synchronization | The instance that claimed the provider’s period, one synchronization per tenant at a time | Tried again in the next period; cut short after 30 minutes (`federation_sync_max_run_secs`). |
 
 ## Settings
 
@@ -198,7 +198,8 @@ flowchart TB
 	<TabItem label="TOML">
 		```toml
 		[cache]
-		max_entries = 100000   # entries, not bytes
+		max_entries = 100000   # entries
+		max_bytes = 268435456  # about 256 MiB for all entries together
 		ttl_secs = 300         # configuration, if a notice is lost
 		user_ttl_secs = 30     # users and revocations, if a notice is lost
 		# invalidation = "postgres"   # "local" for a single instance
@@ -206,17 +207,26 @@ flowchart TB
 		[jobs]
 		purge_interval_secs = 300
 		federation_sync_interval_secs = 60
+		federation_sync_max_run_secs = 1800   # the longest one LDAP synchronization runs
 		```
 	</TabItem>
 	<TabItem label="Environment">
 		```sh
 		KC_CACHE__MAX_ENTRIES=100000
+		KC_CACHE__MAX_BYTES=268435456
 		KC_CACHE__TTL_SECS=300
 		KC_CACHE__USER_TTL_SECS=30
 		KC_JOBS__PURGE_INTERVAL_SECS=300
 		```
 	</TabItem>
 </Tabs>
+
+`cache.max_bytes` bounds the memory of the cache. The size of an entry is the length of its
+JSON form, which is close to, not exactly, what it takes in memory. An entry larger than its
+share (`max_bytes / max_entries`, about 2.7 KiB with the defaults) counts as that many
+entries, so a few large values (a realm's texts, a long list) cannot fill the memory while
+the entry count still looks small. A lookup keeps one value: after a change, the next read
+replaces the old value, so repeated changes do not pile up copies.
 
 `cache.invalidation` follows the storage: `postgres` for PostgreSQL, `local` for the in-memory
 storage. Set `local` with PostgreSQL only when exactly one instance uses the database; the server

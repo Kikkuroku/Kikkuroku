@@ -112,8 +112,11 @@ impl PoolConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct CacheConfig {
-    /// Entries kept, not bytes; the least recently used go first.
+    /// Entries kept; the least recently used go first.
     pub max_entries: u64,
+    /// About how many bytes the entries hold together, measured by their JSON form. An entry
+    /// larger than its share (`max_bytes / max_entries`) counts as that many entries.
+    pub max_bytes: u64,
     /// Upper bound for staleness when an invalidation from another instance is lost.
     pub ttl_secs: u64,
     /// The same bound for users, their memberships and revocations.
@@ -127,6 +130,7 @@ impl Default for CacheConfig {
     fn default() -> Self {
         Self {
             max_entries: defaults::CACHE_MAX_ENTRIES,
+            max_bytes: defaults::CACHE_MAX_BYTES,
             ttl_secs: defaults::CACHE_TTL_SECS,
             user_ttl_secs: defaults::CACHE_USER_TTL_SECS,
             invalidation: None,
@@ -160,6 +164,7 @@ impl From<CacheConfig> for kc_cache::CacheConfig {
     fn from(config: CacheConfig) -> Self {
         Self {
             max_entries: config.max_entries,
+            max_bytes: config.max_bytes,
             time_to_live: Some(Duration::from_secs(config.ttl_secs)),
             user_time_to_live: Some(Duration::from_secs(config.user_ttl_secs)),
         }

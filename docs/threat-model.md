@@ -172,6 +172,7 @@ signed JWT) and tokens.
 | TLS-terminating proxies (4.13) | <ul><li>Forwarded headers count only from trusted proxies; client certificates only from a trusted proxy's header.</li></ul> | `proxies` tests (`untrusted_peers_are_the_client_whatever_they_forward`); `mtls` tests |
 | Refresh token protection (4.14) | <ul><li>Refresh tokens are bound to their client and client session, and to the DPoP key of public clients.</li><li>Public clients' refresh tokens that no key binds always rotate; rotation is per token family.</li><li>A rotated token presented again revokes its family.</li></ul> | `rotation` tests; `refresh_rotation` tests; `concurrency::client_sessions` |
 | Assertions of identity providers (JWT bearer grant, RFC 7523) | <ul><li>An identity provider's assertion is exchanged once, unless the provider is configured to allow replays.</li></ul> | `jwt_bearer::assertions_are_exchanged_once_unless_the_provider_allows_replays` |
+| Prompt flooding through backchannel authentication (CIBA) | <ul><li>A client has one request pending per user; another is `access_denied` until the user decided, the request expired or it was withdrawn, and the authentication device is not called for it.</li></ul> | `grants::a_client_has_one_backchannel_request_pending_per_user` |
 | Tokens made from tokens (token exchange, RFC 8693; the `uma-ticket` grant) | <ul><li>The new token keeps to the organizations the login behind the subject token chose, whatever the request's `scope` says; so do the refresh tokens of an exchange.</li><li>A delegation stays one: a plain exchange refuses delegated tokens, and a requesting party token made from one names the same delegate in `act`.</li><li>Public clients get no token from another client's token.</li><li>The new token stays within the scopes of the subject token's grant, also for scopes that `scope` claims never show.</li><li>A resource server's policies judge the client that gets the answer: a client in the audience of another client's token is granted only what both are.</li></ul> | `organizations` and `exchange_scopes` tests; `uma_ticket::client_policies_judge_the_client_that_gets_the_answer`; `uma_ticket::requesting_party_tokens_keep_to_the_organizations_of_the_subject_tokens_login`, `requesting_party_tokens_keep_naming_the_delegate_who_acts`, `public_clients_ask_with_their_own_tokens_only` |
 | Client impersonating a resource owner (4.15) | <ul><li>Service accounts are users of their own, with ids no other user has; `sub` of a client credentials token is the service account.</li></ul> | `oidc::client_credentials_tokens_can_be_introspected_and_revoked` |
 | Clickjacking (4.16) | <ul><li>`X-Frame-Options: SAMEORIGIN` and `frame-ancestors 'self'` by default, per realm.</li><li>Answers other than pages: `frame-ancestors 'none'`.</li></ul> | `browser::browsers_sign_in_and_clients_exchange_the_code`; `admin::answers_are_not_sniffed_framed_or_fetched_over_http_again` |
@@ -200,6 +201,11 @@ The analysis behind this entry found and fixed the following.
 
 ### Open
 
+- **Backchannel authentication names users.** A CIBA client learns from `unknown_user_id`
+  which usernames and e-mail addresses exist, as the specification prescribes; and several
+  CIBA clients can each keep one prompt pending for the same user, as nothing counts a
+  user's pending requests across clients. Both take a confidential client with the CIBA
+  grant.
 - **Request objects sent by value can be replayed until they expire,** within the hour they
   may live at most: they carry no `jti` the server remembers. Pushed requests are single-use;
   clients that need each request to be used once push it (`require_par`, or a FAPI 2.0
@@ -271,6 +277,10 @@ The analysis behind this entry found and fixed the following.
   detection of guessing spread over many users; the tenant's request limit is the only rate.
 - **Reset e-mails.** Each new login can send one; the human check (off by default, no vendor
   built in) is the defence against flooding a user's mailbox.
+- **Links to new e-mail addresses.** Where a realm verifies addresses and enables
+  `update-email`, a signed-in user can have a confirmation link sent to an address of their
+  choice. A user gets one per 30 seconds, across logins and instances; there is no daily
+  budget per user or realm, so many accounts (self-registration) still send many.
 - **Session limits under concurrency.** Sessions are counted when the step runs and created when
   the login completes, so logins finishing at once can exceed a limit.
 - **Framing.** A realm may remove both framing headers; the page's CSP sets no
@@ -375,6 +385,11 @@ The analysis behind this entry found and fixed the following.
 
 ### Open
 
+- **Invitations as mail to strangers.** An organization admin can invite any address, and
+  each address gets the invitation; a resend goes out once per 30 seconds per invitation.
+  Nothing caps the pending invitations of an organization or the addresses invited per
+  period, so the tenant's admin request rate is the only bound on how many strangers are
+  mailed from the realm's sender address.
 - **Strong roles.** `manage-realm` changes flows, required actions and policies, and
   `manage-clients` the redirect URIs and mappers of every client but the built-in ones: either
   shapes every login of the realm. They are as strong as Keycloak's.
@@ -428,7 +443,7 @@ login, imports, syncs, and writes back to writable directories (`kc-federation`,
 | Users changing what they should not | <ul><li>The username is locked; users edit only the attributes mappers write back, and passwords reach writable directories only.</li></ul> | `read_only_providers_lock_what_they_set`; `writable_providers_take_profiles_and_passwords`; `directory_groups_take_the_memberships_the_realm_grants` |
 | Reading or redirecting the bind password | <ul><li>Write-only, sealed at rest, redacted in `Debug`; kept on an update or a check only while the bind name, URLs, transport and trusted certificates stay.</li></ul> | `user_federation::providers_are_created_with_default_mappers_and_keep_their_password` |
 | Directory details in answers to user managers | <ul><li>Failed writes to a directory on the user routes answer fixed texts; the provider's own, with server URLs, the bind name and entry names, is logged. Only checks and syncs, which take `manage-realm`, answer it.</li></ul> | `user_federation_errors::directory_failures_are_answered_without_the_directorys_words` |
-| A directory stalling syncs | <ul><li>Syncs run four at a time, each until its claim expires after one period; one instance runs each.</li></ul> | `federation_sync::a_stalling_directory_holds_up_no_other_sync`, `providers_are_synced_once_per_period` |
+| A directory stalling syncs | <ul><li>A tenant's syncs run one after another, so a tenant holds at most one of an instance's four places; the places are handed out in the order they were asked for.</li><li>A sync ends after its period, and after `jobs.federation_sync_max_run_secs` (30 minutes) at the latest, whatever period the realm admin set.</li><li>A sync is claimed only once it has a place: one waiting stays free for the other instances. A round waits for no sync and leaves out the tenants whose syncs still run.</li></ul> | `federation_sync::the_stalling_directories_of_one_tenant_hold_up_no_other_tenants_sync`, `a_stalling_directory_ends_and_the_tenants_next_sync_runs`, `providers_are_synced_once_per_period` |
 
 The analysis behind this entry found and fixed the following.
 
@@ -437,6 +452,9 @@ The analysis behind this entry found and fixed the following.
 - **Lesser admins could delete a provider that may grant admin roles,** and with it the admins
   it imported.
 - **A stalling directory stopped every scheduled sync** of the instance that claimed it.
+- **Four stalling directories of one realm held every sync place of an instance** for as long
+  as the period their realm admin chose, and the syncs of other tenants claimed behind them
+  ran out of time without running.
 - **Lesser admins could delete a mapper of a provider that may grant admin roles and sync it,**
   taking the roles from every admin it imported.
 - **Admins with `manage-realm` could delete or unlink every imported user,** admins who

@@ -1,5 +1,7 @@
 use axum::Json;
 use axum::http::StatusCode;
+use chrono::TimeDelta;
+use kc_authn::required_action::RESEND_COOLDOWN;
 use kc_model::{
     AdminResource, ClientIdentifier, Email, InvitationStatus, Organization, OrganizationInvitation,
     OrganizationInvitationId, SaturatingTime,
@@ -129,7 +131,21 @@ pub(super) async fn invite(
     Ok((StatusCode::CREATED, Json(representation)))
 }
 
-/// Pending and expired invitations alike last anew from now on; delivered again once committed.
+/// Fails while `invitation` was sent, or sent again, within the cooldown of e-mailed links.
+fn cooled_down<P>(
+    request: &AdminRequest<P>,
+    invitation: &OrganizationInvitation,
+) -> Result<(), AdminError> {
+    let cooldown = TimeDelta::from_std(RESEND_COOLDOWN).map_err(|_| AdminError::internal())?;
+    if request.now.signed_duration_since(invitation.created_at) < cooldown {
+        Err(AdminError::conflict(&Refusal::ResentTooSoon))
+    } else {
+        Ok(())
+    }
+}
+
+/// Pending and expired invitations alike last anew from now on; delivered again once
+/// committed. An invitation is sent again once per cooldown.
 pub(super) async fn resend(
     request: AdminRequest<ManageOrganization>,
     Ids(path): Ids<OrganizationPath>,
@@ -139,6 +155,7 @@ pub(super) async fn resend(
     let delivery = request.state.invitations();
     deliverable(&request.realm, &organization, delivery.as_ref())?;
     let invitation = find(&request, &organization, invitation.invitation).await?;
+    cooled_down(&request, &invitation)?;
     let client = request
         .tx
         .clients()

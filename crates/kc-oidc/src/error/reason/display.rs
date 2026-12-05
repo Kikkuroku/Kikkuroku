@@ -79,6 +79,9 @@ impl fmt::Display for Reason {
                 f.write_str("public clients cannot use backchannel authentication")
             }
             Self::UnknownUser => f.write_str("no enabled user matches login_hint"),
+            Self::AuthenticationRequestPending => {
+                f.write_str("the user has not decided the client's earlier request yet")
+            }
             Self::AuthenticationChannelUnavailable => {
                 f.write_str("the user's authentication device cannot be reached")
             }

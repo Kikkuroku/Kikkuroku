@@ -345,6 +345,8 @@ pub mod single_use {
     pub const USER_CODE: &str = "device-user";
     pub const BACKCHANNEL_REQUEST: &str = "ciba";
     pub const BACKCHANNEL_CALLBACK: &str = "ciba-callback";
+    /// The request of a client that waits for a user's decision, by client and user.
+    pub const BACKCHANNEL_PENDING: &str = "ciba-pending";
     pub const CLIENT_ASSERTION: &str = "client-assertion";
     /// Assertions of identity providers exchanged with the JWT bearer grant.
     pub const GRANT_ASSERTION: &str = "grant-assertion";

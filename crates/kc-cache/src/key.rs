@@ -62,17 +62,39 @@ pub(crate) enum Lookup {
     Keys,
 }
 
-/// A lookup within a scope at fixed epochs; the value type is determined by `lookup`.
+/// A lookup within a scope: where its one cached value is kept. The value type is determined
+/// by `lookup`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct CacheKey {
+pub(crate) struct Slot {
     scope: EpochScope,
-    epochs: Vec<u64>,
     lookup: Lookup,
 }
 
-impl CacheKey {
+impl Slot {
     pub(crate) const fn scope(&self) -> EpochScope {
         self.scope
+    }
+}
+
+/// A lookup within a scope at fixed epochs: only a value read at these epochs answers it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct CacheKey {
+    slot: Slot,
+    epochs: Vec<u64>,
+}
+
+impl CacheKey {
+    pub(crate) const fn slot(&self) -> &Slot {
+        &self.slot
+    }
+
+    /// The epochs of the scope's chain, outermost first.
+    pub(crate) fn epochs(&self) -> &[u64] {
+        &self.epochs
+    }
+
+    pub(crate) fn into_parts(self) -> (Slot, Vec<u64>) {
+        (self.slot, self.epochs)
     }
 
     /// The key of `lookup` in `scope` for a transaction that began at `begin`, or `None` when
@@ -91,9 +113,8 @@ impl CacheKey {
             .zip(&epochs)
             .all(|(&scope, &epoch)| current.of(scope) == epoch)
             .then_some(Self {
-                scope,
+                slot: Slot { scope, lookup },
                 epochs,
-                lookup,
             })
     }
 }

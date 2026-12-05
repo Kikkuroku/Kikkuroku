@@ -61,6 +61,9 @@ pub enum Reason {
     PublicClientBackchannel,
     /// No enabled user matches the `login_hint`.
     UnknownUser,
+    /// A backchannel authentication request of the client for a user who has not decided
+    /// its earlier one yet.
+    AuthenticationRequestPending,
     /// The user's authentication device could not be told about the request.
     AuthenticationChannelUnavailable,
     /// An unknown, used or expired `auth_req_id`.

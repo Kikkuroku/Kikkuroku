@@ -138,6 +138,9 @@ registered redirect URIs are trusted.
   instead). An expired invitation for the address is replaced.
 - Invitations last as long as action links an administrator sends
   (`tokens.actionTokens.adminIssuedSeconds`); resending renews pending and expired ones alike.
+  An invitation is sent again at most once per 30 seconds (`RESEND_COOLDOWN`, the cooldown of
+  the login pages' e-mailed links), counted from when it was made or last resent; sooner is
+  refused (409, `error-resent-too-soon`). Keycloak resends as often as it is asked.
   Revoking deletes the invitation, which makes its links useless. The purge job deletes expired
   invitations: an expired one is listed until the next run, and inviting the address again
   after it makes a new invitation.

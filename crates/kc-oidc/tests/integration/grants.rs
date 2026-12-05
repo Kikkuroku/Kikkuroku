@@ -1494,7 +1494,9 @@ async fn backchannel_requests_expire_and_can_be_turned_down() {
         Reason::ExpiredAuthenticationRequest
     );
 
-    let refused = start_backchannel(&f, &bank, &hinted, now).await.unwrap();
+    let refused = start_backchannel(&f, &bank, &hinted, expired)
+        .await
+        .unwrap();
     let other = f
         .create(async |tx| {
             tx.clients()
@@ -1556,6 +1558,68 @@ async fn backchannel_requests_expire_and_can_be_turned_down() {
         reason(start_backchannel(&f, &without_grant, &hinted, now).await),
         Reason::GrantTypeNotAllowed
     );
+}
+
+#[tokio::test]
+async fn a_client_has_one_backchannel_request_pending_per_user() {
+    use kc_oidc::grant::ciba::ChannelStatus;
+
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    login(&f, now, &[]).await;
+    let bank = bank(&f).await;
+    let hinted = [(param::SCOPE, OPENID), (param::LOGIN_HINT, JANE)];
+
+    let first = start_backchannel(&f, &bank, &hinted, now).await.unwrap();
+    assert_eq!(
+        reason(start_backchannel(&f, &bank, &hinted, now).await),
+        Reason::AuthenticationRequestPending,
+        "a second prompt while the first waits for the user"
+    );
+    assert_eq!(
+        OAuthError::from(Reason::AuthenticationRequestPending).kind(),
+        kc_oidc::OAuthErrorKind::AccessDenied
+    );
+    let other = f
+        .create(async |tx| {
+            tx.clients()
+                .create(Client {
+                    id: kc_model::ClientId::generate(),
+                    client_id: OTHER_BANK.parse().unwrap(),
+                    ..bank.clone()
+                })
+                .await
+                .unwrap()
+        })
+        .await;
+    start_backchannel(&f, &other, &hinted, now)
+        .await
+        .expect("another client's request is its own");
+
+    decide_backchannel(
+        &f,
+        first.channel.token.expose(),
+        ChannelStatus::Cancelled,
+        now,
+    )
+    .await
+    .unwrap();
+    let second = start_backchannel(&f, &bank, &hinted, now)
+        .await
+        .expect("a new request once the user decided");
+
+    let realm = f.realm.clone();
+    f.create(async |tx| second.withdraw(tx, &realm, now).await)
+        .await
+        .unwrap();
+    let third = start_backchannel(&f, &bank, &hinted, now)
+        .await
+        .expect("a new request once the undelivered one was withdrawn");
+
+    let expired = now + TimeDelta::seconds(third.response.expires_in + 1);
+    start_backchannel(&f, &bank, &hinted, expired)
+        .await
+        .expect("a new request once the pending one expired");
 }
 
 const NOTIFICATION_ENDPOINT: &str = "https://bank.example/ciba/notify";

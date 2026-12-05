@@ -19,6 +19,8 @@ kc_model::violations! {
         Undeliverable = UNDELIVERABLE,
         AlreadyMember = ALREADY_MEMBER,
         PendingInvitation = PENDING_INVITATION,
+        /// An invitation sent, or sent again, within the resend cooldown.
+        ResentTooSoon = RESENT_TOO_SOON,
         ClientGone = CLIENT_GONE,
         UnregisteredRedirect = UNREGISTERED_REDIRECT,
         AmbiguousRedirect = AMBIGUOUS_REDIRECT,

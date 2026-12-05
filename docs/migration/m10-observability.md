@@ -75,7 +75,7 @@ drained by an upkeep job every 5 s. Duration histograms (`*_seconds`) use the bu
 | `kc_event_deliveries_total` | `sink`, `outcome` = `delivered`/`retried`/`given_up` | - (listeners run once, in process) |
 | `kc_event_outbox_lag_seconds` (gauge) | - | - |
 | `kc_admin_events_total` | `operation`, `resource`, `error` (+ `tenant_id`, `realm_id`) | - (admin events are not counted) |
-| `kc_purge_runs_total` | `outcome` = `success`/`failure` | - (scheduled tasks are not measured) |
+| `kc_purge_runs_total` | `outcome` = `success`/`failure`; a round that could not purge every tenant is a `failure`, and what it removed is still counted | - (scheduled tasks are not measured) |
 | `kc_purge_removed_entries_total` | - | - |
 | `kc_purge_duration_seconds` (histogram) | - | - |
 | `kc_outbox_emails_total` | `outcome` = `sent`/`retried`/`given_up` | - (e-mails are sent inside requests) |
@@ -126,8 +126,9 @@ responses only; failures appear as login events with their error.
 Cache statistics are the cumulative counters of the configuration cache
 (`kc_cache::CachedStore::stats`), sampled when `/metrics` is rendered; with the cache disabled
 they are absent. Evictions count the entries the cache removed on its own: `size` to stay
-within `cache.max_entries`, `expired` after `cache.time_to_live`. Invalidations do not remove
-entries (they move epochs, see m2-cache.md), so they are not evictions; a flush after missed
+within `cache.max_entries` and `cache.max_bytes`, `expired` after `cache.time_to_live`.
+Invalidations do not remove entries (they move epochs, and the next read of a lookup replaces
+its outdated value, see m2-cache.md), so they are not evictions; a flush after missed
 invalidations empties the cache and shows in `kc_cache_entries` only. The entry count is
 approximate, as the cache settles removals lazily. Per-entity breakdowns are not exposed.
 

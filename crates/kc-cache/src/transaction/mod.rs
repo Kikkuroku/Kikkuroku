@@ -9,6 +9,7 @@ use arc_swap::ArcSwap;
 use imbl::OrdSet;
 use kc_model::{RealmContext, RealmId, TenantId, UserId};
 use kc_storage::{StorageResult, TenantTransaction};
+use serde::Serialize;
 
 use crate::dirty::Dirty;
 use crate::epochs::{EpochScope, Epochs};
@@ -48,7 +49,7 @@ impl CachedTenantTransaction {
         load: impl Future<Output = StorageResult<T>>,
     ) -> StorageResult<T>
     where
-        T: Clone + Send + Sync + 'static,
+        T: Clone + Serialize + Send + Sync + 'static,
     {
         let tenant = self.inner.tenant().tenant_id();
         match Some(())
@@ -80,7 +81,7 @@ impl CachedTenantTransaction {
         load: impl Future<Output = StorageResult<T>>,
     ) -> StorageResult<T>
     where
-        T: Clone + Send + Sync + 'static,
+        T: Clone + Serialize + Send + Sync + 'static,
     {
         match self.realm_key(realm, lookup) {
             Some(key) => self.shared.get_or_load(key, load).await,
@@ -124,7 +125,7 @@ impl CachedTenantTransaction {
     }
 
     /// Caches `value` as the result of `lookup` in `realm`.
-    pub(crate) fn remember<T: Send + Sync + 'static>(
+    pub(crate) fn remember<T: Serialize + Send + Sync + 'static>(
         &self,
         realm: RealmContext,
         lookup: Lookup,
@@ -187,7 +188,7 @@ impl CachedTenantTransaction {
         load: impl Future<Output = StorageResult<T>>,
     ) -> StorageResult<T>
     where
-        T: Clone + Send + Sync + 'static,
+        T: Clone + Serialize + Send + Sync + 'static,
     {
         match self.scoped_key(realm, |dirty| &dirty.users, EpochScope::Users, lookup) {
             Some(key) => self.shared.get_or_load(key, load).await,
@@ -203,7 +204,7 @@ impl CachedTenantTransaction {
         load: impl FnOnce(BTreeSet<UserId>) -> F,
     ) -> StorageResult<BTreeMap<UserId, V>>
     where
-        V: Clone + Default + Send + Sync + 'static,
+        V: Clone + Default + Serialize + Send + Sync + 'static,
         F: Future<Output = StorageResult<BTreeMap<UserId, V>>>,
     {
         let keyed: Vec<(UserId, Option<CacheKey>)> = users
@@ -256,7 +257,7 @@ impl CachedTenantTransaction {
         self.shared.get(key)
     }
 
-    pub(crate) fn keep<T: Send + Sync + 'static>(&self, key: CacheKey, value: T) {
+    pub(crate) fn keep<T: Serialize + Send + Sync + 'static>(&self, key: CacheKey, value: T) {
         self.shared.insert(key, value);
     }
 

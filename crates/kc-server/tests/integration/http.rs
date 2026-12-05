@@ -372,7 +372,8 @@ async fn purge_removes_expired_state_in_every_tenant() {
         .unwrap();
     tx.commit().await.unwrap();
 
-    assert_eq!(jobs::purge_all(server.store.as_ref()).await.unwrap(), 1);
+    let purged = jobs::purge_all(server.store.as_ref()).await.unwrap();
+    assert_eq!((purged.removed, purged.failed_tenants), (1, 0));
     let tx = server.store.begin(acme.context()).await.unwrap();
     assert!(
         tx.revoked_tokens()
@@ -453,7 +454,8 @@ async fn purge_removes_expired_sessions_and_events_past_retention() {
     tx.events().store_login(recent.clone()).await.unwrap();
     tx.commit().await.unwrap();
 
-    assert_eq!(jobs::purge_all(server.store.as_ref()).await.unwrap(), 2);
+    let purged = jobs::purge_all(server.store.as_ref()).await.unwrap();
+    assert_eq!((purged.removed, purged.failed_tenants), (2, 0));
     let tx = server.store.begin(acme.context()).await.unwrap();
     assert_eq!(
         tx.user_sessions()

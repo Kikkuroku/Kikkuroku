@@ -478,6 +478,32 @@ async fn requests_the_device_cannot_be_told_about_are_withdrawn() {
         .call_back(Some(token.expose()), &json!({"status": "SUCCEED"}))
         .await;
     assert_eq!(approval.error(), OAuthErrorKind::InvalidToken.code());
+    assert_eq!(
+        refusing.ask(JANE, &[]).await.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "a withdrawn request does not stand in the way of the next"
+    );
+}
+
+#[tokio::test]
+async fn a_second_request_for_a_user_who_has_not_decided_is_refused_without_a_prompt() {
+    let setup = setup().await;
+    let asked = setup.ask(JANE, &[]).await;
+    assert_eq!(asked.status, StatusCode::OK, "{}", asked.body);
+    let token = setup.recorded().await.token;
+
+    let again = setup.ask(JANE, &[]).await;
+    assert_eq!(again.error(), OAuthErrorKind::AccessDenied.code());
+    assert!(
+        setup.requests.lock().await.try_recv().is_err(),
+        "the authentication device is not called again"
+    );
+
+    let cancelled = setup
+        .call_back(Some(token.expose()), &json!({"status": "CANCELLED"}))
+        .await;
+    assert_eq!(cancelled.status, StatusCode::OK, "{}", cancelled.body);
+    assert_eq!(setup.ask(JANE, &[]).await.status, StatusCode::OK);
 }
 
 #[tokio::test]

@@ -1,11 +1,17 @@
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
+use chrono::TimeDelta;
 use kc_authn::vocabulary::event_detail;
 use kc_core::EventListener;
 use kc_email::{EmailRenderer, EventNotice, Notice};
-use kc_model::{AdminEvent, Email, EventKind, Locale, LoginEvent, Realm, User};
+use kc_model::duration::minutes;
+use kc_model::{
+    AdminEvent, Email, EventKind, Locale, LoginEvent, Realm, SaturatingTime, SingleUseEntry, User,
+    UserId,
+};
 use kc_storage::{StorageResult, TenantTransaction};
 
 use crate::jobs::OutboxWaker;
@@ -14,6 +20,16 @@ use crate::routes::mail::{self, Letter};
 /// The listener realms name to have their users told by e-mail of failed logins, credential
 /// changes and lockouts.
 pub const EMAIL_LISTENER: &str = "email";
+
+/// A user is told of failed logins once in this long: anyone who knows a username can fail
+/// logins, so the notices of the others in between would only flood the mailbox.
+const LOGIN_ERROR_NOTICE_EVERY: Duration = minutes(15);
+
+/// The single-use entry that stands for a notice lately sent: `<prefix>:<user>`.
+mod vocabulary {
+    pub(super) const LOGIN_ERROR_NOTICE: &str = "email-notice-login-error";
+    pub(super) const SEPARATOR: &str = ":";
+}
 
 /// How event times read in e-mails.
 const TIME_FORMAT: &str = "%Y-%m-%d %H:%M UTC";
@@ -48,6 +64,9 @@ impl EventListener for EmailEventListener {
         let Some(to) = verified_address(&user) else {
             return Ok(());
         };
+        if !due(tx, realm, &notice, user.id, event).await? {
+            return Ok(());
+        }
         let letter = EventLetter {
             to,
             locale: mail::chosen_locale(&user),
@@ -79,6 +98,28 @@ impl fmt::Debug for EmailEventListener {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("EmailEventListener").finish_non_exhaustive()
     }
+}
+
+/// Whether `notice` goes out: a failed login only when the user was told of none within
+/// [`LOGIN_ERROR_NOTICE_EVERY`], on any instance; everything else always.
+async fn due(
+    tx: &dyn TenantTransaction,
+    realm: &Realm,
+    notice: &EventNotice,
+    user: UserId,
+    event: &LoginEvent,
+) -> StorageResult<bool> {
+    if !matches!(notice, EventNotice::LoginError) {
+        return Ok(true);
+    }
+    let every = TimeDelta::from_std(LOGIN_ERROR_NOTICE_EVERY).unwrap_or(TimeDelta::MAX);
+    let key = [vocabulary::LOGIN_ERROR_NOTICE, &user.to_string()].join(vocabulary::SEPARATOR);
+    tx.single_use()
+        .put_if_absent(
+            SingleUseEntry::new(realm.context(), key, event.time.saturating_add(every)),
+            event.time,
+        )
+        .await
 }
 
 /// What the user is told of `event`, if it is one the listener mails: failed logins and

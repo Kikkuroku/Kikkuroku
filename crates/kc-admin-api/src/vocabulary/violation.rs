@@ -13,6 +13,7 @@ pub mod key {
     pub const UNDELIVERABLE: &str = "error-undeliverable";
     pub const ALREADY_MEMBER: &str = "error-already-member";
     pub const PENDING_INVITATION: &str = "error-pending-invitation";
+    pub const RESENT_TOO_SOON: &str = "error-resent-too-soon";
     pub const CLIENT_GONE: &str = "error-client-gone";
     pub const UNREGISTERED_REDIRECT: &str = "error-unregistered-redirect";
     pub const AMBIGUOUS_REDIRECT: &str = "error-ambiguous-redirect";
@@ -84,6 +85,7 @@ pub mod template {
     pub const UNDELIVERABLE: &str = "e-mails cannot be sent in this realm";
     pub const ALREADY_MEMBER: &str = "the address belongs to a member already";
     pub const PENDING_INVITATION: &str = "the address has a pending invitation; resend it instead";
+    pub const RESENT_TOO_SOON: &str = "the invitation was sent a moment ago; resend it later";
     pub const CLIENT_GONE: &str = "the invitation's client no longer exists";
     pub const UNREGISTERED_REDIRECT: &str = "not a redirect URI of the client";
     pub const AMBIGUOUS_REDIRECT: &str =

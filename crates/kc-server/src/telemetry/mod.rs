@@ -113,8 +113,10 @@ pub(crate) fn purge_succeeded(removed: u64, took: Duration) {
     metrics::histogram!(metric::PURGE_DURATION).record(took);
 }
 
-pub(crate) fn purge_failed(took: Duration) {
+/// A round that could not purge every tenant; `removed` is what it removed all the same.
+pub(crate) fn purge_failed(removed: u64, took: Duration) {
     metrics::counter!(metric::PURGE_RUNS, label::OUTCOME => value::FAILURE).increment(1);
+    metrics::counter!(metric::PURGE_REMOVED).increment(removed);
     metrics::histogram!(metric::PURGE_DURATION).record(took);
 }
 

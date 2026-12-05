@@ -2,6 +2,7 @@ mod current_password;
 mod delete_account;
 mod delete_credential;
 mod elsewhere;
+mod link_cooldown;
 mod locale;
 mod new_password;
 mod password;

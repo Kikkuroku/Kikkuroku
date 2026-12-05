@@ -267,9 +267,16 @@
           ],
           "description": "Unset: `postgres` with the PostgreSQL storage, `local` with the memory storage."
         },
+        "max_bytes": {
+          "default": 268435456,
+          "description": "About how many bytes the entries hold together, measured by their JSON form. An entry\nlarger than its share (`max_bytes / max_entries`) counts as that many entries.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
         "max_entries": {
           "default": 100000,
-          "description": "Entries kept, not bytes; the least recently used go first.",
+          "description": "Entries kept; the least recently used go first.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
@@ -831,6 +838,13 @@
         "federation_sync_interval_secs": {
           "default": 60,
           "description": "Seconds between looks for user federation providers due for a sync.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "federation_sync_max_run_secs": {
+          "default": 1800,
+          "description": "The longest one user federation sync runs, in seconds, however long its provider's\nperiod is. A full sync of a very large directory needs more.",
           "format": "uint64",
           "minimum": 1,
           "type": "integer"

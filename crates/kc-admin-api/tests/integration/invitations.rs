@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use chrono::{TimeDelta, Utc};
 use kc_admin_api::AdminError;
 use kc_admin_api::invitation::{InvitationDelivery, InvitationNotice};
-use kc_model::{OrganizationInvitation, Realm, UserId};
+use kc_model::{OrganizationInvitation, OrganizationInvitationId, Realm, UserId};
 use kc_storage::TenantTransaction;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
@@ -124,6 +124,32 @@ impl Invitations {
     async fn invite(&self, token: &str, body: Value) -> crate::common::Response {
         self.harness.post(&self.path(""), token, body).await
     }
+
+    async fn resend(&self, id: &str) -> crate::common::Response {
+        self.harness
+            .post(
+                &self.path(&format!("/{id}/resends")),
+                &self.admin,
+                Value::Null,
+            )
+            .await
+    }
+
+    /// Makes the invitation `id` one that was sent `ago` ago.
+    async fn sent(&self, id: &str, ago: TimeDelta) {
+        let tenant = self.harness.find_tenant(TENANT).await;
+        let realm = self.harness.realm(TENANT, REALM).await;
+        let id: OrganizationInvitationId = id.parse().unwrap();
+        let tx = self.harness.store.begin(tenant.context()).await.unwrap();
+        let invitations = tx.organization_invitations();
+        let invitation = invitations.get(realm.context(), id).await.unwrap().unwrap();
+        let expires_at = invitation.expires_at;
+        invitations
+            .update(invitation.renewed(Utc::now() - ago, expires_at))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
 }
 
 fn bob() -> Value {
@@ -160,10 +186,8 @@ async fn invitations_are_made_listed_resent_and_revoked() {
     let again = i.invite(&i.admin, bob()).await;
     assert_eq!(again.status, StatusCode::CONFLICT);
 
-    let resent = i
-        .harness
-        .post(&i.path(&format!("/{id}/resends")), &i.admin, Value::Null)
-        .await;
+    i.sent(&id, TimeDelta::minutes(1)).await;
+    let resent = i.resend(&id).await;
     assert_eq!(resent.status, StatusCode::OK, "{}", resent.body);
     assert_eq!(resent.body["id"], id.as_str());
     assert_eq!(i.delivery.delivered().await.len(), 2);
@@ -172,6 +196,27 @@ async fn invitations_are_made_listed_resent_and_revoked() {
     assert_eq!(revoked.status, StatusCode::NO_CONTENT);
     let gone = i.harness.get(&i.path(&format!("/{id}")), &i.admin).await;
     assert_eq!(gone.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn an_invitation_is_resent_once_per_cooldown() {
+    let i = Invitations::new().await;
+    let made = i.invite(&i.admin, bob()).await;
+    let id = made.body["id"].as_str().unwrap().to_owned();
+
+    let at_once = i.resend(&id).await;
+    assert_eq!(at_once.status, StatusCode::CONFLICT, "{}", at_once.body);
+    assert_eq!(i.delivery.delivered().await.len(), 1, "nothing goes out");
+
+    i.sent(&id, TimeDelta::minutes(1)).await;
+    let later = i.resend(&id).await;
+    assert_eq!(later.status, StatusCode::OK, "{}", later.body);
+    assert_eq!(i.delivery.delivered().await.len(), 2);
+    assert_eq!(
+        i.resend(&id).await.status,
+        StatusCode::CONFLICT,
+        "a resend starts the cooldown anew"
+    );
 }
 
 #[tokio::test]
