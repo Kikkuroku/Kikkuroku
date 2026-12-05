@@ -68,7 +68,11 @@ selectors leave attributes out of the profile outside the admin context.
   and `requireValidUrl` are not configurable; whitespace is rejected.
 - `Integer`: `i64`. `Double`: finite `f64`; `NaN` and infinities are not numbers.
 - `Pattern`: whole-value match in Rust `regex` syntax (no look-around or backreferences); an
-  invalid pattern rejects every value.
+  invalid pattern rejects every value. A pattern is at most 512 characters and compiles to at
+  most 10 MiB (`kc_core::profile_pattern`, the limits of the password policy's pattern; Keycloak
+  sets none), and is compiled once per instance and kept in the same bounded cache instead of
+  once per validated value. Larger patterns are refused when the profile is saved, and one
+  stored before the limit rejects every value until it is shortened.
 - `UsernameNotIdnHomograph`: Latin and Common scripts only, as `Validation.isUsernameValid`.
 - `UsernameProhibitedCharacters`, `PersonNameProhibitedCharacters`: Keycloak's character sets;
   Java's `\s`/`\h` whitespace classes become Unicode whitespace.
@@ -139,7 +143,7 @@ selectors leave attributes out of the profile outside the admin context.
 |-------|------|------|
 | an attribute or a group declared twice | `attributes[i].name`, `groups[i].name` | `error-duplicate` |
 | an attribute in a group nobody declared | `attributes[i].group` | `error-unknown-attribute-group` |
-| a pattern that does not compile | `attributes[i].validations` | `error-malformed` |
+| a pattern that does not compile, is longer than 512 characters or compiles to more than 10 MiB | `attributes[i].validations` | `error-malformed` |
 | a minimum above the maximum (`length`, `integer`, `double`) | `attributes[i].validations` | `error-inverted-bounds` |
 | an `options` validation without values | `attributes[i].validations` | `error-empty` |
 | `username` or `email` declared multi-valued | `attributes[i].multivalued` | `error-multivalued-identity` |

@@ -3,6 +3,7 @@ use std::sync::LazyLock;
 use kc_model::{Length, Range, Rule};
 use regex::Regex;
 
+use crate::pattern::{Pattern, profile_pattern};
 use crate::user_profile::error::FieldErrorKind;
 use crate::user_profile::vocabulary::{character, pattern};
 
@@ -40,18 +41,18 @@ impl Rule<str> for LengthRule {
     }
 }
 
-/// The whole value has to match; an invalid pattern rejects every value.
+/// The whole value has to match; an invalid pattern, or one over the limits of
+/// [`profile_pattern`], rejects every value.
 pub(super) struct PatternRule<'a> {
-    regex: Option<Regex>,
+    regex: Option<Pattern>,
     pattern: &'a str,
     message: Option<&'a str>,
 }
 
 impl<'a> PatternRule<'a> {
     pub(super) fn new(pattern: &'a str, message: Option<&'a str>) -> Self {
-        let anchored = [pattern::ANCHOR_START, pattern, pattern::ANCHOR_END].concat();
         Self {
-            regex: Regex::new(&anchored).ok(),
+            regex: profile_pattern(pattern).ok(),
             pattern,
             message,
         }
@@ -193,6 +194,16 @@ mod tests {
         );
         assert!(!rejected(&PatternRule::new("a|b", None), "b"));
         assert!(rejected(&PatternRule::new("(", None), "("));
+    }
+
+    #[test]
+    fn patterns_over_the_limits_reject_every_value() {
+        let long = "a".repeat(crate::MAX_PATTERN_CHARS + 1);
+        assert!(rejected(&PatternRule::new(&long, None), &long));
+        assert!(!rejected(
+            &PatternRule::new(r"[\pL '-]{2,100}", None),
+            "Zoë"
+        ));
     }
 
     #[test]
