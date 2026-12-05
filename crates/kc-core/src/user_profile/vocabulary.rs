@@ -79,9 +79,6 @@ pub(crate) mod pattern {
         r"(?i)^(?:[a-z\x{80}-\x{FFFF}0-9!#$%&'*+/=?^`{|}~]-*)*[a-z\x{80}-\x{FFFF}0-9!#$%&'*+/=?^`{|}~]+",
         r"(?:\.(?:[a-z\x{80}-\x{FFFF}0-9!#$%&'*+/=?^`{|}~]-*)*[a-z\x{80}-\x{FFFF}0-9!#$%&'*+/=?^`{|}~]+)*$",
     );
-    /// The whole value has to match a configured pattern.
-    pub(crate) const ANCHOR_START: &str = "^(?:";
-    pub(crate) const ANCHOR_END: &str = ")$";
 }
 
 pub(crate) mod character {

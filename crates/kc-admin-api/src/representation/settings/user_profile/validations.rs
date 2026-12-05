@@ -1,7 +1,7 @@
+use kc_core::profile_pattern;
 use kc_model::realm::{FiniteF64, Validation};
 use kc_model::validation::Refused;
 use kc_model::{FieldPath, Invalid, ProviderId, StringMap};
-use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -55,7 +55,7 @@ impl ValidationRepresentation {
             min_above_max.then(|| Refused::new(at.clone(), Refusal::InvertedBounds))
         };
         match self {
-            Self::Pattern { pattern, .. } => Regex::new(pattern).err().map(|err| {
+            Self::Pattern { pattern, .. } => profile_pattern(pattern).err().map(|err| {
                 Refused::new(
                     at.clone(),
                     Invalid::Malformed {
@@ -136,5 +136,27 @@ impl From<ValidationRepresentation> for Validation {
                 Self::Custom { validator, config }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn refused(pattern: &str) -> bool {
+        ValidationRepresentation::Pattern {
+            pattern: pattern.to_owned(),
+            error_message: None,
+        }
+        .error(&FieldPath::root())
+        .is_some()
+    }
+
+    #[test]
+    fn patterns_over_the_limits_are_refused() {
+        assert!(!refused(r"[\pL '-]{2,100}"));
+        assert!(refused("("));
+        assert!(refused(&"a".repeat(kc_core::MAX_PATTERN_CHARS + 1)));
+        assert!(refused(r"(?:\pL{100}){100}"));
     }
 }
