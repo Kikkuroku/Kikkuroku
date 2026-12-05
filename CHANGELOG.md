@@ -166,6 +166,12 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   view that user. Before, an organization's admin could turn existing accounts into managed
   members, and evaluation told whether a user exists
   ([m15](docs/migration/m15-organizations.md)).
+- The configuration cache keeps one value per lookup and is bounded by bytes (`cache.max_bytes`, 256 MiB by default): repeated writes by a realm administrator no longer grow every instance's memory (#745).
+- User federation syncs: a tenant runs one sync at a time on an instance, a sync is claimed only when it can run, and none runs longer than `jobs.federation_sync_max_run_secs` (30 minutes): stalling directories of one realm no longer stop the syncs of other tenants (#743).
+- CIBA: a client has one authentication request pending per user; another is refused with `access_denied` until the user decided (#763).
+- The update e-mail action sends a user one confirmation link per 30 seconds, whatever the address and the login (#781).
+- Organization invitations are resent at most once per 30 seconds, and the `email` event listener tells a user of failed logins once per 15 minutes (#777).
+- A purge round goes on past a tenant whose purge fails, and periodic jobs renew their lease while a round runs (#799).
 
 ## 0.1.0 - 2026-11-16
 
