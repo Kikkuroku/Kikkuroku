@@ -238,30 +238,31 @@ organization, and when the user is known already (single sign-on).
 
 - It asks who is signing in (a `login_hint`, e.g. an invitation's address, answers for them).
 - The organization is the one the request names (`organization:<alias>`), else the one owning
-  the domain of the address given (or of the user's address), else the user's only
-  organization.
-- The user goes to an identity provider of that organization when they have no password or
-  passkey and exactly one of their linked providers belongs to the organization (their home
-  provider), or when the domain is verified and redirects (`autoRedirect`) to a provider.
-  Unverified domains never redirect, since they could send anybody's logins to a provider of
-  the organization's choosing.
-- Anyone else goes on to the password form with their name filled in. Unknown names take the
-  same path, so the step does not tell them apart from known ones. When the step found an
-  organization, the following pages are for it (session note `organization`).
+  the domain of the address typed. A plain username names no organization.
+- The browser goes to an identity provider of that organization when the typed domain is
+  verified and redirects (`autoRedirect`) to a provider. Unverified domains never redirect,
+  since they could send anybody's logins to a provider of the organization's choosing.
+- Anyone else goes on to the password form with their name filled in. When the step found an
+  organization, the following pages are for it (session note `organization`) and offer its
+  identity providers.
+- No account is looked up: the answer depends on the name typed and on the organizations'
+  own data only, so a known account, an unknown name, a member and an account that signs in
+  only through a provider all get the same answer, at the same cost. Users without a
+  password reach their provider through the button the page offers.
 
 The step's configuration widens or narrows the routing (none of it exists in Keycloak, whose
 `organization` authenticator only has `requiresUserMembership`):
 
 | Key | Effect |
 |-----|--------|
-| `route_local_users` | users with a password or passkey also go to their home provider |
-| `home_provider_attribute` | a user attribute holding the alias of the user's home provider; it comes first, when the organization links that provider |
-| `route_single_provider` | without another destination, the organization's only provider that allows logging in (for unknown names too) |
-| `excluded_users` | usernames and e-mail addresses (`##`-separated, any case) that are never routed and get no organization, e.g. break-glass accounts |
+| `route_single_provider` | without another destination, the organization's only provider that allows logging in |
+| `excluded_users` | names as typed (`##`-separated, any case) that are never routed and get no organization, e.g. break-glass accounts |
 | `verified_domains_only` | the organization of an address is found only through a verified domain |
 
-The destination is, in order: the provider the attribute names, the user's only home provider
-the organization links, the provider a verified domain redirects to, the single provider.
+The destination is, in order: the provider a verified domain redirects to, the single
+provider. Routing by per-account state (a home provider attribute, linked identities, the
+user's only membership or stored address) was removed in 0.1.1: it told known accounts,
+members and provider-only accounts apart from unknown names before anyone authenticated.
 
 While the realm has organizations on, login pages offer buttons for the identity providers
 linked to no organization, and for those of the organization the login is for: the one
