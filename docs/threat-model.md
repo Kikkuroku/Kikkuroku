@@ -206,10 +206,9 @@ The analysis behind this entry found and fixed the following.
   CIBA clients can each keep one prompt pending for the same user, as nothing counts a
   user's pending requests across clients. Both take a confidential client with the CIBA
   grant.
-- **Request objects sent by value can be replayed until they expire,** within the hour they
-  may live at most: they carry no `jti` the server remembers. Pushed requests are single-use;
-  clients that need each request to be used once push it (`require_par`, or a FAPI 2.0
-  profile).
+- **Request objects without a `jti` can be replayed until they expire,** within the hour
+  they may live at most. One that names a `jti` is taken once, and pushed requests are
+  single-use; `jti` is not required of clients.
 - **Confidential clients without PKCE.** PKCE is required of public clients and, by default
   (`require_pkce` on), of every new client; a confidential client whose admins turned it off
   relies on its client authentication and the OpenID Connect `nonce` against code injection, as

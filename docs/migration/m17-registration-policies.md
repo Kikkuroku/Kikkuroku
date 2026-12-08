@@ -167,9 +167,15 @@ sidebar:
   - `iss` and `client_id` name the client, `aud` names the realm's issuer, `exp` lies ahead, and
     the object is valid already and for at most an hour (FAPI 2.0 Message Signing): from its
     `nbf`, or without one from now, so an object whose `exp` is more than an hour ahead and
-    that has no `nbf` is refused (`nbf` stays optional). Objects are not checked for replay:
-    one sent by value can be presented again until it expires, at most an hour; a pushed one
-    is taken once, as its `request_uri` is single-use;
+    that has no `nbf` is refused (`nbf` stays optional);
+  - an object that names a `jti` is taken once: the authorization and the pushed request
+    endpoint remember it for its client until its `exp` (single-use entry
+    `request-object:{client}:{hash of jti}`, in the storage every instance shares) and refuse
+    it when it comes again (`invalid_request_object`). So a browser that reloads an
+    authorization URL carrying such an object gets the error page. `jti` is not required:
+    an object without one can be presented again until it expires, at most an hour; a pushed
+    request is taken once either way, as its `request_uri` is single-use. The `jti` is
+    written with the request, so a request refused for another reason does not use it up;
   - `request` and `request_uri` inside the object are refused;
   - an object of five parts is a JWE encrypted for the realm (RSA-OAEP or RSA-OAEP-256 with
     A128CBC-HS256, A256CBC-HS512, A128GCM or A256GCM): it is decrypted with the realm's
