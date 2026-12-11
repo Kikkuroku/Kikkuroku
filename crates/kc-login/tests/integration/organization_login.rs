@@ -43,8 +43,7 @@ const JANE_DOMAIN: &str = "globex.example";
 const ACME: &str = "acme";
 const MAX_EMAIL: &str = "max@acme.example";
 const NOBODY: &str = "nobody";
-const HOME_PROVIDER: &str = "home_idp";
-const JANE_SUBJECT: &str = "u-jane";
+const AT: &str = "@";
 const ACME_SCOPE: &str = "openid organization:acme";
 const ANN_SUBJECT: &str = "u-ann";
 const ANN: &str = "ann";
@@ -577,75 +576,36 @@ async fn others_go_on_to_their_password_with_their_name_filled_in() {
 }
 
 #[tokio::test]
-async fn accounts_without_a_password_go_to_the_provider_of_their_organization() {
+async fn known_accounts_get_the_answer_unknown_names_get() {
     let f = Fixture::new().await;
-    let (_, unknown_organization) = f.named("openid", "sam").await;
-    assert!(
-        matches!(
-            &unknown_organization.outcome,
-            Outcome::Page {
-                page: Page::Login { .. },
-                ..
-            }
-        ),
-        "no organization, no routing: got {:?}",
-        unknown_organization.outcome
-    );
-    let (_, named) = f.named("openid organization:acme", "sam").await;
-    to_provider(&named);
-
-    let tx = f.store.begin(f.tenant.context()).await.unwrap();
-    let sam = tx
-        .users()
-        .get_by_username(f.realm.context(), &"sam".parse().unwrap())
-        .await
-        .unwrap()
-        .unwrap();
-    tx.organizations()
-        .add_member(f.realm.context(), f.acme, sam.id, MembershipType::Unmanaged)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
-    let (_, member) = f.named("openid", "sam").await;
-    to_provider(&member);
+    let jane = f.change_user(JANE, |jane| jane).await;
+    f.join_acme(jane.id).await;
+    for scope in ["openid", ACME_SCOPE] {
+        let (_, unknown) = f.named(scope, NOBODY).await;
+        for known in ["sam", JANE] {
+            let (_, answered) = f.named(scope, known).await;
+            assert_eq!(
+                on_password_page(&answered),
+                on_password_page(&unknown),
+                "{known} with {scope}: got {:?}",
+                answered.outcome
+            );
+            assert_eq!(
+                answered.organization, unknown.organization,
+                "{known} with {scope}"
+            );
+        }
+    }
 }
 
 #[tokio::test]
 async fn pages_after_identity_first_login_name_the_organization_it_found() {
     let f = Fixture::new().await;
-    let (_, outsider) = f.named("openid", JANE).await;
-    assert_eq!(outsider.organization, None);
-
-    let tx = f.store.begin(f.tenant.context()).await.unwrap();
-    let jane = tx
-        .users()
-        .get_by_username(f.realm.context(), &JANE.parse().unwrap())
-        .await
-        .unwrap()
-        .unwrap();
-    tx.organizations()
-        .add_member(
-            f.realm.context(),
-            f.acme,
-            jane.id,
-            MembershipType::Unmanaged,
-        )
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
-    let (_, member) = f.named("openid", JANE).await;
-    assert!(
-        matches!(
-            &member.outcome,
-            Outcome::Page {
-                page: Page::Login { .. },
-                ..
-            }
-        ),
-        "jane signs in with her password: got {:?}",
-        member.outcome
-    );
-    assert_eq!(member.organization, Some(ACME.parse().unwrap()));
+    let (_, unnamed) = f.named("openid", JANE).await;
+    assert_eq!(unnamed.organization, None);
+    let (_, named) = f.named(ACME_SCOPE, JANE).await;
+    assert!(on_password_page(&named), "got {:?}", named.outcome);
+    assert_eq!(named.organization, Some(ACME.parse().unwrap()));
 }
 
 #[tokio::test]
@@ -671,62 +631,28 @@ async fn excluded_users_and_unverified_domains_are_not_routed() {
         .unwrap();
     tx.commit().await.unwrap();
     f.route_with(&[]).await;
-    let (_, by_any_domain) = f.named("openid", JANE).await;
+    let address = [NOBODY, JANE_DOMAIN].join(AT);
+    let (_, by_any_domain) = f.named("openid", &address).await;
     assert_eq!(by_any_domain.organization, Some(globex.alias));
     f.route_with(&[(config::VERIFIED_DOMAINS_ONLY, TRUE)]).await;
-    let (_, by_verified_domain) = f.named("openid", JANE).await;
+    let (_, by_verified_domain) = f.named("openid", &address).await;
     assert_eq!(by_verified_domain.organization, None);
 }
 
 #[tokio::test]
-async fn users_follow_their_attribute_or_the_organizations_only_provider() {
+async fn organizations_named_by_the_request_route_to_their_only_provider_when_told_to() {
     let f = Fixture::new().await;
     let (_, unrouted) = f.named(ACME_SCOPE, NOBODY).await;
     assert!(on_password_page(&unrouted), "got {:?}", unrouted.outcome);
     f.route_with(&[(config::ROUTE_SINGLE_PROVIDER, TRUE)]).await;
     let (_, single) = f.named(ACME_SCOPE, NOBODY).await;
     to_provider(&single);
-
-    let jane = f
-        .change_user(JANE, |jane| {
-            jane.with_attribute(HOME_PROVIDER, [ALIAS.to_owned()])
-        })
-        .await;
-    f.join_acme(jane.id).await;
-    f.route_with(&[]).await;
-    let (_, with_password) = f.named("openid", JANE).await;
-    assert!(
-        on_password_page(&with_password),
-        "got {:?}",
-        with_password.outcome
-    );
-    f.route_with(&[(config::HOME_PROVIDER_ATTRIBUTE, HOME_PROVIDER)])
-        .await;
-    let (_, named) = f.named("openid", JANE).await;
-    to_provider(&named);
-
-    let tx = f.store.begin(f.tenant.context()).await.unwrap();
-    tx.federated_identities()
-        .create(FederatedIdentity::new(
-            f.realm.context(),
-            jane.id,
-            ALIAS.parse().unwrap(),
-            JANE_SUBJECT,
-        ))
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
-    f.route_with(&[]).await;
-    let (_, linked) = f.named("openid", JANE).await;
-    assert!(on_password_page(&linked), "got {:?}", linked.outcome);
-    f.route_with(&[(config::ROUTE_LOCAL_USERS, TRUE)]).await;
-    let (_, home) = f.named("openid", JANE).await;
-    to_provider(&home);
 }
 
 #[tokio::test]
 async fn existing_accounts_join_through_the_provider_as_unmanaged_members() {
     let f = Fixture::new().await;
+    f.route_with(&[(config::ROUTE_SINGLE_PROVIDER, TRUE)]).await;
     let (jar, named) = f.named("openid organization:acme", "sam").await;
     let answer = f.idp.sign_in(to_provider(&named), "u-sam").await;
     let done = f.callback(&jar, &answer).await;

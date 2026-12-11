@@ -7,6 +7,7 @@ use crate::error::CompatError;
 use crate::vocabulary::{NATIVE_PAGE_SIZE, param};
 
 use super::{CursorPage, Native, Page, Read};
+use crate::window::Window;
 
 impl Native {
     /// The representation at `path` with its version, to replace it with [`Native::replace`].
@@ -43,41 +44,53 @@ impl Native {
         }
     }
 
-    /// Every item of a paged native listing from `first`, at most `max`.
-    pub(crate) fn collect<'a, T: DeserializeOwned + Send + 'a>(
+    /// The entries of the paged native listing at `path` that `window` asks for, read as one
+    /// native page.
+    pub(crate) async fn collect<T: DeserializeOwned + Send>(
+        &self,
+        path: &[&str],
+        filters: &[(&'static str, String)],
+        window: Window,
+    ) -> Result<Vec<T>, CompatError> {
+        if window.max() == 0 {
+            return Ok(Vec::new());
+        }
+        let query: Vec<(&str, String)> = filters
+            .iter()
+            .cloned()
+            .chain([
+                (param::FIRST, window.first().to_string()),
+                (param::MAX, window.max().to_string()),
+            ])
+            .collect();
+        let page: Page<T> = self.expect(Method::GET, path, &query, None::<&()>).await?;
+        Ok(page.items.into_iter().take(window.wanted()).collect())
+    }
+
+    /// Every entry of the paged native listing at `path`, for what the profile itself has to
+    /// read as a whole; never for a listing a caller pages.
+    pub(crate) fn every<'a, T: DeserializeOwned + Send + 'a>(
         &'a self,
         path: &'a [&'a str],
         filters: &'a [(&'static str, String)],
-        first: u32,
-        max: Option<u32>,
     ) -> BoxFuture<'a, Result<Vec<T>, CompatError>> {
-        let wanted = max.map_or(usize::MAX, |max| usize::try_from(max).unwrap_or(usize::MAX));
-        self.pages(path, filters, Some(first), wanted, Vec::new())
+        self.pages(path, filters, Some(0), Vec::new())
     }
 
-    /// Every entry of the native keyset listing at `path` from the `first`th on, at most `max`:
-    /// Keycloak pages by offset, so the entries before `first` are read and dropped.
+    /// The entries of the native keyset listing at `path` that `window` asks for: Keycloak
+    /// pages by offset, so the entries before the window are read and dropped page by page.
     pub(crate) fn collect_listed<'a, T: DeserializeOwned + Send + 'a>(
         &'a self,
         path: &'a [&'a str],
         filters: &'a [(&'static str, String)],
-        first: u32,
-        max: Option<u32>,
+        window: Window,
     ) -> BoxFuture<'a, Result<Vec<T>, CompatError>> {
-        let skipped = usize::try_from(first).unwrap_or(usize::MAX);
-        let wanted = max.map_or(usize::MAX, |max| usize::try_from(max).unwrap_or(usize::MAX));
-        Box::pin(async move {
-            let listed = self
-                .cursor_pages(
-                    path,
-                    filters,
-                    None,
-                    skipped.saturating_add(wanted),
-                    Vec::new(),
-                )
-                .await?;
-            Ok(listed.into_iter().skip(skipped).take(wanted).collect())
-        })
+        let kept = Kept {
+            skipped: window.skipped(),
+            wanted: window.wanted(),
+            entries: Vec::new(),
+        };
+        self.cursor_pages(path, filters, None, kept)
     }
 
     fn cursor_pages<'a, T: DeserializeOwned + Send + 'a>(
@@ -85,10 +98,12 @@ impl Native {
         path: &'a [&'a str],
         filters: &'a [(&'static str, String)],
         cursor: Option<String>,
-        wanted: usize,
-        collected: Vec<T>,
+        kept: Kept<T>,
     ) -> BoxFuture<'a, Result<Vec<T>, CompatError>> {
         Box::pin(async move {
+            if kept.full() {
+                return Ok(kept.entries);
+            }
             let query: Vec<(&str, String)> = filters
                 .iter()
                 .cloned()
@@ -96,13 +111,10 @@ impl Native {
                 .chain(cursor.map(|cursor| (param::CURSOR, cursor)))
                 .collect();
             let page: CursorPage<T> = self.expect(Method::GET, path, &query, None::<&()>).await?;
-            let collected: Vec<T> = collected.into_iter().chain(page.items).collect();
-            match page.cursor.filter(|_| collected.len() < wanted) {
-                Some(cursor) => {
-                    self.cursor_pages(path, filters, Some(cursor), wanted, collected)
-                        .await
-                }
-                None => Ok(collected),
+            let kept = kept.with(page.items);
+            match page.cursor.filter(|_| !kept.full()) {
+                Some(cursor) => self.cursor_pages(path, filters, Some(cursor), kept).await,
+                None => Ok(kept.entries),
             }
         })
     }
@@ -112,12 +124,11 @@ impl Native {
         path: &'a [&'a str],
         filters: &'a [(&'static str, String)],
         next: Option<u32>,
-        wanted: usize,
         collected: Vec<T>,
     ) -> BoxFuture<'a, Result<Vec<T>, CompatError>> {
         Box::pin(async move {
-            let Some(offset) = next.filter(|_| collected.len() < wanted) else {
-                return Ok(collected.into_iter().take(wanted).collect());
+            let Some(offset) = next else {
+                return Ok(collected);
             };
             let query: Vec<(&str, String)> = filters
                 .iter()
@@ -129,8 +140,63 @@ impl Native {
                 .collect();
             let page: Page<T> = self.expect(Method::GET, path, &query, None::<&()>).await?;
             let collected = collected.into_iter().chain(page.items).collect();
-            self.pages(path, filters, page.next, wanted, collected)
-                .await
+            self.pages(path, filters, page.next, collected).await
         })
+    }
+}
+
+/// The entries of a window read so far: those before it are counted, not held.
+struct Kept<T> {
+    skipped: usize,
+    wanted: usize,
+    entries: Vec<T>,
+}
+
+impl<T> Kept<T> {
+    fn full(&self) -> bool {
+        self.entries.len() >= self.wanted
+    }
+
+    /// With the entries of the next page: the window's part of them.
+    fn with(self, page: Vec<T>) -> Self {
+        let read = page.len();
+        let missing = self.wanted.saturating_sub(self.entries.len());
+        let entries = self
+            .entries
+            .into_iter()
+            .chain(page.into_iter().skip(self.skipped).take(missing))
+            .collect();
+        Self {
+            skipped: self.skipped.saturating_sub(read),
+            entries,
+            ..self
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entries_before_the_window_are_dropped_and_none_beyond_it_is_kept() {
+        let kept = Kept {
+            skipped: 5,
+            wanted: 3,
+            entries: Vec::new(),
+        };
+        let first = kept.with((0..4).collect());
+        assert!(first.entries.is_empty() && !first.full());
+        let second = first.with((4..8).collect());
+        assert_eq!(second.entries, [5, 6, 7]);
+        assert!(second.full());
+        let third = second.with((8..12).collect());
+        assert_eq!(third.entries, [5, 6, 7]);
+        let empty = Kept::<u32> {
+            skipped: 0,
+            wanted: 0,
+            entries: Vec::new(),
+        };
+        assert!(empty.full());
     }
 }

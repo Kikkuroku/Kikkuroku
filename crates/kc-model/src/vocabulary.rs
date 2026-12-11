@@ -476,14 +476,10 @@ pub mod authenticator {
         pub const USER_CLIENT_LIMIT: &str = "user_client_limit";
         /// `user-session-limits`: one of the [`session_limit`](super::session_limit) values.
         pub const BEHAVIOR: &str = "behavior";
-        /// `organization`: users with a password or passkey also go to their home provider.
-        pub const ROUTE_LOCAL_USERS: &str = "route_local_users";
         /// `organization`: without another destination, the organization's only provider for
         /// logging in.
         pub const ROUTE_SINGLE_PROVIDER: &str = "route_single_provider";
-        /// `organization`: the user attribute holding the alias of the user's home provider.
-        pub const HOME_PROVIDER_ATTRIBUTE: &str = "home_provider_attribute";
-        /// `organization`: usernames and e-mail addresses never sent to a provider.
+        /// `organization`: names never sent to a provider, compared with what was typed.
         pub const EXCLUDED_USERS: &str = "excluded_users";
         /// `organization`: only verified domains tell the organization of an address.
         pub const VERIFIED_DOMAINS_ONLY: &str = "verified_domains_only";
