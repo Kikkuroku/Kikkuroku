@@ -23,6 +23,7 @@ mod realm;
 mod roles;
 mod users;
 mod vocabulary;
+mod window;
 
 use std::sync::Arc;
 

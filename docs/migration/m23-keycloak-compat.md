@@ -38,8 +38,12 @@ Keycloak semantics reproduced:
 
 - Representations in Keycloak's shape; unknown members (e.g. `access`) are ignored.
 - `POST` answers `201 Created` with a `Location` header and no body.
-- Listings are bare arrays; `first`/`max` are applied on top of native paging, so
-  `max=2147483647` returns everything. Without `max`, user queries return 100 rows, as in Keycloak.
+- Listings are bare arrays. Every listing a caller pages answers a bounded page: 100 rows
+  without `max` (Keycloak's default for user queries, here for every listing; an unreadable
+  `max` counts as none), and at most 1000 rows whatever `max` asks for, also `max=-1` and
+  `max=2147483647`, which Keycloak answers with everything. Clients that read a whole collection
+  page through it with `first`. A page is read as one native page, and nothing beyond it is
+  held; `max=0` answers an empty array.
 - `PUT` is a partial update: members left out keep their values, an empty string clears a text
   member, `attributes` replaces every attribute. The translation reads the native resource, merges
   and replaces it with `If-Match` set to the version it read, so a change made in between is not
@@ -50,7 +54,7 @@ Keycloak semantics reproduced:
 
 | Keycloak | Native calls |
 |----------|--------------|
-| `GET /users` (`search`, `username`, `email`, `firstName`, `lastName`, `exact`, `enabled`, `emailVerified`, `q`, `first`, `max`) | `GET /users`, page by page |
+| `GET /users` (`search`, `username`, `email`, `firstName`, `lastName`, `exact`, `enabled`, `emailVerified`, `q`, `first`, `max`) | `GET /users`, one native page |
 | `GET /users/count` | `GET /users/count`; answers a bare number |
 | `GET/PUT/DELETE /users/{id}` | `GET/PUT/DELETE /users/{id}`; `PUT` merges onto a `GET` |
 | `POST /users` with `credentials` and `groups` (paths) | `POST /users`, `PUT /users/{id}/password` (a `value`) or `PUT /users/{id}/password-hash` (`secretData`/`credentialData` as Keycloak exports them), `GET /group-by-path/…`, `PUT /users/{id}/groups/{id}`; the user is deleted again when a later step fails |
@@ -75,7 +79,7 @@ and creates no user. `serviceAccountClientId` is not filled in.
 | `GET/PUT /users/profile` (`UPConfig`) | `GET/PUT /settings/user-profile`: validators as Keycloak's name→config map ↔ typed native validations (unknown validators become `custom`), `selector.scopes` ↔ `selector`, `unmanagedAttributePolicy` (absent: disabled), annotations as strings |
 | `GET /users/{id}?userProfileMetadata=true` | `GET /users/{id}/profile`: `userProfileMetadata.attributes` with `required` and `readOnly` |
 | `POST /realms/{realm}/password-policy/validate` (`{"password", "username"?}`, the path a widely used Keycloak extension serves, outside the admin paths) | the account `username` names (`GET /users?username=…&exact=true`): `POST /users/{id}/password/validate`, needs `manage-users` on it; a login no account has, or none: `POST /settings/password-policy/validate`, needs `query-users`. Answers the extension's `{"valid", "violations": [{"messageKey", "parameters"}], "skipped": [policy ids]}`, `200` when valid, else `422`; no `password`: `400` |
-| `GET /admin-events` (`operationTypes`, `resourceTypes`, `authUser`, `dateFrom`, `dateTo` as `yyyy-MM-dd` or epoch milliseconds, `first`, `max`) | `GET /admin-events`, page by cursor: the `first` events are read and skipped, as offsets do; types upper case, `time` in milliseconds, `authDetails` from the actor |
+| `GET /admin-events` (`operationTypes`, `resourceTypes`, `authUser`, `dateFrom`, `dateTo` as `yyyy-MM-dd` or epoch milliseconds, `first`, `max`) | `GET /admin-events`, page by cursor: the `first` events are read and skipped page by page, without being held, as offsets do; types upper case, `time` in milliseconds, `authDetails` from the actor |
 
 Realm roles report the realm name as `containerId`. `GET /clients/{id}/client-secret` answers
 `501`: secrets are stored hashed, so only a regenerated one can be read (once). The password grant
