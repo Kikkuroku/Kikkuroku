@@ -9,7 +9,8 @@ use axum::Router;
 use axum::routing::{get, put};
 use serde::Deserialize;
 
-use crate::vocabulary::{DEFAULT_MAX_RESULTS, SEPARATOR, capture, param, segment};
+use crate::vocabulary::{SEPARATOR, capture, param, segment};
+use crate::window::Window;
 
 use self::entries::{count, create, list, read, remove, update};
 use self::groups::{groups, join, leave};
@@ -74,17 +75,10 @@ pub(crate) fn realm_path() -> String {
 /// The native filters and page of a Keycloak user query.
 pub(super) fn user_query(
     query: &BTreeMap<String, String>,
-) -> (Vec<(&'static str, String)>, u32, Option<u32>) {
+) -> (Vec<(&'static str, String)>, Window) {
     let filters = param::USER_FILTERS
         .into_iter()
         .filter_map(|name| query.get(name).map(|value| (name, value.clone())))
         .collect();
-    let first = query
-        .get(param::FIRST)
-        .and_then(|first| first.parse().ok())
-        .unwrap_or_default();
-    let max = query
-        .get(param::MAX)
-        .map_or(Some(DEFAULT_MAX_RESULTS), |max| max.parse().ok());
-    (filters, first, max)
+    (filters, Window::of(query))
 }

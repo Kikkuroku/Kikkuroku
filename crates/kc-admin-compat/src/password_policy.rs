@@ -15,6 +15,7 @@ use crate::context::ResourceCtx;
 use crate::error::CompatError;
 use crate::native::Native;
 use crate::vocabulary::{SEPARATOR, capture, param, segment};
+use crate::window::Window;
 
 const PASSWORD_REQUIRED: &str = "password is required";
 
@@ -116,7 +117,7 @@ async fn account(native: &Native, login: &str) -> Result<Option<String>, CompatE
         (param::EXACT, true.to_string()),
     ];
     let found: Vec<UserRepresentation> = native
-        .collect(&[segment::USERS], &filters, 0, Some(1))
+        .collect(&[segment::USERS], &filters, Window::new(0, 1))
         .await?;
     Ok(found
         .into_iter()
