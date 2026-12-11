@@ -7,15 +7,16 @@ use chrono::{DateTime, TimeDelta};
 use kc_authn::Message;
 use kc_broker::BrokerContext;
 use kc_core::Dispatch;
+use kc_crypto::{random_token, verify_secret};
 use kc_model::{
-    Alias, EventId, EventKind, IdentityProvider, KeyAlgorithm, LoginEvent, RealmContext,
-    UserSession,
+    Alias, EventId, EventKind, IdentityProvider, KeyAlgorithm, LoginEvent, RealmContext, Secret,
+    SecretHash, SingleUseEntry, UserSession,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::endpoint::EndpointContext;
 use kc_oidc::logout::LoggedOut;
 use kc_oidc::vocabulary::param;
-use kc_oidc::{Issuer, OAuthResult, Params, Reason, TokenClaims, sign, verify};
+use kc_oidc::{Issuer, OAuthError, Params, Reason, TokenClaims, sign, single_use, verify};
 use kc_saml::vocabulary::parameter;
 use kc_storage::TenantTransaction;
 use serde::{Deserialize, Serialize};
@@ -24,14 +25,20 @@ use url::Url;
 use crate::error::LoginResult;
 use crate::logout::Logout;
 use crate::service::{Browser, LoginService};
-use crate::vocabulary::BROKER_LOGOUT_STATE_TYPE;
+use crate::vocabulary::{
+    BROKER_LOGOUT_ID_BYTES, BROKER_LOGOUT_SINGLE_USE, BROKER_LOGOUT_STATE_TYPE,
+};
 
 /// The `state` of a logout at an identity provider: the provider and where the browser goes
 /// once it is back, signed with the realm's HS512 key and valid as long as a login may take.
+/// It works once (`jti`) and only in the browser that started the logout (`bnd`, the hash of
+/// its binding secret).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BrokerLogoutState {
     pub iss: String,
     pub exp: i64,
+    pub jti: String,
+    pub bnd: SecretHash,
     pub idp: Alias,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<Url>,
@@ -67,30 +74,59 @@ pub(super) async fn enabled_provider(
         .filter(|provider| provider.enabled))
 }
 
-/// The logout `state` for `provider`, going on to `next`.
+/// How a logout goes on at the identity provider its session came from.
+pub(crate) struct UpstreamLogout {
+    pub(crate) request: AuthorizationResponse,
+    /// The browser's new binding secret, when it had none.
+    pub(crate) binding: Option<Secret>,
+}
+
+/// The logout `state` for `provider`, going on to `next` in the browser whose binding secret
+/// hashes to `binding`.
 fn state(
     issuer: &Issuer<'_>,
     browser: Browser<'_>,
     provider: &Alias,
     next: Option<&Url>,
-) -> OAuthResult<String> {
+    binding: SecretHash,
+) -> LoginResult<String> {
     let key = issuer
         .keys
         .signer(KeyAlgorithm::Hs512)
-        .ok_or(Reason::NoSigningKey)?;
+        .ok_or(Reason::NoSigningKey)
+        .map_err(OAuthError::from)?;
+    let jti = random_token(BROKER_LOGOUT_ID_BYTES)?.expose().to_owned();
     let expires_at = TimeDelta::from_std(browser.realm.tokens.login_timeout)
         .ok()
         .and_then(|lifespan| issuer.now.checked_add_signed(lifespan))
         .unwrap_or(issuer.now);
-    sign(
+    Ok(sign(
         &BrokerLogoutState {
             iss: issuer.url.to_owned(),
             exp: expires_at.timestamp(),
+            jti,
+            bnd: binding,
             idp: provider.clone(),
             next: next.cloned(),
         },
         key,
-    )
+    )?)
+}
+
+/// Marks `state` used in the store every instance shares; `false` when it was used before.
+async fn use_up(browser: Browser<'_>, state: &BrokerLogoutState) -> LoginResult<bool> {
+    let Some(expires_at) = DateTime::from_timestamp(state.exp, 0) else {
+        return Ok(false);
+    };
+    let key = single_use::key(BROKER_LOGOUT_SINGLE_USE, &[&state.jti]);
+    Ok(browser
+        .tx
+        .single_use()
+        .put_if_absent(
+            SingleUseEntry::new(browser.realm.context(), key, expires_at),
+            browser.issuer.now,
+        )
+        .await?)
 }
 
 impl LoginService {
@@ -101,7 +137,7 @@ impl LoginService {
         browser: Browser<'_>,
         logged_out: &LoggedOut,
         next: Option<&Url>,
-    ) -> LoginResult<Option<AuthorizationResponse>> {
+    ) -> LoginResult<Option<UpstreamLogout>> {
         let Some((session, broker)) = logged_out
             .sessions
             .iter()
@@ -118,7 +154,8 @@ impl LoginService {
         else {
             return Ok(None);
         };
-        let state = state(&browser.issuer, browser, &provider.alias, next)?;
+        let (bound_to, binding) = browser.binding_hash()?;
+        let state = state(&browser.issuer, browser, &provider.alias, next, bound_to)?;
         let context = BrokerContext {
             tx: browser.tx,
             realm: browser.realm,
@@ -129,7 +166,7 @@ impl LoginService {
             .logout_request(context, &provider, session, &state)
             .await
         {
-            Ok(request) => Ok(request),
+            Ok(request) => Ok(request.map(|request| UpstreamLogout { request, binding })),
             Err(err) if err.is_infrastructure() => Err(err.into()),
             Err(err) => {
                 tracing::warn!(kind = ?err.kind(), error = %err, "logging out at the provider failed");
@@ -140,15 +177,16 @@ impl LoginService {
 
     /// Goes on with a logout the provider `alias` sends the browser back from
     /// (`…/broker/{alias}/logout-response`, or a SAML `LogoutResponse` to the broker endpoint):
-    /// to where the logout's `state`, or `RelayState`, says. The browser's identity is left
-    /// alone: the logout that issued the state settled it, and a state can come back in any
-    /// browser.
-    pub fn broker_logged_out(
+    /// to where the logout's `state`, or `RelayState`, says. A state works once, on whichever
+    /// instance it comes back to, and only in the browser that started the logout; any other
+    /// is answered with an error and goes nowhere. The browser's identity is left alone: the
+    /// logout that issued the state settled it.
+    pub async fn broker_logged_out(
         &self,
         browser: Browser<'_>,
         alias: &Alias,
         params: &Params,
-    ) -> Logout {
+    ) -> LoginResult<Logout> {
         let returned = params
             .get(param::STATE)
             .or_else(|| params.get(parameter::RELAY_STATE))
@@ -158,13 +196,20 @@ impl LoginService {
                     && state.idp == *alias
                     && DateTime::from_timestamp(state.exp, 0)
                         .is_some_and(|exp| exp > browser.issuer.now)
+            })
+            .filter(|state| {
+                browser
+                    .binding
+                    .is_some_and(|secret| verify_secret(&state.bnd, secret.expose()))
             });
         match returned {
-            Some(state) => {
-                Logout::going_on(LoggedOut::default(), state.next, Vec::new(), Vec::new())
-                    .keeping_identity()
+            Some(state) if use_up(browser, &state).await? => {
+                Ok(
+                    Logout::going_on(LoggedOut::default(), state.next, Vec::new(), Vec::new())
+                        .keeping_identity(),
+                )
             }
-            None => Logout::error(Message::InvalidRequest),
+            _ => Ok(Logout::error(Message::InvalidRequest)),
         }
     }
 
