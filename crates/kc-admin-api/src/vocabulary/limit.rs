@@ -26,6 +26,9 @@ pub const MAX_ATTRIBUTE_FILTERS: usize = 16;
 pub const SCAN_BATCH: u32 = 100;
 /// Users a filtered listing reads for one page at most; the page may then be short.
 pub const SCAN_BUDGET: usize = 1_000;
+/// Users a filtered listing reads at most for a page while it has found none to show; a page
+/// that then holds no user ends the listing.
+pub const SCAN_UNSEEN_BUDGET: usize = 10_000;
 /// Users a filtered count reads at most; a query that finds more is refused as too broad.
 pub const COUNT_BUDGET: usize = 10_000;
 pub const ATTRIBUTE_FILTERS: Range<usize> = Range::at_most(MAX_ATTRIBUTE_FILTERS);
