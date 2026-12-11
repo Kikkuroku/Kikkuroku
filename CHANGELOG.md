@@ -225,6 +225,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - Login answers for one user are checked one at a time, so guesses sent in parallel no longer count as one failure; the answer that loses the turn gets 503 with `Retry-After` (#726).
 - The headless continue endpoint no longer reveals whether a login exists to callers without its session token (#773).
 - The server refuses to start as a superuser or `BYPASSRLS` database role, since row level security would not separate tenants; `storage.privileged_role = "warn"` overrides this for development (#797).
+- The organization identity-first step no longer reveals whether an account exists, its organization, or that it signs in only through an identity provider: routing depends only on the organization named in the request and the domain of the address typed. The step settings `route_local_users` and `home_provider_attribute` are removed (#779).
 
 ## 0.1.0 - 2026-11-16
 
