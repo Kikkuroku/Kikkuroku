@@ -225,6 +225,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - Login answers for one user are checked one at a time, so guesses sent in parallel no longer count as one failure; the answer that loses the turn gets 503 with `Retry-After` (#726).
 - The headless continue endpoint no longer reveals whether a login exists to callers without its session token (#773).
 - The server refuses to start as a superuser or `BYPASSRLS` database role, since row level security would not separate tenants; `storage.privileged_role = "warn"` overrides this for development (#797).
+- LDAP membership mappers reading a user attribute (`memberOf`) require a groups base (`groupsDn`) and count only groups whose whole DN lies below it; a same-named group elsewhere in the directory no longer grants the mapped role or group. Existing mappers grant nothing until they are given a base (#752).
 
 ## 0.1.0 - 2026-11-16
 
