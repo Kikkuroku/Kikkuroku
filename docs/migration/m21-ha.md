@@ -56,7 +56,12 @@ three rounds and runs; the other instances find it held and skip the round. An i
 shuts down releases the lease after its round in progress, so another takes over at its next
 round; one that stops without releasing it is replaced once the lease expired, after at most
 three rounds. While a round runs the holder renews the lease every interval, so a round longer
-than three rounds still runs on one instance. Leases are taken and renewed at the storage's
+than three rounds still runs on one instance. A round stops when its lease is lost: when a
+renewal finds another instance holding it, or when no renewal succeeded for as long as a lease
+lasts (the storage was out of reach, so another instance may have taken it). The round is
+dropped where it waits, which rolls back what it has not committed; what it committed stays,
+and the next holder's round goes on from there. The startup lease (below) is renewed the same
+way but its work is not stopped. Leases are taken and renewed at the storage's
 time (`SystemTransaction::clock`), not the instance's, so instances whose clocks differ agree
 on when one expired.
 
