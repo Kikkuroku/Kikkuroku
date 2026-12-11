@@ -7,7 +7,9 @@ use std::sync::Arc;
 use kc_authn::{Registry, RequiredActions, builtin};
 use kc_broker::Presets;
 use kc_core::malware::MalwareScanner;
-use kc_core::{AdminUi, Administration, BreachSource, BreachedPasswords, EventPublisher};
+use kc_core::{
+    AdminUi, Administration, BreachSource, BreachedPasswords, EventPublisher, RecipientLimit,
+};
 use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::{DomainName, Quotas, RealmName, Tenant, TenantAddress, TenantLimits, TenantName};
 use kc_oidc::KeySource;
@@ -81,6 +83,7 @@ pub struct AdminState {
     validators: ValidatorRegistry,
     federations: Federations,
     default_limits: TenantLimits,
+    recipient_limit: RecipientLimit,
     components: Arc<dyn RealmComponents>,
     document_limit: usize,
     providers: ProviderCatalog,
@@ -110,6 +113,7 @@ impl AdminState {
             validators: ValidatorRegistry::new(),
             federations: Federations::default(),
             default_limits: TenantLimits::default(),
+            recipient_limit: RecipientLimit::default(),
             components: Arc::new(NoRealmComponents),
             document_limit: limit::DOCUMENT_BYTES,
             providers: ProviderCatalog::default(),
@@ -184,6 +188,19 @@ impl AdminState {
             default_limits,
             ..self
         }
+    }
+
+    /// How many invitation e-mails one address gets from a realm in a period.
+    #[must_use]
+    pub fn with_recipient_limit(self, recipient_limit: RecipientLimit) -> Self {
+        Self {
+            recipient_limit,
+            ..self
+        }
+    }
+
+    pub(crate) const fn recipient_limit(&self) -> RecipientLimit {
+        self.recipient_limit
     }
 
     /// What every tenant may use unless its own limits say otherwise.
