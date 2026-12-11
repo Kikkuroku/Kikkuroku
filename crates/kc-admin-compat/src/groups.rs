@@ -13,9 +13,9 @@ use serde::{Deserialize, Serialize};
 use crate::context::Ctx;
 use crate::error::CompatError;
 use crate::native::Native;
-use crate::roles::page;
 use crate::users::{KcUser, realm_path};
 use crate::vocabulary::{SEPARATOR, capture, param, segment};
+use crate::window::Window;
 
 const INVALID_NAME: &str = "invalid group name";
 
@@ -90,7 +90,7 @@ fn group(params: &BTreeMap<String, String>) -> &str {
 async fn counted(native: &Native, group: GroupRepresentation) -> Result<KcGroup, CompatError> {
     let id = group.id.map(|id| id.to_string()).unwrap_or_default();
     let children: Vec<GroupRepresentation> = native
-        .collect(&[segment::GROUPS, &id, segment::CHILDREN], &[], 0, None)
+        .every(&[segment::GROUPS, &id, segment::CHILDREN], &[])
         .await?;
     Ok(KcGroup {
         sub_group_count: Some(u64::try_from(children.len()).unwrap_or(u64::MAX)),
@@ -107,9 +107,8 @@ async fn list(
         .map(|search| (param::SEARCH, search.clone()))
         .into_iter()
         .collect();
-    let (first, max) = page(&query);
     let groups: Vec<GroupRepresentation> = native
-        .collect(&[segment::GROUPS], &filters, first, max)
+        .collect(&[segment::GROUPS], &filters, Window::of(&query))
         .await?;
     Ok(Json(groups.into_iter().map(KcGroup::from).collect()))
 }
@@ -212,13 +211,11 @@ async fn children(
     Path(params): Path<BTreeMap<String, String>>,
     Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<Json<Vec<KcGroup>>, CompatError> {
-    let (first, max) = page(&query);
     let groups: Vec<GroupRepresentation> = native
         .collect(
             &[segment::GROUPS, group(&params), segment::CHILDREN],
             &[],
-            first,
-            max,
+            Window::of(&query),
         )
         .await?;
     Ok(Json(groups.into_iter().map(KcGroup::from).collect()))
@@ -229,13 +226,11 @@ async fn members(
     Path(params): Path<BTreeMap<String, String>>,
     Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<Json<Vec<KcUser>>, CompatError> {
-    let (first, max) = page(&query);
     let users: Vec<UserRepresentation> = native
         .collect(
             &[segment::GROUPS, group(&params), segment::MEMBERS],
             &[],
-            first,
-            max,
+            Window::of(&query),
         )
         .await?;
     Ok(Json(users.into_iter().map(KcUser::from).collect()))

@@ -27,10 +27,9 @@ pub(super) async fn list(
     Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<Json<Vec<KcUser>>, CompatError> {
     let native = Native::new(router, &uri, &caller, &path.realm);
-    let (filters, first, max) = user_query(&query);
-    let users: Vec<UserRepresentation> = native
-        .collect(&[segment::USERS], &filters, first, max)
-        .await?;
+    let (filters, window) = user_query(&query);
+    let users: Vec<UserRepresentation> =
+        native.collect(&[segment::USERS], &filters, window).await?;
     Ok(Json(users.into_iter().map(KcUser::from).collect()))
 }
 
@@ -42,7 +41,7 @@ pub(super) async fn count(
     Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<Json<u64>, CompatError> {
     let native = Native::new(router, &uri, &caller, &path.realm);
-    let (filters, _, _) = user_query(&query);
+    let (filters, _) = user_query(&query);
     let counted: Count = native
         .expect(
             Method::GET,

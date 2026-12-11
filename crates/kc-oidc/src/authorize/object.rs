@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::form::{RequestForm, Unpacked};
+use super::once::Once;
 use crate::client_auth::{JwksResolver, client_key};
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::params::Params;
@@ -50,22 +51,37 @@ struct ObjectClaims {
     exp: i64,
     #[serde(default)]
     nbf: Option<i64>,
+    #[serde(default)]
+    jti: Option<String>,
 }
 
 /// The authorization request in `params`: the parameters of its signed request object
 /// (`request`, RFC 9101), encrypted for the realm or not, and `client_id` when it has one,
 /// otherwise `params` themselves. Only a request object's parameters count (RFC 9101 section
 /// 6.3), and a repeatable one may be an array. Clients that require request objects must send
-/// one. The answer says which of the two forms the request came in.
+/// one. The answer says which of the two forms the request came in. The object is verified,
+/// not used up: the authorization and pushed request endpoints take one that names a `jti`
+/// only once.
 pub async fn unpacked(
     ctx: &RequestObjectContext<'_>,
     client: &Client,
     params: &Params,
 ) -> OAuthResult<Unpacked> {
+    opened(ctx, client, params)
+        .await
+        .map(|(unpacked, _)| unpacked)
+}
+
+/// [`unpacked`], with what makes the request object usable once, when it names a `jti`.
+pub(super) async fn opened(
+    ctx: &RequestObjectContext<'_>,
+    client: &Client,
+    params: &Params,
+) -> OAuthResult<(Unpacked, Option<Once>)> {
     let settings = client.oidc().cloned().unwrap_or_default();
     let Some(object) = params.get(param::REQUEST) else {
         return match settings.request_objects.requirement {
-            RequestObjectRequirement::Optional => Ok(Unpacked::plain(params.clone())),
+            RequestObjectRequirement::Optional => Ok((Unpacked::plain(params.clone()), None)),
             RequestObjectRequirement::Required => Err(Reason::RequestObjectRequired.into()),
         };
     };
@@ -95,14 +111,16 @@ pub async fn unpacked(
         serde_json::from_slice(&payload).map_err(|_| refused(CLAIMS))?;
     let claims: ObjectClaims =
         serde_json::from_value(Value::Object(members.clone())).map_err(|_| refused(CLAIMS))?;
-    checked(ctx, client, &claims)?;
+    let expires_at = checked(ctx, client, &claims)?;
     if members.contains_key(param::REQUEST) || members.contains_key(param::REQUEST_URI) {
         return Err(refused(NESTED));
     }
-    Ok(Unpacked {
+    let unpacked = Unpacked {
         params: Params::parse(members.into_iter().flat_map(parameters))?,
         form: RequestForm::SignedObject,
-    })
+    };
+    let once = claims.jti.map(|jti| Once { jti, expires_at });
+    Ok((unpacked, once))
 }
 
 /// The signed request object in `object`: `object` itself, or decrypted with the realm's keys
@@ -142,12 +160,12 @@ fn parameters((name, value): (String, Value)) -> Vec<(String, String)> {
 }
 
 /// Addressed by the client to this server, and valid now for at most an hour: from its `nbf`,
-/// or without one from now, so that no object outlives the hour.
+/// or without one from now, so that no object outlives the hour. Answers when it expires.
 fn checked(
     ctx: &RequestObjectContext<'_>,
     client: &Client,
     claims: &ObjectClaims,
-) -> OAuthResult<()> {
+) -> OAuthResult<Timestamp> {
     let client_id = client.client_id.as_str();
     if claims.iss != client_id || claims.client_id != client_id {
         return Err(refused(ISSUER));
@@ -169,7 +187,7 @@ fn checked(
     if expires_at.signed_duration_since(valid_from) > MAX_LIFETIME {
         return Err(refused(LIFETIME));
     }
-    Ok(())
+    Ok(expires_at)
 }
 
 /// A member of a request object as a request parameter: strings as they are, other values as

@@ -13,9 +13,9 @@ use crate::context::{Ctx, TenantCtx};
 use crate::error::CompatError;
 use crate::import;
 use crate::json::{member, present, text};
-use crate::roles::page;
 use crate::users::realm_path;
 use crate::vocabulary::{SEPARATOR, event, param, segment};
+use crate::window::Window;
 
 /// Keycloak's `RealmRepresentation`, the members applications read.
 #[derive(Debug, Serialize)]
@@ -77,7 +77,7 @@ async fn read(Ctx(native): Ctx) -> Result<Json<KcRealm>, CompatError> {
 }
 
 async fn list(TenantCtx(tenant): TenantCtx) -> Result<Json<Vec<KcRealm>>, CompatError> {
-    let realms: Vec<Value> = tenant.realms().collect(&[], &[], 0, None).await?;
+    let realms: Vec<Value> = tenant.realms().every(&[], &[]).await?;
     Ok(Json(realms.iter().map(kc_realm).collect()))
 }
 
@@ -154,9 +154,8 @@ async fn admin_events(
         (event::TO, date(event::DATE_TO, true)),
     ])
     .collect();
-    let (first, max) = page(&query);
     let events: Vec<Value> = native
-        .collect_listed(&[segment::ADMIN_EVENTS], &filters, first, max)
+        .collect_listed(&[segment::ADMIN_EVENTS], &filters, Window::of(&query))
         .await?;
     Ok(Json(events.iter().map(to_keycloak).collect()))
 }

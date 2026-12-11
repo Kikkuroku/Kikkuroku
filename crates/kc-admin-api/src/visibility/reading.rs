@@ -12,7 +12,7 @@ use kc_storage::{Page, UserQuery};
 use super::Admission;
 use crate::error::AdminError;
 use crate::request::AdminRequest;
-use crate::vocabulary::limit::{COUNT_BUDGET, SCAN_BATCH, SCAN_BUDGET};
+use crate::vocabulary::limit::{COUNT_BUDGET, SCAN_BATCH, SCAN_BUDGET, SCAN_UNSEEN_BUDGET};
 
 /// A page of a filtered listing: the users kept, and where the listing continues.
 pub(crate) struct Scanned {
@@ -25,8 +25,10 @@ pub(crate) struct Scanned {
 struct Stop {
     /// This many users are kept.
     kept: usize,
-    /// This many candidates are read.
+    /// This many candidates are read, some of them kept.
     read: usize,
+    /// This many candidates are read and none is kept.
+    unseen: usize,
 }
 
 /// One batch of candidates: those kept, the last one read, and whether storage had no more.
@@ -45,11 +47,10 @@ struct Progress {
     read: usize,
 }
 
-/// The users kept by the batches read, and where the last one ended.
+/// The users kept by the batches read, and whether storage had no more.
 #[derive(Default)]
 struct Found {
     kept: Vec<User>,
-    last: Option<Username>,
     exhausted: bool,
 }
 
@@ -59,7 +60,6 @@ impl Found {
         kept.extend(batch.kept);
         Self {
             kept,
-            last: batch.last,
             exhausted: batch.exhausted,
         }
     }
@@ -90,7 +90,12 @@ where
         read: 0,
     };
     stream::try_unfold(start, move |progress| async move {
-        let enough = progress.kept >= stop.kept || progress.read >= stop.read;
+        let budget = if progress.kept == 0 {
+            stop.unseen
+        } else {
+            stop.read
+        };
+        let enough = progress.kept >= stop.kept || progress.read >= budget;
         let Some(query) = progress.next.filter(|_| !enough) else {
             return Ok(None);
         };
@@ -107,8 +112,10 @@ where
     })
 }
 
-/// Up to `max` users `query` finds that `admission` admits, reading at most
-/// [`SCAN_BUDGET`] candidates; `after` continues the listing while more may follow.
+/// Up to `max` users `query` finds that `admission` admits. Reading stops after
+/// [`SCAN_BUDGET`] candidates once a user is kept, and after [`SCAN_UNSEEN_BUDGET`] while none
+/// is. `after` continues the listing and is always a user of the page: a page without users
+/// ends the listing, so that no cursor names a user the admin may not view.
 pub(crate) async fn scan<P: Sync>(
     request: &AdminRequest<P>,
     query: UserQuery,
@@ -118,21 +125,34 @@ pub(crate) async fn scan<P: Sync>(
     let stop = Stop {
         kept: max.saturating_add(1),
         read: SCAN_BUDGET,
+        unseen: SCAN_UNSEEN_BUDGET,
     };
     let source = |query| batch(request, query, admission);
-    let found = batches(query, stop, &source)
+    scanned(query, max, stop, &source).await
+}
+
+/// The page of at most `max` users the batches of `source` keep until `stop`.
+async fn scanned<S, F>(
+    query: UserQuery,
+    max: usize,
+    stop: Stop,
+    source: &S,
+) -> Result<Scanned, AdminError>
+where
+    S: Fn(UserQuery) -> F,
+    F: Future<Output = Result<Batch, AdminError>>,
+{
+    let found = batches(query, stop, source)
         .try_fold(Found::default(), |found, batch| async move {
             Ok(found.with(batch))
         })
         .await?;
     let more = found.kept.len() > max;
     let users: Vec<User> = found.kept.into_iter().take(max).collect();
-    let after = if more {
-        users.last().map(|user| user.username.clone())
-    } else if found.exhausted {
+    let after = if found.exhausted && !more {
         None
     } else {
-        found.last
+        users.last().map(|user| user.username.clone())
     };
     Ok(Scanned { users, after })
 }
@@ -157,6 +177,7 @@ where
     let stop = Stop {
         kept: usize::MAX,
         read: budget,
+        unseen: budget,
     };
     let tally = batches(query, stop, source)
         .try_fold(Tally::default(), |tally, batch| async move {
@@ -247,6 +268,74 @@ mod tests {
                 read: SIZE,
             }))
         }
+    }
+
+    /// A source of endless full batches of `SIZE` candidates, of which only those of the
+    /// batches `visible` are kept.
+    fn hiding(
+        visible: std::ops::Range<usize>,
+        asked: &AtomicUsize,
+    ) -> impl Fn(UserQuery) -> std::future::Ready<Result<Batch, AdminError>> + '_ {
+        let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
+        move |_| {
+            let served = asked.fetch_add(1, Ordering::SeqCst) + 1;
+            let user = |index: usize| {
+                User::new(
+                    UserId::generate(),
+                    realm,
+                    format!("shown-{served}-{index}").parse().unwrap(),
+                    Utc::now(),
+                )
+            };
+            let kept = if visible.contains(&served) { SIZE } else { 0 };
+            std::future::ready(Ok(Batch {
+                kept: (0..kept).map(user).collect(),
+                last: Some(format!("hidden-{served}").parse().unwrap()),
+                exhausted: false,
+                read: SIZE,
+            }))
+        }
+    }
+
+    const STOP: Stop = Stop {
+        kept: SIZE * 2 + 1,
+        read: SIZE * 3,
+        unseen: SIZE * 6,
+    };
+
+    #[tokio::test]
+    async fn a_short_page_continues_after_its_last_user_not_after_a_hidden_one() {
+        let asked = AtomicUsize::new(0);
+        let source = hiding(1..2, &asked);
+        let page = scanned(UserQuery::default(), SIZE * 2, STOP, &source)
+            .await
+            .unwrap();
+        assert_eq!(page.users.len(), SIZE);
+        assert_eq!(asked.load(Ordering::SeqCst), 3);
+        assert_eq!(
+            page.after,
+            page.users.last().map(|user| user.username.clone())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_page_without_users_reads_further_and_then_ends_the_listing() {
+        let asked = AtomicUsize::new(0);
+        let late = hiding(5..6, &asked);
+        let page = scanned(UserQuery::default(), SIZE * 2, STOP, &late)
+            .await
+            .unwrap();
+        assert_eq!(page.users.len(), SIZE, "found beyond the usual budget");
+        assert!(page.after.is_some());
+
+        let asked = AtomicUsize::new(0);
+        let never = hiding(0..0, &asked);
+        let page = scanned(UserQuery::default(), SIZE * 2, STOP, &never)
+            .await
+            .unwrap();
+        assert_eq!(page.users.len(), 0);
+        assert_eq!(page.after, None);
+        assert_eq!(asked.load(Ordering::SeqCst), 6);
     }
 
     #[tokio::test]

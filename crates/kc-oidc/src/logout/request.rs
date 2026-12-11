@@ -28,6 +28,15 @@ pub struct IdTokenHint {
     pub subject: UserId,
     pub session: Option<UserSessionId>,
     pub client: ClientIdentifier,
+    /// How fresh the token is: an expired one still names its client and session.
+    pub age: HintAge,
+}
+
+/// Whether an `id_token_hint` is still within its lifetime.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HintAge {
+    Current,
+    Expired,
 }
 
 /// A `post_logout_redirect_uri` registered for the request's client, and its `state`.
@@ -40,10 +49,12 @@ pub struct PostLogoutRedirect {
 /// What to do with a valid request, given the session of the browser's SSO cookie.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogoutDecision {
-    /// End the session without asking: the hint names it, and the browser has no other.
+    /// End the session without asking: the browser holds it and a hint that has not expired
+    /// names it.
     LogOut(UserSessionId),
-    /// Ask the user before ending the browser's session: there is no hint, or it names another
-    /// session.
+    /// Ask the user before ending the session: the browser's, when there is no hint, an
+    /// expired one or one naming another session; or the one a hint names to a browser that
+    /// holds none, which confirming only ends for a browser that holds it by then.
     Confirm(UserSessionId),
     /// There is no session to end.
     NoSession,
@@ -84,12 +95,20 @@ impl LogoutRequest {
         })
     }
 
+    /// A hint is no authority to end a session: whoever holds an ID token, of any age, would
+    /// otherwise sign its user out. Only the browser that holds the session ends it.
     pub fn decide(&self, browser_session: Option<UserSessionId>) -> LogoutDecision {
         let hinted = self.hint.as_ref().and_then(|hint| hint.session);
+        let current = self
+            .hint
+            .as_ref()
+            .is_some_and(|hint| hint.age == HintAge::Current);
         match (browser_session, hinted) {
-            (Some(browser), Some(hinted)) if browser == hinted => LogoutDecision::LogOut(browser),
+            (Some(browser), Some(hinted)) if browser == hinted && current => {
+                LogoutDecision::LogOut(browser)
+            }
             (Some(browser), _) => LogoutDecision::Confirm(browser),
-            (None, Some(hinted)) => LogoutDecision::LogOut(hinted),
+            (None, Some(hinted)) => LogoutDecision::Confirm(hinted),
             (None, None) => LogoutDecision::NoSession,
         }
     }
@@ -105,6 +124,11 @@ impl IdTokenHint {
                 subject: claims.sub,
                 session: claims.sid,
                 client: claims.azp,
+                age: if claims.exp > issuer.now.timestamp() {
+                    HintAge::Current
+                } else {
+                    HintAge::Expired
+                },
             })
             .ok_or_else(invalid)
     }
@@ -193,6 +217,7 @@ mod tests {
             subject: UserId::generate(),
             session,
             client: "app".parse().unwrap(),
+            age: HintAge::Current,
         }
     }
 
@@ -292,11 +317,25 @@ mod tests {
             with_hint.decide(Some(hinted)),
             LogoutDecision::LogOut(hinted)
         );
-        assert_eq!(with_hint.decide(None), LogoutDecision::LogOut(hinted));
+        assert_eq!(
+            with_hint.decide(None),
+            LogoutDecision::Confirm(hinted),
+            "a hint alone ends no session"
+        );
         assert_eq!(
             with_hint.decide(Some(other)),
             LogoutDecision::Confirm(other)
         );
+        let expired = request(Some(IdTokenHint {
+            age: HintAge::Expired,
+            ..hint(Some(hinted))
+        }));
+        assert_eq!(
+            expired.decide(Some(hinted)),
+            LogoutDecision::Confirm(hinted),
+            "an expired hint never skips the confirmation"
+        );
+        assert_eq!(expired.decide(None), LogoutDecision::Confirm(hinted));
         let without_sid = request(Some(hint(None)));
         assert_eq!(
             without_sid.decide(Some(other)),
