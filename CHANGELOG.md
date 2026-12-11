@@ -226,6 +226,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - The headless continue endpoint no longer reveals whether a login exists to callers without its session token (#773).
 - The server refuses to start as a superuser or `BYPASSRLS` database role, since row level security would not separate tenants; `storage.privileged_role = "warn"` overrides this for development (#797).
 - The organization identity-first step no longer reveals whether an account exists, its organization, or that it signs in only through an identity provider: routing depends only on the organization named in the request and the domain of the address typed. The step settings `route_local_users` and `home_provider_attribute` are removed (#779).
+- One address gets at most 5 invitation e-mails and 5 account-event notices per hour from a realm, counted across instances; further invitations answer 429 with `Retry-After`, further notices are dropped (#777).
 
 ## 0.1.0 - 2026-11-16
 
