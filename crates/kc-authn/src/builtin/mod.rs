@@ -1,6 +1,7 @@
 mod access;
 mod attribute;
 mod client_scope;
+mod code_attempts;
 mod conditional;
 mod cookie;
 mod credential;
@@ -35,6 +36,7 @@ use kc_model::vocabulary::authenticator;
 pub use self::access::{AllowAccess, DenyAccess};
 pub use self::attribute::{OrganizationAttribute, UserAttribute};
 pub use self::client_scope::ClientScopeRequested;
+pub use self::code_attempts::{MAX_WRONG_CODES, WRONG_CODE_WINDOW};
 pub use self::conditional::UserConfigured;
 pub use self::cookie::CookieAuthenticator;
 pub use self::credential::CredentialPresence;
