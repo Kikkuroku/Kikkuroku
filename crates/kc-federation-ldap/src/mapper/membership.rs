@@ -3,14 +3,14 @@ use std::collections::BTreeSet;
 use kc_federation::{FederatedUser, GrantChange, GrantRef, GroupRef, RoleRef};
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
-    GroupEntries, GroupMember, LdapMembership, LdapScope, MembershipEdits, MembershipSource,
-    MembershipTarget, NameRule, Nesting, Selection,
+    GroupEntries, GroupMember, LdapDn, LdapMembership, LdapScope, MembershipEdits,
+    MembershipSource, MembershipTarget, NameRule, Nesting, Selection,
 };
 use regex::Regex;
 
 use super::{EntryMapper, RelatedSearch, RelatedWrite};
+use crate::below::name_below;
 use crate::directory::{Change, Scope};
-use crate::dn::first_value_of;
 use crate::entry::Entry;
 use crate::filter::Filter;
 use crate::vocabulary::{IN_CHAIN, NO_ATTRIBUTES, user};
@@ -70,9 +70,22 @@ impl From<LdapMembership> for MembershipMapper {
     }
 }
 
-/// The names of the groups the `attribute` of `entry` lists, by `name_attribute` of their
-/// distinguished names.
-fn listed_names(entry: &Entry, attribute: &str, name_attribute: &str) -> Vec<String> {
+/// The names of the groups below `base` the `attribute` of `entry` lists, by `name_attribute`
+/// of their distinguished names; none without a base.
+fn listed_names(
+    entry: &Entry,
+    attribute: &str,
+    name_attribute: &str,
+    (base, scope): (Option<&LdapDn>, LdapScope),
+) -> Vec<String> {
+    let Some(base) = base else {
+        tracing::warn!(
+            entry = %entry.dn,
+            attribute = %attribute,
+            "a membership mapper without a groups base names no group"
+        );
+        return Vec::new();
+    };
     if entry.is_ranged(attribute) {
         tracing::warn!(
             entry = %entry.dn,
@@ -84,13 +97,13 @@ fn listed_names(entry: &Entry, attribute: &str, name_attribute: &str) -> Vec<Str
         .values(attribute)
         .iter()
         .filter_map(|value| {
-            let name = first_value_of(value, name_attribute);
+            let name = name_below(value, name_attribute, base, scope);
             if name.is_none() {
-                tracing::warn!(
+                tracing::debug!(
                     entry = %entry.dn,
                     membership = %value,
                     attribute = %name_attribute,
-                    "a membership without the group name attribute in its first relative name"
+                    "a membership outside the groups base, or without the group name attribute"
                 );
             }
             name
@@ -202,7 +215,14 @@ impl MembershipMapper {
             MembershipSource::UserAttribute {
                 attribute,
                 name_attribute,
-            } => listed_names(entry, attribute.as_str(), name_attribute.as_str()),
+                groups_dn,
+                groups_scope,
+            } => listed_names(
+                entry,
+                attribute.as_str(),
+                name_attribute.as_str(),
+                (groups_dn.as_ref(), *groups_scope),
+            ),
             MembershipSource::GroupEntries(groups) => related
                 .iter()
                 .filter_map(|group| group.first(groups.name_attribute.as_str()))
@@ -402,15 +422,71 @@ mod tests {
         selection: Selection,
     ) -> MembershipMapper {
         MembershipMapper::from(LdapMembership {
-            source: MembershipSource::UserAttribute {
-                attribute: LdapAttribute::parse("memberOf").unwrap(),
-                name_attribute: LdapAttribute::parse("cn").unwrap(),
-            },
+            source: member_of_below(Some(GROUPS), LdapScope::Subtree),
             rules,
             target,
             selection,
             edits: MembershipEdits::Realm,
         })
+    }
+
+    fn member_of_below(base: Option<&str>, scope: LdapScope) -> MembershipSource {
+        MembershipSource::UserAttribute {
+            attribute: LdapAttribute::parse("memberOf").unwrap(),
+            name_attribute: LdapAttribute::parse("cn").unwrap(),
+            groups_dn: base.map(|base| LdapDn::parse(base).unwrap()),
+            groups_scope: scope,
+        }
+    }
+
+    /// The realm roles a mapper reading `source` grants the user whose `memberOf` lists
+    /// `listed`, every group named `APP_Admin_GS` translating to `admin`.
+    fn admin_roles(source: MembershipSource, listed: &[&str]) -> Vec<String> {
+        let mapper = MembershipMapper::from(LdapMembership {
+            source,
+            rules: vec![exact("APP_Admin_GS", "admin")],
+            target: MembershipTarget::RealmRole,
+            selection: Selection::All,
+            edits: MembershipEdits::Realm,
+        });
+        let entry = Entry::new(
+            LdapDn::parse("cn=jane,dc=example,dc=org").unwrap(),
+            [(
+                "memberOf".to_owned(),
+                listed.iter().map(|group| (*group).to_owned()).collect(),
+            )],
+            [],
+        );
+        realm_roles(&mapped(&mapper, &entry))
+    }
+
+    #[test]
+    fn only_groups_below_the_base_grant_anything() {
+        let below = || member_of_below(Some(GROUPS), LdapScope::Subtree);
+        let inside = format!("CN=APP_Admin_GS,{GROUPS}");
+        assert_eq!(admin_roles(below(), &[&inside]), ["admin"]);
+        for elsewhere in [
+            "CN=APP_Admin_GS,OU=Sandbox,DC=example,DC=org",
+            "CN=APP_Admin_GS,DC=example,DC=org",
+            "CN=APP_Admin_GS",
+            "APP_Admin_GS",
+            r"CN=APP_Admin_GS\,ou=groups,dc=example,dc=org",
+        ] {
+            assert!(admin_roles(below(), &[elsewhere]).is_empty(), "{elsewhere}");
+        }
+        let nested = format!("CN=APP_Admin_GS,OU=Nested,{GROUPS}");
+        assert_eq!(admin_roles(below(), &[&nested]), ["admin"]);
+        assert_eq!(
+            admin_roles(
+                member_of_below(Some(GROUPS), LdapScope::OneLevel),
+                &[&nested]
+            ),
+            Vec::<String>::new()
+        );
+        assert!(
+            admin_roles(member_of_below(None, LdapScope::Subtree), &[&inside]).is_empty(),
+            "a mapper stored without a base names no group"
+        );
     }
 
     fn member_of(groups: &[&str]) -> Entry {

@@ -15,10 +15,18 @@ use serde::{Deserialize, Serialize};
 )]
 pub enum MembershipSourceRepresentation {
     /// An attribute of the user's entry listing their groups' distinguished names, e.g.
-    /// `memberOf`, each group named by `nameAttribute` of its first relative name.
+    /// `memberOf`. Only the groups below `groupsDn` count, each named by `nameAttribute` of
+    /// its first relative name.
     UserAttribute {
         attribute: LdapAttribute,
         name_attribute: LdapAttribute,
+        /// Required. Absent only on a mapper stored before it existed, which names no group
+        /// until it is given one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        groups_dn: Option<LdapDn>,
+        /// `one_level`: only the groups directly below `groupsDn`.
+        #[serde(default)]
+        groups_scope: LdapScope,
     },
     /// Group entries naming the user, each named by its `nameAttribute`.
     GroupEntries {
@@ -55,9 +63,13 @@ impl From<MembershipSource> for MembershipSourceRepresentation {
             MembershipSource::UserAttribute {
                 attribute,
                 name_attribute,
+                groups_dn,
+                groups_scope,
             } => Self::UserAttribute {
                 attribute,
                 name_attribute,
+                groups_dn,
+                groups_scope,
             },
             MembershipSource::GroupEntries(groups) => Self::GroupEntries {
                 dn: groups.dn,
@@ -83,9 +95,13 @@ impl From<MembershipSourceRepresentation> for MembershipSource {
             MembershipSourceRepresentation::UserAttribute {
                 attribute,
                 name_attribute,
+                groups_dn,
+                groups_scope,
             } => Self::UserAttribute {
                 attribute,
                 name_attribute,
+                groups_dn,
+                groups_scope,
             },
             MembershipSourceRepresentation::GroupEntries {
                 dn,

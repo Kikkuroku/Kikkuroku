@@ -182,6 +182,7 @@ pub mod component {
         pub const FIELD_TRANSLATION: &str = "translation";
         pub const FIELD_TARGET: &str = "target";
         pub const FIELD_OBJECT_CLASSES: &str = "objectClasses";
+        pub const FIELD_GROUPS_DN: &str = "groupsDn";
         pub const FIELD_NESTING: &str = "nesting";
         pub const FIELD_EDITS: &str = "edits";
         /// Wrapped around name patterns to match whole names only.

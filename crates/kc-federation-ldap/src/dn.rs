@@ -7,17 +7,16 @@ use crate::vocabulary::dn::{
     ESCAPE, LEADING_HASH, RDN_SEPARATOR, RESERVED, SPACE, TYPE_VALUE_SEPARATOR, VALUE_SEPARATOR,
 };
 
-/// The value of `attribute` in the first relative name of the distinguished name `value`,
-/// unescaped; `value` itself when it is no distinguished name. None when the first relative
-/// name has no such attribute.
-pub(crate) fn first_value_of(value: &str, attribute: &str) -> Option<String> {
-    if !value.contains(TYPE_VALUE_SEPARATOR) {
-        return Some(value.to_owned());
-    }
-    let first = escaped::split(value, ESCAPE, &[RDN_SEPARATOR])?
-        .into_iter()
-        .next()?;
-    escaped::split(first, ESCAPE, &[VALUE_SEPARATOR])?
+/// The relative names of the distinguished name `value`, first to last, as written. None when
+/// `value` ends in an escape.
+pub(crate) fn relative_names(value: &str) -> Option<Vec<&str>> {
+    escaped::split(value, ESCAPE, &[RDN_SEPARATOR])
+}
+
+/// The value of `attribute` in the relative name `relative`, unescaped. None when it has no
+/// such attribute.
+pub(crate) fn value_in(relative: &str, attribute: &str) -> Option<String> {
+    escaped::split(relative, ESCAPE, &[VALUE_SEPARATOR])?
         .into_iter()
         .find_map(|pair| {
             pair.split_once(TYPE_VALUE_SEPARATOR)
@@ -53,7 +52,7 @@ enum Pending {
 
 /// `value` with its escapes resolved: `\` before a character stands for that character, `\`
 /// before two hex digits for that byte.
-fn unescaped(value: &str) -> String {
+pub(crate) fn unescaped(value: &str) -> String {
     let (bytes, pending) =
         value
             .chars()
@@ -104,7 +103,11 @@ mod tests {
 
     #[test]
     fn group_names_come_from_the_first_relative_name() {
-        let name = |value: &str| first_value_of(value, "cn");
+        let name = |value: &str| {
+            relative_names(value)?
+                .first()
+                .and_then(|first| value_in(first, "cn"))
+        };
         assert_eq!(
             name("CN=APP_Admin_GS,OU=Groups,DC=example,DC=org").as_deref(),
             Some("APP_Admin_GS")
@@ -119,7 +122,7 @@ mod tests {
         assert_eq!(name(r"cn=a\4").as_deref(), Some("a4"));
         assert_eq!(name("ou=x+cn=multi,dc=org").as_deref(), Some("multi"));
         assert_eq!(name("ou=Groups,dc=example").as_deref(), None);
-        assert_eq!(name("plain-name").as_deref(), Some("plain-name"));
+        assert_eq!(name("plain-name").as_deref(), None);
     }
 
     #[test]
@@ -131,7 +134,7 @@ mod tests {
         );
         assert_eq!(escaped_value("#1 "), r"\#1\ ");
         assert_eq!(
-            first_value_of(&format!("cn={}", escaped_value("Doe, Jane")), "cn").as_deref(),
+            value_in(&format!("cn={}", escaped_value("Doe, Jane")), "cn").as_deref(),
             Some("Doe, Jane")
         );
     }
