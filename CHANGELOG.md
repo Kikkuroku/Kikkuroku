@@ -225,6 +225,8 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - Login answers for one user are checked one at a time, so guesses sent in parallel no longer count as one failure; the answer that loses the turn gets 503 with `Retry-After` (#726).
 - The headless continue endpoint no longer reveals whether a login exists to callers without its session token (#773).
 - The server refuses to start as a superuser or `BYPASSRLS` database role, since row level security would not separate tenants; `storage.privileged_role = "warn"` overrides this for development (#797).
+- Request objects that name a `jti` are accepted once per client until they expire, on every instance (#758).
+- An `id_token_hint` alone no longer ends a session: logout skips the confirmation page only when the browser holds the cookie of the session a non-expired hint names (#769).
 
 ## 0.1.0 - 2026-11-16
 
