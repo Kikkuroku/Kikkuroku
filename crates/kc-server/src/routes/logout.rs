@@ -99,11 +99,13 @@ pub(crate) async fn broker_logged_out(
         Params::parse(form_urlencoded::parse(query.unwrap_or_default().as_bytes()).into_owned());
     let cookies = site.cookies(&headers);
     let logout = match (alias, params) {
-        (Some(alias), Ok(params)) => state.oidc().login.broker_logged_out(
-            site.browser(request.tx.as_ref(), &cookies),
-            &alias,
-            &params,
-        ),
+        (Some(alias), Ok(params)) => {
+            state
+                .oidc()
+                .login
+                .broker_logged_out(site.browser(request.tx.as_ref(), &cookies), &alias, &params)
+                .await?
+        }
         _ => Logout::error(Message::InvalidRequest),
     };
     finish(state, site, request, headers, logout).await
@@ -157,7 +159,14 @@ pub(super) async fn finish(
     if let LogoutOutcome::LoggedOut { logged_out, .. } = &logout.outcome {
         notify(&state, &site, logged_out);
     }
-    let response = render(&state, &site, &texts, &logout.outcome);
+    let binding = logout
+        .binding
+        .as_ref()
+        .and_then(|binding| site.binding_cookie(binding));
+    let response = with_headers(
+        render(&state, &site, &texts, &logout.outcome),
+        binding.map(|cookie| (SET_COOKIE, cookie)),
+    );
     futures::future::join_all(logout.events.into_iter().map(Dispatch::send)).await;
     Ok(response)
 }

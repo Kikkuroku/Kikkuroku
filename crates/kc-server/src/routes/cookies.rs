@@ -154,6 +154,11 @@ impl CookieScope {
         header(self.cookie(name::LOCALE, locale.to_string()))
     }
 
+    /// Gives the browser `secret` as its binding secret.
+    pub(super) fn binding(&self, secret: &Secret) -> Option<HeaderValue> {
+        header(self.cookie(name::BINDING, secret.expose().to_owned()))
+    }
+
     /// Removes the browser's identity cookie.
     pub(super) fn cleared_identity(&self) -> Option<HeaderValue> {
         header(

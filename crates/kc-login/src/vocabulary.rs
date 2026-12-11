@@ -92,6 +92,12 @@ pub const LOGOUT_CONFIRMATION_TOKEN_TYPE: &str = "logout-confirmation+jwt";
 /// `typ` of the `state` of logouts at identity providers.
 pub const BROKER_LOGOUT_STATE_TYPE: &str = "broker-logout+jwt";
 
+/// Namespace of the single-use entries that mark logout states as used.
+pub const BROKER_LOGOUT_SINGLE_USE: &str = "broker-logout-state";
+
+/// Random bytes in a logout state's `jti`.
+pub const BROKER_LOGOUT_ID_BYTES: usize = 16;
+
 /// Form fields of the pages this crate answers itself.
 pub mod field {
     /// The logout confirmation form's token.
