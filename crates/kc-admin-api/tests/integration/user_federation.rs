@@ -238,7 +238,13 @@ async fn mappers_are_typed_and_checked() {
         "name": "roles",
         "mapper": {
             "type": "membership",
-            "source": {"from": "user_attribute", "attribute": "memberOf", "nameAttribute": "cn"},
+            "source": {
+                "from": "user_attribute",
+                "attribute": "memberOf",
+                "nameAttribute": "cn",
+                "groupsDn": "ou=groups,dc=example,dc=org",
+                "groupsScope": "subtree",
+            },
             "rules": [
                 {"match": "exact", "name": "APP_keyusers_GS", "target": "KeyUser"},
                 {"match": "pattern", "pattern": "APP_(.+)_GS", "template": "$1"},
