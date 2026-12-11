@@ -3,6 +3,7 @@
 mod admin_api_scope;
 mod client_attributes;
 mod impersonation;
+mod paging;
 mod password_policy;
 mod paths;
 mod protocol_mappers;

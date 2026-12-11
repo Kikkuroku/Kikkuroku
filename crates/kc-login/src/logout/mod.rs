@@ -6,7 +6,7 @@ mod saml_logout;
 use chrono::{DateTime, TimeDelta};
 use kc_authn::Message;
 use kc_core::Dispatch;
-use kc_model::{KeyAlgorithm, Locale, Realm, StringMap, UserSessionId};
+use kc_model::{KeyAlgorithm, Locale, Realm, Secret, StringMap, UserSessionId};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::endpoint::EndpointContext;
 use kc_oidc::logout::LoggedOut;
@@ -71,6 +71,9 @@ pub struct Logout {
     pub ui_locales: Vec<Locale>,
     /// Events stored with the logout; send them after the transaction committed.
     pub events: Vec<Dispatch>,
+    /// A new binding secret for the browser, when it had none and the logout goes on at an
+    /// identity provider: the way back is taken from this browser only.
+    pub binding: Option<Secret>,
 }
 
 pub(crate) fn endpoint<'a>(

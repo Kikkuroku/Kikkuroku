@@ -49,6 +49,7 @@ impl LoginService {
                 },
                 ui_locales: request.ui_locales,
                 events: Vec::new(),
+                binding: None,
             }),
             LogoutDecision::NoSession => {
                 Ok(Logout::ended(LoggedOut::default(), request, Vec::new()))
@@ -106,16 +107,14 @@ impl LoginService {
             .try_collect()
             .await?;
         let next = request.redirect.as_ref().map(PostLogoutRedirect::location);
-        let then = self
+        let (upstream, binding) = self
             .upstream_logout(browser, &logged_out, next.as_ref())
             .await?
-            .or_else(|| next.map(AuthorizationResponse::Redirect));
-        Ok(Logout::answered(
-            logged_out,
-            then,
-            request.ui_locales,
-            events,
-        ))
+            .map_or((None, None), |upstream| {
+                (Some(upstream.request), upstream.binding)
+            });
+        let then = upstream.or_else(|| next.map(AuthorizationResponse::Redirect));
+        Ok(Logout::answered(logged_out, then, request.ui_locales, events).with_binding(binding))
     }
 
     /// Stores the logout event of `session` within the request's transaction.

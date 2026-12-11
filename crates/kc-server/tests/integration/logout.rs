@@ -326,6 +326,31 @@ async fn hinted_logout_redirects_with_state_and_clears_the_cookie() {
 }
 
 #[tokio::test]
+async fn an_id_token_hint_without_the_sessions_cookie_ends_nothing() {
+    let app = server(OidcSettings::default(), ServerConfig::default()).await;
+    let browser = sign_in(&app).await;
+    let query = encoded(&[
+        (param::ID_TOKEN_HINT, &browser.id_token),
+        (param::POST_LOGOUT_REDIRECT_URI, LOGGED_OUT),
+    ]);
+
+    let elsewhere = send(
+        &app,
+        Request::get(format!("{PROTOCOL}/logout?{query}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+
+    assert_eq!(elsewhere.status, StatusCode::OK, "{}", elsewhere.body);
+    assert_eq!(
+        refresh(&app, &browser).await,
+        StatusCode::OK,
+        "whoever holds an ID token does not end its session"
+    );
+}
+
+#[tokio::test]
 async fn hinted_logouts_loaded_into_a_page_ask_for_confirmation() {
     let app = server(OidcSettings::default(), ServerConfig::default()).await;
     let browser = sign_in(&app).await;

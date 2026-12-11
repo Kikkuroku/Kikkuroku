@@ -24,9 +24,9 @@ use crate::error::CompatError;
 use crate::import::mappers::{self, KcProtocolMapper};
 use crate::json::{into_members, member, present, text, with_members, without};
 use crate::native::Native;
-use crate::roles::page;
 use crate::users::{KcUser, realm_path};
 use crate::vocabulary::{SEPARATOR, capture, client, param, segment};
+use crate::window::Window;
 
 const SECRETS_ARE_HASHED: &str =
     "client secrets are stored hashed; regenerate one with POST to read it once";
@@ -124,9 +124,8 @@ fn client_of(params: &BTreeMap<String, String>) -> &str {
 
 /// Client scope names by id, and ids by name.
 async fn scopes(native: &Native) -> Result<BTreeMap<String, String>, CompatError> {
-    let scopes: Vec<ClientScopeRepresentation> = native
-        .collect(&[segment::CLIENT_SCOPES], &[], 0, None)
-        .await?;
+    let scopes: Vec<ClientScopeRepresentation> =
+        native.every(&[segment::CLIENT_SCOPES], &[]).await?;
     Ok(scopes
         .into_iter()
         .filter_map(|scope| {
@@ -280,9 +279,8 @@ async fn list(
         .iter()
         .map(|client_id| (param::CLIENT_ID, client_id.clone()))
         .collect();
-    let (first, max) = page(&query);
     let clients: Vec<Value> = native
-        .collect(&[segment::CLIENTS], &filters, first, max)
+        .collect(&[segment::CLIENTS], &filters, Window::of(&query))
         .await?;
     let names = scopes(&native).await?;
     Ok(Json(

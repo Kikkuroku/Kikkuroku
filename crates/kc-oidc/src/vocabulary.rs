@@ -275,6 +275,7 @@ pub mod request_object {
     pub const EXPIRED: &str = "the request object expired";
     pub const NOT_YET_VALID: &str = "the request object is not valid yet";
     pub const LIFETIME: &str = "the request object is valid for more than an hour";
+    pub const REPLAYED: &str = "the request object was used before";
     pub const NESTED: &str = "a request object must not hold request or request_uri";
     pub const ENCRYPTION: &str =
         "the request object is encrypted with algorithms the client may not use";
@@ -353,6 +354,8 @@ pub mod single_use {
     /// Back-channel logout tokens of identity providers.
     pub const LOGOUT_TOKEN: &str = "logout-token";
     pub const DPOP_PROOF: &str = "dpop";
+    /// Request objects naming a `jti`, taken once.
+    pub const REQUEST_OBJECT: &str = "request-object";
     /// The value key that holds an entry's serialized record.
     pub const RECORD: &str = "record";
     /// The value key that holds the form a pushed request came in.
