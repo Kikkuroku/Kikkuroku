@@ -19,7 +19,6 @@ use crate::vocabulary::{SEPARATOR, capture, param, segment};
 use self::composites::{
     add_composites, client_composites, composites, realm_composites, remove_composites,
 };
-pub(crate) use self::entries::page;
 use self::entries::{create, list, read, remove, update, users};
 pub(crate) use self::mappings::{KcMappings, mappings, of_owner};
 pub(crate) use self::model::{KcRole, Owner, link_roles};
@@ -40,7 +39,7 @@ pub(crate) async fn find_role(
 ) -> Result<RoleRepresentation, CompatError> {
     let roles = owner.roles();
     let candidates: Vec<RoleRepresentation> = native
-        .collect(&parts(&roles), &[(param::SEARCH, name.to_owned())], 0, None)
+        .every(&parts(&roles), &[(param::SEARCH, name.to_owned())])
         .await?;
     candidates
         .into_iter()

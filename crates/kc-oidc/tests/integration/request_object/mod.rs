@@ -294,6 +294,55 @@ async fn request_objects_without_nbf_expire_within_the_hour_too() {
     }
 }
 
+impl Fixture {
+    /// What the authorization endpoint makes of `params` sent by the browser.
+    async fn sent(&self, client: &Client, params: &Params) -> OAuthResult<Params> {
+        let objects = context(Utc::now());
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let resolved = resolve(tx.as_ref(), &self.realm, Some(client), params, &objects).await;
+        tx.commit().await.unwrap();
+        match resolved {
+            Ok(resolved) => Ok(resolved.params),
+            Err(kc_oidc::authorize::AuthorizeError::Show(error)) => Err(error),
+            Err(other) => panic!("an error page expected, got {other:?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn request_objects_with_a_jti_are_taken_once() {
+    let f = Fixture::new().await;
+    let client = f.client(RequestObjects::default()).await;
+    let now = Utc::now();
+    let naming = |jti: &str| {
+        let object = signed(&f.key, &with(&request_claims(now), "jti", json!(jti)));
+        query(&[(kc_oidc::vocabulary::param::REQUEST, &object)])
+    };
+    let replayed = Reason::InvalidRequestObject(request_object::REPLAYED);
+
+    let by_value = naming("by-value");
+    f.sent(&client, &by_value).await.unwrap();
+    assert_eq!(refused(f.sent(&client, &by_value).await), replayed);
+    assert_eq!(
+        refused(f.push(&client, &by_value).await),
+        replayed,
+        "used at the authorization endpoint, refused when pushed"
+    );
+
+    let pushed = naming("pushed");
+    f.push(&client, &pushed).await.unwrap();
+    assert_eq!(refused(f.push(&client, &pushed).await), replayed);
+
+    let unnamed = query(&[(
+        kc_oidc::vocabulary::param::REQUEST,
+        &signed(&f.key, &request_claims(now)),
+    )]);
+    f.sent(&client, &unnamed).await.unwrap();
+    f.sent(&client, &unnamed)
+        .await
+        .expect("a jti is not required, and an object without one is not remembered");
+}
+
 #[tokio::test]
 async fn request_objects_are_signed_by_the_client() {
     let f = Fixture::new().await;

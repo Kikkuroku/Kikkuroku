@@ -287,9 +287,15 @@ async fn expired_id_token_hints_name_the_client_and_session() {
         .map(kc_model::Locale::as_str)
         .collect();
     assert_eq!(locales, ["de", "en"]);
+    assert_eq!(hint.age, kc_oidc::logout::HintAge::Expired);
     assert_eq!(
         request.decide(None),
-        LogoutDecision::LogOut(login.session.id)
+        LogoutDecision::Confirm(login.session.id)
+    );
+    assert_eq!(
+        request.decide(Some(login.session.id)),
+        LogoutDecision::Confirm(login.session.id),
+        "an expired hint never skips the confirmation"
     );
 }
 

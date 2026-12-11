@@ -204,11 +204,17 @@ pub(crate) const PATH_SEGMENT: &percent_encoding::AsciiSet = &percent_encoding::
 pub(crate) const DOT_SEGMENTS: [&str; 2] = [".", ".."];
 pub(crate) const QUERY_START: &str = "?";
 
-/// Rows Keycloak returns when a user query names no `max`.
+/// Rows a listing answers when it names no `max`; Keycloak's default for user queries.
 pub(crate) const DEFAULT_MAX_RESULTS: u32 = 100;
 
-/// Rows the native API returns per page; Keycloak clients ask for everything at once.
+/// Rows the native API returns per page.
 pub(crate) const NATIVE_PAGE_SIZE: u32 = 1_000;
+
+/// Rows a listing answers at most, whatever `max` asks for: one native page.
+pub(crate) const MAX_RESULTS: u32 = NATIVE_PAGE_SIZE;
+
+/// The sign of a negative `max`, Keycloak's "everything".
+pub(crate) const MINUS: char = '-';
 
 /// Upper bound of a native response body.
 pub(crate) const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
