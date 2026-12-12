@@ -80,7 +80,7 @@ impl ActionKind for ResetCredentialsLink {
 }
 
 /// Proves that the user who owns `eml` wants the identity of the first broker login the link
-/// was sent from linked to their account. Opening the link also verifies the address.
+/// was sent from linked to their account, which must have verified the address before.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerifyAccountLink {
     pub eml: Email,
@@ -99,7 +99,12 @@ impl ActionKind for VerifyAccountLink {
     }
 
     async fn apply(&self, ctx: LinkContext<'_>) -> LoginResult<Applied> {
-        if !verify(ctx, &self.eml).await? {
+        let verified = ctx
+            .user
+            .email
+            .as_ref()
+            .is_some_and(|email| email.verified && email.address == self.eml);
+        if !verified {
             return Ok(stale());
         }
         Ok(Applied {

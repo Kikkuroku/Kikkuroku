@@ -252,6 +252,80 @@ async fn names_that_are_another_account_s_address_ask_to_confirm_the_link() {
 }
 
 #[tokio::test]
+async fn a_proven_address_is_taken_off_the_account_that_claimed_it_unverified() {
+    let f = Fixture::new([jane()], trusted).await;
+    let f = Fixture {
+        realm: optional_email(f.realm.clone()),
+        ..f
+    };
+    let claimant = f
+        .create_user(|realm| local(realm, EXISTING_USERNAME, JANE_EMAIL, false))
+        .await;
+
+    let user = signed_in(f.log_in(SUBJECT).await);
+
+    assert_ne!(user.id, claimant.id);
+    let email = user.email.unwrap();
+    assert_eq!((email.address.as_str(), email.verified), (JANE_EMAIL, true));
+    let tx = f.tx().await;
+    let left = tx
+        .users()
+        .get(f.realm.context(), claimant.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(left.email, None);
+    assert_eq!(left.username.as_str(), EXISTING_USERNAME);
+}
+
+#[tokio::test]
+async fn a_claim_the_profile_requires_stays_and_collides() {
+    let f = Fixture::new([jane()], trusted).await;
+    let claimant = f
+        .create_user(|realm| local(realm, EXISTING_USERNAME, JANE_EMAIL, false))
+        .await;
+
+    assert_eq!(
+        f.log_in(SUBJECT).await,
+        confirm_link(attribute::EMAIL, JANE_EMAIL)
+    );
+    let tx = f.tx().await;
+    let kept = tx
+        .users()
+        .get(f.realm.context(), claimant.id)
+        .await
+        .unwrap();
+    assert_eq!(kept, Some(claimant));
+}
+
+/// `realm` with a profile that asks nobody for an e-mail address.
+fn optional_email(realm: Realm) -> Realm {
+    let attributes = realm
+        .user_profile
+        .attributes
+        .iter()
+        .cloned()
+        .map(|definition| {
+            if definition.name == attribute::EMAIL {
+                kc_model::realm::AttributeDefinition {
+                    required: None,
+                    ..definition
+                }
+            } else {
+                definition
+            }
+        })
+        .collect();
+    Realm {
+        user_profile: kc_model::realm::UserProfileConfig {
+            attributes,
+            ..realm.user_profile.clone()
+        },
+        ..realm
+    }
+}
+
+#[tokio::test]
 async fn missing_profile_attributes_are_reviewed_first() {
     let f = Fixture::new(
         [json!({ "sub": NAMELESS_SUBJECT, "email": NAMELESS_EMAIL })],

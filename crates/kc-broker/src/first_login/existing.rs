@@ -1,7 +1,9 @@
+use kc_authn::required_action::ActionEvent;
+use kc_authn::vocabulary::event_detail;
 use kc_authn::{AuthResult, Duplicate, Failure, StepContext};
-use kc_core::user_profile::{addressed, named};
+use kc_core::user_profile::{Claimed, addressed, named, release_unverified};
 use kc_model::vocabulary::attribute;
-use kc_model::{Email, IdentityProvider, User, Username};
+use kc_model::{Email, EventKind, IdentityProvider, User, Username};
 use kc_storage::ErrorKind;
 
 use super::{DuplicateAttribute, Existing, FirstLogin};
@@ -55,6 +57,38 @@ pub(super) async fn existing_account(
         };
         (user, existing)
     }))
+}
+
+/// Takes the profile's e-mail address, when the provider proved it, off an account that holds
+/// it unverified, and gives the event to record. Where that account cannot be without the
+/// address it keeps it and stays the colliding account, which only its password proves.
+/// Nothing happens for unproven addresses and accounts a step found already.
+pub(super) async fn release_claim(
+    ctx: &StepContext<'_>,
+    first: &FirstLogin,
+) -> AuthResult<Option<ActionEvent>> {
+    let proven = first
+        .profile
+        .email
+        .as_ref()
+        .filter(|_| first.profile.email_verified && first.existing.is_none());
+    let Some(address) = proven else {
+        return Ok(None);
+    };
+    Ok(
+        match release_unverified(ctx.tx, ctx.realm, address).await? {
+            Claimed::Free | Claimed::Verified(_) | Claimed::Stuck(_) => None,
+            Claimed::Released(claimant) => Some(
+                ActionEvent::new(EventKind::UpdateEmail)
+                    .for_user(claimant.id)
+                    .with_detail(event_detail::PREVIOUS_EMAIL, address.as_str())
+                    .with_detail(
+                        event_detail::REASON,
+                        event_detail::UNVERIFIED_CLAIM_RELEASED,
+                    ),
+            ),
+        },
+    )
 }
 
 /// The account whose e-mail is the new account's `name`, else the one whose username is its

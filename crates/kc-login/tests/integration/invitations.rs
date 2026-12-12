@@ -296,6 +296,45 @@ impl Fixture {
         found
     }
 
+    /// Lets accounts of the realm be without an e-mail address.
+    async fn make_email_optional(&self) {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .get(self.realm.context())
+            .await
+            .unwrap()
+            .unwrap();
+        let attributes = realm
+            .user_profile
+            .attributes
+            .iter()
+            .cloned()
+            .map(|definition| {
+                if definition.name == attribute::EMAIL {
+                    kc_model::realm::AttributeDefinition {
+                        required: None,
+                        ..definition
+                    }
+                } else {
+                    definition
+                }
+            })
+            .collect();
+        let user_profile = kc_model::realm::UserProfileConfig {
+            attributes,
+            ..realm.user_profile.clone()
+        };
+        tx.realms()
+            .update(Realm {
+                user_profile,
+                ..realm
+            })
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
     async fn allow_registration(&self) {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let realm = tx
@@ -554,22 +593,46 @@ async fn switching_to_registration_keeps_the_invited_address() {
 #[tokio::test]
 async fn an_account_holding_the_invited_address_unverified_is_not_the_invitee() {
     let f = Fixture::new().await;
+    let claimant = f.user("joe").await;
     let (invitation, link) = f.invite(JOE, TimeDelta::hours(12)).await;
+
     let opened = f.open(&Jar::default(), &link).await;
-    let jar = Jar::default().absorb(&opened);
-    assert!(
-        matches!(page_of(&opened), Page::Register { .. }),
-        "got {:?}",
-        opened.outcome
-    );
-    let signing_in = f.switch(&jar, &opened, LoginFlow::Browser).await;
-    let joe = f.submit(&jar, &signing_in, &credentials("joe")).await;
+
     assert_eq!(
-        joe.outcome,
-        Outcome::Error(Message::InvitationForAnotherAddress)
+        opened.outcome,
+        Outcome::Error(Message::AuthenticationFailed),
+        "the profile requires an address, so the account keeps its claim and nobody goes on"
     );
+    assert_eq!(f.user("joe").await, claimant);
     assert!(!f.is_member("joe").await);
     assert!(f.invitation_exists(&invitation).await);
+}
+
+#[tokio::test]
+async fn the_invitee_registers_although_an_account_claimed_the_address_unverified() {
+    let f = Fixture::new().await;
+    f.make_email_optional().await;
+    let claimant = f.user("joe").await;
+    let (_, link) = f.invite(JOE, TimeDelta::hours(12)).await;
+    let opened = f.open(&Jar::default(), &link).await;
+    let jar = Jar::default().absorb(&opened);
+    let registered = f.submit(&jar, &opened, &registration("joseph", JOE)).await;
+    assert!(asks_to_join(&registered), "got {:?}", registered.outcome);
+    let joined = f.submit(&jar, &registered, &ACCEPT).await;
+    assert!(lands(&joined), "got {:?}", joined.outcome);
+
+    assert!(f.is_member("joseph").await);
+    assert!(f.user("joseph").await.email.unwrap().verified);
+    let left = f.user("joe").await;
+    assert_eq!((left.id, left.email), (claimant.id, None));
+    assert!(!f.is_member("joe").await);
+    assert!(
+        f.events()
+            .await
+            .iter()
+            .any(|event| event.kind == EventKind::UpdateEmail && event.user_id == Some(claimant.id)),
+        "the lost address is recorded"
+    );
 }
 
 #[tokio::test]

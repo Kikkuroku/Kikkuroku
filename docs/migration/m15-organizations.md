@@ -176,7 +176,15 @@ Accepting (Keycloak's `InviteOrgActionTokenHandler` and its registration link):
   verified, or be the account this very login registered with it; anyone else gets
   `invitationForAnotherAddressMessage` and the invitation stays. An account that only claims
   the address (never verified it) is not the invitee and is not offered the sign-in: the
-  address selects accounts that verified it. Keycloak matches any account with the address. A page asks
+  address selects accounts that verified it. Keycloak matches any account with the address.
+- Opening the link proves the invited address the opener's. An account holding that address
+  unverified loses it at that moment (`release_unverified`): its username, credentials,
+  sessions and memberships stay, the address is gone, and `update_email` is recorded for it
+  with `previous_email` and `reason: unverified_claim_released`; the invitee then registers.
+  Where the account cannot be without the address (the e-mail is the username, the profile
+  requires one, as the default profile does, or a user federation provider owns the account)
+  the link shows
+  `authenticationFailedMessage` and nothing changes. A page asks
   whether to join the organization, also after a fresh login (Keycloak asks only when the
   browser was signed in already).
 - Joining adds an unmanaged membership, verifies the invited address (the invitation reached
