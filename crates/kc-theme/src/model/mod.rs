@@ -135,6 +135,8 @@ pub(crate) enum PageModel<'a> {
     },
     Confirm {
         key: &'a str,
+        username: &'a str,
+        address: Option<&'a str>,
     },
     /// A page a step component describes; its texts are shown as they are.
     Component {

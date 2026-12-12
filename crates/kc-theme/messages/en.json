@@ -131,6 +131,8 @@
   "infoTitle": "Information",
   "confirmLinkTitle": "Continue in this browser?",
   "confirmLinkMessage": "You opened this link in another browser than the one you started in. Continue here?",
+  "confirmLinkAccountAddress": "The link is for the account {0} and the e-mail address {1}. If you did not ask for it, close this page.",
+  "confirmLinkAccount": "The link is for the account {0}. If you did not ask for it, close this page.",
   "usernameExistsMessage": "Username already exists.",
   "emailExistsMessage": "Email already exists.",
   "missingEmailMessage": "Please enter your email.",

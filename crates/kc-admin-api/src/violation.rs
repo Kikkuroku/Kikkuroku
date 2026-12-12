@@ -23,6 +23,10 @@ kc_model::violations! {
         ResentTooSoon = RESENT_TOO_SOON,
         /// More invitation mails to one address than a period allows.
         TooManyInvitations = TOO_MANY_INVITATIONS,
+        /// As many pending invitations as an organization may hold.
+        TooManyPendingInvitations = TOO_MANY_PENDING_INVITATIONS,
+        /// More new addresses invited by an organization than a period allows.
+        TooManyInvitedAddresses = TOO_MANY_INVITED_ADDRESSES,
         ClientGone = CLIENT_GONE,
         UnregisteredRedirect = UNREGISTERED_REDIRECT,
         AmbiguousRedirect = AMBIGUOUS_REDIRECT,

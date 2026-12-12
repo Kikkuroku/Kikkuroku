@@ -26,9 +26,18 @@ pub(super) fn layout<'a>(
             },
             None,
         ),
-        View::ConfirmLink { action, key } => (
+        View::ConfirmLink {
+            action,
+            key,
+            username,
+            address,
+        } => (
             template::CONFIRM_LINK,
-            PageModel::Confirm { key },
+            PageModel::Confirm {
+                key,
+                username,
+                address,
+            },
             Some(action),
         ),
         View::FormPost { action, fields } => (

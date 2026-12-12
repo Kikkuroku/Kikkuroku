@@ -245,6 +245,9 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - Sealed secrets are bound to their table and column (new sealed format `v2`; `v1` values still open and are rewritten on the next write or by `kc-server rekey`), and with encryption on an unsealed stored secret is refused unless `storage.encryption.accept_unsealed` is set. Builds older than this one cannot open `v2` values (#798).
 - The WebAuthn AAGUID allow-list is enforced only on attested AAGUIDs: a policy with an allow-list needs attestation roots (`attestationRoots`), and registrations with no attestation, self attestation or a chain that does not reach a root are refused. Realms using `acceptable_aaguids` register no new credentials until roots are added (#728).
 - Fine-grained admin permissions and their policies can be created, changed and deleted by realm admins only; `manage-realm` alone no longer suffices (#733).
+- An organization holds at most 200 pending invitations and invites at most 50 new addresses per hour; these and the per-recipient limit are configurable under `mail_limits` (#777).
+- The confirmation page of an e-mailed link names the account and the address it acts on (#776).
+- Password recovery for unverified addresses resets only the password of the account holding the address and is recorded in the threat model as an accepted risk (#731).
 - Sealed secrets are bound to their row as well as their column, so a value copied between rows no longer opens (#798).
 
 ## 0.1.0 - 2026-11-16

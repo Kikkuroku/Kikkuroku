@@ -145,6 +145,13 @@ registered redirect URIs are trusted.
   of all its organizations together (`RecipientLimit`, by default 5 per hour, counted in the
   single-use store all instances share); beyond that inviting and resending answer 429
   `error-too-many-invitations` with `Retry-After`.
+  An organization holds at most 200 pending invitations (`error-too-many-pending-invitations`)
+  and sends invitations to at most 50 new addresses per hour, resends not counted
+  (`error-too-many-invited-addresses`); both answer 429 with `Retry-After`. The numbers are
+  the server's `mail_limits` (`per_recipient`, `pending_invitations`, `invited_addresses`,
+  `period_secs`). The address rate is counted like the per-address limit, for all instances;
+  the pending count is read in the request's transaction, so two instances inviting at the
+  same moment can exceed it by the invitations in flight. Keycloak has no such limits.
   Revoking deletes the invitation, which makes its links useless. The purge job deletes expired
   invitations: an expired one is listed until the next run, and inviting the address again
   after it makes a new invitation.

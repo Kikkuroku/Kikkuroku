@@ -12,6 +12,7 @@ mod health;
 mod impersonation;
 mod jobs;
 mod listeners;
+mod mail;
 mod malware;
 mod outbound;
 mod passwords;
@@ -59,6 +60,7 @@ pub use self::listeners::{
     CertificateHeader, ClientCertificateConfig, ForwardedHeader, HttpConfig, ManagementConfig,
     ProxyConfig, ShutdownConfig, StrictTransportConfig, TenancyConfig,
 };
+pub use self::mail::MailLimitsConfig;
 pub use self::malware::MalwareScanningConfig;
 pub use self::outbound::{
     AuthenticationChannelConfig, BackchannelLogoutConfig, BrokeringConfig, ClientJwksConfig,
@@ -164,6 +166,8 @@ pub struct ServerConfig {
     /// What uploaded images and modules are scanned with; without it, they are stored
     /// unscanned.
     pub malware_scanning: Option<MalwareScanningConfig>,
+    /// How much e-mail one address gets and one organization sends.
+    pub mail_limits: MailLimitsConfig,
     /// What every tenant may use unless its own limits, set through the admin API and applied
     /// at once on every instance, say otherwise; unset limits are unlimited.
     pub limits: TenantLimits,
@@ -263,6 +267,7 @@ impl Default for ServerConfig {
             password_hashing: PasswordHashingConfig::default(),
             breached_passwords: Some(BreachedPasswordsConfig::default()),
             malware_scanning: None,
+            mail_limits: MailLimitsConfig::default(),
             limits: TenantLimits::default(),
             import: ImportConfig::default(),
             components: ComponentsConfig::default(),

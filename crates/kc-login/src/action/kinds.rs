@@ -24,6 +24,10 @@ pub struct VerifyEmailLink {
 impl ActionKind for VerifyEmailLink {
     const TYPE: &'static str = action_token::VERIFY_EMAIL_TYPE;
 
+    fn address(&self) -> Option<&Email> {
+        Some(&self.eml)
+    }
+
     fn lifespan(realm: &Realm) -> Duration {
         lifespan(realm, action_token::VERIFY_EMAIL)
     }
@@ -58,6 +62,10 @@ pub struct ResetCredentialsLink {
 impl ActionKind for ResetCredentialsLink {
     const TYPE: &'static str = action_token::RESET_CREDENTIALS_TYPE;
 
+    fn address(&self) -> Option<&Email> {
+        Some(&self.eml)
+    }
+
     fn lifespan(realm: &Realm) -> Duration {
         lifespan(realm, action_token::RESET_CREDENTIALS)
     }
@@ -89,6 +97,10 @@ pub struct VerifyAccountLink {
 #[async_trait]
 impl ActionKind for VerifyAccountLink {
     const TYPE: &'static str = action_token::VERIFY_ACCOUNT_TYPE;
+
+    fn address(&self) -> Option<&Email> {
+        Some(&self.eml)
+    }
 
     fn lifespan(realm: &Realm) -> Duration {
         lifespan(realm, action_token::VERIFY_ACCOUNT)
@@ -127,6 +139,10 @@ pub struct UpdateEmailLink {
 #[async_trait]
 impl ActionKind for UpdateEmailLink {
     const TYPE: &'static str = action_token::UPDATE_EMAIL_TYPE;
+
+    fn address(&self) -> Option<&Email> {
+        Some(&self.eml)
+    }
 
     fn lifespan(realm: &Realm) -> Duration {
         lifespan(realm, action_token::UPDATE_EMAIL)
@@ -204,6 +220,10 @@ pub struct ExecuteActionsLink {
 #[async_trait]
 impl ActionKind for ExecuteActionsLink {
     const TYPE: &'static str = action_token::EXECUTE_ACTIONS_TYPE;
+
+    fn address(&self) -> Option<&Email> {
+        self.eml.as_ref()
+    }
 
     fn lifespan(realm: &Realm) -> Duration {
         realm.tokens.action_tokens.admin_issued

@@ -184,11 +184,31 @@ fn info_and_confirmation_pages() {
         View::ConfirmLink {
             action: "/realms/main/login-actions/action-token",
             key: "a.b.c",
+            username: "jane",
+            address: Some("jane@example.com"),
         },
         "en",
     );
     assert!(confirm.contains(r#"name="key" value="a.b.c""#));
     assert!(confirm.contains("Continue in this browser?"));
+    assert!(
+        confirm
+            .contains("The link is for the account jane and the e-mail address jane@example.com."),
+        "{confirm}"
+    );
+    let nameless = render(
+        View::ConfirmLink {
+            action: "/realms/main/login-actions/action-token",
+            key: "a.b.c",
+            username: "jane",
+            address: None,
+        },
+        "en",
+    );
+    assert!(
+        nameless.contains("The link is for the account jane."),
+        "{nameless}"
+    );
 }
 
 const CANCEL_BUTTON: &str = r#"name="cancel-aia""#;

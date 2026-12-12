@@ -68,7 +68,7 @@ pub use provisioning::{
     provision_tenant,
 };
 pub use quotas::{QuotaReached, Usage, usage, within_quota};
-pub use recipient_limit::RecipientLimit;
+pub use recipient_limit::{InvitationLimits, RecipientLimit};
 pub use references::{Reference, References, unknown};
 pub use registration::redeem;
 pub use role_origins::{ORIGINS_PER_ROLE, RoleOrigin, RoleSource, role_origins};
