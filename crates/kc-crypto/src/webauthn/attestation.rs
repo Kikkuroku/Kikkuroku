@@ -48,26 +48,40 @@ pub(crate) struct Signed<'a> {
     pub(crate) client_data_hash: &'a [u8],
 }
 
-/// Verifies the statement of `object` and names its format. Certificate chains are checked for
-/// their signature only; trust anchors are not consulted.
-pub(crate) fn verify(
-    object: &AttestationObject,
-    signed: Signed<'_>,
-) -> WebAuthnResult<AttestationFormat> {
+/// A statement whose signature holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Attested {
+    pub(crate) format: AttestationFormat,
+    /// The certificates of a `packed` statement, the one that signed it first. Who vouches
+    /// for them is not checked here. A `fido-u2f` statement has none to offer: U2F
+    /// authenticators have no AAGUID a certificate could vouch for.
+    pub(crate) x5c: Option<Vec<Vec<u8>>>,
+}
+
+/// Verifies the signature of the statement of `object`. Trust anchors are not consulted: see
+/// [`crate::webauthn::trust`].
+pub(crate) fn verify(object: &AttestationObject, signed: Signed<'_>) -> WebAuthnResult<Attested> {
+    let unattested = |format| Attested { format, x5c: None };
     match object.format.as_str() {
-        format::NONE if object.statement.is_empty() => Ok(AttestationFormat::None),
+        format::NONE if object.statement.is_empty() => Ok(unattested(AttestationFormat::None)),
         format::NONE => Err(WebAuthnErrorKind::InvalidAttestation.into()),
-        format::PACKED => packed(&object.statement, signed).map(|()| AttestationFormat::Packed),
+        format::PACKED => packed(&object.statement, signed).map(|x5c| Attested {
+            format: AttestationFormat::Packed,
+            x5c,
+        }),
         format::FIDO_U2F => {
-            fido_u2f(&object.statement, signed).map(|()| AttestationFormat::FidoU2f)
+            fido_u2f(&object.statement, signed).map(|()| unattested(AttestationFormat::FidoU2f))
         }
         _ => Err(WebAuthnErrorKind::UnsupportedAttestation.into()),
     }
 }
 
 /// The `packed` format (WebAuthn section 8.2): self attestation with the credential key, or a
-/// signature by the first certificate of `x5c`.
-fn packed(statement: &[(Value, Value)], signed: Signed<'_>) -> WebAuthnResult<()> {
+/// signature by the first certificate of `x5c`, which is returned.
+fn packed(
+    statement: &[(Value, Value)],
+    signed: Signed<'_>,
+) -> WebAuthnResult<Option<Vec<Vec<u8>>>> {
     let algorithm = member(statement, statement::ALGORITHM)
         .and_then(Value::as_integer)
         .and_then(|id| i64::try_from(id).ok())
@@ -78,12 +92,14 @@ fn packed(statement: &[(Value, Value)], signed: Signed<'_>) -> WebAuthnResult<()
     match certificates(statement)? {
         Some(chain) => {
             let leaf = chain.first().ok_or(WebAuthnErrorKind::InvalidAttestation)?;
-            verify_with_certificate(leaf, algorithm, &message, signature)
+            verify_with_certificate(leaf, algorithm, &message, signature)?;
+            Ok(Some(chain.into_iter().map(<[u8]>::to_vec).collect()))
         }
         None if algorithm == signed.attested.key.algorithm() => signed
             .attested
             .key
             .verify(&message, signature)
+            .map(|()| None)
             .map_err(|_| WebAuthnErrorKind::InvalidAttestation.into()),
         None => Err(WebAuthnErrorKind::InvalidAttestation.into()),
     }

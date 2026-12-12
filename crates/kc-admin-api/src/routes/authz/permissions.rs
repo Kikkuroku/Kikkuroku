@@ -6,7 +6,7 @@ use kc_model::{AdminPermissionId, AdminResource};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::AdminPermissionRepresentation;
-use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
+use crate::request::{AdminRequest, AdministerRealm, Change, ViewRealm};
 use crate::version::{Precondition, Versioned};
 
 use super::{PermissionPath, find_permission, permission_path};
@@ -30,7 +30,7 @@ pub(super) async fn list_permissions(
 
 /// The policies and the entities a permission names must exist.
 pub(super) async fn create_permission(
-    request: AdminRequest<ManageRealm>,
+    request: AdminRequest<AdministerRealm>,
     Body(body): Body<AdminPermissionRepresentation>,
 ) -> Result<(StatusCode, Json<AdminPermissionRepresentation>), AdminError> {
     request.known(body.references()).await?;
@@ -60,7 +60,7 @@ pub(super) async fn read_permission(
 }
 
 pub(super) async fn update_permission(
-    request: AdminRequest<ManageRealm>,
+    request: AdminRequest<AdministerRealm>,
     Ids(path): Ids<PermissionPath>,
     precondition: Precondition,
     Body(body): Body<AdminPermissionRepresentation>,
@@ -78,7 +78,7 @@ pub(super) async fn update_permission(
 }
 
 pub(super) async fn remove_permission(
-    request: AdminRequest<ManageRealm>,
+    request: AdminRequest<AdministerRealm>,
     Ids(path): Ids<PermissionPath>,
 ) -> Result<StatusCode, AdminError> {
     if !request

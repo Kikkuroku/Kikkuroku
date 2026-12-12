@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::error::{Failure, OpResult};
 use crate::rows::result;
 use crate::schema::{Derived, Function, Keyed, RealmTable, Table};
-use crate::sealing::sealed_serde;
+use crate::sealing::{Purpose, sealed_serde, sealed_serde_for};
 use crate::tx::Scope;
 use crate::vocabulary::{encoding, pattern, search};
 
@@ -407,6 +407,17 @@ pub(crate) fn equals_ignoring_case(column: impl Into<Expr>, value: &str) -> Expr
 /// `value` as JSON, its secrets sealed for the storage operation running.
 pub(crate) fn json<T: Serialize>(value: &T) -> OpResult<sea_query::Value> {
     sealed_serde(sqlx::Error::Encode, || serde_json::to_value(value)).map(sea_query::Value::from)
+}
+
+/// `value` as the JSON of `column`, its secrets sealed for that column.
+pub(crate) fn secret_json<C: Table, T: Serialize>(
+    column: C,
+    value: &T,
+) -> OpResult<sea_query::Value> {
+    sealed_serde_for(Purpose::of(column), sqlx::Error::Encode, || {
+        serde_json::to_value(value)
+    })
+    .map(sea_query::Value::from)
 }
 
 /// `column = value`, where no value matches NULL.

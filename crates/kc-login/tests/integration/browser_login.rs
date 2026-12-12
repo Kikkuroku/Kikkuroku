@@ -513,6 +513,7 @@ async fn passkeys_offered_on_the_login_page_lead_to_codes() {
             policy,
             relying_party: &rp,
             challenge: &challenge,
+            now: chrono::Utc::now(),
         },
         &authenticator.register(&options, ORIGIN),
     )

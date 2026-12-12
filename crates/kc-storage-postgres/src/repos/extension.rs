@@ -9,12 +9,12 @@ use sqlx::PgConnection;
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
-use crate::rows::{affected, id, json, parsed, touched, uuid, value};
+use crate::rows::{affected, id, parsed, secret_json, touched, uuid, value};
 use crate::schema::{Derived, ExtensionModules, Extensions, Function};
 use crate::sealing::{JsonColumn, SecretColumn};
 use crate::sql::{
-    Fields, Run, by_id, byte_order, col, count, delete, insert, insert_new, json as to_json,
-    scope_fields, scoped, select, update,
+    Fields, Run, by_id, byte_order, col, count, delete, insert, insert_new, scope_fields, scoped,
+    secret_json as secret_to_json, select, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 
@@ -55,7 +55,7 @@ fn extension(row: &PgRow) -> OpResult<RealmExtension> {
         name: parsed(row, Extensions::Name)?,
         module: parsed(row, Extensions::Module)?,
         enabled: value(row, Extensions::Enabled)?,
-        settings: json(row, Extensions::Settings)?,
+        settings: secret_json(row, Extensions::Settings)?,
         created_at: value(row, Extensions::CreatedAt)?,
         updated_at: value(row, Extensions::UpdatedAt)?,
     })
@@ -78,7 +78,7 @@ fn fields(extension: &RealmExtension) -> OpResult<Fields<Extensions>> {
         (Extensions::Enabled, Expr::val(extension.enabled)),
         (
             Extensions::Settings,
-            Expr::val(to_json(&extension.settings)?),
+            Expr::val(secret_to_json(Extensions::Settings, &extension.settings)?),
         ),
         (Extensions::CreatedAt, Expr::val(extension.created_at)),
         (Extensions::UpdatedAt, Expr::val(extension.updated_at)),

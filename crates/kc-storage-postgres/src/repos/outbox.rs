@@ -13,7 +13,7 @@ use crate::rows::{
     value,
 };
 use crate::schema::{Derived, OutgoingEmails as Table, OutgoingEvents as Events};
-use crate::sealing::{SecretColumn, TextColumn, opened_text, sealed_text};
+use crate::sealing::{Purpose, SecretColumn, TextColumn, opened_text, sealed_text};
 use crate::sql::{
     Run, by_id, col, delete, insert, json as to_json, scope_fields, select, tenant_wide, update,
 };
@@ -50,9 +50,9 @@ fn email(row: &PgRow) -> OpResult<OutgoingEmail> {
         tenant_id: id(row, Table::TenantId)?,
         realm_id: id(row, Table::RealmId)?,
         to: parsed(row, Table::Recipient)?,
-        subject: opened_text(value(row, Table::Subject)?)?,
-        text: opened_text(value(row, Table::TextBody)?)?,
-        html: opened_text(value(row, Table::HtmlBody)?)?,
+        subject: opened_text(Purpose::of(Table::Subject), value(row, Table::Subject)?)?,
+        text: opened_text(Purpose::of(Table::TextBody), value(row, Table::TextBody)?)?,
+        html: opened_text(Purpose::of(Table::HtmlBody), value(row, Table::HtmlBody)?)?,
         attempts: unsigned(row, Table::Attempts)?,
         next_attempt_at: value(row, Table::NextAttemptAt)?,
         last_error: value(row, Table::LastError)?,
@@ -72,9 +72,18 @@ impl OutgoingEmailRepository for PgTenantTransaction {
                     vec![
                         (Table::Id, Expr::val(uuid(email.id))),
                         (Table::Recipient, Expr::val(email.to.as_str())),
-                        (Table::Subject, Expr::val(sealed_text(&email.subject)?)),
-                        (Table::TextBody, Expr::val(sealed_text(&email.text)?)),
-                        (Table::HtmlBody, Expr::val(sealed_text(&email.html)?)),
+                        (
+                            Table::Subject,
+                            Expr::val(sealed_text(Purpose::of(Table::Subject), &email.subject)?),
+                        ),
+                        (
+                            Table::TextBody,
+                            Expr::val(sealed_text(Purpose::of(Table::TextBody), &email.text)?),
+                        ),
+                        (
+                            Table::HtmlBody,
+                            Expr::val(sealed_text(Purpose::of(Table::HtmlBody), &email.html)?),
+                        ),
                         (Table::Attempts, Expr::val(signed(email.attempts)?)),
                         (Table::NextAttemptAt, Expr::val(email.next_attempt_at)),
                         (Table::LastError, Expr::val(email.last_error.clone())),

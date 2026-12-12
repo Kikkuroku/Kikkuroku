@@ -1,4 +1,5 @@
 use std::num::NonZeroU32;
+use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
@@ -10,13 +11,17 @@ use kc_core::{default_keys, provision_tenant};
 use kc_crypto::generate_secret;
 use kc_media::MediaType;
 use kc_model::{
-    ClientInitialAccess, ClientInitialAccessId, InitialAccessToken, Limit, RealmId, Tenant,
-    TenantId, TenantLimits,
+    ClientInitialAccess, ClientInitialAccessId, InitialAccessToken, Limit, RealmContext, RealmId,
+    Tenant, TenantId, TenantLimits,
 };
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
+use kc_storage::Store;
 use serde_json::{Value, json};
 use tower::ServiceExt;
+
+#[cfg(feature = "postgres")]
+mod race;
 
 const TENANT: &str = "acme";
 const REALM_NAME: &str = "main";
@@ -55,38 +60,49 @@ async fn configured(config: ServerConfig) -> (Router, String) {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
+    provisioned(store, config).await
+}
+
+/// A server on `store`, whose realm gets an initial access token for one registration.
+async fn provisioned(store: Arc<dyn Store>, config: ServerConfig) -> (Router, String) {
+    let realm = realm_on(store.as_ref()).await;
+    let token = issued(store.as_ref(), realm).await;
+    (app(AppState::new(store, config)), token)
+}
+
+/// The tenant `acme` with its realm `main`, provisioned on `store`.
+async fn realm_on(store: &dyn Store) -> RealmContext {
     let now = Utc::now();
     let tenant = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
         .await
         .unwrap();
-    let (tenant, realm) = provision_tenant(
-        store.as_ref(),
-        tenant,
-        realm_id,
-        REALM_NAME.parse().unwrap(),
-        keys,
-    )
-    .await
-    .unwrap();
+    let (_, realm) = provision_tenant(store, tenant, realm_id, REALM_NAME.parse().unwrap(), keys)
+        .await
+        .unwrap();
+    realm.context()
+}
+
+/// A new initial access token of `realm` for one registration.
+async fn issued(store: &dyn Store, realm: RealmContext) -> String {
     let (secret, hash) = generate_secret().unwrap();
     let access = ClientInitialAccess::new(
         ClientInitialAccessId::generate(),
-        realm.context(),
+        realm,
         hash,
         NonZeroU32::MIN,
-        now,
+        Utc::now(),
         None,
     );
     let token = InitialAccessToken {
         id: access.id,
         secret,
     };
-    let tx = store.begin(tenant.context()).await.unwrap();
+    let tx = store.begin(realm.tenant()).await.unwrap();
     tx.client_initial_access().create(access).await.unwrap();
     tx.commit().await.unwrap();
-    (app(AppState::new(store, config)), token.to_string())
+    token.to_string()
 }
 
 struct Answer {

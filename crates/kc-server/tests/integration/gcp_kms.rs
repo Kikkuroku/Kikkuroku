@@ -241,6 +241,7 @@ fn config(endpoint: &Url, credentials: GcpCredentialsConfig) -> EncryptionConfig
             },
         },
         previous: Vec::new(),
+        accept_unsealed: false,
     }
 }
 

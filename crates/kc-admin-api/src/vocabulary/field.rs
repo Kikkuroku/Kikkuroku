@@ -145,6 +145,7 @@ pub const RELYING_PARTY_NAME: &str = "relyingPartyName";
 pub const ALGORITHMS: &str = "algorithms";
 pub const TIMEOUT: &str = "timeoutSeconds";
 pub const EXTRA_ORIGINS: &str = "extraOrigins";
+pub const ATTESTATION_ROOTS: &str = "attestationRoots";
 pub const ANONYMOUS: &str = "anonymous";
 pub const AUTHENTICATED: &str = "authenticated";
 pub const HOSTS: &str = "hosts";

@@ -195,6 +195,7 @@ fn config(id: &str, transit: TransitConfig) -> EncryptionConfig {
             },
         },
         previous: Vec::new(),
+        accept_unsealed: false,
     }
 }
 

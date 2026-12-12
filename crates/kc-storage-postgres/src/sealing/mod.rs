@@ -4,9 +4,11 @@
 
 mod data_keys;
 mod keyless;
+mod purpose;
 mod reseal;
 mod rotation;
 mod tenant;
+mod unsealed;
 
 use std::sync::{Arc, OnceLock};
 
@@ -18,7 +20,9 @@ use crate::error::{Failure, OpResult};
 pub(crate) use self::data_keys::Encryption;
 use self::keyless::OUTSIDE_OPERATIONS;
 pub(crate) use self::keyless::{NO_TENANT, Refusing, Unsealed};
+pub(crate) use self::purpose::Purpose;
 pub(crate) use self::reseal::{JsonColumn, SecretColumn, TextColumn};
+pub use self::unsealed::UnsealedSecrets;
 
 tokio::task_local! {
     /// The sealing of the storage operation running.
@@ -59,9 +63,24 @@ where
     }
 }
 
-/// `secret` as a text column keeps it: sealed for the storage operation running.
-pub(crate) fn sealed_text(secret: &Secret) -> OpResult<String> {
-    match sealed_serde(sqlx::Error::Encode, || serde_json::to_value(secret))? {
+/// [`sealed_serde`] for the secrets of the column `purpose` names: they are sealed for it and
+/// open only there.
+pub(crate) fn sealed_serde_for<T, E>(
+    purpose: Purpose,
+    failed: fn(Box<dyn std::error::Error + Send + Sync>) -> sqlx::Error,
+    serde: impl FnOnce() -> Result<T, E>,
+) -> OpResult<T>
+where
+    E: std::error::Error + Send + Sync + 'static,
+{
+    purpose.scope(|| sealed_serde(failed, serde))
+}
+
+/// `secret` as the text column of `purpose` keeps it: sealed for the storage operation running.
+pub(crate) fn sealed_text(purpose: Purpose, secret: &Secret) -> OpResult<String> {
+    match sealed_serde_for(purpose, sqlx::Error::Encode, || {
+        serde_json::to_value(secret)
+    })? {
         serde_json::Value::String(text) => Ok(text),
         _ => Err(Failure::Storage(StorageError::encryption(
             "a secret is stored as text",
@@ -69,9 +88,10 @@ pub(crate) fn sealed_text(secret: &Secret) -> OpResult<String> {
     }
 }
 
-/// The secret a text column keeps as `stored`, opened for the storage operation running.
-pub(crate) fn opened_text(stored: String) -> OpResult<Secret> {
-    sealed_serde(sqlx::Error::Decode, || {
+/// The secret the text column of `purpose` keeps as `stored`, opened for the storage operation
+/// running.
+pub(crate) fn opened_text(purpose: Purpose, stored: String) -> OpResult<Secret> {
+    sealed_serde_for(purpose, sqlx::Error::Decode, || {
         serde_json::from_value(serde_json::Value::String(stored))
     })
 }

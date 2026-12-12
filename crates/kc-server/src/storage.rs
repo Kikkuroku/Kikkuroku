@@ -93,7 +93,16 @@ pub async fn open_storage(
             isolated(&store, *privileged_role).await?;
             let store = store.with_observer(Arc::new(StorageMetrics));
             let store = if let Some(encryption) = encryption {
-                store.with_encryption(key_encryption::key_encryption_keys(encryption).await?)
+                if encryption.accept_unsealed {
+                    tracing::warn!(
+                        "storage.encryption.accept_unsealed is on: stored secrets that are not \
+                         sealed are read; turn it off once `kc-server rekey` sealed them"
+                    );
+                }
+                store.with_encryption(
+                    key_encryption::key_encryption_keys(encryption).await?,
+                    encryption.unsealed_secrets(),
+                )
             } else {
                 tracing::warn!(
                     "secrets are stored unencrypted: no storage.encryption key is configured"
