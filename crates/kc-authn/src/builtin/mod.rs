@@ -37,6 +37,7 @@ pub use self::access::{AllowAccess, DenyAccess};
 pub use self::attribute::{OrganizationAttribute, UserAttribute};
 pub use self::client_scope::ClientScopeRequested;
 pub use self::code_attempts::{MAX_WRONG_CODES, WRONG_CODE_WINDOW};
+pub(crate) use self::code_attempts::{out_of_codes, wrong_code};
 pub use self::conditional::UserConfigured;
 pub use self::cookie::CookieAuthenticator;
 pub use self::credential::CredentialPresence;

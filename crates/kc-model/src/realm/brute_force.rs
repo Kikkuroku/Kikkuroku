@@ -12,6 +12,8 @@ const DEFAULT_MAX_WAIT: Duration = minutes(15);
 const DEFAULT_QUICK_LOGIN_CHECK: Duration = seconds(1);
 const DEFAULT_MIN_QUICK_LOGIN_WAIT: Duration = minutes(1);
 const DEFAULT_FAILURE_RESET: Duration = hours(12);
+/// Second-factor failures a new policy tolerates before it locks the user for good.
+const DEFAULT_MAX_SECOND_FACTOR_FAILURES: NonZeroU32 = NonZeroU32::new(5).unwrap();
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -55,7 +57,7 @@ impl Default for BruteForcePolicy {
             quick_login_check: DEFAULT_QUICK_LOGIN_CHECK,
             min_quick_login_wait: DEFAULT_MIN_QUICK_LOGIN_WAIT,
             failure_reset: DEFAULT_FAILURE_RESET,
-            max_second_factor_failures: None,
+            max_second_factor_failures: Some(DEFAULT_MAX_SECOND_FACTOR_FAILURES),
         }
     }
 }
@@ -76,4 +78,17 @@ pub enum Backoff {
     Linear,
     #[default]
     Multiplicative,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_policies_limit_second_factor_failures() {
+        assert_eq!(
+            BruteForcePolicy::default().max_second_factor_failures,
+            NonZeroU32::new(5)
+        );
+    }
 }

@@ -8,7 +8,7 @@ use kc_model::StringMap;
 use super::call::{call, inputs};
 use super::state::{self, StateKey};
 use super::{ComponentError, ComponentPage, StepComponent, StepDecision, failed};
-use crate::builtin::{attempts, find_user, locked, record, succeeded};
+use crate::builtin::{attempts, find_user, locked, out_of_codes, record, succeeded, wrong_code};
 use crate::config::ConfigError;
 use crate::error::AuthResult;
 use crate::form::Form;
@@ -51,6 +51,7 @@ impl ComponentAuthenticator {
                 let Some(user) = ctx.user else {
                     return Ok(shown);
                 };
+                wrong_code(ctx.tx, ctx.realm, user.id, ctx.request.now).await?;
                 let failures = ctx.tx.login_failures().get(ctx.realm.context(), user.id);
                 let lockout = record(&ctx.outer(), user, failures.await?, Factor::Second).await?;
                 Ok(shown.recording(lockout))
@@ -82,13 +83,16 @@ impl Authenticator for ComponentAuthenticator {
         self.decided(ctx, decision, false).await
     }
 
-    /// A locked-out user's answers do not reach the component: without a page of its own to
-    /// show again, the step ends the login, as a failed authentication that does not tell the
-    /// lockout.
+    /// The answers of a user who is locked out, or who gave as many wrong answers to code
+    /// steps as the window allows, do not reach the component: without a page of its own to
+    /// show again, the step ends the login, as a failed authentication that does not tell
+    /// why.
     async fn action(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Outcome> {
         if let Some(user) = ctx.user {
             let failures = attempts(ctx.tx, ctx.realm, user.id).await?;
-            if locked(failures.as_ref(), ctx.request.now) {
+            if locked(failures.as_ref(), ctx.request.now)
+                || out_of_codes(ctx.tx, ctx.realm, user.id, ctx.request.now).await?
+            {
                 return Ok(Outcome::Failure(Failure::NotAuthenticated));
             }
         }

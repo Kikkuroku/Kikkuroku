@@ -121,23 +121,16 @@ pub fn record_failure(
     (record, verdict)
 }
 
-/// The failures left after a successful login with `factor`: a first factor clears the
-/// failures and lockouts, but not the second-factor failures; a second factor clears
-/// everything. `None` when nothing is left.
+/// The failures left after a successful check of `factor`. A second factor clears everything.
+/// A first factor clears a record of first-factor failures only: while second-factor failures
+/// are counted the whole record stays, with its count, lockouts and wait, since a right
+/// password proves nothing about whoever is guessing the second factor. `None` when nothing
+/// is left.
 pub fn after_success(previous: &LoginFailures, factor: Factor) -> Option<LoginFailures> {
-    let kept = match factor {
-        Factor::First => previous.second_factor_failures,
-        Factor::Second => 0,
-    };
-    (kept > 0).then_some(LoginFailures {
-        failures: 0,
-        temporary_lockouts: 0,
-        last_failure: None,
-        last_ip: None,
-        locked_until: None,
-        second_factor_failures: kept,
-        ..*previous
-    })
+    match factor {
+        Factor::First if previous.second_factor_failures > 0 => Some(previous.clone()),
+        Factor::First | Factor::Second => None,
+    }
 }
 
 /// Failures recorded before this no longer count at `now`: none do without protection, all do
@@ -248,13 +241,11 @@ mod tests {
             temporary_lockouts: u32::MAX,
             ..fresh()
         };
-        let (record, verdict) = record_failure(
-            worn,
-            &policy(Lockout::Temporary),
-            Factor::Second,
-            None,
-            t(0),
-        );
+        let uncounted = BruteForcePolicy {
+            max_second_factor_failures: None,
+            ..policy(Lockout::Temporary)
+        };
+        let (record, verdict) = record_failure(worn, &uncounted, Factor::Second, None, t(0));
         assert_eq!(
             (
                 record.failures,
@@ -304,11 +295,11 @@ mod tests {
             locked_until: Some(t(60)),
             ..fresh()
         };
-        let kept = after_success(&failed, Factor::First).expect("second-factor failures stay");
-        assert_eq!(kept.failures, 0);
-        assert_eq!(kept.temporary_lockouts, 0);
-        assert_eq!(kept.locked_until, None);
-        assert_eq!(kept.second_factor_failures, 2);
+        assert_eq!(
+            after_success(&failed, Factor::First),
+            Some(failed.clone()),
+            "a right password proves nothing about the guessed second factor"
+        );
         assert_eq!(after_success(&failed, Factor::Second), None);
         assert_eq!(
             after_success(
