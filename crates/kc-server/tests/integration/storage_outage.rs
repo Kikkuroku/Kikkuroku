@@ -103,6 +103,7 @@ async fn server(
                     },
                 },
                 previous: Vec::new(),
+                accept_unsealed: false,
             }),
             pool: PoolConfig {
                 acquire_timeout_secs: NonZeroU64::new(ACQUIRE_TIMEOUT_SECS).unwrap(),

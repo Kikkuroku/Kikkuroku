@@ -80,7 +80,7 @@ impl ActionKind for ResetCredentialsLink {
 }
 
 /// Proves that the user who owns `eml` wants the identity of the first broker login the link
-/// was sent from linked to their account. Opening the link also verifies the address.
+/// was sent from linked to their account, which must have verified the address before.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerifyAccountLink {
     pub eml: Email,
@@ -99,7 +99,12 @@ impl ActionKind for VerifyAccountLink {
     }
 
     async fn apply(&self, ctx: LinkContext<'_>) -> LoginResult<Applied> {
-        if !verify(ctx, &self.eml).await? {
+        let verified = ctx
+            .user
+            .email
+            .as_ref()
+            .is_some_and(|email| email.verified && email.address == self.eml);
+        if !verified {
             return Ok(stale());
         }
         Ok(Applied {
@@ -186,11 +191,14 @@ impl ActionKind for UpdateEmailLink {
 }
 
 /// Lets the user complete the required actions `rqac` an administrator chose, then links back
-/// to `reduri`.
+/// to `reduri`. The link no longer works once the user's address is another than `eml`, the
+/// one it was sent to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExecuteActionsLink {
     pub rqac: BTreeSet<Alias>,
     pub reduri: Url,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eml: Option<Email>,
 }
 
 #[async_trait]
@@ -201,7 +209,10 @@ impl ActionKind for ExecuteActionsLink {
         realm.tokens.action_tokens.admin_issued
     }
 
-    async fn apply(&self, _: LinkContext<'_>) -> LoginResult<Applied> {
+    async fn apply(&self, ctx: LinkContext<'_>) -> LoginResult<Applied> {
+        if ctx.user.email_address() != self.eml.as_ref() {
+            return Ok(stale());
+        }
         Ok(Applied {
             then: Continuation::RunActions {
                 actions: self.rqac.clone(),

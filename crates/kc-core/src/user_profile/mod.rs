@@ -4,6 +4,7 @@
 
 mod access;
 mod changes;
+mod claims;
 mod context;
 mod error;
 mod identities;
@@ -17,6 +18,7 @@ mod vocabulary;
 
 pub use self::access::Access;
 pub use self::changes::AttributeChanges;
+pub use self::claims::{Claimed, release_unverified};
 pub use self::context::{NewUser, ProfileContext, ProfileTarget};
 pub use self::error::{CustomViolation, FieldError, FieldErrorKind};
 pub use self::identities::{addressed, crossed_identities, named, taken_identities};

@@ -177,6 +177,7 @@ fn config(endpoint: &Url, credentials: AzureCredentialsConfig) -> EncryptionConf
             },
         },
         previous: Vec::new(),
+        accept_unsealed: false,
     }
 }
 

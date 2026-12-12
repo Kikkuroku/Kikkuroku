@@ -44,7 +44,9 @@ Operational notes:
 - Cache invalidation between instances uses `LISTEN/NOTIFY` on the store's database
   (`PgInvalidationBus`, see [m2-cache.md](m2-cache.md#several-instances)).
 - Secrets are sealed with per-tenant data keys when key encryption keys are configured
-  (`PgStore::with_encryption`, [m3-crypto.md](m3-crypto.md#secrets-at-rest-m22)).
+  (`PgStore::with_encryption`, [m3-crypto.md](m3-crypto.md#secrets-at-rest-m22)), each for
+  its tenant and column; with keys configured, unsealed stored secrets are refused unless
+  `UnsealedSecrets::Accepted`.
 - `PgStore::connect(url, &PoolSettings)`: pool size, acquire, idle and lifetime timeouts, and
   per session `statement_timeout`, `lock_timeout`, `idle_in_transaction_session_timeout`,
   server-side TCP keepalives and `application_name = kikkuroku`. A new connection that leads

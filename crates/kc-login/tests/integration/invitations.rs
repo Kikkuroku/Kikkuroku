@@ -65,7 +65,8 @@ impl Jar {
 
 impl Fixture {
     /// The realm with organizations, the client `spa`, the organization Acme, and the users
-    /// jane (`jane@example.com`) and joe (`joe@elsewhere.example`), both with [`PASSWORD`].
+    /// jane (`jane@example.com`, verified) and joe (`joe@elsewhere.example`, not verified), both
+    /// with [`PASSWORD`].
     async fn new() -> Self {
         let store = MemoryStore::new();
         let now = Utc::now();
@@ -113,10 +114,10 @@ impl Fixture {
             ))
             .await
             .unwrap();
-        for (username, email) in [("jane", JANE), ("joe", JOE)] {
+        for (username, email, verified) in [("jane", JANE, true), ("joe", JOE, false)] {
             let user = complete_profile(
                 User::new(UserId::generate(), ctx, username.parse().unwrap(), now)
-                    .with_email(Email::parse(email).unwrap(), false),
+                    .with_email(Email::parse(email).unwrap(), verified),
             );
             let user = tx.users().create(user).await.unwrap();
             tx.credentials()
@@ -293,6 +294,45 @@ impl Fixture {
             .is_some();
         tx.rollback().await.unwrap();
         found
+    }
+
+    /// Lets accounts of the realm be without an e-mail address.
+    async fn make_email_optional(&self) {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .get(self.realm.context())
+            .await
+            .unwrap()
+            .unwrap();
+        let attributes = realm
+            .user_profile
+            .attributes
+            .iter()
+            .cloned()
+            .map(|definition| {
+                if definition.name == attribute::EMAIL {
+                    kc_model::realm::AttributeDefinition {
+                        required: None,
+                        ..definition
+                    }
+                } else {
+                    definition
+                }
+            })
+            .collect();
+        let user_profile = kc_model::realm::UserProfileConfig {
+            attributes,
+            ..realm.user_profile.clone()
+        };
+        tx.realms()
+            .update(Realm {
+                user_profile,
+                ..realm
+            })
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
     }
 
     async fn allow_registration(&self) {
@@ -548,6 +588,51 @@ async fn switching_to_registration_keeps_the_invited_address() {
         .await;
     assert!(refuses_the_address(&refused), "got {:?}", refused.outcome);
     assert!(!f.has_user("squatter").await);
+}
+
+#[tokio::test]
+async fn an_account_holding_the_invited_address_unverified_is_not_the_invitee() {
+    let f = Fixture::new().await;
+    let claimant = f.user("joe").await;
+    let (invitation, link) = f.invite(JOE, TimeDelta::hours(12)).await;
+
+    let opened = f.open(&Jar::default(), &link).await;
+
+    assert_eq!(
+        opened.outcome,
+        Outcome::Error(Message::AuthenticationFailed),
+        "the profile requires an address, so the account keeps its claim and nobody goes on"
+    );
+    assert_eq!(f.user("joe").await, claimant);
+    assert!(!f.is_member("joe").await);
+    assert!(f.invitation_exists(&invitation).await);
+}
+
+#[tokio::test]
+async fn the_invitee_registers_although_an_account_claimed_the_address_unverified() {
+    let f = Fixture::new().await;
+    f.make_email_optional().await;
+    let claimant = f.user("joe").await;
+    let (_, link) = f.invite(JOE, TimeDelta::hours(12)).await;
+    let opened = f.open(&Jar::default(), &link).await;
+    let jar = Jar::default().absorb(&opened);
+    let registered = f.submit(&jar, &opened, &registration("joseph", JOE)).await;
+    assert!(asks_to_join(&registered), "got {:?}", registered.outcome);
+    let joined = f.submit(&jar, &registered, &ACCEPT).await;
+    assert!(lands(&joined), "got {:?}", joined.outcome);
+
+    assert!(f.is_member("joseph").await);
+    assert!(f.user("joseph").await.email.unwrap().verified);
+    let left = f.user("joe").await;
+    assert_eq!((left.id, left.email), (claimant.id, None));
+    assert!(!f.is_member("joe").await);
+    assert!(
+        f.events()
+            .await
+            .iter()
+            .any(|event| event.kind == EventKind::UpdateEmail && event.user_id == Some(claimant.id)),
+        "the lost address is recorded"
+    );
 }
 
 #[tokio::test]

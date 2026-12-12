@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
-use crate::rows::{ensure, id, json, optional_id, parsed, uuid, value};
+use crate::rows::{ensure, id, optional_id, parsed, secret_json, uuid, value};
 use crate::schema::{
     FederatedIdentities, IdentityProviderMappers, IdentityProviders, UserGroupMemberships,
     UserRoleMappings,
@@ -17,7 +17,7 @@ use crate::schema::{
 use crate::sealing::{JsonColumn, SecretColumn};
 use crate::sql::{
     Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, has_rows, insert,
-    json as to_json, scope_fields, scoped, select, update,
+    scope_fields, scoped, secret_json as secret_to_json, select, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 use crate::vocabulary::message;
@@ -67,7 +67,7 @@ impl From<&IdentityProvider> for ProviderSettings {
 }
 
 fn provider(row: &PgRow) -> OpResult<IdentityProvider> {
-    let settings: ProviderSettings = json(row, IdentityProviders::Settings)?;
+    let settings: ProviderSettings = secret_json(row, IdentityProviders::Settings)?;
     Ok(IdentityProvider {
         id: id(row, IdentityProviders::Id)?,
         tenant_id: id(row, IdentityProviders::TenantId)?,
@@ -95,7 +95,10 @@ fn provider_fields(provider: &IdentityProvider) -> OpResult<Fields<IdentityProvi
         ),
         (
             IdentityProviders::Settings,
-            Expr::val(to_json(&ProviderSettings::from(provider))?),
+            Expr::val(secret_to_json(
+                IdentityProviders::Settings,
+                &ProviderSettings::from(provider),
+            )?),
         ),
         (
             IdentityProviders::FirstBrokerLoginFlow,

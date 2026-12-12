@@ -110,6 +110,7 @@ fn registered(fixture: &Fixture, name: &str) -> Result<WebAuthnCredential, WebAu
             policy: &policy,
             relying_party: &rp,
             challenge: &challenge(&vector.registration.challenge),
+            now: chrono::Utc::now(),
         },
         &attestation(vector),
     )
@@ -152,6 +153,7 @@ fn supported_registrations_verify_and_their_assertions_too() {
                 policy: &policy,
                 relying_party: &rp,
                 challenge: &challenge(&vector.authentication.challenge),
+                now: chrono::Utc::now(),
             },
             &credential,
             &assertion(vector),
@@ -192,6 +194,7 @@ fn registrations_are_bound_to_challenge_origin_and_policy() {
                 policy,
                 relying_party: rp,
                 challenge,
+                now: chrono::Utc::now(),
             },
             &response,
         )
@@ -221,7 +224,11 @@ fn registrations_are_bound_to_challenge_origin_and_policy() {
         acceptable_aaguids: BTreeSet::from([aaguid]),
         ..policy.clone()
     };
-    assert!(verify(&listed, &rp, &expected).is_ok());
+    assert_eq!(
+        verify(&listed, &rp, &expected),
+        Err(WebAuthnErrorKind::AuthenticatorNotAllowed),
+        "no configured root vouches for the certificate of the statement"
+    );
     let unlisted = WebAuthnPolicy {
         acceptable_aaguids: BTreeSet::from([Uuid::from_u128(1)]),
         ..policy.clone()
@@ -240,6 +247,7 @@ fn registrations_are_bound_to_challenge_origin_and_policy() {
                 policy: &policy,
                 relying_party: &rp,
                 challenge: &expected,
+                now: chrono::Utc::now(),
             },
             &tampered,
         )
@@ -263,6 +271,7 @@ fn an_allow_list_needs_an_attestation() {
                 policy: &policy,
                 relying_party: &rp,
                 challenge: &challenge(&vector.registration.challenge),
+                now: chrono::Utc::now(),
             },
             &attestation(vector),
         )
@@ -286,6 +295,7 @@ fn assertions_are_bound_to_signature_challenge_and_credential() {
                     policy: &policy,
                     relying_party: &rp,
                     challenge,
+                    now: chrono::Utc::now(),
                 },
                 credential,
                 response,

@@ -44,6 +44,7 @@ pub use crate::invalidation::{Liveness, PgInvalidationBus};
 pub use crate::isolation::IsolationBypassed;
 pub use crate::migrations::SchemaMismatch;
 pub use crate::pool::PoolSettings;
+pub use crate::sealing::UnsealedSecrets;
 
 /// `set_config(name, value, true)`: a setting that ends with the transaction.
 pub(crate) fn set_local(name: &str, value: &str) -> SelectStatement {
@@ -76,11 +77,12 @@ impl PgStore {
     }
 
     /// The store, sealing the secrets of each tenant's rows with the tenant's data keys, which
-    /// `keys` wrap. Without, secrets are stored as they are, and sealed ones do not open.
+    /// `keys` wrap. Without, secrets are stored as they are, and sealed ones do not open. With,
+    /// a stored secret that is not sealed is read as `unsealed` says.
     #[must_use]
-    pub fn with_encryption(self, keys: KeyEncryptionKeys) -> Self {
+    pub fn with_encryption(self, keys: KeyEncryptionKeys, unsealed: UnsealedSecrets) -> Self {
         Self {
-            encryption: Some(Arc::new(Encryption::new(keys))),
+            encryption: Some(Arc::new(Encryption::new(keys, unsealed))),
             ..self
         }
     }

@@ -11,7 +11,7 @@ mod tenants;
 use std::sync::Arc;
 
 use kc_storage::{ErrorKind, KeyEncryptionKeys, StorageError, Store};
-use kc_storage_postgres::PgStore;
+use kc_storage_postgres::{PgStore, UnsealedSecrets};
 use sea_query::{Alias as Name, Query};
 
 use self::read_back::read_back;
@@ -33,7 +33,7 @@ pub(super) fn kind<T>(result: Result<T, StorageError>) -> Option<ErrorKind> {
 }
 
 pub(super) fn sealed_store(base: &TestStore, key: &Arc<TestKey>) -> PgStore {
-    PgStore::new(base.pool().clone()).with_encryption(keys(key))
+    PgStore::new(base.pool().clone()).with_encryption(keys(key), UnsealedSecrets::Refused)
 }
 
 #[tokio::test]
@@ -217,8 +217,8 @@ async fn changed_or_unkeyed_secrets_do_not_open() {
         Some(ErrorKind::Encryption),
         "a store without key encryption keys"
     );
-    let other =
-        PgStore::new(base.pool().clone()).with_encryption(keys(&TestKey::generate("other")));
+    let other = PgStore::new(base.pool().clone())
+        .with_encryption(keys(&TestKey::generate("other")), UnsealedSecrets::Refused);
     let tx = other.begin(seeded.realm.tenant()).await.unwrap();
     assert_eq!(
         kind(tx.realms().get(seeded.realm).await),
@@ -228,6 +228,7 @@ async fn changed_or_unkeyed_secrets_do_not_open() {
     let rotated = PgStore::new(base.pool().clone()).with_encryption(
         keys(&TestKey::generate("next"))
             .with_previous(Arc::clone(&key) as Arc<dyn kc_storage::KeyEncryptionKey>),
+        UnsealedSecrets::Refused,
     );
     let tx = rotated.begin(seeded.realm.tenant()).await.unwrap();
     assert!(
@@ -237,11 +238,18 @@ async fn changed_or_unkeyed_secrets_do_not_open() {
 }
 
 #[tokio::test]
-async fn secrets_stored_in_the_open_are_read_and_sealed_once_written() {
+async fn secrets_stored_in_the_open_are_refused_unless_accepted_and_then_sealed_once_written() {
     let base = fresh_store().await;
     let unkeyed = PgStore::new(base.pool().clone());
     let seeded = seed(&unkeyed, "acme").await;
-    let store = sealed_store(&base, &TestKey::generate("current"));
+    let key = TestKey::generate("current");
+    assert_eq!(
+        kind(read_back(&sealed_store(&base, &key), &seeded).await),
+        Some(ErrorKind::Encryption),
+        "a value that is not sealed is not taken for a secret"
+    );
+    let store =
+        PgStore::new(base.pool().clone()).with_encryption(keys(&key), UnsealedSecrets::Accepted);
     assert_eq!(read_back(&store, &seeded).await.unwrap(), SECRETS);
 
     let tx = store.begin(seeded.realm.tenant()).await.unwrap();

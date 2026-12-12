@@ -13,14 +13,14 @@ use uuid::Uuid;
 
 use crate::error::OpResult;
 use crate::rows::{
-    affected, converted, ensure, id, json, next_version, optional_id, signed, touched, unsigned,
-    uuid, value,
+    affected, converted, ensure, id, next_version, optional_id, secret_json, signed, touched,
+    unsigned, uuid, value,
 };
 use crate::schema::AuthenticationSessions as Table;
 use crate::sealing::{JsonColumn, SecretColumn};
 use crate::sql::{
-    Fields, Run, by_id, col, delete, insert, json as to_json, scope_fields, select, tenant_wide,
-    update,
+    Fields, Run, by_id, col, delete, insert, scope_fields, secret_json as secret_to_json, select,
+    tenant_wide, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 use crate::vocabulary::message;
@@ -59,7 +59,7 @@ struct State {
 }
 
 fn session(row: &PgRow) -> OpResult<AuthenticationSession> {
-    let state: State = json(row, Table::State)?;
+    let state: State = secret_json(row, Table::State)?;
     Ok(AuthenticationSession {
         id: id(row, Table::Id)?,
         tenant_id: id(row, Table::TenantId)?,
@@ -88,16 +88,19 @@ fn fields(session: &AuthenticationSession) -> OpResult<Fields<Table>> {
         (Table::UserId, Expr::val(session.user_id.map(uuid))),
         (
             Table::State,
-            Expr::val(to_json(&State {
-                request: session.request.clone(),
-                requested_level: session.requested_level,
-                progress: session.progress.clone(),
-                assurance: session.assurance.clone(),
-                required_actions: session.required_actions.clone(),
-                notes: session.notes.clone(),
-                secret_notes: session.secret_notes.clone(),
-                user_session_notes: session.user_session_notes.clone(),
-            })?),
+            Expr::val(secret_to_json(
+                Table::State,
+                &State {
+                    request: session.request.clone(),
+                    requested_level: session.requested_level,
+                    progress: session.progress.clone(),
+                    assurance: session.assurance.clone(),
+                    required_actions: session.required_actions.clone(),
+                    notes: session.notes.clone(),
+                    secret_notes: session.secret_notes.clone(),
+                    user_session_notes: session.user_session_notes.clone(),
+                },
+            )?),
         ),
         (Table::CreatedAt, Expr::val(session.created_at)),
         (Table::ExpiresAt, Expr::val(session.expires_at)),

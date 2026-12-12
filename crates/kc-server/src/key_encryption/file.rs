@@ -172,6 +172,7 @@ mod tests {
         let config = EncryptionConfig {
             key: key_file(&directory, "current", KEY_FILE).await,
             previous: vec![key_file(&directory, "before", OTHER_KEY_FILE).await],
+            accept_unsealed: false,
         };
         let keys = key_encryption_keys(&config).await.unwrap();
         assert_eq!(keys.current().id(), "current");
@@ -214,6 +215,7 @@ mod tests {
         let keyed = |key| EncryptionConfig {
             key,
             previous: Vec::new(),
+            accept_unsealed: false,
         };
         let short = key_file(&directory, "short", "AAECAwQFBgcICQoLDA0ODw==").await;
         assert!(refusal(key_encryption_keys(&keyed(short)).await).contains("short"));
@@ -225,6 +227,7 @@ mod tests {
         let current = key_file(&directory, "current", KEY_FILE).await;
         let repeated = EncryptionConfig {
             previous: vec![key("current", directory.join("other"))],
+            accept_unsealed: false,
             key: current,
         };
         assert!(refusal(key_encryption_keys(&repeated).await).contains("twice"));

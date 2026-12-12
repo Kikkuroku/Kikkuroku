@@ -9,10 +9,10 @@ use sqlx::postgres::PgRow;
 
 use super::Surveying;
 use crate::error::OpResult;
-use crate::rows::{json, value};
+use crate::rows::{secret_json, value};
 use crate::schema::{Cast, Derived, System, Table};
-use crate::sealing::{opened_text, sealed_text};
-use crate::sql::{Run, json as to_json, update};
+use crate::sealing::{Purpose, opened_text, sealed_text};
+use crate::sql::{Run, secret_json as secret_to_json, update};
 
 /// A column whose values hold secrets.
 #[async_trait]
@@ -66,10 +66,10 @@ impl<C: Table, T: Serialize + DeserializeOwned + 'static> SecretColumn for JsonC
     }
 
     fn resealed(&self, row: &PgRow, survey: &Surveying) -> OpResult<Option<Expr>> {
-        let stored: T = json(row, self.column)?;
+        let stored: T = secret_json(row, self.column)?;
         survey
             .found_stale()
-            .then(|| to_json(&stored).map(Expr::val))
+            .then(|| secret_to_json(self.column, &stored).map(Expr::val))
             .transpose()
     }
 
@@ -96,10 +96,10 @@ impl<C: Table> SecretColumn for TextColumn<C> {
         let Some(stored) = value::<Option<String>>(row, self.0)? else {
             return Ok(None);
         };
-        let secret = opened_text(stored)?;
+        let secret = opened_text(Purpose::of(self.0), stored)?;
         survey
             .found_stale()
-            .then(|| sealed_text(&secret).map(Expr::val))
+            .then(|| sealed_text(Purpose::of(self.0), &secret).map(Expr::val))
             .transpose()
     }
 

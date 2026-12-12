@@ -94,6 +94,7 @@ fn config(endpoint: &Url, key: &str, credentials: AwsCredentialsConfig) -> Encry
             },
         },
         previous: Vec::new(),
+        accept_unsealed: false,
     }
 }
 

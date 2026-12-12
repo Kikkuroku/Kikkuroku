@@ -8,12 +8,12 @@ use sqlx::postgres::PgRow;
 
 use super::tree::closes_cycle;
 use crate::error::OpResult;
-use crate::rows::{ensure, id, json, optional_id, touched, uuid, value};
+use crate::rows::{ensure, id, optional_id, secret_json, touched, uuid, value};
 use crate::schema::Components;
 use crate::sealing::{JsonColumn, SecretColumn};
 use crate::sql::{
-    Fields, Run, by_id, byte_order, col, equals_optional, insert, json as to_json, scope_fields,
-    scoped, select, update,
+    Fields, Run, by_id, byte_order, col, equals_optional, insert, scope_fields, scoped,
+    secret_json as secret_to_json, select, update,
 };
 use crate::tx::PgTenantTransaction;
 use crate::vocabulary::message;
@@ -44,7 +44,7 @@ fn component(row: &PgRow) -> OpResult<Component> {
         realm_id: id(row, Components::RealmId)?,
         parent_id: optional_id(row, Components::ParentId)?,
         name: value(row, Components::Name)?,
-        config: json(row, Components::Config)?,
+        config: secret_json(row, Components::Config)?,
     })
 }
 
@@ -60,7 +60,10 @@ fn fields(component: &Component) -> OpResult<Fields<Components>> {
             Expr::val(component.provider_type()),
         ),
         (Components::Provider, Expr::val(component.provider())),
-        (Components::Config, Expr::val(to_json(&component.config)?)),
+        (
+            Components::Config,
+            Expr::val(secret_to_json(Components::Config, &component.config)?),
+        ),
     ])
 }
 
