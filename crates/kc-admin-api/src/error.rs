@@ -7,6 +7,7 @@ use axum::http::header::{CONTENT_TYPE, RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
+use chrono::TimeDelta;
 use kc_core::PasswordChangeError;
 use kc_core::security_log::Refusal;
 use kc_crypto::{CryptoError, CryptoErrorKind};
@@ -45,6 +46,8 @@ mod retry_after {
     pub(super) const CONFLICT: &str = "1";
     /// While the storage or the malware scanner cannot be reached.
     pub(super) const OUTAGE: &str = "5";
+    /// The shortest wait a limit asks for.
+    pub(super) const LEAST: u64 = 1;
 }
 
 /// Marks the answer to a request whose transaction lost to a concurrent one, so that a request
@@ -96,6 +99,8 @@ pub enum AdminErrorKind {
     Conflict,
     /// The resource changed since the version a change was made against (412).
     PreconditionFailed,
+    /// More of something than a period allows; `Retry-After` says when to come back (429).
+    TooManyRequests,
     UnsupportedMediaType,
     /// A system the operation relies on refused it, e.g. the realm's mail server (502).
     BadGateway,
@@ -113,6 +118,7 @@ impl AdminErrorKind {
             Self::NotFound => "not_found",
             Self::Conflict => "conflict",
             Self::PreconditionFailed => "precondition_failed",
+            Self::TooManyRequests => "too_many_requests",
             Self::UnsupportedMediaType => "unsupported_media_type",
             Self::BadGateway => "bad_gateway",
             Self::Unavailable => "unavailable",
@@ -128,6 +134,7 @@ impl AdminErrorKind {
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::Conflict => StatusCode::CONFLICT,
             Self::PreconditionFailed => StatusCode::PRECONDITION_FAILED,
+            Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::BadGateway => StatusCode::BAD_GATEWAY,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
@@ -150,6 +157,8 @@ struct Repr {
     challenge: Option<Cow<'static, str>>,
     /// The transaction lost to a concurrent one; retrying may succeed.
     concurrent: bool,
+    /// Seconds until a limit lets the request through again.
+    wait: Option<u64>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -176,6 +185,20 @@ impl AdminError {
             errors: Vec::new(),
             challenge: None,
             concurrent: false,
+            wait: None,
+        }))
+    }
+
+    /// A limit refuses the request the way `violation` says, for `wait` from now on.
+    pub(crate) fn too_many_requests(violation: &impl Violation, wait: TimeDelta) -> Self {
+        let limited =
+            Self::new(AdminErrorKind::TooManyRequests, violation.text()).with_code(violation.key());
+        let seconds = u64::try_from(wait.num_seconds())
+            .unwrap_or_default()
+            .max(retry_after::LEAST);
+        Self(Box::new(Repr {
+            wait: Some(seconds),
+            ..*limited.0
         }))
     }
 
@@ -410,12 +433,15 @@ impl IntoResponse for AdminError {
             .as_deref()
             .and_then(|challenge| HeaderValue::from_str(challenge).ok())
             .map(|challenge| (WWW_AUTHENTICATE, challenge));
-        let retry_after = match self.0.kind {
-            AdminErrorKind::Unavailable => Some(retry_after::OUTAGE),
-            _ if self.0.concurrent => Some(retry_after::CONFLICT),
+        let retry_after = match (self.0.kind, self.0.wait) {
+            (_, Some(seconds)) => Some(HeaderValue::from(seconds)),
+            (AdminErrorKind::Unavailable, None) => {
+                Some(HeaderValue::from_static(retry_after::OUTAGE))
+            }
+            _ if self.0.concurrent => Some(HeaderValue::from_static(retry_after::CONFLICT)),
             _ => None,
         }
-        .map(|seconds| (RETRY_AFTER, HeaderValue::from_static(seconds)));
+        .map(|seconds| (RETRY_AFTER, seconds));
         let concurrent = self
             .0
             .concurrent

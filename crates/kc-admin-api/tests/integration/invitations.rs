@@ -3,6 +3,7 @@ use std::sync::Arc;
 use crate::common::{Harness, REALM, TENANT, admin_path};
 use async_trait::async_trait;
 use axum::http::StatusCode;
+use axum::http::header::RETRY_AFTER;
 use chrono::{TimeDelta, Utc};
 use kc_admin_api::AdminError;
 use kc_admin_api::invitation::{InvitationDelivery, InvitationNotice};
@@ -218,6 +219,55 @@ async fn an_invitation_is_resent_once_per_cooldown() {
         "a resend starts the cooldown anew"
     );
 }
+
+#[tokio::test]
+async fn an_address_gets_at_most_the_limit_of_invitation_mails_per_period() {
+    let i = Invitations::new().await;
+    let made = i.invite(&i.admin, bob()).await;
+    let id = made.body["id"].as_str().unwrap().to_owned();
+    for sent in 2..=MAILS_PER_PERIOD {
+        i.sent(&id, TimeDelta::minutes(1)).await;
+        let resent = i.resend(&id).await;
+        assert_eq!(resent.status, StatusCode::OK, "{sent}: {}", resent.body);
+    }
+    assert_eq!(i.delivery.delivered().await.len(), MAILS_PER_PERIOD);
+
+    i.sent(&id, TimeDelta::minutes(1)).await;
+    let refused = i.resend(&id).await;
+    assert_eq!(
+        refused.status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "{}",
+        refused.body
+    );
+    let wait: i64 = refused.headers[RETRY_AFTER]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(
+        (1..=TimeDelta::hours(1).num_seconds()).contains(&wait),
+        "{wait}"
+    );
+
+    let revoked = i.harness.delete(&i.path(&format!("/{id}")), &i.admin).await;
+    assert_eq!(revoked.status, StatusCode::NO_CONTENT, "{}", revoked.body);
+    let again = i.invite(&i.admin, bob()).await;
+    assert_eq!(
+        again.status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "{}",
+        again.body
+    );
+    assert_eq!(i.delivery.delivered().await.len(), MAILS_PER_PERIOD);
+
+    let other = json!({"email": "carol@example.com", "clientId": "app"});
+    let invited = i.invite(&i.admin, other).await;
+    assert_eq!(invited.status, StatusCode::CREATED, "{}", invited.body);
+}
+
+/// The default limit of mails to one address per hour.
+const MAILS_PER_PERIOD: usize = 5;
 
 #[tokio::test]
 async fn invitations_need_a_client_and_one_of_its_redirect_uris() {

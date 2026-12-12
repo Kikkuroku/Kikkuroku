@@ -141,6 +141,10 @@ registered redirect URIs are trusted.
   An invitation is sent again at most once per 30 seconds (`RESEND_COOLDOWN`, the cooldown of
   the login pages' e-mailed links), counted from when it was made or last resent; sooner is
   refused (409, `error-resent-too-soon`). Keycloak resends as often as it is asked.
+  One address gets at most 5 invitation e-mails per hour from a realm, first sends and resends
+  of all its organizations together (`RecipientLimit`, by default 5 per hour, counted in the
+  single-use store all instances share); beyond that inviting and resending answer 429
+  `error-too-many-invitations` with `Retry-After`.
   Revoking deletes the invitation, which makes its links useless. The purge job deletes expired
   invitations: an expired one is listed until the next run, and inviting the address again
   after it makes a new invitation.

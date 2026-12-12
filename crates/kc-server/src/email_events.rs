@@ -5,7 +5,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use chrono::TimeDelta;
 use kc_authn::vocabulary::event_detail;
-use kc_core::EventListener;
+use kc_core::recipient_limit::mail as counted;
+use kc_core::{EventListener, RecipientLimit};
 use kc_email::{EmailRenderer, EventNotice, Notice};
 use kc_model::duration::minutes;
 use kc_model::{
@@ -39,11 +40,21 @@ const TIME_FORMAT: &str = "%Y-%m-%d %H:%M UTC";
 pub(crate) struct EmailEventListener {
     emails: Arc<dyn EmailRenderer>,
     outbox: OutboxWaker,
+    /// How many notices one address gets from a realm in a period.
+    limit: RecipientLimit,
 }
 
 impl EmailEventListener {
-    pub(crate) fn new(emails: Arc<dyn EmailRenderer>, outbox: OutboxWaker) -> Self {
-        Self { emails, outbox }
+    pub(crate) fn new(
+        emails: Arc<dyn EmailRenderer>,
+        outbox: OutboxWaker,
+        limit: RecipientLimit,
+    ) -> Self {
+        Self {
+            emails,
+            outbox,
+            limit,
+        }
     }
 }
 
@@ -64,7 +75,9 @@ impl EventListener for EmailEventListener {
         let Some(to) = verified_address(&user) else {
             return Ok(());
         };
-        if !due(tx, realm, &notice, user.id, event).await? {
+        if !due(tx, realm, &notice, user.id, event).await?
+            || !within_limit(tx, realm, self.limit, &to, event).await?
+        {
             return Ok(());
         }
         let letter = EventLetter {
@@ -120,6 +133,29 @@ async fn due(
             event.time,
         )
         .await
+}
+
+/// Counts one more notice to `to`; `false`, with a log line, once the address got as many as
+/// the period allows, on any instance: the notice is dropped.
+async fn within_limit(
+    tx: &dyn TenantTransaction,
+    realm: &Realm,
+    limit: RecipientLimit,
+    to: &Email,
+    event: &LoginEvent,
+) -> StorageResult<bool> {
+    let admitted = limit
+        .admit(tx, realm.context(), counted::EVENT_NOTICE, to, event.time)
+        .await?
+        .is_ok();
+    if !admitted {
+        tracing::info!(
+            realm = %realm.name,
+            event = ?event.kind,
+            "account event notice dropped: the address got as many as a period allows"
+        );
+    }
+    Ok(admitted)
 }
 
 /// What the user is told of `event`, if it is one the listener mails: failed logins and
@@ -180,5 +216,54 @@ impl Letter for EventLetter {
             at: &self.at,
             from: self.from.as_deref(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use kc_core::{default_keys, provision_tenant};
+    use kc_model::duration::hours;
+    use kc_model::{EventId, RealmId, Tenant, TenantId};
+    use kc_storage::Store;
+    use kc_storage_memory::MemoryStore;
+
+    use super::*;
+
+    const JANE: &str = "jane@corp.example";
+    const LIMIT: RecipientLimit = RecipientLimit {
+        max: 2,
+        per: hours(1),
+    };
+
+    #[tokio::test]
+    async fn notices_beyond_the_limit_of_an_address_are_dropped() {
+        let store = MemoryStore::new();
+        let now = Utc::now();
+        let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
+        let realm_id = RealmId::generate();
+        let keys = default_keys(tenant.context().realm(realm_id), now)
+            .await
+            .unwrap();
+        let (tenant, realm) =
+            provision_tenant(&store, tenant, realm_id, "main".parse().unwrap(), keys)
+                .await
+                .unwrap();
+        let tx = store.begin(tenant.context()).await.unwrap();
+        let to: Email = JANE.parse().unwrap();
+        let event = LoginEvent::new(
+            EventId::generate(),
+            realm.context(),
+            EventKind::UpdatePassword,
+            now,
+        );
+        let sent = async || {
+            within_limit(tx.as_ref(), &realm, LIMIT, &to, &event)
+                .await
+                .unwrap()
+        };
+        assert!(sent().await);
+        assert!(sent().await);
+        assert!(!sent().await);
     }
 }
