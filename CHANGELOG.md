@@ -236,6 +236,8 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - A periodic job's round stops once its lease is lost, so a job no longer runs on two instances after a failed renewal (#799).
 - One address gets at most 5 invitation e-mails and 5 account-event notices per hour from a realm, counted across instances; further invitations answer 429 with `Retry-After`, further notices are dropped (#777).
 - One-time codes (OTP and recovery codes) are limited to 5 wrong guesses per user in 15 minutes on all instances, also when the realm's brute-force protection is off (#725).
+- Invitations and e-mailed links match only accounts that verified the address; execute-actions links are bound to the address they were sent to and stop working when it changes, as do such links issued before this release (#776).
+- An account holding an unverified address is no longer linked or joined by someone proving ownership of that address; where the user profile lets the address be empty, the unverified claim is taken off that account (#731).
 
 ## 0.1.0 - 2026-11-16
 
