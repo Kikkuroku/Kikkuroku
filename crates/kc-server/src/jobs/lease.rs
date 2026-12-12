@@ -6,10 +6,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use chrono::TimeDelta;
-use futures::{StreamExt, future};
+use futures::future::{self, Either};
+use futures::{StreamExt, TryStreamExt};
 use kc_model::{InstanceId, JobLease, JobName, Timestamp};
 use kc_storage::{ErrorKind, StorageResult, Store, SystemTransaction};
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 use tokio_stream::wrappers::IntervalStream;
 use tokio_util::sync::CancellationToken;
 
@@ -118,6 +120,42 @@ impl Leased {
             .0
     }
 
+    /// Runs `work` for as long as this instance holds the lease, which it renews every `every`.
+    /// `None` when the lease was lost first: `work` is dropped where it waits, so what it has
+    /// not committed rolls back and none of its later steps run.
+    async fn while_held<T>(&self, every: Duration, work: impl Future<Output = T>) -> Option<T> {
+        match future::select(pin!(work), pin!(self.lost(every))).await {
+            Either::Left((outcome, _)) => Some(outcome),
+            Either::Right(((), _)) => None,
+        }
+    }
+
+    /// Renews the lease every `every` and ends once it is lost: another instance holds it, or
+    /// no renewal succeeded for as long as a lease lasts, so another instance may hold it.
+    async fn lost(&self, every: Duration) {
+        let lasts = self.hold.to_std().unwrap_or(Duration::MAX);
+        IntervalStream::new(tokio::time::interval(every))
+            .skip(1)
+            .map(Ok::<_, ()>)
+            .try_fold(Instant::now(), |renewed, _| async move {
+                let asked = Instant::now();
+                match self.hold_at_storage_time().await {
+                    Ok(true) => Ok(asked),
+                    Ok(false) => Err(()),
+                    Err(err) => {
+                        tracing::warn!(job = %self.job, error = %err, "cannot renew the job's lease");
+                        if asked.duration_since(renewed) < lasts {
+                            Ok(renewed)
+                        } else {
+                            Err(())
+                        }
+                    }
+                }
+            })
+            .await
+            .ok();
+    }
+
     fn note(&self, held: bool) {
         if self.holding.swap(held, Ordering::Relaxed) != held {
             if held {
@@ -130,7 +168,8 @@ impl Leased {
 
     /// Runs `round` every `every` while this instance holds the lease, renewing it every
     /// `every` while a round runs, until `shutdown` is cancelled; then releases the lease once
-    /// the round in progress ended.
+    /// the round in progress ended. A round whose lease is lost stops where it waits: another
+    /// instance may run the job by then.
     pub fn spawn<F, Fut>(
         self,
         every: Duration,
@@ -150,7 +189,11 @@ impl Leased {
                     let round = round();
                     async move {
                         match lease.hold_at_storage_time().await {
-                            Ok(true) => lease.renewing(every, round).await,
+                            Ok(true) => {
+                                if lease.while_held(every, round).await.is_none() {
+                                    tracing::warn!(job = %lease.job, instance = %lease.holder, "stopped the job's round: its lease was lost");
+                                }
+                            }
                             Ok(false) => {}
                             Err(err) => {
                                 tracing::warn!(job = %lease.job, error = %err, "cannot take the job's lease");
@@ -254,6 +297,52 @@ mod tests {
             "the lease is renewed while the round runs"
         );
         job.abort();
+    }
+
+    /// Tells when the round holding it ended, however it ended.
+    struct Ended(Option<oneshot::Sender<()>>);
+
+    impl Drop for Ended {
+        fn drop(&mut self) {
+            if let Some(ended) = self.0.take() {
+                ended.send(()).ok();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_round_stops_once_another_instance_holds_its_lease() {
+        const EVERY: Duration = Duration::from_millis(20);
+        let store = MemoryStore::new();
+        let job = JobName::parse("purge").unwrap();
+        let holder = InstanceId::generate();
+        let first = Leased::new(Arc::new(store.clone()), job.clone(), holder, HOLD);
+        let second = leased(&store);
+        let (started, round_started) = oneshot::channel();
+        let (ended, round_ended) = oneshot::channel();
+        let signals = Arc::new(tokio::sync::Mutex::new(Some((started, Ended(Some(ended))))));
+        let running = first.spawn(EVERY, CancellationToken::new(), move || {
+            let signals = Arc::clone(&signals);
+            async move {
+                if let Some((started, ended)) = signals.lock().await.take() {
+                    started.send(()).unwrap();
+                    std::future::pending::<()>().await;
+                    drop(ended);
+                }
+            }
+        });
+        round_started.await.unwrap();
+
+        let sys = store.begin_system().await.unwrap();
+        assert!(sys.job_leases().release(&job, holder).await.unwrap());
+        sys.commit().await.unwrap();
+        assert!(second.hold(Utc::now()).await.unwrap(), "taken over");
+
+        tokio::time::timeout(EVERY * 25, round_ended)
+            .await
+            .expect("the round stops when its lease cannot be renewed")
+            .unwrap();
+        running.abort();
     }
 
     #[tokio::test]

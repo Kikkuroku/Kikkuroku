@@ -233,6 +233,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - An `id_token_hint` alone no longer ends a session: logout skips the confirmation page only when the browser holds the cookie of the session a non-expired hint names (#769).
 - Keycloak-compatible listings answer at most 1000 rows (100 without `max`) and no longer hold a whole collection in memory; clients that sent `max=-1` or no `max` must page with `first` (#796).
 - The organization identity-first step no longer reveals whether an account exists, its organization, or that it signs in only through an identity provider: routing depends only on the organization named in the request and the domain of the address typed. The step settings `route_local_users` and `home_provider_attribute` are removed (#779).
+- A periodic job's round stops once its lease is lost, so a job no longer runs on two instances after a failed renewal (#799).
 - One address gets at most 5 invitation e-mails and 5 account-event notices per hour from a realm, counted across instances; further invitations answer 429 with `Retry-After`, further notices are dropped (#777).
 - One-time codes (OTP and recovery codes) are limited to 5 wrong guesses per user in 15 minutes on all instances, also when the realm's brute-force protection is off (#725).
 
