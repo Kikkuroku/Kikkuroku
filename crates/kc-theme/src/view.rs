@@ -18,10 +18,13 @@ pub enum View<'a> {
         message: Message,
         link: Option<&'a Url>,
     },
-    /// Asks whether to open an action link in this browser; the answer posts `key` to `action`.
+    /// Asks whether to open an action link in this browser, naming the account (`username`)
+    /// and the e-mail address it acts on; the answer posts `key` to `action`.
     ConfirmLink {
         action: &'a str,
         key: &'a str,
+        username: &'a str,
+        address: Option<&'a str>,
     },
     /// Posts the authorization response to the client (`response_mode=form_post`).
     FormPost {

@@ -3,6 +3,7 @@ use std::fmt;
 
 use async_trait::async_trait;
 use kc_crypto::{KeyRing, UnverifiedJws};
+use kc_model::Email;
 use kc_oidc::{TokenClaims, verify};
 
 use super::invitation::InvitationToken;
@@ -22,6 +23,9 @@ pub trait VerifiedLink: Send + Sync {
     /// Whether the link only works while the login it was sent from goes on.
     fn needs_login(&self) -> bool;
 
+    /// The e-mail address the link acts on.
+    fn address(&self) -> Option<&Email>;
+
     async fn apply(&self, ctx: LinkContext<'_>) -> LoginResult<Applied>;
 }
 
@@ -33,6 +37,10 @@ impl<K: ActionKind> VerifiedLink for ActionToken<K> {
 
     fn needs_login(&self) -> bool {
         self.kind.needs_login()
+    }
+
+    fn address(&self) -> Option<&Email> {
+        self.kind.address()
     }
 
     async fn apply(&self, ctx: LinkContext<'_>) -> LoginResult<Applied> {

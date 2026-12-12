@@ -6,7 +6,7 @@ use axum::http::header::{
 use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use kc_login::{Login, Outcome};
-use kc_model::{IdentityProvider, Realm};
+use kc_model::{Email, IdentityProvider, Realm};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_theme::View;
 use url::Url;
@@ -81,13 +81,19 @@ pub(super) fn render(
                 link: link.as_ref(),
             },
         ),
-        Outcome::Confirm { key } => {
+        Outcome::Confirm {
+            key,
+            username,
+            address,
+        } => {
             let action = site.action_token_endpoint();
             page(
                 StatusCode::OK,
                 View::ConfirmLink {
                     action: &action,
                     key,
+                    username: username.as_str(),
+                    address: address.as_ref().map(Email::as_str),
                 },
             )
         }

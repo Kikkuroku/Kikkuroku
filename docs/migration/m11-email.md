@@ -101,7 +101,9 @@ Opening a link (`LoginService::open_link`):
 2. When the login the token names (`asid`) runs in this browser (its binding cookie matches),
    the link is applied at once. Otherwise the browser first gets a confirmation page whose form
    posts the key back: programs that follow links in e-mails (mail scanners) cannot use a link
-   up. Keycloak asks only for verification links opened in another browser.
+   up. The page names the account (its username) and the e-mail address the link acts on, so
+   someone who was mailed a link for an account that is not theirs sees it before confirming.
+   Keycloak asks only for verification links opened in another browser.
 3. The token is used up, then applied: verification marks the address verified (only while it
    is still the user's) and drops a pending `verify-email`; reset marks the address verified
    and notes the user on the login; execute-actions starts a session that only runs the chosen

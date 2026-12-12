@@ -2,7 +2,9 @@
 {% block content %}
 <h2>{{ msg.confirmLinkTitle }}</h2>
 <p>{{ msg.confirmLinkMessage }}</p>
-<form method="post" action="{{ action }}">
+{% if page.address %}<p>{{ msg.confirmLinkAccountAddress | fill([page.username, page.address]) }}</p>
+{% else %}<p>{{ msg.confirmLinkAccount | fill([page.username]) }}</p>
+{% endif %}<form method="post" action="{{ action }}">
 <input type="hidden" name="key" value="{{ page.key }}">
 <button type="submit">{{ msg.doContinue }}</button>
 </form>

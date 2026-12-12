@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use kc_authn::Message;
 use kc_core::user_profile::ValidatorRegistry;
 use kc_federation::Federations;
-use kc_model::{Alias, EventKind, Realm, StringMap, Timestamp, User};
+use kc_model::{Alias, Email, EventKind, Realm, StringMap, Timestamp, User};
 use kc_storage::TenantTransaction;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -27,6 +27,11 @@ pub trait ActionKind: Serialize + DeserializeOwned + Send + Sync + 'static {
     /// Whether the link only works while the login it was sent from goes on.
     fn needs_login(&self) -> bool {
         false
+    }
+
+    /// The e-mail address the link acts on, for the page that asks before opening it.
+    fn address(&self) -> Option<&Email> {
+        None
     }
 
     /// Applies the link for the user the token names; runs once the token was used up.

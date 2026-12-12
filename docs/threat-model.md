@@ -560,8 +560,9 @@ The analysis behind this entry found and fixed the following.
   to verified addresses only would end password recovery for every self-registered user of a
   realm that does not require verified e-mails.
 - **Linking by e-mailed link:** the e-mail names the provider, not the identity at it, and
-  opening it in another browser moves the login there after a generic confirmation; a user
-  tricked into confirming links the attacker's identity to their own account.
+  opening it in another browser moves the login there after a confirmation that names the
+  account and its address but not the identity to be linked; a user tricked into confirming
+  links the attacker's identity to their own account.
 - **`kc_action=idp-link`** sends the user to the provider without asking first.
 - **Enumeration:** the confirm-link page names the colliding e-mail or username, which some
   providers let users choose; each such login can send the account's owner an e-mail.
