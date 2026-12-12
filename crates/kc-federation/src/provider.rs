@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use async_trait::async_trait;
 use kc_model::{
     AdminRoleMapping, Attributes, ClientIdentifier, Component, Email, FederationEditMode,
-    FederationSync, GroupId, LdapFederation, NewUsers, RoleId, Timestamp, User, Username,
+    FederationSync, GroupId, LdapFederation, NewUsers, RoleId, StatusChecks, Timestamp, User,
+    Username,
 };
 
 use crate::error::{FederationError, FederationErrorKind, FederationResult};
@@ -179,6 +180,7 @@ pub struct ProviderSettings {
     pub admin_roles: AdminRoleMapping,
     pub sync: FederationSync,
     pub new_users: NewUsers,
+    pub status: StatusChecks,
 }
 
 impl From<&LdapFederation> for ProviderSettings {
@@ -191,6 +193,7 @@ impl From<&LdapFederation> for ProviderSettings {
             admin_roles: federation.admin_roles,
             sync: federation.sync,
             new_users: federation.new_users,
+            status: federation.status,
         }
     }
 }

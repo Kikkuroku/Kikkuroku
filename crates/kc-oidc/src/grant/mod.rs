@@ -1,3 +1,4 @@
+mod accounts;
 mod authorization_code;
 pub mod ciba;
 mod client_credentials;
@@ -20,6 +21,7 @@ use kc_model::{Client, GrantType, Realm};
 use kc_storage::TenantTransaction;
 use serde::Serialize;
 
+pub use self::accounts::{AccountStatus, UNCHECKED, Unchecked};
 pub use self::authorization_code::{AuthorizationCode, AuthorizationCodeGrant};
 pub use self::ciba::CibaGrant;
 pub use self::client_credentials::ClientCredentialsGrant;
@@ -57,6 +59,8 @@ pub struct GrantContext<'a> {
     pub dpop: Option<&'a DpopKey>,
     /// The thumbprint of the request's TLS client certificate.
     pub certificate: Option<&'a CertificateThumbprint>,
+    /// Asked whether a user's account still stands before they get tokens.
+    pub accounts: &'a dyn AccountStatus,
 }
 
 impl GrantContext<'_> {

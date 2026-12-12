@@ -9,6 +9,8 @@
     reason = "tests fail by panicking"
 )]
 
+mod recheck;
+
 use std::collections::BTreeSet;
 use std::sync::Arc;
 

@@ -369,6 +369,7 @@ impl Fixture {
                     registry: &registry,
                     dpop: None,
                     certificate: None,
+                    accounts: &kc_oidc::grant::UNCHECKED,
                 },
                 &params,
             )

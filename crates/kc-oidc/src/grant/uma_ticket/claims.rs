@@ -43,6 +43,7 @@ async fn mapped_by(
         registry: ctx.registry,
         dpop: ctx.dpop,
         certificate: ctx.certificate,
+        accounts: ctx.accounts,
     };
     let scopes = GrantedScopes::grant(
         server,

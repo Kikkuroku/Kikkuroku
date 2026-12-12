@@ -3,7 +3,7 @@ use kc_authn::Message;
 use kc_crypto::random_token;
 use kc_model::{Client, Mapping, ProtocolMapper, SamlAuthnRequest, StringMap, TokenTarget, User};
 use kc_oidc::authorize::{AuthorizationResponse, SignedIn};
-use kc_oidc::grant::{GrantContext, load_subject, mappers};
+use kc_oidc::grant::{GrantContext, UNCHECKED, load_subject, mappers};
 use kc_oidc::organization::OrganizationSelection;
 use kc_oidc::{MapperRegistry, Reason};
 use kc_saml::vocabulary::{ID_PREFIX, UNSPECIFIED_CONTEXT};
@@ -57,6 +57,7 @@ pub(crate) async fn answer(
         registry: &registry,
         dpop: None,
         certificate: None,
+        accounts: &UNCHECKED,
     };
     let applying: Vec<&ProtocolMapper> = mappers(client, &signed.scopes)
         .into_iter()

@@ -166,6 +166,7 @@ impl Protocol {
                 .client_certificate
                 .as_ref()
                 .map(|chain| chain.leaf().thumbprint()),
+            accounts: state,
         }
     }
 

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 mod connection;
 mod mappers;
 mod mapping;
@@ -7,7 +9,7 @@ mod sync;
 use kc_model::validation::{FieldPath, Refused, Validated, validated};
 use kc_model::{
     AdminRoleMapping, Component, ComponentId, FederationEditMode, Invalid, LdapBind,
-    LdapFederation, LdapVendor, NewUsers,
+    LdapFederation, LdapVendor, NewUsers, StatusChecks,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -54,6 +56,25 @@ pub struct UserFederationRepresentation {
     /// Where the users the realm creates go while the provider is writable.
     #[serde(default)]
     pub new_users: NewUsers,
+    /// The directory is asked about a user holding sessions at most once in this time.
+    #[serde(default = "default_status_recheck")]
+    pub status_recheck_seconds: u32,
+    /// How long the directory's last confirmation of a user stands while it cannot be
+    /// reached; refreshes and single sign-on are refused after it.
+    #[serde(default = "default_status_grace")]
+    pub status_grace_seconds: u32,
+}
+
+fn default_status_recheck() -> u32 {
+    whole_seconds(StatusChecks::DEFAULT_RECHECK)
+}
+
+fn default_status_grace() -> u32 {
+    whole_seconds(StatusChecks::DEFAULT_GRACE)
+}
+
+fn whole_seconds(period: Duration) -> u32 {
+    u32::try_from(period.as_secs()).unwrap_or(u32::MAX)
 }
 
 impl UserFederationRepresentation {
@@ -102,6 +123,8 @@ impl UserFederationRepresentation {
             admin_roles: federation.admin_roles,
             sync: federation.sync.into(),
             new_users: federation.new_users,
+            status_recheck_seconds: whole_seconds(federation.status.recheck),
+            status_grace_seconds: whole_seconds(federation.status.grace),
         })
     }
 
@@ -142,6 +165,10 @@ impl UserFederationRepresentation {
             admin_roles: self.admin_roles,
             sync: self.sync.into(),
             new_users: self.new_users,
+            status: StatusChecks {
+                recheck: Duration::from_secs(u64::from(self.status_recheck_seconds)),
+                grace: Duration::from_secs(u64::from(self.status_grace_seconds)),
+            },
             ..LdapFederation::new(connection, self.users())
         })
     }

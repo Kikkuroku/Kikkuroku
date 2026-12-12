@@ -383,6 +383,40 @@ or disabled providers, are not asked about.
   OpenLDAP `pwdAccountLockedTime` without a mapper for it) is not seen; only the missing entry
   is.
 
+### Re-checks while sessions are used
+
+Keycloak loads an imported user through its provider and so validates them against the
+directory whenever they are used. Here the imported copy is the user, so the directory is asked
+again explicitly (`Federations::recheck`) where a user goes on with what they already hold:
+
+- every grant that gives a user tokens for a login or a session: the authorization code, the
+  refresh token (of an online or an offline session) and the others built on the same step
+  (`kc_oidc::grant::AccountStatus`, a port the server implements over the federations);
+- single sign-on with the browser session (the cookie authenticator).
+
+The provider's settings bound it (admin API: `statusRecheckSeconds`, `statusGraceSeconds`;
+stored as `status.recheck_secs`, `status.grace_secs`):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `status_recheck_secs` | 300 | The directory is asked about a user at most once in this time. `0` asks every time |
+| `status_grace_secs` | 900 | While the directory cannot be reached, its last confirmation of the user stands this long; after it refreshes and single sign-on are refused, with a warning in the log, until the directory answers again |
+
+- **Shared between instances:** when the directory was last asked and when it last confirmed
+  the user is a single-use entry of the realm (`federation-status:<user>`), so every instance
+  sees the same re-check and none asks again within the period. Two requests re-checking the
+  same user at once conflict on the entry; the one that loses leaves the decision to the other.
+- **A user the directory disabled, locked or no longer has** loses every session, offline ones
+  included, is disabled with `revoked_before` set to the time of the re-check (which refuses
+  the tokens issued before), or deleted when the entry is gone, as a login's refresh does. This
+  is written in a transaction of its own, so it stays when the grant that found it is refused.
+- **A user never confirmed** (a session from before this existed, or one begun without a
+  password), or not confirmed within the grace period, is asked about at their next grant;
+  when the directory cannot be reached then, the grant is refused until it answers. Nothing is
+  revoked for unreachability: the session works again once the directory confirms the user.
+- **Not covered:** access tokens already issued live until they expire, as for any revoked
+  session; userinfo and introspection do not ask the directory.
+
 ## Sync
 
 `Federations::sync` reads a provider's users ahead of their logins, through

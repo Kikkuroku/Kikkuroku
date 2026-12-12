@@ -2,6 +2,7 @@ mod access;
 mod grants;
 mod lookup;
 mod profile;
+mod recheck;
 mod status;
 mod writes;
 
