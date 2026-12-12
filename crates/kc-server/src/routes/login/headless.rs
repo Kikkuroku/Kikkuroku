@@ -1,11 +1,12 @@
 use axum::extract::State;
-use axum::http::header::CACHE_CONTROL;
+use axum::http::header::{CACHE_CONTROL, ORIGIN};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use kc_authn::Form;
-use kc_core::Dispatch;
+use kc_core::{Dispatch, security_log};
 use kc_login::headless::HeadlessStep;
+use kc_login::{FormToken, Posted, Step};
 use kc_model::{AuthenticationSessionId, Client, Secret};
 use kc_oidc::vocabulary::param;
 use kc_oidc::{Params, allowed_origins};
@@ -23,6 +24,7 @@ mod headless_error {
     pub(in crate::routes) const DISABLED: &str = "headless_login_disabled";
     pub(in crate::routes) const PKCE_REQUIRED: &str = "pkce_required";
     pub(in crate::routes) const MALFORMED: &str = "malformed_request";
+    pub(in crate::routes) const FOREIGN_ORIGIN: &str = "foreign_origin";
 }
 
 /// Random bytes in a headless session token.
@@ -40,6 +42,10 @@ pub(crate) struct HeadlessStarted {
 pub(crate) struct HeadlessAnswer {
     session: AuthenticationSessionId,
     session_token: String,
+    /// The challenge the answer is to, as the challenge named itself.
+    step: String,
+    /// The token of that challenge.
+    step_token: String,
     #[serde(default)]
     fields: std::collections::BTreeMap<String, String>,
 }
@@ -137,8 +143,10 @@ async fn start(
     }))
 }
 
-/// Answers the current challenge of a headless login; the login's client's origins may read
-/// the answer once the session token is proven.
+/// Answers a challenge of a headless login, named by its step and proven by its token. A
+/// request that names an origin is answered only for the origins of the login's client, once
+/// the session token is proven, and only they may read the answer; a request without an
+/// origin (not a browser) is judged by its tokens alone.
 pub(crate) async fn headless_continue(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -151,8 +159,22 @@ pub(crate) async fn headless_continue(
             headless_error::MALFORMED,
         ));
     };
+    let Ok(step) = answer.step.parse::<Step>() else {
+        return Ok(headless_failure(
+            StatusCode::BAD_REQUEST,
+            headless_error::MALFORMED,
+        ));
+    };
     let client = login_client(&request, answer.session, &answer.session_token).await?;
-    let answered = Box::pin(answer_challenge(&state, request, answer)).await;
+    let allowed = client.as_ref().map(allowed_origins).unwrap_or_default();
+    if headers.contains_key(ORIGIN) && cors::grant(&headers, &allowed).is_empty() {
+        security_log::record(security_log::kind::FOREIGN_ORIGIN);
+        return Ok(headless_failure(
+            StatusCode::FORBIDDEN,
+            headless_error::FOREIGN_ORIGIN,
+        ));
+    }
+    let answered = Box::pin(answer_challenge(&state, request, answer, step)).await;
     Ok(granted(&headers, client.as_ref(), answered))
 }
 
@@ -160,6 +182,7 @@ async fn answer_challenge(
     state: &AppState,
     request: RealmRequest,
     answer: HeadlessAnswer,
+    step: Step,
 ) -> Result<Response, ApiError> {
     let site = Site::load(state, &request).await?;
     let cookies = BrowserCookies {
@@ -169,6 +192,10 @@ async fn answer_challenge(
     let login = Box::pin(state.oidc().login.answer(
         site.browser(request.tx.as_ref(), &cookies),
         answer.session,
+        &Posted {
+            step,
+            token: FormToken::new(answer.step_token),
+        },
         Form::new(answer.fields),
     ))
     .await?;

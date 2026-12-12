@@ -27,15 +27,31 @@ fn session_of(login: &Login) -> AuthenticationSessionId {
     }
 }
 
-/// Answers the login's page with the binding secret alone, as the headless API does.
-async fn answer_without_token(f: &Fixture, jar: &Jar, login: &Login) -> Login {
+/// The step and token of the page or challenge `login` shows.
+fn posted_of(login: &Login) -> Posted {
+    match &login.outcome {
+        Outcome::Page { step, token, .. } => Posted {
+            step: *step,
+            token: token.clone(),
+        },
+        other => panic!("a page was expected, got {other:?}"),
+    }
+}
+
+/// Answers the login's challenge as the headless API does, proving it with `posted`.
+async fn answer_with(f: &Fixture, jar: &Jar, login: &Login, posted: &Posted) -> Login {
     let session = session_of(login);
     f.with_browser(jar, async |browser| {
-        Box::pin(f.service.answer(browser, session, credentials()))
+        Box::pin(f.service.answer(browser, session, posted, credentials()))
             .await
             .unwrap()
     })
     .await
+}
+
+/// Answers the login's challenge over the headless API with the challenge's own token.
+async fn answer_headless(f: &Fixture, jar: &Jar, login: &Login) -> Login {
+    answer_with(f, jar, login, &posted_of(login)).await
 }
 
 fn refused(login: &Login) -> bool {
@@ -47,7 +63,7 @@ async fn logins_started_with_pages_are_not_answered_without_the_page_token() {
     let f = Fixture::new().await;
     let started = f.authorize(&Jar::default(), CLIENT, &[]).await;
     let jar = Jar::default().absorb(&started);
-    let answered = answer_without_token(&f, &jar, &started).await;
+    let answered = answer_headless(&f, &jar, &started).await;
     assert!(refused(&answered), "{:?}", answered.outcome);
 
     let done = f.answer(&jar, &started, PASSWORD).await;
@@ -123,7 +139,7 @@ async fn headless_logins_are_answered_over_the_headless_api_only() {
     let as_page = f.post(&jar, *session, &posted, credentials()).await;
     assert!(refused(&as_page), "{:?}", as_page.outcome);
 
-    let done = answer_without_token(&f, &jar, &started).await;
+    let done = answer_headless(&f, &jar, &started).await;
     assert!(query_value(&done, param::CODE).is_some());
 }
 
@@ -134,7 +150,7 @@ async fn turning_headless_login_off_stops_logins_in_flight() {
     let started = start_headless(&f, &Jar::default()).await;
     let jar = Jar::default().absorb(&started);
     headless(&f, HeadlessLogin::Disabled).await;
-    let answered = answer_without_token(&f, &jar, &started).await;
+    let answered = answer_headless(&f, &jar, &started).await;
     assert!(refused(&answered), "{:?}", answered.outcome);
 }
 
@@ -144,6 +160,25 @@ async fn browser_logins_of_headless_clients_keep_the_page_token() {
     headless(&f, HeadlessLogin::Enabled).await;
     let started = f.authorize(&Jar::default(), CLIENT, &[]).await;
     let jar = Jar::default().absorb(&started);
-    let answered = answer_without_token(&f, &jar, &started).await;
+    let answered = answer_headless(&f, &jar, &started).await;
     assert!(refused(&answered), "{:?}", answered.outcome);
+}
+
+const FORGED: &str = "forged";
+
+#[tokio::test]
+async fn headless_answers_need_the_token_of_their_challenge() {
+    let f = Fixture::new().await;
+    headless(&f, HeadlessLogin::Enabled).await;
+    let started = start_headless(&f, &Jar::default()).await;
+    let jar = Jar::default().absorb(&started);
+    let forged = Posted {
+        token: kc_login::FormToken::new(FORGED),
+        ..posted_of(&started)
+    };
+    let refused_answer = answer_with(&f, &jar, &started, &forged).await;
+    assert!(refused(&refused_answer), "{:?}", refused_answer.outcome);
+
+    let done = answer_headless(&f, &jar, &started).await;
+    assert!(query_value(&done, param::CODE).is_some());
 }

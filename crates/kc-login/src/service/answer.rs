@@ -23,13 +23,16 @@ fn only_runs_actions(session: &AuthenticationSession) -> bool {
 }
 
 impl LoginService {
-    /// Continues `session`, started by [`LoginService::authorize_headless`], with the answer to
-    /// its challenge. The caller proves itself by the binding secret alone; page forms go
-    /// through [`LoginService::answer_page`], and neither path answers the other's sessions.
+    /// Continues `session`, started by [`LoginService::authorize_headless`], with the answer
+    /// `posted` for one of its challenges. As for a page, an answer to an earlier challenge
+    /// shows the current one instead, and one whose token the session did not issue is
+    /// refused. Page forms go through [`LoginService::answer_page`], and neither path answers
+    /// the other's sessions.
     pub async fn answer(
         &self,
         browser: Browser<'_>,
         session: AuthenticationSessionId,
+        posted: &Posted,
         form: Form,
     ) -> LoginResult<Login> {
         let (session, client) = match self
@@ -39,7 +42,14 @@ impl LoginService {
             Ok(resumed) => resumed,
             Err(login) => return Ok(login),
         };
-        self.answered(browser, &client, session, form).await
+        match posted.freshness(&session) {
+            Freshness::Forged => {
+                security_log::record(security_log::kind::FORGED_FORM);
+                Ok(Login::error(Message::InvalidRequest))
+            }
+            Freshness::Stale => self.again(browser, &client, session).await,
+            Freshness::Current => self.answered(browser, &client, session, form).await,
+        }
     }
 
     /// Continues `session` with a form `posted` from one of its pages. A form of an earlier

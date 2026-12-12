@@ -167,6 +167,8 @@ async fn sign_in(app: &Router) -> String {
             &json!({
                 "session": started.body["session"],
                 "session_token": started.body["session_token"],
+                "step": started.body["step"],
+                "step_token": started.body["step_token"],
                 "fields": { "username": "admin", "password": PASSWORD },
             }),
         ),
@@ -305,19 +307,24 @@ async fn the_first_administrator_completes_their_profile_without_a_browser() {
         ),
     )
     .await;
-    let answer = |fields: Value| {
+    let answer = |shown: &Value, fields: Value| {
         json_post(
             &format!("{PROTOCOL}/headless/continue"),
             &json!({
                 "session": started.body["session"],
                 "session_token": started.body["session_token"],
+                "step": shown["step"],
+                "step_token": shown["step_token"],
                 "fields": fields,
             }),
         )
     };
     let profile = send(
         &app,
-        answer(json!({ "username": "admin", "password": PASSWORD })),
+        answer(
+            &started.body,
+            json!({ "username": "admin", "password": PASSWORD }),
+        ),
     )
     .await;
     assert_eq!(
@@ -335,7 +342,11 @@ async fn the_first_administrator_completes_their_profile_without_a_browser() {
     for name in ["email", "firstName", "lastName"] {
         assert!(asked.contains(&name), "{name} in {asked:?}");
     }
-    let incomplete = send(&app, answer(json!({ "email": "admin@example.com" }))).await;
+    let incomplete = send(
+        &app,
+        answer(&profile.body, json!({ "email": "admin@example.com" })),
+    )
+    .await;
     assert_eq!(incomplete.body["challenge"]["type"], "update_profile");
     assert!(
         incomplete.body["challenge"]["errors"]
@@ -360,7 +371,7 @@ async fn the_first_administrator_completes_their_profile_without_a_browser() {
         })
         .filter(|(_, value)| value.is_string())
         .collect();
-    let done = send(&app, answer(Value::Object(filled))).await;
+    let done = send(&app, answer(&incomplete.body, Value::Object(filled))).await;
     assert_eq!(done.body["status"], "authorized", "{}", done.body);
 }
 
@@ -383,19 +394,24 @@ async fn the_bootstrap_administrator_chooses_a_password_at_the_first_sign_in() {
         ),
     )
     .await;
-    let answer = |fields: Value| {
+    let answer = |shown: &Value, fields: Value| {
         json_post(
             &format!("{PROTOCOL}/headless/continue"),
             &json!({
                 "session": started.body["session"],
                 "session_token": started.body["session_token"],
+                "step": shown["step"],
+                "step_token": shown["step_token"],
                 "fields": fields,
             }),
         )
     };
     let asked = send(
         &app,
-        answer(json!({ "username": "admin", "password": PASSWORD })),
+        answer(
+            &started.body,
+            json!({ "username": "admin", "password": PASSWORD }),
+        ),
     )
     .await;
     assert_eq!(
@@ -405,7 +421,10 @@ async fn the_bootstrap_administrator_chooses_a_password_at_the_first_sign_in() {
     );
     let done = send(
         &app,
-        answer(json!({ "password-new": CHOSEN, "password-confirm": CHOSEN })),
+        answer(
+            &asked.body,
+            json!({ "password-new": CHOSEN, "password-confirm": CHOSEN }),
+        ),
     )
     .await;
     assert_eq!(done.body["status"], "authorized", "{}", done.body);
@@ -438,6 +457,8 @@ async fn answers_without_the_logins_token_say_nothing_about_the_login() {
                 &json!({
                     "session": session,
                     "session_token": "not-the-token",
+                    "step": started.body["step"],
+                    "step_token": started.body["step_token"],
                     "fields": { "username": "admin", "password": PASSWORD },
                 }),
             ),
@@ -454,4 +475,61 @@ async fn answers_without_the_logins_token_say_nothing_about_the_login() {
     assert_eq!(granted(&missing), None);
     assert_eq!(existing.status, missing.status);
     assert_eq!(existing.body, missing.body);
+}
+
+const FOREIGN_ORIGIN: &str = "https://elsewhere.example";
+
+#[tokio::test]
+async fn headless_answers_need_the_challenges_token_and_a_known_origin() {
+    let app = server().await;
+    let proceed = format!("{PROTOCOL}/headless/continue");
+    let started = send(
+        &app,
+        json_post(
+            &format!("{PROTOCOL}/headless/start"),
+            &json!({
+                "client_id": admin_ui::CLIENT_ID,
+                "response_type": "code",
+                "redirect_uri": CALLBACK,
+                "scope": "openid",
+                "code_challenge": s256_challenge(VERIFIER),
+                "code_challenge_method": "S256",
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(started.status, StatusCode::OK, "{}", started.body);
+    let answer = |step_token: Value| {
+        json!({
+            "session": started.body["session"],
+            "session_token": started.body["session_token"],
+            "step": started.body["step"],
+            "step_token": step_token,
+            "fields": { "username": "admin", "password": PASSWORD },
+        })
+    };
+
+    let mut without_token = answer(Value::Null);
+    without_token.as_object_mut().unwrap().remove("step");
+    without_token.as_object_mut().unwrap().remove("step_token");
+    let bare = send(&app, json_post(&proceed, &without_token)).await;
+    assert_ne!(bare.body["status"], "authorized", "{}", bare.body);
+
+    let forged = send(&app, json_post(&proceed, &answer(json!("forged")))).await;
+    assert_ne!(forged.body["status"], "authorized", "{}", forged.body);
+
+    let right = answer(started.body["step_token"].clone());
+    let foreign = send(
+        &app,
+        from(FOREIGN_ORIGIN, Request::post(&proceed))
+            .header(CONTENT_TYPE, MediaType::Json.as_str())
+            .body(Body::from(right.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(foreign.status, StatusCode::FORBIDDEN, "{}", foreign.body);
+    assert_eq!(granted(&foreign), None);
+
+    let done = send(&app, json_post(&proceed, &right)).await;
+    assert_eq!(done.body["status"], "authorized", "{}", done.body);
 }

@@ -4,6 +4,7 @@ use kc_model::{AuthenticationSession, AuthenticationSessionId, Client, HeadlessL
 use kc_oidc::Params;
 
 use crate::error::LoginResult;
+use crate::step::{FormToken, Step};
 use crate::vocabulary::note;
 
 use super::LoginService;
@@ -39,6 +40,24 @@ impl Transport {
     }
 }
 
+/// `login` with the step and token of the page `session` shows now: marking the session
+/// changed it, and a token names the session as it was when its page was shown.
+fn reissued(login: Login, session: &AuthenticationSession) -> Login {
+    let step = Step::of(session);
+    let outcome = match login.outcome {
+        Outcome::Page {
+            page, session: id, ..
+        } => Outcome::Page {
+            page,
+            session: id,
+            step,
+            token: FormToken::of(session, step),
+        },
+        other => other,
+    };
+    Login { outcome, ..login }
+}
+
 impl LoginService {
     /// Starts a login for the authorization request in `params` whose challenges are answered
     /// over the headless API ([`LoginService::answer`]) and never as pages.
@@ -48,16 +67,18 @@ impl LoginService {
         params: &Params,
     ) -> LoginResult<Login> {
         let login = Box::pin(self.authorize(browser, params)).await?;
-        if let Outcome::Page { session, .. } = &login.outcome {
-            let sessions = browser.tx.authentication_sessions();
-            let stored = sessions
-                .get(browser.realm.context(), *session, browser.issuer.now)
-                .await?;
-            if let Some(stored) = stored {
-                sessions.update(with_note(stored, note::HEADLESS)).await?;
-            }
-        }
-        Ok(login)
+        let Outcome::Page { session, .. } = &login.outcome else {
+            return Ok(login);
+        };
+        let sessions = browser.tx.authentication_sessions();
+        let Some(stored) = sessions
+            .get(browser.realm.context(), *session, browser.issuer.now)
+            .await?
+        else {
+            return Ok(login);
+        };
+        let marked = sessions.update(with_note(stored, note::HEADLESS)).await?;
+        Ok(reissued(login, &marked))
     }
 
     /// [`LoginService::resume`] for an answer that came over `transport`: a session started

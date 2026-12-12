@@ -541,21 +541,23 @@ async fn first_party_apps_sign_in_without_a_browser() {
     let started: serde_json::Value = serde_json::from_str(&started.body).unwrap();
     assert_eq!(started["status"], "challenge");
     assert_eq!(started["challenge"]["type"], "credentials");
-    let answer = |password: &str| {
+    let answer = |shown: &serde_json::Value, password: &str| {
         json_request(
             "/headless/continue",
             &serde_json::json!({
                 "session": started["session"],
                 "session_token": started["session_token"],
+                "step": shown["step"],
+                "step_token": shown["step_token"],
                 "fields": { "username": "jane", "password": password },
             }),
         )
     };
     let wrong: serde_json::Value =
-        serde_json::from_str(&send(&app, answer("nope")).await.body).unwrap();
+        serde_json::from_str(&send(&app, answer(&started, "nope")).await.body).unwrap();
     assert_eq!(wrong["message"], "invalidUserMessage");
     let done: serde_json::Value =
-        serde_json::from_str(&send(&app, answer(PASSWORD)).await.body).unwrap();
+        serde_json::from_str(&send(&app, answer(&wrong, PASSWORD)).await.body).unwrap();
     assert_eq!(done["status"], "authorized", "{done}");
     let code = done["code"].as_str().unwrap();
 
@@ -581,6 +583,8 @@ async fn first_party_apps_sign_in_without_a_browser() {
         &serde_json::json!({
             "session": started["session"],
             "session_token": "guessed",
+            "step": started["step"],
+            "step_token": started["step_token"],
             "fields": {},
         }),
     );
