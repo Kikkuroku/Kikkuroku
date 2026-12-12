@@ -7,6 +7,7 @@ use axum::http::header::RETRY_AFTER;
 use chrono::{TimeDelta, Utc};
 use kc_admin_api::AdminError;
 use kc_admin_api::invitation::{InvitationDelivery, InvitationNotice};
+use kc_core::InvitationLimits;
 use kc_model::{OrganizationInvitation, OrganizationInvitationId, Realm, UserId};
 use kc_storage::TenantTransaction;
 use serde_json::{Value, json};
@@ -57,10 +58,19 @@ struct Invitations {
 
 impl Invitations {
     async fn new() -> Self {
+        Self::limited(InvitationLimits::default()).await
+    }
+
+    /// Like [`Self::new`], with organizations held to `limits`.
+    async fn limited(limits: InvitationLimits) -> Self {
         let delivery = RecordingDelivery::default();
         let harness = Harness::configured({
             let delivery = delivery.clone();
-            move |state| state.with_invitations(Arc::new(delivery))
+            move |state| {
+                state
+                    .with_invitations(Arc::new(delivery))
+                    .with_invitation_limits(limits)
+            }
         })
         .await;
         let admin = harness.admin().await;
@@ -268,6 +278,74 @@ async fn an_address_gets_at_most_the_limit_of_invitation_mails_per_period() {
 
 /// The default limit of mails to one address per hour.
 const MAILS_PER_PERIOD: usize = 5;
+
+fn invitee(name: &str) -> Value {
+    json!({"email": format!("{name}@example.com"), "clientId": "app"})
+}
+
+/// A refusal by a limit, asking to come back within the limits' period.
+fn limited(refused: &crate::common::Response) -> bool {
+    let wait = refused
+        .headers
+        .get(RETRY_AFTER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<i64>().ok());
+    refused.status == StatusCode::TOO_MANY_REQUESTS
+        && wait.is_some_and(|wait| (1..=TimeDelta::hours(1).num_seconds()).contains(&wait))
+}
+
+#[tokio::test]
+async fn an_organization_holds_at_most_the_limit_of_pending_invitations() {
+    let i = Invitations::limited(InvitationLimits {
+        pending: 2,
+        ..InvitationLimits::default()
+    })
+    .await;
+    let first = i.invite(&i.admin, invitee("ann")).await;
+    assert_eq!(first.status, StatusCode::CREATED, "{}", first.body);
+    let second = i.invite(&i.admin, invitee("ben")).await;
+    assert_eq!(second.status, StatusCode::CREATED, "{}", second.body);
+
+    let third = i.invite(&i.admin, invitee("cat")).await;
+    assert!(limited(&third), "{} {}", third.status, third.body);
+    assert_eq!(i.delivery.delivered().await.len(), 2);
+
+    let id = first.body["id"].as_str().unwrap();
+    let revoked = i.harness.delete(&i.path(&format!("/{id}")), &i.admin).await;
+    assert_eq!(revoked.status, StatusCode::NO_CONTENT, "{}", revoked.body);
+    let third = i.invite(&i.admin, invitee("cat")).await;
+    assert_eq!(third.status, StatusCode::CREATED, "{}", third.body);
+}
+
+#[tokio::test]
+async fn an_organization_invites_at_most_the_limit_of_new_addresses_per_period() {
+    let i = Invitations::limited(InvitationLimits {
+        addresses: 2,
+        ..InvitationLimits::default()
+    })
+    .await;
+    let first = i.invite(&i.admin, invitee("ann")).await;
+    assert_eq!(first.status, StatusCode::CREATED, "{}", first.body);
+    let second = i.invite(&i.admin, invitee("ben")).await;
+    assert_eq!(second.status, StatusCode::CREATED, "{}", second.body);
+    let id = first.body["id"].as_str().unwrap();
+    let revoked = i.harness.delete(&i.path(&format!("/{id}")), &i.admin).await;
+    assert_eq!(revoked.status, StatusCode::NO_CONTENT, "{}", revoked.body);
+
+    let third = i.invite(&i.admin, invitee("cat")).await;
+    assert!(limited(&third), "{} {}", third.status, third.body);
+    assert_eq!(i.delivery.delivered().await.len(), 2);
+
+    let id = second.body["id"].as_str().unwrap().to_owned();
+    i.sent(&id, TimeDelta::minutes(1)).await;
+    let resent = i.resend(&id).await;
+    assert_eq!(
+        resent.status,
+        StatusCode::OK,
+        "a resend is no new address: {}",
+        resent.body
+    );
+}
 
 #[tokio::test]
 async fn invitations_need_a_client_and_one_of_its_redirect_uris() {

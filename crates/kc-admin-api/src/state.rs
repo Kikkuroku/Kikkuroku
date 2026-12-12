@@ -8,7 +8,8 @@ use kc_authn::{Registry, RequiredActions, builtin};
 use kc_broker::Presets;
 use kc_core::malware::MalwareScanner;
 use kc_core::{
-    AdminUi, Administration, BreachSource, BreachedPasswords, EventPublisher, RecipientLimit,
+    AdminUi, Administration, BreachSource, BreachedPasswords, EventPublisher, InvitationLimits,
+    RecipientLimit,
 };
 use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::{DomainName, Quotas, RealmName, Tenant, TenantAddress, TenantLimits, TenantName};
@@ -84,6 +85,7 @@ pub struct AdminState {
     federations: Federations,
     default_limits: TenantLimits,
     recipient_limit: RecipientLimit,
+    invitation_limits: InvitationLimits,
     components: Arc<dyn RealmComponents>,
     document_limit: usize,
     providers: ProviderCatalog,
@@ -114,6 +116,7 @@ impl AdminState {
             federations: Federations::default(),
             default_limits: TenantLimits::default(),
             recipient_limit: RecipientLimit::default(),
+            invitation_limits: InvitationLimits::default(),
             components: Arc::new(NoRealmComponents),
             document_limit: limit::DOCUMENT_BYTES,
             providers: ProviderCatalog::default(),
@@ -201,6 +204,19 @@ impl AdminState {
 
     pub(crate) const fn recipient_limit(&self) -> RecipientLimit {
         self.recipient_limit
+    }
+
+    /// How many invitations an organization may have pending and send to new addresses.
+    #[must_use]
+    pub fn with_invitation_limits(self, invitation_limits: InvitationLimits) -> Self {
+        Self {
+            invitation_limits,
+            ..self
+        }
+    }
+
+    pub(crate) const fn invitation_limits(&self) -> InvitationLimits {
+        self.invitation_limits
     }
 
     /// What every tenant may use unless its own limits say otherwise.
