@@ -49,6 +49,7 @@ async fn add<O: MapperOwner>(
 ) -> Result<StatusCode, AdminError> {
     let owner: O = find_changed(&request, path).await?;
     let role = find_role(&request, role.role).await?;
+    request.may_carry([role.id]).await?;
     let stored = O::store(request.tx.as_ref(), owner.with_scope_mapping(role.id)).await?;
     let role = role.id.to_string();
     let change = Change::create(
