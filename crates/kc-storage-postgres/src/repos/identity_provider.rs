@@ -14,7 +14,7 @@ use crate::schema::{
     FederatedIdentities, IdentityProviderMappers, IdentityProviders, UserGroupMemberships,
     UserRoleMappings,
 };
-use crate::sealing::{JsonColumn, SecretColumn};
+use crate::sealing::{JsonColumn, RowKey, SecretColumn};
 use crate::sql::{
     Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, has_rows, insert,
     scope_fields, scoped, secret_json as secret_to_json, select, update,
@@ -97,6 +97,7 @@ fn provider_fields(provider: &IdentityProvider) -> OpResult<Fields<IdentityProvi
             IdentityProviders::Settings,
             Expr::val(secret_to_json(
                 IdentityProviders::Settings,
+                &RowKey::of(&[&uuid(provider.id)]),
                 &ProviderSettings::from(provider),
             )?),
         ),

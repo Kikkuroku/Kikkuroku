@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::error::OpResult;
 use crate::rows::{id, parsed, touched, uuid, value};
 use crate::schema::FederatedIdentities;
-use crate::sealing::{Purpose, SecretColumn, TextColumn, opened_text, sealed_text};
+use crate::sealing::{Purpose, RowKey, SecretColumn, TextColumn, opened_text, sealed_text};
 use crate::sql::{Fields, Run, byte_order, col, insert, matching, scope_fields, select, update};
 use crate::tx::{PgTenantTransaction, Scope};
 
@@ -38,7 +38,10 @@ fn federated_identity(row: &PgRow) -> OpResult<FederatedIdentity> {
         subject: value(row, FederatedIdentities::Subject)?,
         username: value(row, FederatedIdentities::Username)?,
         token: value::<Option<String>>(row, FederatedIdentities::Token)?
-            .map(|stored| opened_text(Purpose::of(FederatedIdentities::Token), stored))
+            .map(|stored| {
+                let place = RowKey::read::<FederatedIdentities>(row)?;
+                opened_text(Purpose::of(FederatedIdentities::Token, &place), stored)
+            })
             .transpose()?,
     })
 }
@@ -60,7 +63,13 @@ fn fields(identity: &FederatedIdentity) -> OpResult<Fields<FederatedIdentities>>
                 identity
                     .token
                     .as_ref()
-                    .map(|token| sealed_text(Purpose::of(FederatedIdentities::Token), token))
+                    .map(|token| {
+                        let place = RowKey::of(&[
+                            &uuid(identity.user_id),
+                            &identity.identity_provider.as_str(),
+                        ]);
+                        sealed_text(Purpose::of(FederatedIdentities::Token, &place), token)
+                    })
                     .transpose()?,
             ),
         ),

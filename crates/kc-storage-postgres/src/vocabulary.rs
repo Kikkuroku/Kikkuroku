@@ -214,10 +214,12 @@ pub(crate) mod sealing {
     /// The format of wrapped data keys, and of secrets sealed for their tenant and data key
     /// only, which are still opened.
     pub(crate) const FORMAT: &str = "v1";
-    /// The format of secrets sealed for their tenant, data key and column.
+    /// The format of secrets sealed for their tenant, data key, column and row.
     pub(crate) const PLACED_FORMAT: &str = "v2";
     /// Between the table and the column of a purpose.
     pub(crate) const PURPOSE_SEPARATOR: &str = ".";
+    /// Between the values of a row's key.
+    pub(crate) const ROW_KEY_SEPARATOR: &str = "/";
     /// The purpose of secrets serialized for no column.
     pub(crate) const UNPLACED: &str = "";
     pub(crate) const SEPARATOR: &str = "$";

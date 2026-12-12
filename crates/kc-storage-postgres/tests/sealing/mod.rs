@@ -10,9 +10,11 @@ mod tenants;
 
 use std::sync::Arc;
 
+use kc_model::{Realm, RealmId};
 use kc_storage::{ErrorKind, KeyEncryptionKeys, StorageError, Store};
 use kc_storage_postgres::{PgStore, UnsealedSecrets};
-use sea_query::{Alias as Name, Query};
+use sea_query::{Alias as Name, Expr, ExprTrait, Query};
+use uuid::Uuid;
 
 use self::read_back::read_back;
 use self::rows::{rows_of, sealed_values};
@@ -23,6 +25,9 @@ use self::secrets::{
 use self::seed::seed;
 use crate::row_level_security::{bind_tenant, scalars};
 use crate::support::{TestKey, TestStore, fresh_store};
+
+const OTHER_REALM: &str = "other";
+const ID: &str = "id";
 
 pub(super) fn keys(key: &Arc<TestKey>) -> KeyEncryptionKeys {
     KeyEncryptionKeys::new(Arc::clone(key) as Arc<dyn kc_storage::KeyEncryptionKey>)
@@ -132,6 +137,56 @@ async fn secrets_are_sealed_anew_when_their_rows_are_written_again() {
             .all(|secret| rows.iter().all(|row| !row.contains(secret)))
     );
     assert_eq!(read_back(&store, &seeded).await.unwrap(), SECRETS);
+}
+
+#[tokio::test]
+async fn a_sealed_secret_copied_to_another_row_of_its_column_does_not_open() {
+    let base = fresh_store().await;
+    let store = sealed_store(&base, &TestKey::generate("current"));
+    let seeded = seed(&store, "acme").await;
+    let tx = store.begin(seeded.realm.tenant()).await.unwrap();
+    let other = tx
+        .realms()
+        .create(Realm::new(
+            RealmId::generate(),
+            seeded.realm.tenant(),
+            parse(OTHER_REALM),
+        ))
+        .await
+        .unwrap()
+        .context();
+    tx.commit().await.unwrap();
+
+    let mut conn = base.pool().begin().await.unwrap();
+    bind_tenant(&mut conn, seeded.tenant).await;
+    let settings = scalars::<serde_json::Value>(
+        &mut conn,
+        &Query::select()
+            .column(Name::new(SETTINGS))
+            .from(Name::new(REALMS))
+            .and_where(Expr::col(Name::new(ID)).eq(Uuid::from(seeded.realm.realm_id())))
+            .to_owned(),
+    )
+    .await
+    .remove(0);
+    scalars::<String>(
+        &mut conn,
+        &Query::update()
+            .table(Name::new(REALMS))
+            .value(Name::new(SETTINGS), settings)
+            .returning_col(Name::new(NAME))
+            .to_owned(),
+    )
+    .await;
+    conn.commit().await.unwrap();
+
+    let tx = store.begin(seeded.realm.tenant()).await.unwrap();
+    assert!(tx.realms().get(seeded.realm).await.unwrap().is_some());
+    assert_eq!(
+        kind(tx.realms().get(other).await),
+        Some(ErrorKind::Encryption),
+        "the value was sealed for another realm's row"
+    );
 }
 
 #[tokio::test]

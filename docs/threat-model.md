@@ -6,7 +6,7 @@ One entry per surface (M22 in `ROADMAP.md`); how the server stands against RFC 9
 [security-checklist.md](security-checklist.md). An entry names what crosses the surface, what is
 defended and against whom, each threat with what stops it and what shows it does, and what
 remains open. Entries so far: WebAssembly components, OAuth endpoints, login pages, the admin
-API, LDAP, brokering, SAML.
+API, LDAP, brokering, SAML, secrets at rest.
 
 ## WebAssembly components
 
@@ -640,3 +640,45 @@ The analysis behind this entry found and fixed the following.
 - **Clients' URLs:** assertion consumer and logout URLs are not limited to `http(s)`, though
   script schemes are refused.
 - **Assertion lifetime** defaults to the access token lifespan; metadata is unsigned.
+
+## Secrets at rest
+
+The secrets rows hold in PostgreSQL when key encryption keys are configured
+([m3-crypto.md](migration/m3-crypto.md#secrets-at-rest-m22)): what the database, its backups
+and its replicas keep, against those who read or write them past the server.
+
+### What crosses
+
+- Sealed values and wrapped data keys, written by the server and read back from a database
+  that others may have read, copied, restored or changed.
+- Calls to the key encryption key: a key file read at startup, or a key management service.
+
+### Assets
+
+- The secrets themselves: realm key material, client and provider secrets, LDAP bind
+  passwords, SMTP passwords, OTP seeds, stored brokered tokens, queued e-mails, the secret
+  notes of logins.
+- The meaning of each secret: that a client's secret is that client's, a realm's signing key
+  that realm's.
+
+### Threats
+
+| Threat | What stops it | What shows it |
+|--------|---------------|---------------|
+| Reading secrets from the database, a backup or a replica | <ul><li>AES-256-GCM-SIV under per-tenant data keys stored only wrapped by a key encryption key outside the database.</li></ul> | `sealing::secrets_are_sealed_in_every_row_and_open_again`; `sealing::changed_or_unkeyed_secrets_do_not_open` |
+| Moving a sealed value to where its secret is used differently or sent elsewhere | <ul><li>A value is sealed for its tenant, data key, table, column and row, and opens nowhere else.</li></ul> | `sealing::tenants_cannot_open_each_others_secrets`; `sealing::a_sealed_secret_copied_to_another_row_of_its_column_does_not_open`; `tenant::tests::a_sealed_secret_opens_only_in_the_column_and_row_it_was_sealed_for` |
+| Replacing a sealed secret by a known plain one | <ul><li>With keys configured, a stored secret that is not sealed is refused; `storage.encryption.accept_unsealed` is off by default and warns on every such read.</li><li>Rekeying reads under the same setting, so it seals no planted value.</li></ul> | `sealing::secrets_stored_in_the_open_are_refused_unless_accepted_and_then_sealed_once_written`; `rekeying::rekeying_seals_secrets_stored_in_the_open` |
+| Changing a sealed value | <ul><li>Authenticated encryption: a changed value fails to open as an encryption error.</li></ul> | `sealing::changed_or_unkeyed_secrets_do_not_open` |
+| A data key of a deleted or restored tenant | <ul><li>Every tenant transaction checks that the data key it holds is the tenant's newest stored one.</li></ul> | `sealing::tenants` tests |
+
+### Open
+
+- **Rolling a row back.** An older sealed value of the same row and column, taken from a
+  backup, opens: nothing binds a value to a version of its row.
+- **Deleting or swapping whole rows,** and everything that is not a secret (roles, redirect
+  URIs, flags), is not protected by sealing: a writer of the database remains an administrator
+  of everything in it.
+- **Without key encryption keys** nothing is sealed; the server warns at startup.
+- **While `accept_unsealed` is on,** planted plain values are read.
+- **Values written for no column** (JSON serialized through the generic helpers) are bound to
+  tenant and data key only; no secret column uses that path.

@@ -11,7 +11,7 @@ use crate::vocabulary::sealing::{
 };
 
 /// The data keys of one tenant: the newest seals, each opens what it sealed. A secret is sealed
-/// for the column being serialized ([`Purpose`]) and opens only there; secrets sealed in the
+/// for the column and row being serialized ([`Purpose`]) and opens only there; secrets sealed in the
 /// earlier format, for their tenant and data key only, still open.
 pub(crate) struct TenantSealing {
     pub(super) tenant: TenantId,
@@ -101,7 +101,7 @@ impl TenantSealing {
             .map_err(|_| SealingError::new("the sealed secret is malformed"))?;
         let opened = key.open(&sealed, &context).map_err(|_| {
             SealingError::new(
-                "the sealed secret does not open: another tenant's or column's, or changed",
+                "the sealed secret does not open: another tenant's, column's or row's, or changed",
             )
         })?;
         String::from_utf8(opened.to_vec())
@@ -148,6 +148,7 @@ fn context(kind: &str, format: &str, tenant: TenantId, version: i32) -> Vec<u8> 
 mod tests {
     use super::*;
     use crate::schema::{Components, Realms};
+    use crate::sealing::RowKey;
 
     const SECRET: &str = "hunter2";
 
@@ -177,19 +178,34 @@ mod tests {
         .concat()
     }
 
+    fn row() -> RowKey {
+        RowKey::of(&[&uuid::Uuid::now_v7()])
+    }
+
     #[test]
-    fn a_sealed_secret_opens_only_in_the_column_it_was_sealed_for() {
+    fn a_sealed_secret_opens_only_in_the_column_and_row_it_was_sealed_for() {
         let sealing = sealing(UnsealedSecrets::Refused);
-        let config = || Purpose::of(Components::Config);
+        let row = row();
+        let config = || Purpose::of(Components::Config, &row);
         let stored = config().scope(|| sealing.seal(SECRET)).unwrap();
         assert!(sealing.is_newest(&stored), "{stored}");
         assert_eq!(
             config().scope(|| sealing.open(&stored)),
             Some(Ok(SECRET.to_owned()))
         );
-        let elsewhere = Purpose::of(Realms::Settings).scope(|| sealing.open(&stored));
-        assert!(matches!(elsewhere, Some(Err(_))), "{elsewhere:?}");
+        let another_column = Purpose::of(Realms::Settings, &row).scope(|| sealing.open(&stored));
+        assert!(matches!(another_column, Some(Err(_))), "{another_column:?}");
         assert!(matches!(sealing.open(&stored), Some(Err(_))));
+    }
+
+    #[test]
+    fn a_sealed_secret_does_not_open_in_the_same_column_of_another_row() {
+        let sealing = sealing(UnsealedSecrets::Refused);
+        let stored = Purpose::of(Components::Config, &row())
+            .scope(|| sealing.seal(SECRET))
+            .unwrap();
+        let another_row = Purpose::of(Components::Config, &row()).scope(|| sealing.open(&stored));
+        assert!(matches!(another_row, Some(Err(_))), "{another_row:?}");
     }
 
     #[test]
@@ -197,7 +213,7 @@ mod tests {
         let sealing = sealing(UnsealedSecrets::Refused);
         let stored = sealed_for_the_tenant_only(&sealing, SECRET);
         assert_eq!(
-            Purpose::of(Components::Config).scope(|| sealing.open(&stored)),
+            Purpose::of(Components::Config, &row()).scope(|| sealing.open(&stored)),
             Some(Ok(SECRET.to_owned()))
         );
         assert!(!sealing.is_newest(&stored));
