@@ -550,15 +550,6 @@ The analysis behind this entry found and fixed the following.
   `trust_email` says.
 - **Logout tokens** are not kept single-use; one replayed within its lifetime ends the user's
   newer sessions with the provider. With both `sid` and `sub`, `sub` is not compared.
-- **Unverified claims in realms that require an e-mail address** (the default profile): the
-  claiming account keeps the address, so an invitation to it cannot be accepted and a
-  provider's user with it can only link by the account's password. Whoever registers an
-  address first, unverified, keeps its owner out until an administrator removes it.
-- **Credential reset by e-mailed link** still goes to an account's unverified address and
-  verifies it on opening: whoever owns the mailbox gets the account together with whatever
-  other credentials, linked identities and sessions its maker left on it. Matching the reset
-  to verified addresses only would end password recovery for every self-registered user of a
-  realm that does not require verified e-mails.
 - **Linking by e-mailed link:** the e-mail names the provider, not the identity at it, and
   opening it in another browser moves the login there after a confirmation that names the
   account and its address but not the identity to be linked; a user tricked into confirming
@@ -570,6 +561,22 @@ The analysis behind this entry found and fixed the following.
   provider, without the user's consent.
 - **First broker login flows** are realm admins' to compose: a flow confirming a link with no
   step proving the account links without proof.
+
+### Accepted
+
+- **Password recovery by e-mail for unverified addresses.** The reset link goes to the address
+  an account names, verified or not, and opening it verifies the address: ending that would
+  lock out every self-registered user of a realm that does not require verified e-mails (the
+  default). The reset changes only what the reset flow's own steps change on the account
+  that holds the address; it links no identity and joins no organization. Whoever made the
+  account keeps the other credentials, linked identities and sessions they put on it, so the
+  owner of a mailbox who recovers an account they did not make shares it with its maker.
+- **Unverified claims where an account cannot be without its address** (the e-mail is the
+  username, the profile requires one, as the default profile does, or a user federation
+  provider owns the account): the account keeps the address. An invitation to it is refused,
+  and a provider's user with it is offered the colliding account, which is linked only by
+  proving that account's password. Whoever registers an address first, unverified, keeps its
+  owner from getting an account of their own with it until an administrator removes it.
 
 ## SAML
 
