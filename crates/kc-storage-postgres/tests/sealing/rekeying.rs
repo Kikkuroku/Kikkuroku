@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use kc_model::TenantId;
 use kc_storage::{DataKeyRotation, ErrorKind, KeyEncryptionKey, Rekeyed, Rekeying};
-use kc_storage_postgres::PgStore;
+use kc_storage_postgres::{PgStore, UnsealedSecrets};
 
 use super::read_back::read_back;
 use super::rows::{rows_of, sealed_values};
@@ -17,8 +17,8 @@ use crate::support::{TestKey, TestStore, fresh_store};
 /// Values holding secrets in a seeded tenant: one per column and row, the realm's two secrets
 /// in its settings.
 const SEALED_VALUES: u64 = 10;
-const FIRST_SEALED: &str = "$kc-sealed$v1$1$";
-const SECOND_SEALED: &str = "$kc-sealed$v1$2$";
+const FIRST_SEALED: &str = "$kc-sealed$v2$1$";
+const SECOND_SEALED: &str = "$kc-sealed$v2$2$";
 
 /// The sealed values of `tenant`'s rows, and whether any row shows one of the secrets.
 async fn stored(base: &TestStore, tenant: TenantId) -> (Vec<String>, bool) {
@@ -34,7 +34,18 @@ async fn stored(base: &TestStore, tenant: TenantId) -> (Vec<String>, bool) {
 async fn rekeying_seals_secrets_stored_in_the_open() {
     let base = fresh_store().await;
     let seeded = seed(&PgStore::new(base.pool().clone()), "acme").await;
-    let store = sealed_store(&base, &TestKey::generate("current"));
+    let key = TestKey::generate("current");
+    assert_eq!(
+        kind(
+            sealed_store(&base, &key)
+                .rekey(seeded.tenant, DataKeyRotation::Keep)
+                .await
+        ),
+        Some(ErrorKind::Encryption),
+        "rekeying seals no value it would not read"
+    );
+    let store =
+        PgStore::new(base.pool().clone()).with_encryption(keys(&key), UnsealedSecrets::Accepted);
 
     let rekeyed = store
         .rekey(seeded.tenant, DataKeyRotation::Keep)
@@ -67,8 +78,10 @@ async fn rekeying_wraps_data_keys_with_the_current_key_encryption_key() {
     let old = TestKey::generate("old");
     let seeded = seed(&sealed_store(&base, &old), "acme").await;
     let new = TestKey::generate("new");
-    let rotated = PgStore::new(base.pool().clone())
-        .with_encryption(keys(&new).with_previous(Arc::clone(&old) as Arc<dyn KeyEncryptionKey>));
+    let rotated = PgStore::new(base.pool().clone()).with_encryption(
+        keys(&new).with_previous(Arc::clone(&old) as Arc<dyn KeyEncryptionKey>),
+        UnsealedSecrets::Refused,
+    );
 
     let rekeyed = rotated
         .rekey(seeded.tenant, DataKeyRotation::Keep)

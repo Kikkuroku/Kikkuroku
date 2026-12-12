@@ -11,6 +11,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::tenant::{TenantSealing, data_key_context};
+use super::unsealed::UnsealedSecrets;
 use crate::binding::bound;
 use crate::error::OpResult;
 use crate::error::backend;
@@ -22,6 +23,7 @@ use crate::vocabulary::sealing::{FIRST_DATA_KEY, UNWRAPPED_SECS, UNWRAPPED_TENAN
 /// The key encryption keys, and the tenants' data keys, unwrapped for a while.
 pub(crate) struct Encryption {
     pub(super) keys: KeyEncryptionKeys,
+    unsealed: UnsealedSecrets,
     unwrapped: moka::sync::Cache<TenantId, Arc<TenantSealing>>,
 }
 
@@ -42,9 +44,10 @@ pub(super) struct StoredDataKey {
 }
 
 impl Encryption {
-    pub(crate) fn new(keys: KeyEncryptionKeys) -> Self {
+    pub(crate) fn new(keys: KeyEncryptionKeys, unsealed: UnsealedSecrets) -> Self {
         Self {
             keys,
+            unsealed,
             unwrapped: moka::sync::Cache::builder()
                 .max_capacity(UNWRAPPED_TENANTS)
                 .time_to_live(Duration::from_secs(UNWRAPPED_SECS))
@@ -187,6 +190,7 @@ impl Encryption {
             newest,
             newest_wrapped,
             keys,
+            unsealed: self.unsealed,
         })
     }
 }

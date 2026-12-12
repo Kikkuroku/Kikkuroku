@@ -236,6 +236,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - A periodic job's round stops once its lease is lost, so a job no longer runs on two instances after a failed renewal (#799).
 - One address gets at most 5 invitation e-mails and 5 account-event notices per hour from a realm, counted across instances; further invitations answer 429 with `Retry-After`, further notices are dropped (#777).
 - One-time codes (OTP and recovery codes) are limited to 5 wrong guesses per user in 15 minutes on all instances, also when the realm's brute-force protection is off (#725).
+- Sealed secrets are bound to their table and column (new sealed format `v2`; `v1` values still open and are rewritten on the next write or by `kc-server rekey`), and with encryption on an unsealed stored secret is refused unless `storage.encryption.accept_unsealed` is set. Builds older than this one cannot open `v2` values (#798).
 - The WebAuthn AAGUID allow-list is enforced only on attested AAGUIDs: a policy with an allow-list needs attestation roots (`attestationRoots`), and registrations with no attestation, self attestation or a chain that does not reach a root are refused. Realms using `acceptable_aaguids` register no new credentials until roots are added (#728).
 - Fine-grained admin permissions and their policies can be created, changed and deleted by realm admins only; `manage-realm` alone no longer suffices (#733).
 

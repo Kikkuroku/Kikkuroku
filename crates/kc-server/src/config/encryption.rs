@@ -19,6 +19,24 @@ pub struct EncryptionConfig {
     /// Keys that wrapped data keys before `key`, unwrapping those still.
     #[serde(default)]
     pub previous: Vec<KeyConfig>,
+    /// Whether stored secrets that are not sealed are read. Off, reading one fails, so a value
+    /// written past the server is not taken for a secret. Turn it on only while a database
+    /// that held secrets before it got a key is being sealed (`kc-server rekey`): each such
+    /// read is logged as a warning, and the value is sealed when its row is written next.
+    #[serde(default)]
+    pub accept_unsealed: bool,
+}
+
+impl EncryptionConfig {
+    /// What the store does with stored secrets that are not sealed.
+    #[cfg(feature = "postgres")]
+    pub(crate) fn unsealed_secrets(&self) -> kc_storage_postgres::UnsealedSecrets {
+        if self.accept_unsealed {
+            kc_storage_postgres::UnsealedSecrets::Accepted
+        } else {
+            kc_storage_postgres::UnsealedSecrets::Refused
+        }
+    }
 }
 
 /// A key encryption key: the id stored next to every data key it wraps, and where it is.
