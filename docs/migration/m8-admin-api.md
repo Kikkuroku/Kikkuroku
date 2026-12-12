@@ -432,8 +432,10 @@ with a unique name) holds:
 The admin API manages them at `GET/POST /policies`, `GET/PUT/DELETE /policies/{policy}`,
 `GET/POST /permissions` and `GET/PUT/DELETE /permissions/{permission}` (Keycloak:
 `/clients/{admin-permissions client}/authz/resource-server/policy|permission/...`), with
-`view-realm` to read and `manage-realm` to change, as in Keycloak; whoever manages the realm can
-therefore grant themselves fine-grained access. Bodies: a policy is `{"name", "description"?,
+`view-realm` to read and `realm-admin` to create, change and delete (403 for `manage-realm`
+alone): permissions and their policies decide who administers what, so writing them would let
+whoever manages the realm grant themselves access to clients, users, groups and organizations.
+Keycloak leaves them to `manage-realm`. Bodies: a policy is `{"name", "description"?,
 "logic"?, "rule"}` with the rule as `{"users": [ids]}`, `{"clients": [ids]}`,
 `{"roles": {"<id>": "required" | "optional"}}`, `{"groups": {"<id>": "group" | "subtree"}}`,
 `{"organizations": [ids]}`,
