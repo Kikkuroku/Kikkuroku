@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 use uuid::Uuid;
 
+use crate::certificate::X509Certificate;
 use crate::names::DomainName;
 use crate::serde_util;
 
@@ -26,6 +27,11 @@ pub struct WebAuthnPolicy {
     pub avoid_same_authenticator: bool,
     /// Empty: any authenticator model.
     pub acceptable_aaguids: BTreeSet<Uuid>,
+    /// The attestation roots of the acceptable models. `acceptable_aaguids` counts only for
+    /// an authenticator whose attestation certificate one of them vouches for; without roots
+    /// a policy with acceptable models registers nothing.
+    #[serde(default)]
+    pub attestation_roots: Vec<X509Certificate>,
     pub extra_origins: BTreeSet<Url>,
     pub sign_count_regression: SignCountRegression,
 }
@@ -54,6 +60,7 @@ impl Default for WebAuthnPolicy {
             timeout: None,
             avoid_same_authenticator: false,
             acceptable_aaguids: BTreeSet::new(),
+            attestation_roots: Vec::new(),
             extra_origins: BTreeSet::new(),
             sign_count_regression: SignCountRegression::default(),
         }

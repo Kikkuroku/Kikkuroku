@@ -97,6 +97,7 @@ pub(super) async fn verify_assertion(
                     policy,
                     relying_party: &relying_party,
                     challenge: &challenge,
+                    now: ctx.request.now,
                 },
                 &webauthn,
                 &response,

@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use aws_lc_rs::digest::{SHA256, digest};
 use kc_model::realm::{WebAuthnPolicy, WebAuthnRequirement};
-use kc_model::{AttestationFormat, AuthenticatorTransport, WebAuthnCredential};
+use kc_model::{AuthenticatorTransport, Timestamp, WebAuthnCredential};
 
 use crate::encoding::{base64url, from_base64url};
 use crate::vocabulary::webauthn::ceremony;
@@ -13,6 +13,7 @@ use crate::webauthn::cose::CoseKey;
 use crate::webauthn::error::{WebAuthnError, WebAuthnErrorKind, WebAuthnResult};
 use crate::webauthn::options::allowed_algorithms;
 use crate::webauthn::relying_party::{Challenge, RelyingParty};
+use crate::webauthn::trust::vouched_for;
 
 /// What a ceremony is checked against.
 #[derive(Debug, Clone, Copy)]
@@ -21,6 +22,8 @@ pub struct Ceremony<'a> {
     pub relying_party: &'a RelyingParty,
     /// The challenge the options carried.
     pub challenge: &'a Challenge,
+    /// When the answer came, for the validity of attestation certificates.
+    pub now: Timestamp,
 }
 
 /// The browser's answer to a registration (`AuthenticatorAttestationResponse`).
@@ -104,9 +107,10 @@ impl CeremonyVerifier for NativeVerifier {
     }
 }
 
-/// Verifies a registration (WebAuthn section 7.1). Attestation certificates are checked for
-/// their signature, not against trust anchors; an AAGUID allow-list therefore also requires a
-/// statement other than `none`.
+/// Verifies a registration (WebAuthn section 7.1). A policy naming acceptable models registers
+/// only an authenticator of one of them whose attestation certificate a root of the policy
+/// vouches for: an AAGUID is otherwise the authenticator's own word, also in a `none` or
+/// self-attested statement and under a certificate nobody configured.
 pub fn register(
     ceremony: Ceremony<'_>,
     response: &AttestationResponse,
@@ -125,7 +129,7 @@ pub fn register(
     if !allowed_algorithms(ceremony.policy).contains(&attested.key.algorithm()) {
         return Err(WebAuthnErrorKind::AlgorithmNotAllowed.into());
     }
-    let format = attestation::verify(
+    let attested_statement = attestation::verify(
         &object,
         Signed {
             authenticator_data: &object.authenticator_data,
@@ -136,8 +140,16 @@ pub fn register(
     )?;
     let aaguid = Some(attested.aaguid).filter(|aaguid| !aaguid.is_nil());
     let allowed = &ceremony.policy.acceptable_aaguids;
-    let acceptable = allowed.is_empty()
-        || (format != AttestationFormat::None && aaguid.is_some_and(|id| allowed.contains(&id)));
+    let acceptable = match aaguid.filter(|id| allowed.contains(id)) {
+        _ if allowed.is_empty() => true,
+        Some(listed) => vouched_for(
+            &ceremony.policy.attestation_roots,
+            attested_statement.x5c.as_deref(),
+            listed,
+            ceremony.now,
+        )?,
+        None => false,
+    };
     if !acceptable {
         return Err(WebAuthnErrorKind::AuthenticatorNotAllowed.into());
     }
@@ -148,7 +160,7 @@ pub fn register(
         sign_count: data.sign_count,
         transports: response.transports.clone(),
         backup: data.flags.backup()?,
-        attestation: format,
+        attestation: attested_statement.format,
         passkey: false,
     })
 }
@@ -215,7 +227,7 @@ fn check_flags(data: &AuthenticatorData<'_>, ceremony: Ceremony<'_>) -> WebAuthn
 
 #[cfg(test)]
 mod tests {
-    use kc_model::BackupState;
+    use kc_model::{AttestationFormat, BackupState};
     use url::Url;
 
     use super::*;
@@ -254,6 +266,7 @@ mod tests {
                     policy: &self.policy,
                     relying_party: &self.rp,
                     challenge: &challenge,
+                    now: chrono::Utc::now(),
                 },
                 &authenticator.register(&options, ORIGIN),
             )
@@ -276,6 +289,7 @@ mod tests {
                     policy: &self.policy,
                     relying_party: &self.rp,
                     challenge: &challenge,
+                    now: chrono::Utc::now(),
                 },
                 credential,
                 &authenticator.assert(&options, ORIGIN, None),

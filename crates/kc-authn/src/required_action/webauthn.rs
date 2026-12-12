@@ -122,12 +122,21 @@ impl RequiredActionProvider for RegisterWebAuthn {
                 policy: self.role.policy(flow.realm),
                 relying_party: &relying_party,
                 challenge: &challenge,
+                now: flow.request.now,
             },
             &response,
         );
         let credential = match registered_credential {
             Ok(credential) => credential,
             Err(err) if err.kind() == WebAuthnErrorKind::AuthenticatorNotAllowed => {
+                let policy = self.role.policy(flow.realm);
+                if !policy.acceptable_aaguids.is_empty() && policy.attestation_roots.is_empty() {
+                    tracing::warn!(
+                        realm = %flow.realm.name,
+                        "the WebAuthn policy names acceptable authenticators but no attestation \
+                         roots: nothing can be registered until roots are configured"
+                    );
+                }
                 return self.page(ctx, Some(Message::AuthenticatorNotAllowed)).await;
             }
             Err(err) => {

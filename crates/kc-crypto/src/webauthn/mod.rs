@@ -12,6 +12,7 @@ mod options;
 mod relying_party;
 #[cfg(any(test, feature = "testkit"))]
 pub mod testkit;
+mod trust;
 
 pub use self::ceremony::{
     Asserted, AssertionResponse, AttestationResponse, Ceremony, CeremonyVerifier, Counter,
@@ -23,3 +24,4 @@ pub use self::options::{
     CreationOptions, CredentialDescriptor, RequestOptions, UserEntity, allowed_algorithms,
 };
 pub use self::relying_party::{Challenge, RelyingParty, user_handle, user_of};
+pub use self::trust::usable_attestation_roots;

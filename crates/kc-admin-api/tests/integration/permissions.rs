@@ -326,3 +326,27 @@ async fn realm_policies_decide_on_stored_facts_only() {
         assert_eq!(refused.fields(), [field]);
     }
 }
+
+#[tokio::test]
+async fn only_realm_admins_change_admin_permissions_and_policies() {
+    let harness = Harness::new().await;
+    let manager = harness.token(TENANT, REALM, &[role::MANAGE_REALM]).await;
+    let id = PolicyId::generate();
+    for collection in ["/policies", "/permissions"] {
+        let one = admin_path(&format!("{collection}/{id}"));
+        assert_eq!(
+            [
+                harness
+                    .post(&admin_path(collection), &manager, json!({}))
+                    .await,
+                harness.put(&one, &manager, json!({})).await,
+                harness.delete(&one, &manager).await,
+            ]
+            .map(|answer| answer.status),
+            [StatusCode::FORBIDDEN; 3],
+            "{collection}"
+        );
+        let read = harness.get(&admin_path(collection), &manager).await;
+        assert_eq!(read.status, StatusCode::OK, "manage-realm still reads");
+    }
+}
