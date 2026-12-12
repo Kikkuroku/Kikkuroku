@@ -247,6 +247,10 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - Fine-grained admin permissions and their policies can be created, changed and deleted by realm admins only; `manage-realm` alone no longer suffices (#733).
 - Component steps that check a short code count toward the limit of 5 wrong codes per 15 minutes; a right password no longer clears second-factor failures; new brute-force policies allow 5 second-factor failures (#725).
 - Breaking: the headless `continue` endpoint requires the `step` and `step_token` of the current challenge and answers a request naming an `Origin` only for the client's web origins (#773).
+- An organization holds at most 200 pending invitations and invites at most 50 new addresses per hour; these and the per-recipient limit are configurable under `mail_limits` (#777).
+- The confirmation page of an e-mailed link names the account and the address it acts on (#776).
+- Password recovery for unverified addresses resets only the password of the account holding the address and is recorded in the threat model as an accepted risk (#731).
+- Sealed secrets are bound to their row as well as their column, so a value copied between rows no longer opens (#798).
 
 ## 0.1.0 - 2026-11-16
 

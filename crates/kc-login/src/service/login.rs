@@ -1,6 +1,6 @@
 use kc_authn::{Failure, Message, Page};
 use kc_core::Dispatch;
-use kc_model::{Alias, AuthenticationSessionId, Locale, Secret};
+use kc_model::{Alias, AuthenticationSessionId, Email, Locale, Secret, Username};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::logout::LoggedOut;
 use url::Url;
@@ -32,9 +32,13 @@ pub enum Outcome {
     DeviceApproved,
     /// Tell the user `message`; `link` leads back to the application.
     Info { message: Message, link: Option<Url> },
-    /// Ask whether to open the action link carrying `key` in this browser; the answer posts
-    /// `key` back.
-    Confirm { key: String },
+    /// Ask whether to open the action link carrying `key` in this browser, naming the account
+    /// (`username`) and the e-mail address it acts on; the answer posts `key` back.
+    Confirm {
+        key: String,
+        username: Username,
+        address: Option<Email>,
+    },
     /// Send the browser to an identity provider to sign in there.
     Redirect(Url),
 }

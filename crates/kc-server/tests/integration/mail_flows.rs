@@ -636,6 +636,11 @@ async fn forgotten_passwords_are_reset_through_the_mailed_link() {
     let confirm = server.get(&phone, &mailed_link(email)).await;
     assert_eq!(confirm.status, StatusCode::OK);
     assert!(confirm.body.contains("Continue in this browser?"));
+    assert!(
+        confirm.body.contains(JANE),
+        "the page names the address the link acts on: {}",
+        confirm.body
+    );
     let update = server
         .submit(&phone, &confirm.body, &[("key", &link_key(email))])
         .await;

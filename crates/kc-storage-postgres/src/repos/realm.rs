@@ -15,7 +15,7 @@ use sqlx::postgres::PgRow;
 use crate::error::OpResult;
 use crate::rows::{id, json, optional_id, parsed, secret_json, touched, uuid, value};
 use crate::schema::{RealmDefaultClientScopes, RealmDefaultGroups, Realms};
-use crate::sealing::{JsonColumn, SecretColumn};
+use crate::sealing::{JsonColumn, RowKey, SecretColumn};
 use crate::sql::{
     Fields, Run, byte_order, col, id_rows, insert, json_rows, map_of, replace_realm_relation,
     scope_fields, scoped, secret_json as secret_to_json, select, set_of, tenant_wide, update,
@@ -169,7 +169,11 @@ fn fields(realm: &Realm) -> OpResult<Fields<Realms>> {
         ),
         (
             Realms::Settings,
-            Expr::val(secret_to_json(Realms::Settings, &Settings::from(realm))?),
+            Expr::val(secret_to_json(
+                Realms::Settings,
+                &RowKey::of(&[&uuid(realm.id)]),
+                &Settings::from(realm),
+            )?),
         ),
         (
             Realms::DefaultRoleId,

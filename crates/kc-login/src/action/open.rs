@@ -79,6 +79,8 @@ impl LoginService {
         if !bound && !confirmed {
             return Ok(Login::shown(Outcome::Confirm {
                 key: key.to_owned(),
+                username: user.username.clone(),
+                address: link.address().cloned(),
             }));
         }
         if !use_up(browser, &claims).await? {

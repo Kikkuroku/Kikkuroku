@@ -9,7 +9,7 @@ use sqlx::postgres::PgRow;
 use crate::error::OpResult;
 use crate::rows::{ensure, id, json, secret_json, uuid, value};
 use crate::schema::RealmKeys as Table;
-use crate::sealing::{JsonColumn, SecretColumn};
+use crate::sealing::{JsonColumn, RowKey, SecretColumn};
 use crate::sql::{
     Fields, Run, by_id, col, insert, json as to_json, scope_fields, scoped,
     secret_json as secret_to_json, select, update,
@@ -82,7 +82,11 @@ impl KeyRepository for PgTenantTransaction {
                         (Table::Algorithm, Expr::val(to_json(&key.algorithm)?)),
                         (
                             Table::Material,
-                            Expr::val(secret_to_json(Table::Material, &key.material)?),
+                            Expr::val(secret_to_json(
+                                Table::Material,
+                                &RowKey::of(&[&uuid(key.id)]),
+                                &key.material,
+                            )?),
                         ),
                         (Table::Certificate, Expr::val(certificate(&key))),
                     ],
@@ -132,6 +136,7 @@ impl KeyRepository for PgTenantTransaction {
         self.write(KIND, async move |conn| {
             let target = by_id::<Table>(scope, uuid(key.id));
             let stored = select(&[
+                Table::Id,
                 Table::Kid,
                 Table::Algorithm,
                 Table::Material,

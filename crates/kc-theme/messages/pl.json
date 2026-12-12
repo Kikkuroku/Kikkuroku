@@ -131,6 +131,8 @@
   "infoTitle": "Informacja",
   "confirmLinkTitle": "Kontynuować w tej przeglądarce?",
   "confirmLinkMessage": "Ten link otwarto w innej przeglądarce niż ta, w której zaczęto logowanie. Kontynuować tutaj?",
+  "confirmLinkAccountAddress": "Link dotyczy konta {0} i adresu e-mail {1}. Jeśli nie był zamawiany, zamknij tę stronę.",
+  "confirmLinkAccount": "Link dotyczy konta {0}. Jeśli nie był zamawiany, zamknij tę stronę.",
   "usernameExistsMessage": "Ta nazwa użytkownika jest już zajęta.",
   "emailExistsMessage": "Ten adres e-mail jest już używany.",
   "missingEmailMessage": "Podaj adres e-mail.",

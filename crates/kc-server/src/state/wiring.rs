@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kc_admin_api::representation::{ExtensionPoint, ProviderCatalog};
-use kc_core::{EventListener, EventPublisher, LoggingListener, RecipientLimit};
+use kc_core::{EventListener, EventPublisher, LoggingListener};
 use kc_model::ProviderId;
 
 use crate::email_events::{EMAIL_LISTENER, EmailEventListener};
@@ -35,7 +35,7 @@ impl AppState {
         let email = EmailEventListener::new(
             Arc::clone(&self.oidc.emails),
             self.outbox.clone(),
-            RecipientLimit::default(),
+            self.config.mail_limits.recipient_limit(),
         );
         let counter = EventCounter::new(self.config.telemetry.clone());
         let built_in: [(&str, Arc<dyn EventListener>); 2] = [

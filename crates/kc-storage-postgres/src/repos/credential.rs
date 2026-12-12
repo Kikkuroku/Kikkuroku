@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::error::OpResult;
 use crate::rows::{ensure, id, next_version, secret_json, signed, touched, unsigned, uuid, value};
 use crate::schema::Credentials;
-use crate::sealing::{JsonColumn, SecretColumn};
+use crate::sealing::{JsonColumn, RowKey, SecretColumn};
 use crate::sql::{
     Fields, Run, by_id, col, insert, json as to_json, matching, scope_fields, scoped,
     secret_json as secret_to_json, select, update,
@@ -60,7 +60,11 @@ fn fields(credential: &Credential) -> OpResult<Fields<Credentials>> {
         (Credentials::Label, Expr::val(credential.label.clone())),
         (
             Credentials::Data,
-            Expr::val(secret_to_json(Credentials::Data, &credential.data)?),
+            Expr::val(secret_to_json(
+                Credentials::Data,
+                &RowKey::of(&[&uuid(credential.id)]),
+                &credential.data,
+            )?),
         ),
     ])
 }

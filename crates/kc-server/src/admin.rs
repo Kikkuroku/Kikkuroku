@@ -98,6 +98,8 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
     .with_components(state.realm_components())
     .with_providers(state.provider_catalog())
     .with_default_limits(state.config().limits)
+    .with_recipient_limit(state.config().mail_limits.recipient_limit())
+    .with_invitation_limits(state.config().mail_limits.invitation_limits())
     .with_document_limit(state.config().admin.document_max_bytes);
     let admin = match scanner {
         Some(scanner) => admin.with_scanner(scanner),

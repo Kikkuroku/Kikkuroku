@@ -11,7 +11,7 @@ import { described, sectionsOf, type Schema } from '../../lib/configuration';
 // Sections in the order an installation meets them: listening, tenants and storage first.
 const ORDER = [
 	'http', 'management', 'tenancy', 'storage', 'cache', 'bootstrap', 'import', 'log', 'telemetry',
-	'health', 'shutdown', 'jobs', 'limits', 'outbound', 'brokering', 'client_jwks',
+	'health', 'shutdown', 'jobs', 'limits', 'mail_limits', 'outbound', 'brokering', 'client_jwks',
 	'backchannel_logout', 'authentication_channel', 'client_certificates', 'smtp_tokens',
 	'event_webhook', 'password_hashing', 'breached_passwords', 'malware_scanning', 'admin',
 	'account', 'impersonation', 'theme', 'components',

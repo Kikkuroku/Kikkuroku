@@ -265,7 +265,7 @@ writes, transparently to the core and the other backends:
 | Data keys | one per tenant, versioned (`data_keys`), made on the tenant's first transaction and stored only wrapped |
 | Key encryption keys | outside the database, behind the `kc_storage::KeyEncryptionKey` port: key files the server reads, or keys of a Transit engine (OpenBao, Vault), AWS KMS, Google Cloud KMS or Azure Key Vault that never leave them |
 | Stored form | `$kc-sealed$v2$<data key version>$<base64url(nonce, ciphertext, tag)>`; `v1` values, written before the column was bound, are still read |
-| Binding | a sealed value opens only for `kc-sealed$v2$<tenant id>$<data key version>$<table>.<column>` (`v1`: without the column), a wrapped data key unwraps only for `kc-data-key$v1$<tenant id>$<version>`: values copied into another tenant's rows, or into another column of the same tenant, do not open |
+| Binding | a sealed value opens only for `kc-sealed$v2$<tenant id>$<data key version>$<table>.<column>$<row key>` (`v1`: without column and row), a wrapped data key unwraps only for `kc-data-key$v1$<tenant id>$<version>`: values copied into another tenant's rows, or into another column or row of the same tenant, do not open |
 
 Behaviour:
 
@@ -281,15 +281,19 @@ Behaviour:
   next, or by rekeying (below, which reads them under the same setting). Turn the setting off
   again once `kc-server rekey` reports nothing left. A store without key encryption keys
   refuses to write a secret starting with `$kc-sealed$`, which would not read back.
-- **The column is part of what a value is sealed for** (format `v2`): the repositories name the
-  table and column of every secret they serialize (`sealing::Purpose`), and a value copied
-  into another secret column of its tenant fails to open there. The owning row is not bound:
-  a sealed value copied to the same column of another row of the tenant still opens. Binding
-  the row needs every secret read and write, and the rekeying pages, to carry the row's key,
-  which differs per table. `v1` values open as before and are written as `v2` whenever their
-  row is written next or rekeyed; there is no bulk migration and no schema change. A build
-  from before this format does not open `v2` values, so finish a rolling upgrade before
-  relying on a rollback.
+- **The column and the row are part of what a value is sealed for** (format `v2`): the
+  repositories name the table, the column and the row's key of every secret they serialize
+  (`sealing::Purpose`, `RowKey`; the key columns per table are `SecretTable::ROW_KEY`, the
+  row's id, or user and provider alias for brokered tokens), and the rekeying pages read the
+  key with each row. A value copied into another secret column, or into the same column of
+  another row of its tenant, fails to open there. `v1` values open as before and are written
+  as `v2` whenever their row is written next or rekeyed; there is no bulk migration and no
+  schema change.
+- **No way back without a restore.** Builds before this release cannot read `v2` values: once
+  a row is written by this release, an older build fails to read it with
+  `ErrorKind::Encryption`. A rollback to an older build therefore needs the
+  database restored from a backup taken before the upgrade, and during a rolling upgrade old
+  instances fail on rows new instances wrote: finish it quickly.
 - **Data keys** are unwrapped once per tenant and kept for five minutes (at most 10 000
   tenants). Every tenant transaction checks within itself that the kept data key is still the
   tenant's newest stored one, so a tenant deleted and created anew under the same id, or a

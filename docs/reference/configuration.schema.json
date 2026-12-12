@@ -1257,6 +1257,40 @@
       ],
       "type": "object"
     },
+    "mail_limits": {
+      "description": "How much e-mail one address gets and one organization sends.",
+      "properties": {
+        "invited_addresses": {
+          "default": 50,
+          "description": "To how many new addresses an organization may send invitations within `period_secs`;\nresends do not count. Further ones are refused (429).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pending_invitations": {
+          "default": 200,
+          "description": "How many invitations an organization may have pending; further ones are refused (429).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "per_recipient": {
+          "default": 5,
+          "description": "How many organization invitations, and separately how many notices of account events,\none address gets from a realm within `period_secs`. Further invitations are refused\n(429), further notices are dropped.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "period_secs": {
+          "default": 3600,
+          "description": "The period `per_recipient` and `invited_addresses` count in.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "malware_scanning": {
       "default": null,
       "description": "What uploaded images and modules are scanned with; without it, they are stored\nunscanned.",

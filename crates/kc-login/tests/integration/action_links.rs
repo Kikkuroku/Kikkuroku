@@ -330,7 +330,14 @@ async fn links_opened_elsewhere_ask_first_and_leave_the_login_where_it_was() {
     let phone = Jar::default();
 
     let confirm = f.open(&phone, &link, false).await;
-    assert_eq!(confirm.outcome, Outcome::Confirm { key: key_of(&link) });
+    assert_eq!(
+        confirm.outcome,
+        Outcome::Confirm {
+            key: key_of(&link),
+            username: f.user.username.clone(),
+            address: f.user.email_address().cloned(),
+        }
+    );
     assert!(!f.stored_user().await.email.unwrap().verified, "not yet");
     let verified = f.open(&phone, &link, true).await;
     assert_eq!(
