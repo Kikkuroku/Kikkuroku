@@ -15,8 +15,8 @@ use kc_server::Extensions;
 use serde_json::json;
 
 use super::{
-    ACCOUNT, APP_ORIGIN, BEARER, DOCUMENT, DOCUMENTED_PATH, JANE, JANE_EMAIL, MAX_EMAIL, NOBODY,
-    Network, OTHER_ORIGIN, SPA, VIEWER, server, server_built,
+    ACCOUNT, APP_ORIGIN, BEARER, DOCUMENT, DOCUMENTED_PATH, EVERYTHING, JANE, JANE_EMAIL,
+    MAX_EMAIL, NOBODY, Network, OTHER_ORIGIN, SPA, VIEWER, server, server_built,
 };
 
 const MOVED_EMAIL: &str = "jane@elsewhere.example";
@@ -119,6 +119,16 @@ async fn invalid_and_taken_values_are_refused_on_their_attributes() {
     assert_eq!(in_use.status, StatusCode::CONFLICT, "{}", in_use.body);
     assert_eq!(in_use.fields(), ["attributes.email"]);
     assert_eq!(server.login_events(EventKind::UpdateProfile).await, 0);
+}
+
+#[tokio::test]
+async fn full_scope_alone_carries_no_account_roles() {
+    let server = server().await;
+    let everything = server.token(EVERYTHING).await;
+    for method in [Method::GET, Method::PUT] {
+        let refused = server.account(method, &everything, None).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    }
 }
 
 #[tokio::test]

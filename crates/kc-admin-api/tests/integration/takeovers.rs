@@ -5,6 +5,7 @@
 
 use crate::common::{Harness, admin_path, created_id};
 use axum::http::StatusCode;
+use kc_model::vocabulary::account;
 use kc_model::vocabulary::management::{self, role};
 use kc_model::vocabulary::scope;
 use serde_json::{Value, json};
@@ -13,6 +14,7 @@ use crate::common::{REALM, TENANT};
 
 const SUPERIOR: &str = "error-superior";
 const REALM_ADMIN_ONLY: &str = "error-realm-admin-only";
+const ADMIN_ROLE_NOT_HELD: &str = "error-admin-role-not-held";
 
 fn confidential_client(client_id: &str) -> Value {
     json!({
@@ -23,21 +25,26 @@ fn confidential_client(client_id: &str) -> Value {
 }
 
 async fn realm_admin_role(harness: &Harness, admin: &str) -> String {
+    client_role(harness, admin, management::CLIENT_ID, role::REALM_ADMIN).await
+}
+
+/// The id of the role `name` of the client `client_id`.
+async fn client_role(harness: &Harness, admin: &str, client_id: &str, name: &str) -> String {
     let clients = harness
         .get(
-            &admin_path(&format!("/clients?clientId={}", management::CLIENT_ID)),
+            &admin_path(&format!("/clients?clientId={client_id}")),
             admin,
         )
         .await;
-    let management = clients.body["items"][0]["id"].as_str().unwrap().to_owned();
+    let client = clients.body["items"][0]["id"].as_str().unwrap().to_owned();
     let roles = harness
-        .get(&admin_path(&format!("/clients/{management}/roles")), admin)
+        .get(&admin_path(&format!("/clients/{client}/roles")), admin)
         .await;
     roles.body["items"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|found| found["name"] == role::REALM_ADMIN)
+        .find(|found| found["name"] == name)
         .and_then(|found| found["id"].as_str())
         .unwrap()
         .to_owned()
@@ -391,4 +398,127 @@ async fn only_realm_admins_change_the_admin_api_scope_and_hand_it_out() {
         );
         assert_eq!(refused.body["code"], REALM_ADMIN_ONLY, "{path}");
     }
+}
+
+fn hardcoded_role(role: &str) -> Value {
+    json!({"mapping": {"type": "hardcoded_role", "role": role}})
+}
+
+#[tokio::test]
+async fn mappers_put_into_tokens_only_roles_their_author_may_hand_out() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let manager = harness.token(TENANT, REALM, &[role::MANAGE_CLIENTS]).await;
+    let app = created_id(&harness, &manager, "/clients", confidential_client("app")).await;
+    let realm_admin = realm_admin_role(&harness, &admin).await;
+    let manage_account = client_role(
+        &harness,
+        &admin,
+        account::CLIENT_ID,
+        account::role::MANAGE_ACCOUNT,
+    )
+    .await;
+    let own = harness
+        .post(
+            &admin_path(&format!("/clients/{app}/roles")),
+            &manager,
+            json!({"name": "reader"}),
+        )
+        .await;
+    assert_eq!(own.status, StatusCode::CREATED, "{}", own.body);
+    let own = own.body["id"].as_str().unwrap().to_owned();
+    let mapper = |name: &str| admin_path(&format!("/clients/{app}/protocol-mappers/{name}"));
+
+    for (name, role, code) in [
+        ("admin", &realm_admin, ADMIN_ROLE_NOT_HELD),
+        ("account", &manage_account, REALM_ADMIN_ONLY),
+    ] {
+        let refused = harness
+            .put(&mapper(name), &manager, hardcoded_role(role))
+            .await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+        assert_eq!(refused.body["code"], code);
+        let granted = harness
+            .put(&mapper(name), &admin, hardcoded_role(role))
+            .await;
+        assert_eq!(granted.status, StatusCode::CREATED, "{}", granted.body);
+        let rewritten = harness
+            .put(&mapper(name), &manager, hardcoded_role(role))
+            .await;
+        assert_eq!(
+            rewritten.status,
+            StatusCode::FORBIDDEN,
+            "{}",
+            rewritten.body
+        );
+    }
+    let harmless = harness
+        .put(&mapper("reader"), &manager, hardcoded_role(&own))
+        .await;
+    assert_eq!(harmless.status, StatusCode::CREATED, "{}", harmless.body);
+}
+
+#[tokio::test]
+async fn mappers_name_as_audience_only_clients_their_author_may_manage() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let manager = harness.token(TENANT, REALM, &[role::MANAGE_CLIENTS]).await;
+    let app = created_id(&harness, &manager, "/clients", confidential_client("app")).await;
+    let other = created_id(&harness, &manager, "/clients", confidential_client("other")).await;
+    let admin_api = admin_api_scope(&harness, &admin).await;
+    let mut portal = confidential_client("portal");
+    portal["clientScopes"] = json!({admin_api: "default"});
+    let portal = created_id(&harness, &admin, "/clients", portal).await;
+    let mapper = |name: &str| admin_path(&format!("/clients/{app}/protocol-mappers/{name}"));
+    let by_id = |client: &str| json!({"mapping": {"type": "client_audience", "client": client}});
+    let by_name =
+        |audience: &str| json!({"mapping": {"type": "custom_audience", "audience": audience}});
+
+    for (name, audience) in [("by-id", by_id(&portal)), ("by-name", by_name("portal"))] {
+        let refused = harness.put(&mapper(name), &manager, audience.clone()).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+        assert_eq!(refused.body["code"], REALM_ADMIN_ONLY);
+        let granted = harness.put(&mapper(name), &admin, audience).await;
+        assert_eq!(granted.status, StatusCode::CREATED, "{}", granted.body);
+    }
+    for (name, audience) in [
+        ("other", by_id(&other)),
+        ("other-by-name", by_name("other")),
+        ("resource", by_name("https://api.example.com")),
+    ] {
+        let granted = harness.put(&mapper(name), &manager, audience).await;
+        assert_eq!(granted.status, StatusCode::CREATED, "{}", granted.body);
+    }
+}
+
+#[tokio::test]
+async fn only_realm_admins_let_clients_carry_account_roles() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let manager = harness.token(TENANT, REALM, &[role::MANAGE_CLIENTS]).await;
+    let app = created_id(&harness, &manager, "/clients", confidential_client("app")).await;
+    let manage_account = client_role(
+        &harness,
+        &admin,
+        account::CLIENT_ID,
+        account::role::MANAGE_ACCOUNT,
+    )
+    .await;
+    let realm_admin = realm_admin_role(&harness, &admin).await;
+    let mapping = |role: &str| admin_path(&format!("/clients/{app}/scope-mappings/{role}"));
+
+    let refused = harness
+        .put(&mapping(&manage_account), &manager, Value::Null)
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    assert_eq!(refused.body["code"], REALM_ADMIN_ONLY);
+    let refused = harness
+        .put(&mapping(&realm_admin), &manager, Value::Null)
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    assert_eq!(refused.body["code"], ADMIN_ROLE_NOT_HELD);
+    let granted = harness
+        .put(&mapping(&manage_account), &admin, Value::Null)
+        .await;
+    assert_eq!(granted.status, StatusCode::NO_CONTENT, "{}", granted.body);
 }

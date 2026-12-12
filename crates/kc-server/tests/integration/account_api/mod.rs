@@ -67,8 +67,10 @@ const CLAIMED_ADDRESS: IpAddr = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 1));
 const X_FORWARDED_FOR: &str = "x-forwarded-for";
 const HOP_SEPARATOR: &str = ", ";
 const BROWSER: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:131.0) Gecko/20100101 Firefox/131.0";
-/// Has every `account` role it is granted.
+/// Carries every `account` role, each mapped to it.
 const SPA: &str = "spa";
+/// Has full scope and no `account` role mapped to it.
+const EVERYTHING: &str = "everything";
 /// Carries only the `view-profile` role.
 const VIEWER: &str = "viewer";
 /// Carries no `account` role, so its tokens are not for the account API.
@@ -157,6 +159,29 @@ async fn server() -> Server {
     server_at(Network::Direct).await
 }
 
+/// The clients [`SPA`], [`EVERYTHING`], [`VIEWER`] and [`NOBODY`] of `realm`.
+fn clients(realm: &Realm) -> [Client; 4] {
+    let role = |name: &str| built_in_client_role(realm.id, account::CLIENT_ID, name);
+    let carrying = |client_id: &str, roles: &[&str]| Client {
+        full_scope_allowed: false,
+        scope_mappings: roles.iter().map(|name| role(name)).collect(),
+        ..client(realm, client_id)
+    };
+    [
+        carrying(
+            SPA,
+            &[
+                account::role::VIEW_PROFILE,
+                account::role::MANAGE_ACCOUNT,
+                account::role::DELETE_ACCOUNT,
+            ],
+        ),
+        client(realm, EVERYTHING).with_full_scope(),
+        carrying(VIEWER, &[account::role::VIEW_PROFILE]),
+        carrying(NOBODY, &[]),
+    ]
+}
+
 /// `acme/main` storing login events, with the clients [`SPA`], [`VIEWER`] and [`NOBODY`], the
 /// user `jane` with a password and the user `max`, reached over `network`.
 async fn server_at(network: Network) -> Server {
@@ -197,20 +222,7 @@ async fn server_built(
         }))
         .await
         .unwrap();
-    let view_profile =
-        built_in_client_role(realm.id, account::CLIENT_ID, account::role::VIEW_PROFILE);
-    for client in [
-        client(&realm, SPA).with_full_scope(),
-        Client {
-            full_scope_allowed: false,
-            scope_mappings: BTreeSet::from([view_profile]),
-            ..client(&realm, VIEWER)
-        },
-        Client {
-            full_scope_allowed: false,
-            ..client(&realm, NOBODY)
-        },
-    ] {
+    for client in clients(&realm) {
         tx.clients().create(client).await.unwrap();
     }
     let jane = tx
