@@ -12,6 +12,7 @@ use crate::error::CompatError;
 use crate::native::Native;
 use crate::users::KcUser;
 use crate::vocabulary::{param, segment};
+use crate::window::Window;
 
 use super::model::{KcRole, Owner};
 use super::{NO_NAME, find_role, parts, role_name, role_path, valid_name};
@@ -28,9 +29,8 @@ pub(super) async fn list(
         .map(|search| (param::SEARCH, search.clone()))
         .into_iter()
         .collect();
-    let (first, max) = page(&query);
     let roles: Vec<RoleRepresentation> = native
-        .collect(&parts(&owner.roles()), &filters, first, max)
+        .collect(&parts(&owner.roles()), &filters, Window::of(&query))
         .await?;
     Ok(Json(
         roles
@@ -140,18 +140,8 @@ pub(super) async fn users(
     Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<Json<Vec<KcUser>>, CompatError> {
     let path = role_path(&native, &params, &[segment::USERS]).await?;
-    let (first, max) = page(&query);
-    let users: Vec<UserRepresentation> = native.collect(&parts(&path), &[], first, max).await?;
+    let users: Vec<UserRepresentation> = native
+        .collect(&parts(&path), &[], Window::of(&query))
+        .await?;
     Ok(Json(users.into_iter().map(KcUser::from).collect()))
-}
-
-/// `first` and `max` of a Keycloak listing; no `max` means everything.
-pub(crate) fn page(query: &BTreeMap<String, String>) -> (u32, Option<u32>) {
-    (
-        query
-            .get(param::FIRST)
-            .and_then(|first| first.parse().ok())
-            .unwrap_or_default(),
-        query.get(param::MAX).and_then(|max| max.parse().ok()),
-    )
 }

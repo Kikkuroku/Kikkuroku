@@ -225,8 +225,16 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - Login answers for one user are checked one at a time, so guesses sent in parallel no longer count as one failure; the answer that loses the turn gets 503 with `Retry-After` (#726).
 - The headless continue endpoint no longer reveals whether a login exists to callers without its session token (#773).
 - The server refuses to start as a superuser or `BYPASSRLS` database role, since row level security would not separate tenants; `storage.privileged_role = "warn"` overrides this for development (#797).
+- LDAP membership mappers reading a user attribute (`memberOf`) require a groups base (`groupsDn`) and count only groups whose whole DN lies below it; a same-named group elsewhere in the directory no longer grants the mapped role or group. Existing mappers grant nothing until they are given a base (#752).
+- The state of a logout at an identity provider works once and only in the browser that started the logout; a replayed or foreign state is answered with an error page, no redirect, and the identity cookie is kept (#770).
+- The cursor of a user query filtered by permission no longer names a user the admin may not view; a listing that meets 10 000 hidden candidates in a row ends without a cursor (#790).
+- One import through the admin API hashes plain passwords for at most 50 users; larger imports are refused before anything is hashed (#741).
+- Request objects that name a `jti` are accepted once per client until they expire, on every instance (#758).
+- An `id_token_hint` alone no longer ends a session: logout skips the confirmation page only when the browser holds the cookie of the session a non-expired hint names (#769).
+- Keycloak-compatible listings answer at most 1000 rows (100 without `max`) and no longer hold a whole collection in memory; clients that sent `max=-1` or no `max` must page with `first` (#796).
 - The organization identity-first step no longer reveals whether an account exists, its organization, or that it signs in only through an identity provider: routing depends only on the organization named in the request and the domain of the address typed. The step settings `route_local_users` and `home_provider_attribute` are removed (#779).
 - One address gets at most 5 invitation e-mails and 5 account-event notices per hour from a realm, counted across instances; further invitations answer 429 with `Retry-After`, further notices are dropped (#777).
+- One-time codes (OTP and recovery codes) are limited to 5 wrong guesses per user in 15 minutes on all instances, also when the realm's brute-force protection is off (#725).
 
 ## 0.1.0 - 2026-11-16
 

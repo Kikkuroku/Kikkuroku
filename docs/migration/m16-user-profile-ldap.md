@@ -228,10 +228,25 @@ import and refresh. Built-in ones have typed settings (`ComponentConfig::LdapMap
 
 `LdapMembership` takes the names of the groups a user is in from its `source`:
 
-- `UserAttribute { attribute, name_attribute }`: an attribute of the user's entry listing the
-  groups' distinguished names (`memberOf`), each group named by `name_attribute` of the first
-  relative name (escapes resolved; a value that is no distinguished name is the name itself).
-  Keycloak's `GET_GROUPS_FROM_USER_MEMBEROF_ATTRIBUTE`.
+- `UserAttribute { attribute, name_attribute, groups_dn, groups_scope }`: an attribute of the
+  user's entry listing the groups' distinguished names (`memberOf`). Only the groups below
+  `groups_dn` count, at any depth (`subtree`, the default) or directly below it (`one_level`);
+  such a group is named by `name_attribute` of its first relative name (escapes resolved).
+  Keycloak's `GET_GROUPS_FROM_USER_MEMBEROF_ATTRIBUTE`, which takes the first relative name of
+  any listed group, wherever it lies.
+  - **Why a base:** a common name is unique only within its container. Without the base,
+    whoever may create a group anywhere in the directory (a delegated container, a sandbox,
+    another domain of the forest) and name it like a group a rule translates got that rule's
+    role or group.
+  - **Comparison:** the listed name's relative names after the group's own must be those of
+    `groups_dn`: attribute types and values compare without case, escapes resolved, spaces
+    around and runs of spaces inside values aside, the values of a multi-valued relative name
+    in any order (`below::name_below`).
+  - **Bare names:** a value that is no distinguished name lies below no base and names no
+    group (it used to be taken as the name itself).
+  - **Mappers stored without `groups_dn`:** the admin API refuses to save one (`groupsDn`). A
+    mapper stored before the base existed still loads, names no group, so its users lose what
+    it granted at their next refresh, and logs a warning until an admin gives it a base.
 - `GroupEntries { dn, scope, object_classes, member_attribute, member, name_attribute,
   nesting }`: a search below `dn` for the group entries whose `member_attribute` names the user,
   by distinguished name (`member`, `uniqueMember`) or by an attribute of the user's entry
@@ -266,8 +281,8 @@ grants the translated roles (`All`), others put the user in the group and set th
 the earliest rule (`First`, the rules' order standing in for the providers' priority).
 
 - **Ranges:** Active Directory sends large multi-valued attributes in ranges
-  (`memberOf;range=0-1499`); the mapper reads the first range and warns. Values whose first
-  relative name lacks `name_attribute` are passed over with a warning.
+  (`memberOf;range=0-1499`); the mapper reads the first range and warns. Values outside the
+  groups base, or whose first relative name lacks `name_attribute`, are passed over.
 - **Edits** (`edits`, Keycloak's group and role mapper `mode`): with `Realm` (the default,
   Keycloak's `IMPORT` and `READ_ONLY`) the realm's own grants of a translated role or group
   stay in the realm, and the directory's come back at the next refresh. With `Directory`

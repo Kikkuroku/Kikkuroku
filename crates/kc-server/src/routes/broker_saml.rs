@@ -107,11 +107,17 @@ pub(super) async fn answered(
         (Some(alias), Some((_, SamlMessage::LogoutResponse)), _) => {
             let cookies = site.cookies(&headers);
             let logout = match Params::parse(pairs) {
-                Ok(params) => state.oidc().login.broker_logged_out(
-                    site.browser(request.tx.as_ref(), &cookies),
-                    &alias,
-                    &params,
-                ),
+                Ok(params) => {
+                    state
+                        .oidc()
+                        .login
+                        .broker_logged_out(
+                            site.browser(request.tx.as_ref(), &cookies),
+                            &alias,
+                            &params,
+                        )
+                        .await?
+                }
                 Err(_) => Logout::error(Message::InvalidRequest),
             };
             finish(state, site, request, headers, logout).await

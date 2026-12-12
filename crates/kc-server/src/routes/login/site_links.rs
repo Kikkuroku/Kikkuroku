@@ -2,7 +2,7 @@ use axum::http::{HeaderMap, HeaderValue};
 use kc_broker::vocabulary::path as broker_path;
 use kc_login::vocabulary::link;
 use kc_login::{Cookies, LoginFlow, Step};
-use kc_model::{Alias, AuthenticationSessionId, IdentityProvider, Locale};
+use kc_model::{Alias, AuthenticationSessionId, IdentityProvider, Locale, Secret};
 use kc_oidc::vocabulary::param;
 use url::Url;
 use url::form_urlencoded;
@@ -148,6 +148,11 @@ impl Site {
     /// The realm's cookies the browser sent.
     pub(in crate::routes) fn cookies(&self, headers: &HeaderMap) -> BrowserCookies {
         self.cookies.read(headers)
+    }
+
+    /// Gives the browser `secret` as its binding secret.
+    pub(in crate::routes) fn binding_cookie(&self, secret: &Secret) -> Option<HeaderValue> {
+        self.cookies.binding(secret)
     }
 
     /// Removes the browser's identity cookie.
