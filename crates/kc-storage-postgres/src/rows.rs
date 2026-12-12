@@ -13,8 +13,8 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::error::{Failure, OpResult};
-use crate::schema::{Derived, Table};
-use crate::sealing::{Purpose, sealed_serde, sealed_serde_for};
+use crate::schema::{Derived, SecretTable};
+use crate::sealing::{Purpose, RowKey, sealed_serde, sealed_serde_for};
 use crate::vocabulary::VERSION_INCREMENT;
 
 pub(crate) fn value<T>(row: &PgRow, column: impl Iden + Copy) -> OpResult<T>
@@ -106,12 +106,17 @@ pub(crate) fn json<T: DeserializeOwned>(row: &PgRow, column: impl Iden + Copy) -
     sealed_serde(sqlx::Error::Decode, || serde_json::from_value(stored))
 }
 
-/// The JSON of `column`, opening the secrets sealed for that column.
-pub(crate) fn secret_json<C: Table, T: DeserializeOwned>(row: &PgRow, column: C) -> OpResult<T> {
+/// The JSON of `column`, opening the secrets sealed for that column of `row`, which must hold
+/// the columns of its key.
+pub(crate) fn secret_json<C: SecretTable, T: DeserializeOwned>(
+    row: &PgRow,
+    column: C,
+) -> OpResult<T> {
     let stored = row
         .try_get::<Json<serde_json::Value>, _>(column.to_string().as_str())?
         .0;
-    sealed_serde_for(Purpose::of(column), sqlx::Error::Decode, || {
+    let purpose = Purpose::of(column, &RowKey::read::<C>(row)?);
+    sealed_serde_for(purpose, sqlx::Error::Decode, || {
         serde_json::from_value(stored)
     })
 }

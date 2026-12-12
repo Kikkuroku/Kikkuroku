@@ -17,8 +17,8 @@ use uuid::Uuid;
 
 use crate::error::{Failure, OpResult};
 use crate::rows::result;
-use crate::schema::{Derived, Function, Keyed, RealmTable, Table};
-use crate::sealing::{Purpose, sealed_serde, sealed_serde_for};
+use crate::schema::{Derived, Function, Keyed, RealmTable, SecretTable, Table};
+use crate::sealing::{Purpose, RowKey, sealed_serde, sealed_serde_for};
 use crate::tx::Scope;
 use crate::vocabulary::{encoding, pattern, search};
 
@@ -409,12 +409,13 @@ pub(crate) fn json<T: Serialize>(value: &T) -> OpResult<sea_query::Value> {
     sealed_serde(sqlx::Error::Encode, || serde_json::to_value(value)).map(sea_query::Value::from)
 }
 
-/// `value` as the JSON of `column`, its secrets sealed for that column.
-pub(crate) fn secret_json<C: Table, T: Serialize>(
+/// `value` as the JSON of `column` in the row `row` names, its secrets sealed for that place.
+pub(crate) fn secret_json<C: SecretTable, T: Serialize>(
     column: C,
+    row: &RowKey,
     value: &T,
 ) -> OpResult<sea_query::Value> {
-    sealed_serde_for(Purpose::of(column), sqlx::Error::Encode, || {
+    sealed_serde_for(Purpose::of(column, row), sqlx::Error::Encode, || {
         serde_json::to_value(value)
     })
     .map(sea_query::Value::from)

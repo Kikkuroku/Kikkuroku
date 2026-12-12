@@ -11,7 +11,7 @@ use sqlx::postgres::PgRow;
 use crate::error::OpResult;
 use crate::rows::{affected, id, parsed, secret_json, touched, uuid, value};
 use crate::schema::{Derived, ExtensionModules, Extensions, Function};
-use crate::sealing::{JsonColumn, SecretColumn};
+use crate::sealing::{JsonColumn, RowKey, SecretColumn};
 use crate::sql::{
     Fields, Run, by_id, byte_order, col, count, delete, insert, insert_new, scope_fields, scoped,
     secret_json as secret_to_json, select, update,
@@ -78,7 +78,11 @@ fn fields(extension: &RealmExtension) -> OpResult<Fields<Extensions>> {
         (Extensions::Enabled, Expr::val(extension.enabled)),
         (
             Extensions::Settings,
-            Expr::val(secret_to_json(Extensions::Settings, &extension.settings)?),
+            Expr::val(secret_to_json(
+                Extensions::Settings,
+                &RowKey::of(&[&uuid(extension.id)]),
+                &extension.settings,
+            )?),
         ),
         (Extensions::CreatedAt, Expr::val(extension.created_at)),
         (Extensions::UpdatedAt, Expr::val(extension.updated_at)),

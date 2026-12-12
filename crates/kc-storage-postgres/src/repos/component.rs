@@ -10,7 +10,7 @@ use super::tree::closes_cycle;
 use crate::error::OpResult;
 use crate::rows::{ensure, id, optional_id, secret_json, touched, uuid, value};
 use crate::schema::Components;
-use crate::sealing::{JsonColumn, SecretColumn};
+use crate::sealing::{JsonColumn, RowKey, SecretColumn};
 use crate::sql::{
     Fields, Run, by_id, byte_order, col, equals_optional, insert, scope_fields, scoped,
     secret_json as secret_to_json, select, update,
@@ -62,7 +62,11 @@ fn fields(component: &Component) -> OpResult<Fields<Components>> {
         (Components::Provider, Expr::val(component.provider())),
         (
             Components::Config,
-            Expr::val(secret_to_json(Components::Config, &component.config)?),
+            Expr::val(secret_to_json(
+                Components::Config,
+                &RowKey::of(&[&uuid(component.id)]),
+                &component.config,
+            )?),
         ),
     ])
 }

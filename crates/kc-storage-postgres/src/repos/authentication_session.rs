@@ -17,7 +17,7 @@ use crate::rows::{
     unsigned, uuid, value,
 };
 use crate::schema::AuthenticationSessions as Table;
-use crate::sealing::{JsonColumn, SecretColumn};
+use crate::sealing::{JsonColumn, RowKey, SecretColumn};
 use crate::sql::{
     Fields, Run, by_id, col, delete, insert, scope_fields, secret_json as secret_to_json, select,
     tenant_wide, update,
@@ -90,6 +90,7 @@ fn fields(session: &AuthenticationSession) -> OpResult<Fields<Table>> {
             Table::State,
             Expr::val(secret_to_json(
                 Table::State,
+                &RowKey::of(&[&uuid(session.id)]),
                 &State {
                     request: session.request.clone(),
                     requested_level: session.requested_level,
