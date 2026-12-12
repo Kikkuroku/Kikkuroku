@@ -4,7 +4,7 @@ use std::time::Duration;
 use crate::common::{Fixture, PASSWORD, credentials, otp_code};
 use chrono::Utc;
 use kc_authn::vocabulary::{event_detail, field};
-use kc_authn::{ActionEvent, FlowResult, Form, Page, Run};
+use kc_authn::{ActionEvent, FlowResult, Form, Message, Page, Run};
 use kc_model::realm::{BruteForcePolicy, BruteForceProtection, Lockout};
 use kc_model::{EventKind, Realm, User};
 use kc_storage::{StorageError, Store};
@@ -12,6 +12,8 @@ use kc_storage::{StorageError, Store};
 const WRONG_PASSWORD: &str = "nope";
 const WRONG_CODE: &str = "not-a-code";
 const LOCKING_FAILURES: &str = "2";
+/// Wrong one-time codes a user may give within the window.
+const WRONG_CODES_ALLOWED: u8 = kc_authn::builtin::MAX_WRONG_CODES;
 
 fn guarded(policy: BruteForcePolicy) -> impl FnOnce(Realm) -> Realm {
     move |realm| Realm {
@@ -223,4 +225,44 @@ async fn parallel_answers_for_one_user_take_turns() {
         })
         .collect();
     assert_eq!(lost.iter().filter(|lost| **lost).count(), 1, "{lost:?}");
+}
+
+#[tokio::test]
+async fn wrong_one_time_codes_run_out_whatever_the_realm_counts() {
+    let f = Fixture::new(|realm| realm).await;
+    f.user(true).await;
+    let refused = |run: &Run| {
+        matches!(
+            run.result,
+            FlowResult::Challenge(Page::Otp {
+                message: Some(Message::InvalidOtp),
+                ..
+            })
+        )
+    };
+    for _ in 0..WRONG_CODES_ALLOWED {
+        let failed = second_factor(&f, wrong_code()).await;
+        assert!(refused(&failed), "{:?}", failed.result);
+    }
+    let right_but_late = second_factor(&f, otp_code(Utc::now())).await;
+    assert!(
+        refused(&right_but_late),
+        "a new login got more guesses: {:?}",
+        right_but_late.result
+    );
+}
+
+#[tokio::test]
+async fn a_few_wrong_one_time_codes_leave_the_right_one_accepted() {
+    let f = Fixture::new(|realm| realm).await;
+    f.user(true).await;
+    for _ in 1..WRONG_CODES_ALLOWED {
+        second_factor(&f, wrong_code()).await;
+    }
+    let passed = second_factor(&f, otp_code(Utc::now())).await;
+    assert!(
+        matches!(passed.result, FlowResult::Authenticated(_)),
+        "{:?}",
+        passed.result
+    );
 }

@@ -200,6 +200,8 @@ pub const CONFIG_LIST_SEPARATOR: &str = "##";
 /// Keys of the single-use entries logins store: `<namespace>:<user>`.
 pub mod single_use {
     pub const SEPARATOR: &str = ":";
+    /// A wrong one-time code a user gave within the window; one entry per code.
+    pub const WRONG_CODE: &str = "wrong-code";
     /// A link to confirm a new e-mail address went out to the user within the cooldown.
     pub const UPDATE_EMAIL_SENT: &str = "update-email-sent";
 }

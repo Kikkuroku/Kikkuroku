@@ -36,6 +36,15 @@ How the built-in flow step providers relate to Keycloak's authenticators.
 The code is checked against one credential only, never against each of them, so several
 authenticators do not multiply the chance of a guessed code.
 
+One-time codes are limited apart from the realm's brute-force protection (Keycloak has no
+such limit and relies on the realm setting, off by default there and here): a user may give
+5 wrong codes within 15 minutes (`MAX_WRONG_CODES`, `WRONG_CODE_WINDOW` in `kc-authn`), OTP
+and recovery codes counted together. Each wrong code is an entry of the tenant's single-use
+store that expires after the window, so the count is shared by every instance and is not
+reset by a new login or by a right password. Over the limit the step refuses without checking
+the code and shows what a wrong code shows; a right code does not clear the count. Steps
+that realms install as components are not covered.
+
 ## Try another way
 
 | Keycloak | Kikkuroku |
