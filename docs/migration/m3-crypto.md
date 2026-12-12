@@ -264,8 +264,8 @@ writes, transparently to the core and the other backends:
 | Cipher | AES-256-GCM-SIV (RFC 8452) with a random 96-bit nonce per value (`kc_crypto::SealingKey`); a repeated nonce reveals no more than that two values were equal |
 | Data keys | one per tenant, versioned (`data_keys`), made on the tenant's first transaction and stored only wrapped |
 | Key encryption keys | outside the database, behind the `kc_storage::KeyEncryptionKey` port: key files the server reads, or keys of a Transit engine (OpenBao, Vault), AWS KMS, Google Cloud KMS or Azure Key Vault that never leave them |
-| Stored form | `$kc-sealed$v1$<data key version>$<base64url(nonce, ciphertext, tag)>` |
-| Binding | a sealed value opens only for `kc-sealed$v1$<tenant id>$<data key version>`, a wrapped data key unwraps only for `kc-data-key$v1$<tenant id>$<version>`: values copied into another tenant's rows do not open |
+| Stored form | `$kc-sealed$v2$<data key version>$<base64url(nonce, ciphertext, tag)>`; `v1` values, written before the column was bound, are still read |
+| Binding | a sealed value opens only for `kc-sealed$v2$<tenant id>$<data key version>$<table>.<column>` (`v1`: without the column), a wrapped data key unwraps only for `kc-data-key$v1$<tenant id>$<version>`: values copied into another tenant's rows, or into another column of the same tenant, do not open |
 
 Behaviour:
 
@@ -273,10 +273,23 @@ Behaviour:
   startup. Sealed values then fail to read with `ErrorKind::Encryption`, as do values that were
   changed or sealed for another tenant, and data keys whose key encryption key is not
   configured; the APIs answer such failures as internal errors and log them.
-- **Values stored before** encryption was configured are read as they are and sealed when their
-  row is written next, or by rekeying (below). Since values in the open are accepted, sealing
-  keeps secrets confidential but does not protect rows against those who can write them. A store without key encryption
-  keys refuses to write a secret starting with `$kc-sealed$`, which would not read back.
+- **Values in the open** are refused once encryption is configured: reading one fails with
+  `ErrorKind::Encryption`, so whoever can write rows cannot swap a sealed secret for a known
+  one. An installation that held secrets before it got a key encryption key sets
+  `storage.encryption.accept_unsealed = true` (`UnsealedSecrets::Accepted`) for the change:
+  such values are then read with a warning each time and sealed when their row is written
+  next, or by rekeying (below, which reads them under the same setting). Turn the setting off
+  again once `kc-server rekey` reports nothing left. A store without key encryption keys
+  refuses to write a secret starting with `$kc-sealed$`, which would not read back.
+- **The column is part of what a value is sealed for** (format `v2`): the repositories name the
+  table and column of every secret they serialize (`sealing::Purpose`), and a value copied
+  into another secret column of its tenant fails to open there. The owning row is not bound:
+  a sealed value copied to the same column of another row of the tenant still opens. Binding
+  the row needs every secret read and write, and the rekeying pages, to carry the row's key,
+  which differs per table. `v1` values open as before and are written as `v2` whenever their
+  row is written next or rekeyed; there is no bulk migration and no schema change. A build
+  from before this format does not open `v2` values, so finish a rolling upgrade before
+  relying on a rollback.
 - **Data keys** are unwrapped once per tenant and kept for five minutes (at most 10 000
   tenants). Every tenant transaction checks within itself that the kept data key is still the
   tenant's newest stored one, so a tenant deleted and created anew under the same id, or a
@@ -508,8 +521,8 @@ to each:
 
 1. Wraps the tenant's data keys wrapped by a previous key encryption key with the current one.
 2. With `--rotate-data-keys`, adds a data key with the next version, which seals from then on.
-3. Seals with the newest data key every stored secret that is in the open or sealed with an
-   older data key: page by page (500 rows per `REPEATABLE READ` transaction, by `ctid`),
+3. Seals with the newest data key every stored secret that is in the open (where accepted),
+   sealed with an older data key, or sealed in the earlier format: page by page (500 rows per `REPEATABLE READ` transaction, by `ctid`),
    without changing the rows' versions. The columns that hold secrets are listed next to their
    repositories (`repos::secret_columns`); a typed read tells which values are stale.
 

@@ -1443,6 +1443,11 @@
             "encryption": {
               "description": "Sealing the secrets rows hold; without it, they are stored as they are.",
               "properties": {
+                "accept_unsealed": {
+                  "default": false,
+                  "description": "Whether stored secrets that are not sealed are read. Off, reading one fails, so a value\nwritten past the server is not taken for a secret. Turn it on only while a database\nthat held secrets before it got a key is being sealed (`kc-server rekey`): each such\nread is logged as a warning, and the value is sealed when its row is written next.",
+                  "type": "boolean"
+                },
                 "key": {
                   "anyOf": [
                     {
