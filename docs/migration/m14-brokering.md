@@ -195,6 +195,9 @@ are part of realm documents (m9-export-import.md), and so are users' linked acco
 
 `…/broker/{alias}/logout-response` (and a SAML `LogoutResponse` at the broker endpoint) only
 sends the browser on to where the logout's signed `state` says. It leaves the identity cookie
-alone: the request that started the logout already ended the session and cleared the cookie,
-and the state is bound to no browser, so clearing the cookie again would sign out whoever
-follows a link carrying someone else's state.
+alone: the request that started the logout already ended the session and cleared the cookie.
+The state works once and only in the browser that started the logout: it carries a random
+`jti`, used up in the single-use store all instances share, and the hash of the browser's
+binding secret (the cookie logins use; a browser without one gets it with the redirect to the
+provider). A state that was used, or that comes back in another browser, is answered with the
+error page and no redirect. Keycloak keeps no such state for logouts at providers.

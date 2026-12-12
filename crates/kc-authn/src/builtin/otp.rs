@@ -5,6 +5,7 @@ use kc_model::realm::OtpKind;
 use kc_model::vocabulary::required_action;
 use kc_model::{Credential, CredentialData, CredentialKind, User};
 
+use super::code_attempts::{out_of_codes, wrong_code};
 use super::failures::{attempts, locked, record, succeeded};
 use crate::error::AuthResult;
 use crate::form::Form;
@@ -61,7 +62,9 @@ impl Authenticator for OtpForm {
             return Ok(invalid);
         };
         let failures = attempts(ctx.tx, ctx.realm, user.id).await?;
-        if locked(failures.as_ref(), ctx.request.now) {
+        if locked(failures.as_ref(), ctx.request.now)
+            || out_of_codes(ctx.tx, ctx.realm, user.id, ctx.request.now).await?
+        {
             return Ok(invalid);
         }
         let policy = &ctx.realm.credentials.otp;
@@ -98,6 +101,7 @@ impl Authenticator for OtpForm {
                 kind: CredentialKind::Otp,
             })
         } else {
+            wrong_code(ctx.tx, ctx.realm, user.id, ctx.request.now).await?;
             let lockout = record(&ctx.outer(), user, failures, Factor::Second).await?;
             Ok(invalid.recording(lockout))
         }

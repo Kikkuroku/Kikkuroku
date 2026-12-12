@@ -2,6 +2,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use chrono::TimeDelta;
 use kc_authn::required_action::RESEND_COOLDOWN;
+use kc_core::recipient_limit::mail;
 use kc_model::{
     AdminResource, ClientIdentifier, Email, InvitationStatus, Organization, OrganizationInvitation,
     OrganizationInvitationId, SaturatingTime,
@@ -88,6 +89,23 @@ fn notice<P>(
     }
 }
 
+/// Counts one more invitation e-mail to `email`; fails with 429 once the address got as many
+/// as the period allows, from any organization of the realm and on any instance.
+async fn within_limit<P>(request: &AdminRequest<P>, email: &Email) -> Result<(), AdminError> {
+    request
+        .state
+        .recipient_limit()
+        .admit(
+            request.tx.as_ref(),
+            request.context(),
+            mail::INVITATION,
+            email,
+            request.now,
+        )
+        .await?
+        .map_err(|wait| AdminError::too_many_requests(&Refusal::TooManyInvitations, wait))
+}
+
 /// Delivered once committed.
 pub(super) async fn invite(
     request: AdminRequest<ManageOrganization>,
@@ -101,6 +119,7 @@ pub(super) async fn invite(
     let target = body.target(&client, &organization)?;
     refuse_members(&request, &organization, &body.email).await?;
     let replaced = replace_expired(&request, &organization, &body.email).await?;
+    within_limit(&request, &body.email).await?;
     let now = request.now;
     let invitation = OrganizationInvitation::new(
         OrganizationInvitationId::generate(),
@@ -156,6 +175,7 @@ pub(super) async fn resend(
     deliverable(&request.realm, &organization, delivery.as_ref())?;
     let invitation = find(&request, &organization, invitation.invitation).await?;
     cooled_down(&request, &invitation)?;
+    within_limit(&request, &invitation.email).await?;
     let client = request
         .tx
         .clients()

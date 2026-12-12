@@ -5,7 +5,9 @@ use kc_model::{Invalid, RealmContext};
 use kc_storage::{Page, TenantTransaction};
 
 use super::batch::{USERS_PER_IMPORT, too_many_users};
-use super::document::{ClientDocument, GroupDocument, OrganizationDocument, RealmDocument};
+use super::document::{
+    ClientDocument, GroupDocument, OrganizationDocument, PasswordDocument, RealmDocument,
+};
 use super::export::users_after;
 use crate::error::AdminError;
 use crate::vocabulary::document as member;
@@ -14,6 +16,11 @@ use crate::vocabulary::document as member;
 /// scopes, clients with their roles and authorization, groups at every depth, identity
 /// providers, organizations with their groups, policies, permissions, extensions and modules.
 pub const ENTITIES_PER_IMPORT: usize = 10_000;
+
+/// The most users one import through the admin endpoints may carry a plain-text password for:
+/// each costs a password hash, computed within the request. Passwords given as hashes do not
+/// count.
+pub const PLAIN_PASSWORDS_PER_IMPORT: usize = 50;
 
 /// The most users the admin endpoint exports within one realm document: as many as one import
 /// takes. Larger realms export their users page by page.
@@ -40,14 +47,37 @@ pub(crate) async fn within_one_export(
     )]))
 }
 
-/// Fails unless `document` holds at most [`USERS_PER_IMPORT`](super::USERS_PER_IMPORT) users
-/// and [`ENTITIES_PER_IMPORT`] other entities.
+/// Fails unless `document` holds at most [`USERS_PER_IMPORT`](super::USERS_PER_IMPORT) users,
+/// [`PLAIN_PASSWORDS_PER_IMPORT`] of them with a plain-text password, and
+/// [`ENTITIES_PER_IMPORT`] other entities.
 pub(crate) fn within_one_import(document: &RealmDocument) -> Result<(), AdminError> {
     let refusals = [
         too_many_users(document, &FieldPath::root()),
+        too_many_plain_passwords(document),
         too_many_entities(document),
     ];
     validated((), refusals.into_iter().flatten()).map_err(AdminError::validation)
+}
+
+/// The refusal, at the first user beyond the limit, of a document carrying plain-text passwords
+/// for more than [`PLAIN_PASSWORDS_PER_IMPORT`] users.
+fn too_many_plain_passwords(document: &RealmDocument) -> Option<Refused> {
+    document
+        .users
+        .iter()
+        .enumerate()
+        .filter(|(_, user)| matches!(user.password, Some(PasswordDocument::Plain(_))))
+        .nth(PLAIN_PASSWORDS_PER_IMPORT)
+        .map(|(index, _)| {
+            Refused::new(
+                FieldPath::member(member::USERS)
+                    .index(index)
+                    .at(member::PASSWORD),
+                Invalid::TooMany {
+                    max: PLAIN_PASSWORDS_PER_IMPORT,
+                },
+            )
+        })
 }
 
 /// The refusal of a document over [`ENTITIES_PER_IMPORT`], at its largest list.
@@ -143,6 +173,34 @@ mod tests {
         (0..count)
             .map(|index| json!({"name": format!("n{index}")}))
             .collect()
+    }
+
+    fn users(count: usize, password: &Value) -> Vec<Value> {
+        (0..count)
+            .map(|index| json!({"username": format!("user{index}"), "password": password}))
+            .collect()
+    }
+
+    #[test]
+    fn plain_passwords_beyond_the_limit_are_refused_and_hashes_are_not_counted() {
+        let plain = json!({"value": "a plain password"});
+        let full = document(&json!({"users": users(PLAIN_PASSWORDS_PER_IMPORT, &plain)}));
+        assert!(within_one_import(&full).is_ok());
+        let over = document(&json!({"users": users(PLAIN_PASSWORDS_PER_IMPORT + 1, &plain)}));
+        assert_eq!(
+            within_one_import(&over).unwrap_err().field_errors(),
+            [Refused::new(
+                FieldPath::member(member::USERS)
+                    .index(PLAIN_PASSWORDS_PER_IMPORT)
+                    .at(member::PASSWORD),
+                Invalid::TooMany {
+                    max: PLAIN_PASSWORDS_PER_IMPORT
+                },
+            )]
+        );
+        let hash = json!({"hash": "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g"});
+        let hashed = document(&json!({"users": users(PLAIN_PASSWORDS_PER_IMPORT + 1, &hash)}));
+        assert!(within_one_import(&hashed).is_ok());
     }
 
     #[test]

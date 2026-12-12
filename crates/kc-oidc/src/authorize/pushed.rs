@@ -5,7 +5,8 @@ use kc_storage::TenantTransaction;
 use serde::Serialize;
 
 use super::form::{RequestForm, Unpacked};
-use super::object::{RequestObjectContext, unpacked};
+use super::object::RequestObjectContext;
+use super::once::unpacked_once;
 use super::request::{AuthorizeError, validate};
 use crate::client_policy::{PolicyEvent, enforce};
 use crate::dpop::DpopKey;
@@ -38,7 +39,8 @@ pub async fn push(
         return Err(Reason::RequestUriInPushedRequest.into());
     }
     let now = objects.now;
-    let Unpacked { params, form } = &unpacked(objects, client, params).await?;
+    let Unpacked { params, form } =
+        &unpacked_once(tx, realm.context(), objects, client, params).await?;
     let requested_jkt = params.get(param::DPOP_JKT);
     if let (Some(requested), Some(proven)) = (requested_jkt, dpop)
         && requested != proven.jkt
@@ -109,7 +111,7 @@ pub async fn resolve(
             return Err(show(Reason::PushedRequestRequired));
         }
         return match client {
-            Some(client) => unpacked(objects, client, params)
+            Some(client) => unpacked_once(tx, realm.context(), objects, client, params)
                 .await
                 .map_err(AuthorizeError::Show),
             None => Ok(Unpacked::plain(params.clone())),

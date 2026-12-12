@@ -21,6 +21,8 @@ kc_model::violations! {
         PendingInvitation = PENDING_INVITATION,
         /// An invitation sent, or sent again, within the resend cooldown.
         ResentTooSoon = RESENT_TOO_SOON,
+        /// More invitation mails to one address than a period allows.
+        TooManyInvitations = TOO_MANY_INVITATIONS,
         ClientGone = CLIENT_GONE,
         UnregisteredRedirect = UNREGISTERED_REDIRECT,
         AmbiguousRedirect = AMBIGUOUS_REDIRECT,

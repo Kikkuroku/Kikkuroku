@@ -1,6 +1,6 @@
 use kc_authn::Message;
 use kc_core::Dispatch;
-use kc_model::Locale;
+use kc_model::{Locale, Secret};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::logout::{LoggedOut, LogoutRequest, PostLogoutRedirect};
 use url::Url;
@@ -32,11 +32,18 @@ impl Logout {
         }
     }
 
+    /// `self`, giving the browser `binding` as its binding secret when it is a new one.
+    #[must_use]
+    pub(crate) fn with_binding(self, binding: Option<Secret>) -> Self {
+        Self { binding, ..self }
+    }
+
     pub fn error(message: Message) -> Self {
         Self {
             outcome: LogoutOutcome::Error(message),
             ui_locales: Vec::new(),
             events: Vec::new(),
+            binding: None,
         }
     }
 
@@ -79,6 +86,7 @@ impl Logout {
             },
             ui_locales,
             events,
+            binding: None,
         }
     }
 }

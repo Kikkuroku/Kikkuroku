@@ -547,8 +547,13 @@ Listings by permission (user queries, for admins holding `query-users` but not `
 the actor's applicable permissions are found once, then candidates are read in batches of
 `limit::SCAN_BATCH` with their group lineages (`UserRepository::memberships_of`, one query per
 batch) and kept when the permissions let the actor view them, with the same levels as for a
-single user. A page reads at most `limit::SCAN_BUDGET` candidates, so it may hold fewer users than
-`max` (even none) while its cursor continues the listing. The count reads the candidates the same
+single user. Once a page holds a user it reads at most `limit::SCAN_BUDGET` (1000) candidates, so
+it may hold fewer users than `max`; its cursor is always the last user of the page, never a
+candidate the actor may not view, since a cursor is readable by its holder. The next page
+therefore reads again the candidates after that user that were not shown. A page that has found
+no user keeps reading up to `limit::SCAN_UNSEEN_BUDGET` (10 000) candidates; if none of them may
+be viewed, the page is empty and carries no cursor, which ends the listing even when users
+beyond that stretch could be viewed. The count reads the candidates the same
 way, one batch after the other, up to `limit::COUNT_BUDGET` (10 000): a query that finds more is
 refused as too broad (`400`, `error-too-broad` on the body) instead of answering a number that
 would be a lower bound, and the admin narrows the criteria. Admins holding `view-users` count in
