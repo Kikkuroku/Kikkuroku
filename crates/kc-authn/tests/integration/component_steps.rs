@@ -249,3 +249,24 @@ async fn locked_out_users_answers_do_not_reach_the_component() {
         "a failure that does not tell the lockout"
     );
 }
+
+#[tokio::test]
+async fn wrong_answers_run_out_whatever_the_realm_counts() {
+    let f = with_riddle(Fixture::new(|realm| realm).await, &[]);
+    f.user(false).await;
+    for _ in 0..kc_authn::builtin::MAX_WRONG_CODES {
+        let first = asked(&f).await;
+        let wrong = f.run(first.session, Some(answer(WRONG)), None).await;
+        assert_eq!(
+            wrong.result,
+            FlowResult::Challenge(Page::Component(page(true)))
+        );
+    }
+    let first = asked(&f).await;
+    let right = f.run(first.session, Some(answer(RIGHT)), None).await;
+    assert_eq!(
+        right.result,
+        FlowResult::Failed(Failure::NotAuthenticated),
+        "a new login got more guesses"
+    );
+}

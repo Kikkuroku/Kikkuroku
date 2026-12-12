@@ -159,6 +159,13 @@ mod tests {
             })
         );
         let defaults = policy(json!({"bruteForceProtected": true, "failureFactor": 0}));
-        assert_eq!(defaults, BruteForcePolicyRepresentation::default());
+        assert_eq!(
+            defaults,
+            BruteForcePolicyRepresentation {
+                max_second_factor_failures: None,
+                ..BruteForcePolicyRepresentation::default()
+            },
+            "a realm that did not count second-factor failures is imported as it was"
+        );
     }
 }

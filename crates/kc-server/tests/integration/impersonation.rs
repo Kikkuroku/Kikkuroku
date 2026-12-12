@@ -282,6 +282,8 @@ async fn signed_in(app: &Router) -> Value {
         &json!({
             "session": started["session"],
             "session_token": started["session_token"],
+            "step": started["step"],
+            "step_token": started["step_token"],
             "fields": { "username": JANE, "password": PASSWORD },
         }),
     )

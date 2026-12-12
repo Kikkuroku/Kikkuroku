@@ -43,7 +43,17 @@ and recovery codes counted together. Each wrong code is an entry of the tenant's
 store that expires after the window, so the count is shared by every instance and is not
 reset by a new login or by a right password. Over the limit the step refuses without checking
 the code and shows what a wrong code shows; a right code does not clear the count. Steps
-that realms install as components are not covered.
+that realms install as components (e-mail codes and other short codes a user types) share the
+count: a wrong answer of a known user takes one of the five, and over the limit the answer
+does not reach the component and the login ends as a failed authentication.
+
+Under the realm's brute-force protection a right password no longer clears a record that
+holds second-factor failures: its failure count, temporary lockouts and wait stay until a
+second factor succeeds or the policy's reset time passes (Keycloak clears them on every
+successful first factor, which gave whoever knows the password a fresh set of guesses after
+each lockout). New policies tolerate 5 second-factor failures
+(`max_second_factor_failures`) before the user is locked for good, where Keycloak's default
+is not to count them; policies already stored keep their value.
 
 ## Try another way
 

@@ -19,6 +19,10 @@ pub enum HeadlessStep {
     /// Answer `challenge` with its fields to continue `session`.
     Challenge {
         session: AuthenticationSessionId,
+        /// Which challenge of the login this is; sent back with the answer.
+        step: String,
+        /// Proves that the answer is to this challenge; sent back with the answer.
+        step_token: String,
         challenge: Challenge,
         /// Key of a message about the previous answer.
         message: Option<&'static str>,
@@ -110,10 +114,18 @@ mod error {
 impl HeadlessStep {
     pub fn of(login: &Login) -> Self {
         match &login.outcome {
-            Outcome::Page { page, session, .. } => {
+            Outcome::Page {
+                page,
+                session,
+                step,
+                token,
+                ..
+            } => {
                 let (challenge, message) = challenge(page);
                 Self::Challenge {
                     session: *session,
+                    step: step.to_string(),
+                    step_token: token.as_str().to_owned(),
                     challenge,
                     message: message.map(Message::key),
                 }
