@@ -413,6 +413,10 @@ impl Fixture {
     }
 
     async fn local_user(&self, username: &str, email: &str) -> User {
+        self.local_user_with(username, email, false).await
+    }
+
+    async fn local_user_with(&self, username: &str, email: &str, verified: bool) -> User {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let now = Utc::now();
         let user = tx
@@ -424,7 +428,7 @@ impl Fixture {
                     username.parse().unwrap(),
                     now,
                 )
-                .with_email(email.parse().unwrap(), false),
+                .with_email(email.parse().unwrap(), verified),
             ))
             .await
             .unwrap();
@@ -730,12 +734,43 @@ async fn existing_accounts_confirm_the_link_with_their_password() {
 }
 
 #[tokio::test]
+async fn accounts_with_an_unverified_address_are_not_linked_by_email() {
+    let f = Fixture::new(upstream_user(complete("u-5", JANE, JANE_EMAIL)))
+        .await
+        .with_realm(sending_mail)
+        .await;
+    f.local_user(JANE, JANE_EMAIL).await;
+    let (jar, answer) = f.at_provider("u-5").await;
+    let asked = f.callback(&jar, &answer).await;
+    let Outcome::Page { session, .. } = &asked.outcome else {
+        panic!("the confirm-link page expected, got {:?}", asked.outcome)
+    };
+    let link = Form::new([(
+        broker_field::SUBMIT_ACTION.to_owned(),
+        broker_field::LINK_ACCOUNT.to_owned(),
+    )]);
+    let next = f.answer(&jar, *session, link).await;
+    assert!(
+        matches!(
+            &next.outcome,
+            Outcome::Page {
+                page: Page::Password { .. },
+                ..
+            }
+        ),
+        "only the password proves such an account, got {:?}",
+        next.outcome
+    );
+    assert_eq!(f.linked_user("u-5").await, None);
+}
+
+#[tokio::test]
 async fn existing_accounts_confirm_the_link_by_email() {
     let f = Fixture::new(upstream_user(complete("u-5", JANE, JANE_EMAIL)))
         .await
         .with_realm(sending_mail)
         .await;
-    let jane = f.local_user(JANE, JANE_EMAIL).await;
+    let jane = f.local_user_with(JANE, JANE_EMAIL, true).await;
     let (jar, answer) = f.at_provider("u-5").await;
     let asked = f.callback(&jar, &answer).await;
     let Outcome::Page { session, .. } = &asked.outcome else {

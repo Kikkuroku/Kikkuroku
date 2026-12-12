@@ -7,6 +7,7 @@ mod link;
 use std::str::FromStr;
 
 use async_trait::async_trait;
+use kc_authn::builtin::registered_user_id;
 use kc_authn::vocabulary::{field, note as authn_note};
 use kc_authn::{Form, Message, Page};
 use kc_model::{
@@ -63,15 +64,18 @@ impl Invited {
         }))
     }
 
-    /// Whether `user` is the one invited: the invitation was sent to their e-mail address.
-    fn invites(&self, user: &User) -> bool {
-        user.email
-            .as_ref()
-            .is_some_and(|email| email.address == self.invitation.email)
+    /// Whether `user` is the one invited in `session`: the invitation was sent to their e-mail
+    /// address, which they verified, or with which this very login registered them. An account
+    /// that only claims the address is not the invitee.
+    fn invites(&self, session: &AuthenticationSession, user: &User) -> bool {
+        user.email.as_ref().is_some_and(|email| {
+            email.address == self.invitation.email
+                && (email.verified || user.id == registered_user_id(session.id))
+        })
     }
 
     /// A login for the invitee in `browser`, bound to `binding`: registering an account for the
-    /// invited address unless one has it. The address is the hint, and the only one the login
+    /// invited address unless one has it verified (`registered`). The address is the hint, and the only one the login
     /// registers an account with.
     fn login(
         &self,
@@ -129,7 +133,7 @@ impl Ending for Joining {
         let Some(invited) = invited else {
             return abandon(browser, &ready.session, Message::ExpiredLink).await;
         };
-        if !invited.invites(&ready.user) {
+        if !invited.invites(&ready.session, &ready.user) {
             return abandon(
                 browser,
                 &ready.session,

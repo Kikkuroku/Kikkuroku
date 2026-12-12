@@ -118,6 +118,17 @@ compatibility API maps the `external.token.*` attributes, m23-keycloak-compat.md
   in realms with unique e-mails) is not written: the account keeps its address, the login goes
   on and a warning is logged. Keycloak fails the login. Two logins racing for one address are
   still settled by the storage: the loser fails once and succeeds on the next attempt.
+- An address a provider proves (its e-mails are trusted and it says the address is verified)
+  is matched with accounts that verified it only. An account holding it unverified loses the
+  address before the collision check (`release_claim`, same event as for invitations), and
+  the first login creates the user's own account. Where that account cannot be without the
+  address (the e-mail is the username, the profile requires one, as the default profile does,
+  or a user federation provider owns the account) it keeps the address and stays the
+  colliding account, which now only its password proves. Keycloak offers such an account for
+  linking by e-mail.
+- `EmailVerification` mails a link only to an address the account verified; for an account
+  that only claims its address the step passes, so the password is the only proof left, and
+  `VerifyAccountLink` no longer verifies an address when opened.
 - Synchronization: on first login every mapper runs. On later logins (and when an existing
   account is linked) only mappers whose sync mode - their own, else the provider's - is `Force`
   run; with `Force` on the provider the profile (e-mail, first and last name, never the

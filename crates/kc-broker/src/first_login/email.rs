@@ -8,7 +8,8 @@ use super::{outside, running};
 
 /// Proves the account the identity is to be linked to belongs to the user by e-mail: sends a
 /// link to the account's address, once per login, and succeeds once the link was opened for
-/// this login. Passes when the account has no address or the realm sends no e-mail.
+/// this login. Passes when the account has no verified address or the realm sends no e-mail:
+/// an address the account only claims proves nothing about who owns the account.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct EmailVerification;
 
@@ -28,7 +29,11 @@ impl Authenticator for EmailVerification {
         if link_opened(ctx, user) {
             return Ok(Outcome::Success(None));
         }
-        let Some(address) = user.email_address().filter(|_| ctx.realm.email.is_some()) else {
+        let verified = user
+            .email
+            .as_ref()
+            .filter(|email| email.verified && ctx.realm.email.is_some());
+        let Some(address) = verified.map(|email| &email.address) else {
             return Ok(Outcome::Attempted);
         };
         let provider = provider_name(ctx, &first).await?;
