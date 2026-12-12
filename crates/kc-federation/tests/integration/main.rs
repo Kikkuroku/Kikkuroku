@@ -1531,3 +1531,58 @@ async fn writable_providers_take_new_users_and_lose_deleted_ones() {
         "new users stay in the realm by default"
     );
 }
+
+#[tokio::test]
+async fn unsynced_users_with_a_realm_password_still_answer_to_their_directory() {
+    let jane = username("jane");
+    let fixture = Fixture::new().await;
+    fixture
+        .provider("directory", |settings| LdapFederation {
+            edit_mode: FederationEditMode::Unsynced,
+            ..settings
+        })
+        .await;
+    let tx = fixture.tx().await;
+    let present = FakeFederation::default().with_user(person("1", "jane"), PASSWORD);
+    let imported = federations(present.clone())
+        .import(
+            tx.as_ref(),
+            &fixture.realm,
+            &[Lookup::Username(&jane)],
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let realm_password = (PASSWORD, true);
+    assert_eq!(
+        federations(present.clone())
+            .authenticate(tx.as_ref(), &fixture.realm, &imported, realm_password)
+            .await
+            .unwrap(),
+        None,
+        "the realm checks the password of a user their directory still has"
+    );
+    let disabled =
+        FakeFederation::default().with_user(person("1", "jane").with_enabled(false), PASSWORD);
+    for (directory, why) in [
+        (disabled, "disabled in the directory"),
+        (FakeFederation::default(), "gone from the directory"),
+    ] {
+        assert_eq!(
+            federations(directory)
+                .authenticate(tx.as_ref(), &fixture.realm, &imported, realm_password)
+                .await
+                .unwrap(),
+            Some(PasswordCheck::Invalid),
+            "{why}"
+        );
+    }
+    let unreachable = federations(present.unavailable("directory"))
+        .authenticate(tx.as_ref(), &fixture.realm, &imported, realm_password)
+        .await;
+    assert_eq!(
+        unreachable.err().map(|err| err.kind()),
+        Some(FederationErrorKind::Unavailable)
+    );
+}

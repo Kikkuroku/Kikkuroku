@@ -7,13 +7,15 @@ use kc_storage::TenantTransaction;
 use crate::error::FederationResult;
 use crate::provider::{FederationProvider, PasswordCheck};
 
-use super::{Federations, Locked, PasswordHandling, configured};
+use super::{DirectoryStatus, Federations, Locked, PasswordHandling, configured};
 
 impl Federations {
     /// What the imported `user`'s provider says of `password`. None for users the realm checks
-    /// itself: local ones, and those of an unsynced provider with a `local_password`. The users
-    /// of disabled or deleted providers have no valid password; an expired password is invalid
-    /// unless the provider is writable, the realm then letting the user change it there.
+    /// itself: local ones, and those of an unsynced provider with a `local_password`, whom the
+    /// provider is still asked about: disabled, locked or gone there, their password is
+    /// invalid. The users of disabled or deleted providers have no valid password; an expired
+    /// password is invalid unless the provider is writable, the realm then letting the user
+    /// change it there.
     pub async fn authenticate(
         &self,
         tx: &dyn TenantTransaction,
@@ -35,7 +37,12 @@ impl Federations {
             return Ok(Some(PasswordCheck::Invalid));
         };
         if settings.edit_mode == FederationEditMode::Unsynced && local_password {
-            return Ok(None);
+            return Ok(match self.status(tx, realm, user).await? {
+                Some(DirectoryStatus::Disabled | DirectoryStatus::Gone) => {
+                    Some(PasswordCheck::Invalid)
+                }
+                Some(DirectoryStatus::Active) | None => None,
+            });
         }
         let provider = FederationProvider {
             component: &component,

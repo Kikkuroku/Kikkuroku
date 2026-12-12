@@ -16,7 +16,7 @@ pub mod testkit;
 mod vocabulary;
 
 pub use error::{FederationError, FederationErrorKind, FederationResult};
-pub use federations::{Federations, Locked, PasswordHandling};
+pub use federations::{DirectoryStatus, Federations, Locked, PasswordHandling};
 pub use provider::{
     FederatedUser, FederationProvider, GrantChange, GrantRef, GroupRef, Lookup, PasswordCheck,
     ProviderSettings, RoleRef, UserFederation,

@@ -365,6 +365,24 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
   may configure does as well, and which users it lists is fixed by settings only realm admins
   change.
 
+## Directory status
+
+`Federations::status` is the one question the realm asks a directory about a user it already
+imported: `DirectoryStatus::Active`, `Disabled` (the directory has them disabled or locked,
+by every signal the provider's mappers read, such as Active Directory's account controls) or
+`Gone` (no entry has their id any more). It reads only. Local users, and the users of deleted
+or disabled providers, are not asked about.
+
+- **Unsynced providers and realm passwords** (Keycloak: the realm's own password is checked
+  and the directory is not asked). A user of an `Unsynced` provider who set a password in the
+  realm has it checked by the realm, yet the directory is still asked at every password
+  login: disabled, locked or gone there, the login is refused with the answer a wrong password
+  gets, and counts as a failure for brute-force protection. An unreachable directory refuses
+  the login too, as it does for users whose password the directory checks.
+- **What the directory can say:** a lock the provider's mappers do not read (for example an
+  OpenLDAP `pwdAccountLockedTime` without a mapper for it) is not seen; only the missing entry
+  is.
+
 ## Sync
 
 `Federations::sync` reads a provider's users ahead of their logins, through
