@@ -689,6 +689,23 @@ Mapper changes are `ProtocolMapper` admin events on
 `clients/{id}/protocol-mappers/{name}` (or `client-scopes/...`) with the mapper as
 representation; scope mappings are `ScopeMapping` events on `.../scope-mappings/{role}`.
 
+A mapper that puts a role or another client into tokens is a grant, so storing one asks what
+the grant asks (Keycloak checks only `manage-clients`):
+
+- `hardcoded_role`: the actor may hand out the role, as for a role mapping
+  (403 `error-admin-role-not-held` for roles of `realm-management` it lacks and for roles the
+  policies of fine-grained permissions name).
+- `client_audience`, and `custom_audience` with the client id of a client of the realm: naming a
+  client other than the mapper's own is for actors holding `manage-clients` for the whole realm
+  (not a single client through fine-grained permissions, 403 `error-admin-role-not-held`) who
+  pass the guards of managing that client (403 `error-realm-admin-only` for a client that
+  reaches the admin API, `error-superior` for one whose service account outranks the actor).
+  Other custom audiences (resource URLs) are stored as before.
+
+The check runs when a mapper is created or replaced, on clients and client scopes. Mappers
+stored earlier stay as they are and keep working: tokens do not re-check them. Realm imports are
+for realm admins, and dynamic client registration stores no mappers.
+
 ## Errors
 
 Every error is an RFC 9457 problem (`application/problem+json`):
