@@ -65,7 +65,8 @@ impl Jar {
 
 impl Fixture {
     /// The realm with organizations, the client `spa`, the organization Acme, and the users
-    /// jane (`jane@example.com`) and joe (`joe@elsewhere.example`), both with [`PASSWORD`].
+    /// jane (`jane@example.com`, verified) and joe (`joe@elsewhere.example`, not verified), both
+    /// with [`PASSWORD`].
     async fn new() -> Self {
         let store = MemoryStore::new();
         let now = Utc::now();
@@ -113,10 +114,10 @@ impl Fixture {
             ))
             .await
             .unwrap();
-        for (username, email) in [("jane", JANE), ("joe", JOE)] {
+        for (username, email, verified) in [("jane", JANE, true), ("joe", JOE, false)] {
             let user = complete_profile(
                 User::new(UserId::generate(), ctx, username.parse().unwrap(), now)
-                    .with_email(Email::parse(email).unwrap(), false),
+                    .with_email(Email::parse(email).unwrap(), verified),
             );
             let user = tx.users().create(user).await.unwrap();
             tx.credentials()
@@ -548,6 +549,27 @@ async fn switching_to_registration_keeps_the_invited_address() {
         .await;
     assert!(refuses_the_address(&refused), "got {:?}", refused.outcome);
     assert!(!f.has_user("squatter").await);
+}
+
+#[tokio::test]
+async fn an_account_holding_the_invited_address_unverified_is_not_the_invitee() {
+    let f = Fixture::new().await;
+    let (invitation, link) = f.invite(JOE, TimeDelta::hours(12)).await;
+    let opened = f.open(&Jar::default(), &link).await;
+    let jar = Jar::default().absorb(&opened);
+    assert!(
+        matches!(page_of(&opened), Page::Register { .. }),
+        "got {:?}",
+        opened.outcome
+    );
+    let signing_in = f.switch(&jar, &opened, LoginFlow::Browser).await;
+    let joe = f.submit(&jar, &signing_in, &credentials("joe")).await;
+    assert_eq!(
+        joe.outcome,
+        Outcome::Error(Message::InvitationForAnotherAddress)
+    );
+    assert!(!f.is_member("joe").await);
+    assert!(f.invitation_exists(&invitation).await);
 }
 
 #[tokio::test]

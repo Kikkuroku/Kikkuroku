@@ -31,7 +31,8 @@ impl OpenedLink for InvitationToken {
             .users()
             .get_by_email(browser.realm.context(), &invited.invitation.email)
             .await?
-            .is_some();
+            .and_then(|holder| holder.email)
+            .is_some_and(|email| email.verified);
         let (binding, new_binding) = browser.binding_hash()?;
         let session = browser
             .tx

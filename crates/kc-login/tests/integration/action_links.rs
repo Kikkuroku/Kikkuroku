@@ -466,14 +466,24 @@ async fn execute_actions_links_run_the_actions_and_link_back() {
             &issuer,
             &f.realm,
             &client,
-            f.user.id,
+            &f.user,
             actions.clone(),
             foreign
         )
         .unwrap(),
         None
     );
-    let link = execute_actions_link(&issuer, &f.realm, &client, f.user.id, actions, back.clone())
+    let stale = execute_actions_link(
+        &issuer,
+        &f.realm,
+        &client,
+        &f.user,
+        actions.clone(),
+        back.clone(),
+    )
+    .unwrap()
+    .unwrap();
+    let link = execute_actions_link(&issuer, &f.realm, &client, &f.user, actions, back.clone())
         .unwrap()
         .unwrap();
 
@@ -500,6 +510,31 @@ async fn execute_actions_links_run_the_actions_and_link_back() {
     );
     assert!(done.cookies.identity.is_none(), "nobody is signed in");
     assert!(f.password_is(NEW_PASSWORD).await);
+
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let user = tx
+        .users()
+        .get(f.realm.context(), f.user.id)
+        .await
+        .unwrap()
+        .unwrap();
+    tx.users()
+        .update(user.with_email(NEW_ADDRESS.parse().unwrap(), true))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let late = f.open(&Jar::default(), &stale, true).await;
+    assert!(
+        matches!(
+            late.outcome,
+            Outcome::Info {
+                message: Message::ExpiredLink,
+                ..
+            }
+        ),
+        "the link was sent to another address, got {:?}",
+        late.outcome
+    );
 }
 
 const NEW_ADDRESS: &str = "jane@new.example";

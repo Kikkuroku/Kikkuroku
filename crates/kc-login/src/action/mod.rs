@@ -10,7 +10,7 @@ mod token;
 
 use std::collections::BTreeSet;
 
-use kc_model::{Alias, Client, Realm, UserId};
+use kc_model::{Alias, Client, Realm, User};
 use kc_oidc::{Issuer, OAuthResult};
 use url::Url;
 
@@ -23,13 +23,14 @@ pub(crate) use self::registry::OpenedLink;
 pub use self::registry::{ActionTokens, VerifiedLink};
 pub use self::token::{ActionToken, LinkClaims};
 
-/// A link that lets `user` complete `actions` and then leads to `back`; `None` unless `back` is
-/// one of `client`'s redirect URIs.
+/// A link that lets `user` complete `actions` and then leads to `back`, for as long as their
+/// address stays the one they have now; `None` unless `back` is one of `client`'s redirect
+/// URIs.
 pub fn execute_actions_link(
     issuer: &Issuer<'_>,
     realm: &Realm,
     client: &Client,
-    user: UserId,
+    user: &User,
     actions: BTreeSet<Alias>,
     back: Url,
 ) -> OAuthResult<Option<Url>> {
@@ -42,8 +43,9 @@ pub fn execute_actions_link(
     let kind = ExecuteActionsLink {
         rqac: actions,
         reduri: back,
+        eml: user.email_address().cloned(),
     };
-    ActionToken::new(issuer, realm, user, client.client_id.clone(), kind)?
+    ActionToken::new(issuer, realm, user.id, client.client_id.clone(), kind)?
         .url(issuer)
         .map(Some)
 }
