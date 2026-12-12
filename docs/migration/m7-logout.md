@@ -74,7 +74,8 @@ sidebar:
   logout with a refresh token (below).
 - `id_token_hint` must be an ID token (`typ` `JWT`) signed with one of the realm's keys, with
   this realm's `iss` and an `aud` containing its `azp`. Expired hints are accepted, as the
-  specification asks.
+  specification asks, to name the client and the session; an expired hint never skips the
+  confirmation.
 - A hinted logout ends the session without asking only when the browser navigates to it: a
   request whose fetch metadata (`Sec-Fetch-Dest`) says the browser loads the answer into a
   page (an image, a frame, a script's request) gets the confirmation page, so a page cannot
@@ -91,9 +92,16 @@ sidebar:
   `post_logout_redirects: AlsoRedirectUris` (admin API:
   `oidc.postLogoutRedirects: "also_redirect_uris"`), not a magic list entry.
 - `ui_locales` keeps the valid tags in order and drops the rest.
-- Confirmation: the session ends without asking when the hint names the browser's session, or
-  when the browser has none and the hint names one. Any other browser session needs the user's
-  confirmation; without any session there is nothing to end.
+- Confirmation: the session ends without asking only when the browser carries the identity
+  cookie of the session a hint that has not expired names. A hint is no authority of its own:
+  ID tokens are handed to every relying party and travel in the query of this very endpoint,
+  so whoever holds one, of any age, would otherwise sign its user out of every application.
+  A browser with another session, an expired hint or no hint is asked first; a browser
+  without the cookie is shown the confirmation page too, and confirming ends the session only
+  for a browser that holds it by then, so a request from elsewhere ends nothing. Without a
+  session and without a hint naming one there is nothing to end. Keycloak ends the hinted
+  session of a browser that has no cookie. Logout with a refresh token and back-channel
+  logout, which authenticate the client or the provider, are not affected.
 
 ## Logout with a refresh token
 

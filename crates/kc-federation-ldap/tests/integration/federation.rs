@@ -334,6 +334,8 @@ fn membership(rules: Vec<NameRule>, target: MembershipTarget, selection: Selecti
         MembershipSource::UserAttribute {
             attribute: attribute("memberOf"),
             name_attribute: attribute("cn"),
+            groups_dn: LdapDn::parse(GROUPS).ok(),
+            groups_scope: LdapScope::Subtree,
         },
         rules,
         target,

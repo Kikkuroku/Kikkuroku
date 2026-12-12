@@ -338,7 +338,13 @@ and tenant documents (operators only) are not counted.
 One import takes at most 500 users (`USERS_PER_IMPORT`): plain passwords are hashed while
 applying, and one transaction should stay short. Those hashes are bulk work, which takes at most
 half of the server's hashing permits (`docs/migration/m3-crypto.md`); an import that finds no
-turn within five seconds fails with `503` and writes nothing. The admin endpoints refuse larger documents at
+turn within five seconds fails with `503` and writes nothing. Through the admin endpoints one
+import carries plain-text passwords for at most 50 users (`PLAIN_PASSWORDS_PER_IMPORT`): each
+costs a password hash within the request, while the request counts once against the tenant's
+rate. A document with more is refused with `too many` at the password of the first user beyond
+the limit (`users[i].password`), before anything is read or hashed; passwords given as hashes
+do not count, and the command line has no such limit. The hashes are still computed inside the
+import's transaction. The admin endpoints refuse larger documents at
 `users` (`realms[i].users` for tenant documents); clients import the document without users, then
 its users in documents of their own, `{"version": 1, "realm": {"name"}, "users": […]}`, with
 `fail` or `skip`. The command line and the startup import directory do that themselves: a

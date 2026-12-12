@@ -43,11 +43,16 @@ pub enum MembershipEdits {
 #[serde(tag = "from", rename_all = "snake_case")]
 pub enum MembershipSource {
     /// An attribute of the user's entry listing their groups' distinguished names, e.g.
-    /// `memberOf`; a group's name is `name_attribute` of the first relative name, and a value
-    /// that is no distinguished name is the name itself.
+    /// `memberOf`. Only the groups below `groups_dn`, within `groups_scope`, count; such a
+    /// group's name is `name_attribute` of its first relative name. A mapper without
+    /// `groups_dn` does not validate and names no group.
     UserAttribute {
         attribute: LdapAttribute,
         name_attribute: LdapAttribute,
+        #[serde(default)]
+        groups_dn: Option<LdapDn>,
+        #[serde(default)]
+        groups_scope: LdapScope,
     },
     /// Group entries naming the user; a group's name is its `name_attribute`.
     GroupEntries(GroupEntries),
@@ -209,6 +214,15 @@ impl LdapMembership {
                 ));
             }
         }
+        if matches!(
+            self.source,
+            MembershipSource::UserAttribute {
+                groups_dn: None,
+                ..
+            }
+        ) {
+            return Err(ValidationError::empty(membership::FIELD_GROUPS_DN));
+        }
         if self.edits == MembershipEdits::Directory
             && (!matches!(self.source, MembershipSource::GroupEntries(_))
                 || matches!(self.target, MembershipTarget::Attribute { .. }))
@@ -247,6 +261,8 @@ mod tests {
             source: MembershipSource::UserAttribute {
                 attribute: LdapAttribute::parse("memberOf").unwrap(),
                 name_attribute: LdapAttribute::parse("cn").unwrap(),
+                groups_dn: LdapDn::parse("ou=groups,dc=example,dc=org").ok(),
+                groups_scope: LdapScope::Subtree,
             },
             rules,
             target,
@@ -380,10 +396,25 @@ mod source_tests {
             source: MembershipSource::UserAttribute {
                 attribute: LdapAttribute::parse("memberOf").unwrap(),
                 name_attribute: LdapAttribute::parse("cn").unwrap(),
+                groups_dn: LdapDn::parse("ou=groups,dc=example,dc=org").ok(),
+                groups_scope: LdapScope::Subtree,
             },
             ..groups(GroupMember::Dn, Nesting::Direct)
         };
         assert!(member_of.clone().validate().is_ok());
-        assert!(editing(member_of).validate().is_err());
+        assert!(editing(member_of.clone()).validate().is_err());
+        let without_base = LdapMembership {
+            source: MembershipSource::UserAttribute {
+                attribute: LdapAttribute::parse("memberOf").unwrap(),
+                name_attribute: LdapAttribute::parse("cn").unwrap(),
+                groups_dn: None,
+                groups_scope: LdapScope::Subtree,
+            },
+            ..member_of
+        };
+        assert!(
+            without_base.validate().is_err(),
+            "the groups of a user attribute need a base"
+        );
     }
 }

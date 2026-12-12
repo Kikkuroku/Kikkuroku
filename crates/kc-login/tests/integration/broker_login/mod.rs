@@ -1009,7 +1009,10 @@ async fn logging_out_of_the_realm_logs_out_at_the_provider_too() {
     let params = Params::parse(back.query_pairs().into_owned()).unwrap();
     let finished = f
         .with_browser(&jar, async |browser| {
-            f.service.broker_logged_out(browser, &alias, &params)
+            f.service
+                .broker_logged_out(browser, &alias, &params)
+                .await
+                .unwrap()
         })
         .await;
     assert!(matches!(
@@ -1023,12 +1026,114 @@ async fn logging_out_of_the_realm_logs_out_at_the_provider_too() {
     let forged = Params::parse([(param::STATE.to_owned(), JANE.to_owned())]).unwrap();
     let refused = f
         .with_browser(&jar, async |browser| {
-            f.service.broker_logged_out(browser, &alias, &forged)
+            f.service
+                .broker_logged_out(browser, &alias, &forged)
+                .await
+                .unwrap()
         })
         .await;
     assert_eq!(
         refused.outcome,
         LogoutOutcome::Error(Message::InvalidRequest)
+    );
+}
+
+#[tokio::test]
+async fn a_logout_state_works_once_and_only_in_the_browser_that_started_the_logout() {
+    let f = Fixture::new(upstream_user(complete("u-9", JANE, JANE_EMAIL)))
+        .await
+        .logging_out_at_the_provider()
+        .await;
+    let (jar, answer) = f.at_provider("u-9").await;
+    let done = f.callback(&jar, &answer).await;
+    let jar = jar.absorb(&done);
+    let logout = f.log_out(&jar).await;
+    let LogoutOutcome::LoggedOut {
+        then: Some(AuthorizationResponse::Redirect(upstream)),
+        ..
+    } = &logout.outcome
+    else {
+        panic!(
+            "a redirect to the provider expected, got {:?}",
+            logout.outcome
+        )
+    };
+    let back = f.idp.log_out(upstream).await;
+    let alias: Alias = ALIAS.parse().unwrap();
+    let params = Params::parse(back.query_pairs().into_owned()).unwrap();
+    let returned = async |jar: &Jar| {
+        f.with_browser(jar, async |browser| {
+            f.service
+                .broker_logged_out(browser, &alias, &params)
+                .await
+                .unwrap()
+        })
+        .await
+        .outcome
+    };
+    let refused = LogoutOutcome::Error(Message::InvalidRequest);
+
+    let (elsewhere, answer) = f.at_provider("u-9").await;
+    let done = f.callback(&elsewhere, &answer).await;
+    let elsewhere = elsewhere.absorb(&done);
+    assert_eq!(returned(&elsewhere).await, refused, "another browser");
+    assert_eq!(returned(&Jar::default()).await, refused, "no browser");
+    assert!(
+        matches!(
+            returned(&jar).await,
+            LogoutOutcome::LoggedOut {
+                identity: BrowserIdentity::Kept,
+                ..
+            }
+        ),
+        "the browser that logged out"
+    );
+    assert_eq!(returned(&jar).await, refused, "a second time");
+}
+
+#[tokio::test]
+async fn a_browser_without_a_binding_gets_one_for_the_way_back() {
+    let f = Fixture::new(upstream_user(complete("u-9", JANE, JANE_EMAIL)))
+        .await
+        .logging_out_at_the_provider()
+        .await;
+    let (jar, answer) = f.at_provider("u-9").await;
+    let done = f.callback(&jar, &answer).await;
+    let unbound = Jar {
+        binding: None,
+        ..jar.absorb(&done)
+    };
+    let logout = f.log_out(&unbound).await;
+    let LogoutOutcome::LoggedOut {
+        then: Some(AuthorizationResponse::Redirect(upstream)),
+        ..
+    } = &logout.outcome
+    else {
+        panic!(
+            "a redirect to the provider expected, got {:?}",
+            logout.outcome
+        )
+    };
+    assert!(logout.binding.is_some());
+    let back = f.idp.log_out(upstream).await;
+    let alias: Alias = ALIAS.parse().unwrap();
+    let params = Params::parse(back.query_pairs().into_owned()).unwrap();
+    let bound = Jar {
+        binding: logout.binding.clone(),
+        ..unbound
+    };
+    let finished = f
+        .with_browser(&bound, async |browser| {
+            f.service
+                .broker_logged_out(browser, &alias, &params)
+                .await
+                .unwrap()
+        })
+        .await;
+    assert!(
+        matches!(finished.outcome, LogoutOutcome::LoggedOut { .. }),
+        "got {:?}",
+        finished.outcome
     );
 }
 

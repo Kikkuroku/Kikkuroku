@@ -52,6 +52,7 @@ impl LoginService {
                 outcome: LogoutOutcome::Confirm { confirmation },
                 ui_locales: Vec::new(),
                 events: Vec::new(),
+                binding: None,
             });
         }
         let answer = (received.binding(), received.relay_state());
