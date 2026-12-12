@@ -14,7 +14,7 @@ use kc_storage::{
     KeyEncryptionKey, KeyEncryptionKeys, PoolStats, StorageError, StorageObserver, StorageResult,
     Store, SystemTransaction, TenantTransaction,
 };
-use kc_storage_postgres::PgStore;
+use kc_storage_postgres::{PgStore, UnsealedSecrets};
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{AssertSqlSafe, PgPool};
 use testcontainers_modules::postgres::Postgres;
@@ -74,7 +74,7 @@ impl TestStore {
     /// The store, sealing secrets with data keys `keys` wrap.
     pub(crate) fn sealed(self, keys: KeyEncryptionKeys) -> Self {
         Self {
-            store: self.store.with_encryption(keys),
+            store: self.store.with_encryption(keys, UnsealedSecrets::Refused),
             ..self
         }
     }

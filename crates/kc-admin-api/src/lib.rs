@@ -10,6 +10,7 @@
 mod admin_scope;
 mod api;
 pub mod auth;
+mod carried;
 pub mod components;
 mod cors;
 mod delegation;

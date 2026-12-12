@@ -8,12 +8,12 @@ use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
 use crate::error::OpResult;
-use crate::rows::{ensure, id, json, next_version, signed, touched, unsigned, uuid, value};
+use crate::rows::{ensure, id, next_version, secret_json, signed, touched, unsigned, uuid, value};
 use crate::schema::Credentials;
 use crate::sealing::{JsonColumn, SecretColumn};
 use crate::sql::{
-    Fields, Run, by_id, col, insert, json as to_json, matching, scope_fields, scoped, select,
-    update,
+    Fields, Run, by_id, col, insert, json as to_json, matching, scope_fields, scoped,
+    secret_json as secret_to_json, select, update,
 };
 use crate::tx::PgTenantTransaction;
 use crate::vocabulary::message;
@@ -44,7 +44,7 @@ fn credential(row: &PgRow) -> OpResult<Credential> {
         realm_id: id(row, Credentials::RealmId)?,
         user_id: id(row, Credentials::UserId)?,
         label: value(row, Credentials::Label)?,
-        data: json(row, Credentials::Data)?,
+        data: secret_json(row, Credentials::Data)?,
         created_at: value(row, Credentials::CreatedAt)?,
         version: unsigned(row, Credentials::Version)?,
     })
@@ -58,7 +58,10 @@ fn fields(credential: &Credential) -> OpResult<Fields<Credentials>> {
             Expr::val(credential.webauthn_id().map(str::to_owned)),
         ),
         (Credentials::Label, Expr::val(credential.label.clone())),
-        (Credentials::Data, Expr::val(to_json(&credential.data)?)),
+        (
+            Credentials::Data,
+            Expr::val(secret_to_json(Credentials::Data, &credential.data)?),
+        ),
     ])
 }
 

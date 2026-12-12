@@ -307,6 +307,11 @@ pub(crate) mod webauthn {
     /// Leads the data a `fido-u2f` attestation signs.
     pub(crate) const U2F_RESERVED_BYTE: u8 = 0x00;
 
+    /// `id-fido-gen-ce-aaguid`: the extension of an attestation certificate naming the model.
+    pub(crate) const AAGUID_EXTENSION: &str = "1.3.6.1.4.1.45724.1.1.4";
+    /// The DER tag of an octet string.
+    pub(crate) const DER_OCTET_STRING: u8 = 0x04;
+
     /// `type` of public key credentials.
     pub(crate) const PUBLIC_KEY: &str = "public-key";
 

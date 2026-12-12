@@ -84,7 +84,7 @@ Decisions:
 | `VerifyEmailActionToken` (`eml`) | `VerifyEmailLink { eml }` |
 | `ResetCredentialsActionToken` | `ResetCredentialsLink { eml }`: bound to the address it was sent to as well |
 | `UpdateEmailActionToken` (`oldEmail`, `newEmail`, `logoutSessions`, `reduri`) | `UpdateEmailLink { old, eml }` (`update-email+jwt`): applies only while the user's address is still `old`, instead of Keycloak's `kc.email.pending` attribute check; `logoutSessions` is not ported |
-| `ExecuteActionsActionToken` (`rqac`, `reduri`) | `ExecuteActionsLink { rqac, reduri }`; `execute_actions_link` refuses a `reduri` that is not one of the client's redirect URIs |
+| `ExecuteActionsActionToken` (`rqac`, `reduri`) | `ExecuteActionsLink { rqac, reduri, eml }`; `execute_actions_link` refuses a `reduri` that is not one of the client's redirect URIs. Like the other links it names the account (`sub`) and the address it was sent to (`eml`), and stops working once the account's address is another one; Keycloak's token names the user only |
 | `ActionTokenHandler` SPI, `ActionTokenHandlerFactory` by token type | `ActionKind` trait (claims, lifespan, `needs_login`, `apply`) + `ActionTokens` registry keyed by `typ`; `apply` returns a typed `Continuation` (`Done`, `Resume`, `RunActions`) that the login service carries out |
 | `SingleUseObjectProvider.putIfAbsent(userId.tokenId.exp)`; `canUseTokenRepeatedly` per handler | every kind is single-use: a `SingleUseEntry` under `action-token:<jti>` lives until `exp`; there is no reusable kind |
 | `actionTokenGeneratedByUserLifespan`, per-action overrides, `actionTokenGeneratedByAdminLifespan` | `ActionTokenLifespans::user_issued_for(kind)` for verification and reset, `admin_issued` for execute-actions |

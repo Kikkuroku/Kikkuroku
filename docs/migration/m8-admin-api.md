@@ -35,7 +35,7 @@ tenant routes.
 | `GET/PUT /admin/realms/{realm}` (one huge `RealmRepresentation`) | `GET/PUT` (identity and switches) + `GET/PUT /settings/{login,sessions,tokens,brute-force,password-policy,otp-policy,events,acr-levels,email,account,locales,security-headers,webauthn,oauth,theme}` (`account`: the account API's step-up, see [m12-account-api.md](m12-account-api.md); `theme`: the login pages' layout and colour, see [m7-browser-login.md](m7-browser-login.md)); flow bindings at `/authentication/bindings` |
 | `internationalizationEnabled`, `supportedLocales`, `defaultLocale` | `GET/PUT /settings/locales`: `{"defaultLocale"?, "supportedLocales"}`; supported locales without a default one are refused at `defaultLocale`; without a default locale, pages offer every language the theme has texts for, English by default |
 | `browserSecurityHeaders` (a string map) | `GET/PUT /settings/security-headers`: one member per header in camelCase (`contentSecurityPolicy`, `xFrameOptions`, …); a member left out takes the default, `null` or a blank value leaves the header out, values that are not valid header values (e.g. with line breaks) are field errors |
-| `webAuthnPolicy*` and `webAuthnPolicyPasswordless*` (twelve flat members each) | `GET/PUT /settings/webauthn`: `{"secondFactor": {...}, "passwordless": {...}, "passkeysEnabled"}`, each policy with `relyingPartyName`, `relyingPartyId`?, `algorithms` (`ES256`, `RS256`, `EdDSA`, …, most preferred first), `attestation`?, `authenticatorAttachment`?, `residentKey`?, `userVerification`?, `timeoutSeconds`?, `avoidSameAuthenticator`, `acceptableAaguids`, `extraOrigins`, `signCountRegression`. A blank name, no or repeated algorithms, a zero timeout and origins with a path are field errors |
+| `webAuthnPolicy*` and `webAuthnPolicyPasswordless*` (twelve flat members each) | `GET/PUT /settings/webauthn`: `{"secondFactor": {...}, "passwordless": {...}, "passkeysEnabled"}`, each policy with `relyingPartyName`, `relyingPartyId`?, `algorithms` (`ES256`, `RS256`, `EdDSA`, …, most preferred first), `attestation`?, `authenticatorAttachment`?, `residentKey`?, `userVerification`?, `timeoutSeconds`?, `avoidSameAuthenticator`, `acceptableAaguids`, `extraOrigins`, `signCountRegression`. A blank name, no or repeated algorithms, a zero timeout and origins with a path are field errors. `acceptableAaguids` needs `attestationRoots` (base64 DER certificates, not in Keycloak): without a root, or with one that is no certificate, the policy is refused (m13-webauthn.md) |
 | `cibaBackchannelTokenDeliveryMode`, `cibaExpiresIn`, `cibaInterval`, `parRequestUriLifespan`, `oauth2DeviceCodeLifespan`, `oauth2DevicePollingInterval` (realm attributes) | `GET/PUT /settings/oauth`: `{"ciba": {"deliveryMode", "expiresInSeconds", "intervalSeconds"}, "par": {"requestUriLifespanSeconds"}, "device": {"codeLifespanSeconds", "pollingIntervalSeconds"}}`; lifespans must be positive |
 | client registration policies (components of type `ClientRegistrationPolicy`, sub-types `anonymous`/`authenticated`) | `GET/PUT /settings/client-registration`: `{"anonymous": [...], "authenticated": [...]}` of typed policies (see [m17](m17-registration-policies.md)) |
 | `smtpServer` of `RealmRepresentation` (a string map; the password answered as `**********` and kept when sent back) | `GET/PUT /settings/email` (`view-realm`/`manage-realm`): `{"smtp": {"host", "port", "encryption": "tls"\|"start_tls"\|"none", "auth"?, "from", "fromDisplayName"?, "replyTo"?, "envelopeFrom"?}}`, `{}` for a realm that sends no e-mails. `auth` is `{"mechanism": "password", "username", "password"?}` or `{"mechanism": "oauth2", "username", "tokenUrl", "clientId", "clientSecret"?, "scope"?}`. Secrets are write-only. An update without one keeps the stored secret only while host, port, username and, for `oauth2`, token URL and client stay the same; otherwise it is a field error at `smtp.auth.password` / `smtp.auth.clientSecret`, so an administrator cannot point a stored secret at another server. Credentials with `encryption: none` are refused at `smtp.auth` (`error-plaintext-credentials`); a blank host or port 0 are field errors. Admin events carry the representation without secrets. The entity tag does not cover the secrets |
@@ -47,7 +47,7 @@ tenant routes.
 | `/roles-by-id/{id}/composites` (bodies with role lists) | `GET .../composites`, `PUT/DELETE .../composites/{role}` one role at a time |
 | `/client-scopes` | same |
 | `/clients/{id}/protocol-mappers/models`, `.../models/{id}`, `.../add-models` (`protocolMapper` id and a string `config`) | `GET /clients/{id}/protocol-mappers`, `GET/PUT/DELETE .../protocol-mappers/{name}`: typed mappings addressed by name, see below; the same below `/client-scopes/{id}` |
-| `/clients/{id}/scope-mappings/realm`, `.../clients/{client}` (role lists), `.../available`, `.../composite` | `GET /clients/{id}/scope-mappings` (direct), `PUT/DELETE .../scope-mappings/{role}` one role at a time, for realm and client roles alike; the same below `/client-scopes/{id}`; no `available` or `composite` listings |
+| `/clients/{id}/scope-mappings/realm`, `.../clients/{client}` (role lists), `.../available`, `.../composite` | `GET /clients/{id}/scope-mappings` (direct), `PUT/DELETE .../scope-mappings/{role}` one role at a time, for realm and client roles alike; the same below `/client-scopes/{id}`; no `available` or `composite` listings. Adding a role asks what handing it out asks (403 `error-admin-role-not-held`), and a role of the `account` client, or one containing it, is added by realm admins only (403 `error-realm-admin-only`): a client carrying `manage-account` acts on the account of everyone who signs in to it. The same holds for a `hardcoded_role` mapper of such a role |
 | `/groups`, `/groups/{id}/children`, `/groups/{id}/members` | same; moving a group is a `PUT` with another `parentId`, and `POST /groups/{id}/children` only creates subgroups (Keycloak's also moves existing ones) |
 | No attribute inheritance between groups | the realm switch `subgroupAttributes`: `own` (default) or `inherited`, where a new subgroup, of the realm or of an organization, starts with its parent's attributes and its own win per name; later changes to the parent do not propagate, moves change nothing, and imports write groups as the document describes them |
 | `GET /admin-events` (`operationTypes`, `resourceTypes`, `authUser`, `dateFrom`, `dateTo`) | `GET /admin-events` (`operation`, `resource`, `actor`, `from`, `to` as RFC 3339), newest first, by cursor |
@@ -432,8 +432,10 @@ with a unique name) holds:
 The admin API manages them at `GET/POST /policies`, `GET/PUT/DELETE /policies/{policy}`,
 `GET/POST /permissions` and `GET/PUT/DELETE /permissions/{permission}` (Keycloak:
 `/clients/{admin-permissions client}/authz/resource-server/policy|permission/...`), with
-`view-realm` to read and `manage-realm` to change, as in Keycloak; whoever manages the realm can
-therefore grant themselves fine-grained access. Bodies: a policy is `{"name", "description"?,
+`view-realm` to read and `realm-admin` to create, change and delete (403 for `manage-realm`
+alone): permissions and their policies decide who administers what, so writing them would let
+whoever manages the realm grant themselves access to clients, users, groups and organizations.
+Keycloak leaves them to `manage-realm`. Bodies: a policy is `{"name", "description"?,
 "logic"?, "rule"}` with the rule as `{"users": [ids]}`, `{"clients": [ids]}`,
 `{"roles": {"<id>": "required" | "optional"}}`, `{"groups": {"<id>": "group" | "subtree"}}`,
 `{"organizations": [ids]}`,
@@ -688,6 +690,23 @@ are ids and must exist in the realm, else a field error on `mapping.role` or `ma
 Mapper changes are `ProtocolMapper` admin events on
 `clients/{id}/protocol-mappers/{name}` (or `client-scopes/...`) with the mapper as
 representation; scope mappings are `ScopeMapping` events on `.../scope-mappings/{role}`.
+
+A mapper that puts a role or another client into tokens is a grant, so storing one asks what
+the grant asks (Keycloak checks only `manage-clients`):
+
+- `hardcoded_role`: the actor may hand out the role, as for a role mapping
+  (403 `error-admin-role-not-held` for roles of `realm-management` it lacks and for roles the
+  policies of fine-grained permissions name).
+- `client_audience`, and `custom_audience` with the client id of a client of the realm: naming a
+  client other than the mapper's own is for actors holding `manage-clients` for the whole realm
+  (not a single client through fine-grained permissions, 403 `error-admin-role-not-held`) who
+  pass the guards of managing that client (403 `error-realm-admin-only` for a client that
+  reaches the admin API, `error-superior` for one whose service account outranks the actor).
+  Other custom audiences (resource URLs) are stored as before.
+
+The check runs when a mapper is created or replaced, on clients and client scopes. Mappers
+stored earlier stay as they are and keep working: tokens do not re-check them. Realm imports are
+for realm admins, and dynamic client registration stores no mappers.
 
 ## Errors
 

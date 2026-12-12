@@ -46,7 +46,7 @@ inline, not in `spawn_blocking`.
 | `MaliciousCounterValueException` fails the login | `WebAuthnPolicy::sign_count_regression`: `Reject` (default) or `Accept`; both log the regression. Counters that stay at zero on both sides mean "no counter" |
 | `avoidSameAuthenticatorRegister` | same (`excludeCredentials` with all of the user's WebAuthn credentials) |
 | Registration does not look at other users' credentials (`excludeCredentials` lists the user's own) | refused, as WebAuthn section 7.1 recommends: credential ids are unique within a realm. Storage enforces it (`CredentialRepository`: `Duplicate` on create or update, `find_webauthn` looks a security key or passkey up by its id; PostgreSQL keeps the id in the `webauthn_id` column under a unique index), and registration answers `webauthn-error-api-invalid-state` |
-| `acceptableAaguids` | same; an allow-list also refuses `none` attestations (an AAGUID without attestation is self-asserted), as Keycloak 26.8 does |
+| `acceptableAaguids` | `acceptable_aaguids` together with `attestation_roots` (admin API `attestationRoots`, each root the base64 of its DER; not in Keycloak). An AAGUID is the authenticator's own word unless a certificate vouches for it, so a policy that names acceptable models registers only an authenticator of one of them whose `packed` attestation certificate chains to a configured root, valid at that time. `none`, `packed` self attestation, `fido-u2f` (no AAGUID) and chains that reach no configured root are refused with `webauthn-error-authenticator-not-allowed`; a certificate whose `id-fido-gen-ce-aaguid` extension names another model fails the registration. Saving a policy with acceptable models and no roots, or with roots that are not certificates, is a validation error. A policy stored that way (before 0.1.1, or imported from Keycloak, which has no roots) registers nothing and logs why until roots are added. Policies without acceptable models take any statement, as before. There is no advisory mode |
 | `userVerificationRequirement`, `residentKey`, `authenticatorAttachment`, `attestationConveyancePreference`, `createTimeout`, `signatureAlgorithms` | sent in the options; `Required` user verification is also checked in the authenticator data; the algorithm of a new credential must be in the policy (an empty list means ES256 and RS256) |
 | `ConditionalCredentialAuthenticator` checks the credential types *used* in the flow (`AUTHN_CREDENTIALS` note) | same, from `FlowProgress::verified`, filled by `Outcome::Verified { kind }`. M7 looked at the credentials the user *has*, which let users who own a passkey skip the second factor after a password login |
 | Recovery codes: 12 codes of 12 characters from 34 symbols, SHA-512, entered in order ("code #N") | 12 codes of 136 random bits, base32 in seven dash-separated groups of four; stored as SHA-256 PHC hashes (`hash_secret`: from 112 bits on a plain hash is enough, OWASP ASVS 6.5.2; codes of 80 bits made before stay valid until used); any unused code works once; case, dashes and spaces do not matter |
@@ -88,7 +88,8 @@ inline, not in `spawn_blocking`.
 
 ## Not ported yet
 
-- Attestation trust: no trust anchors or FIDO metadata service; certificate chains are checked
+- Attestation trust beyond the roots a policy lists: no FIDO metadata service, no revocation
+  check of attestation certificates. Without acceptable models certificate chains are checked
   for the statement signature only. TPM, Android Key, Android SafetyNet and Apple attestations
   are refused.
 - Server-side checks of resident keys (`credProps`), extensions in general.

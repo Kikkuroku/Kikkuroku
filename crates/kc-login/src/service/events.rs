@@ -1,8 +1,10 @@
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_authn::ActionEvent;
+use kc_authn::vocabulary::event_detail as authn_detail;
 use kc_core::Dispatch;
 use kc_model::{
-    Client, ClientIdentifier, EventId, EventKind, LoginEvent, OrganizationId, UserId, UserSessionId,
+    Client, ClientIdentifier, Email, EventId, EventKind, LoginEvent, OrganizationId, User, UserId,
+    UserSessionId,
 };
 use kc_oidc::MapperRegistry;
 use kc_oidc::logout::{LoggedOut, log_out_session};
@@ -102,6 +104,35 @@ impl LoginService {
     ) -> LoginResult<Dispatch> {
         let event = login_event(browser, client, kind, user, session);
         let event = error.into_iter().fold(event, LoginEvent::failed);
+        Ok(self
+            .events
+            .record_login(browser.tx, browser.realm, event)
+            .await?)
+    }
+
+    /// Records that `claimant` lost the e-mail address they held unverified to someone who
+    /// proved it theirs.
+    pub(crate) async fn released(
+        &self,
+        browser: Browser<'_>,
+        client: &ClientIdentifier,
+        claimant: &User,
+    ) -> LoginResult<Dispatch> {
+        let previous = claimant.email_address().map(Email::as_str);
+        let event = login_event(
+            browser,
+            client,
+            EventKind::UpdateEmail,
+            Some(claimant.id),
+            None,
+        )
+        .with_detail(
+            authn_detail::REASON,
+            authn_detail::UNVERIFIED_CLAIM_RELEASED,
+        );
+        let event = previous.into_iter().fold(event, |event, address| {
+            event.with_detail(authn_detail::PREVIOUS_EMAIL, address)
+        });
         Ok(self
             .events
             .record_login(browser.tx, browser.realm, event)

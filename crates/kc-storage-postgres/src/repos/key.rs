@@ -7,11 +7,12 @@ use sea_query::{Condition, Expr, ExprTrait, Order, SelectStatement};
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
-use crate::rows::{ensure, id, json, uuid, value};
+use crate::rows::{ensure, id, json, secret_json, uuid, value};
 use crate::schema::RealmKeys as Table;
 use crate::sealing::{JsonColumn, SecretColumn};
 use crate::sql::{
-    Fields, Run, by_id, col, insert, json as to_json, scope_fields, scoped, select, update,
+    Fields, Run, by_id, col, insert, json as to_json, scope_fields, scoped,
+    secret_json as secret_to_json, select, update,
 };
 use crate::tx::PgTenantTransaction;
 use crate::vocabulary::message;
@@ -44,7 +45,7 @@ fn key(row: &PgRow) -> OpResult<RealmKey> {
         algorithm: json(row, Table::Algorithm)?,
         status: json(row, Table::Status)?,
         priority: value(row, Table::Priority)?,
-        material: json(row, Table::Material)?,
+        material: secret_json(row, Table::Material)?,
         certificate: value::<Option<String>>(row, Table::Certificate)?.map(X509Certificate::new),
         created_at: value(row, Table::CreatedAt)?,
     })
@@ -79,7 +80,10 @@ impl KeyRepository for PgTenantTransaction {
                         (Table::Id, Expr::val(uuid(key.id))),
                         (Table::Kid, Expr::val(key.kid.as_str())),
                         (Table::Algorithm, Expr::val(to_json(&key.algorithm)?)),
-                        (Table::Material, Expr::val(to_json(&key.material)?)),
+                        (
+                            Table::Material,
+                            Expr::val(secret_to_json(Table::Material, &key.material)?),
+                        ),
                         (Table::Certificate, Expr::val(certificate(&key))),
                     ],
                     mutable_fields(&key)?,
@@ -140,7 +144,7 @@ impl KeyRepository for PgTenantTransaction {
             .ok_or_else(|| StorageError::not_found(KIND, key.id))?;
             let unchanged = value::<String>(&stored, Table::Kid)? == key.kid
                 && json::<RealmKeyAlgorithm>(&stored, Table::Algorithm)? == key.algorithm
-                && json::<KeyMaterial>(&stored, Table::Material)? == key.material
+                && secret_json::<_, KeyMaterial>(&stored, Table::Material)? == key.material
                 && value::<Option<String>>(&stored, Table::Certificate)?.as_deref()
                     == certificate(&key);
             ensure(unchanged, || {

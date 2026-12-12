@@ -13,12 +13,12 @@ use sqlx::PgConnection;
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
-use crate::rows::{id, json, optional_id, parsed, touched, uuid, value};
+use crate::rows::{id, json, optional_id, parsed, secret_json, touched, uuid, value};
 use crate::schema::{RealmDefaultClientScopes, RealmDefaultGroups, Realms};
 use crate::sealing::{JsonColumn, SecretColumn};
 use crate::sql::{
-    Fields, Run, byte_order, col, id_rows, insert, json as to_json, json_rows, map_of,
-    replace_realm_relation, scope_fields, scoped, select, set_of, tenant_wide, update,
+    Fields, Run, byte_order, col, id_rows, insert, json_rows, map_of, replace_realm_relation,
+    scope_fields, scoped, secret_json as secret_to_json, select, set_of, tenant_wide, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 
@@ -115,7 +115,7 @@ impl From<&Realm> for Settings {
 }
 
 fn realm(row: &PgRow) -> OpResult<Realm> {
-    let settings: Settings = json(row, Realms::Settings)?;
+    let settings: Settings = secret_json(row, Realms::Settings)?;
     Ok(Realm {
         id: id(row, Realms::Id)?,
         tenant_id: id(row, Realms::TenantId)?,
@@ -169,7 +169,7 @@ fn fields(realm: &Realm) -> OpResult<Fields<Realms>> {
         ),
         (
             Realms::Settings,
-            Expr::val(to_json(&Settings::from(realm))?),
+            Expr::val(secret_to_json(Realms::Settings, &Settings::from(realm))?),
         ),
         (
             Realms::DefaultRoleId,

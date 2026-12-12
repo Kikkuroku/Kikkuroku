@@ -54,6 +54,7 @@ pub use self::recovery_code::RecoveryCodeForm;
 pub(crate) use self::refusal::Refusal;
 pub use self::registration::{
     RegistrationPage, RegistrationPassword, RegistrationTerms, RegistrationUserCreation,
+    registered_user_id,
 };
 pub use self::reset::{ResetCredentialEmail, ResetCredentialsChooseUser, ResetOtp, ResetPassword};
 pub use self::role::UserRole;

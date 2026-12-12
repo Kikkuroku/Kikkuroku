@@ -159,6 +159,7 @@ fn storage_encryption_keys_come_from_the_file_and_the_environment() {
                 encryption: Some(EncryptionConfig {
                     key: key("2026-10", "/run/keys/2026-10"),
                     previous: vec![key("2026-01", "/run/keys/2026-01")],
+                    accept_unsealed: false,
                 }),
                 pool: PoolConfig {
                     max_connections: NonZeroU32::new(25).unwrap(),

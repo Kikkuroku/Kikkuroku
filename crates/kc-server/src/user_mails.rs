@@ -59,7 +59,7 @@ impl MailedUserNotices {
                     &issuer,
                     realm,
                     &notice.client,
-                    user.id,
+                    user,
                     aliases,
                     redirect.clone(),
                 )?

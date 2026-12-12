@@ -29,7 +29,7 @@ pub mod step_up;
 mod token;
 pub mod vocabulary;
 
-pub use access::granted_roles;
+pub use access::{granted_roles, mapped_roles};
 pub use claims::{
     ClaimMapper, Claims, CustomMapper, GrantedRole, MappedToken, MapperError, MapperRegistry,
     RealmMappers, RoleGrant, RoleMapper, RoleOwner, SubjectData, SubjectOrganization,

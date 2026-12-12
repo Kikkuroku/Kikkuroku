@@ -21,7 +21,7 @@ use kc_model::{
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use kc_oidc::step_up;
 use kc_oidc::vocabulary::{scheme, separator};
-use kc_oidc::{GrantedScopes, Issuer, MapperRegistry, ScopeRequest, granted_roles};
+use kc_oidc::{GrantedScopes, Issuer, MapperRegistry, ScopeRequest, mapped_roles};
 use kc_openapi::Guard;
 use kc_storage::TenantTransaction;
 
@@ -381,8 +381,8 @@ async fn tenant(
         .ok_or_else(AccountError::not_found)
 }
 
-/// The `account` roles among the user's effective roles that the token's client may carry (all
-/// of them with full scope, otherwise those within its role scope).
+/// The `account` roles among the user's effective roles that the token's client may carry:
+/// those within its role scope. Full scope carries none of them.
 async fn account_roles(
     tx: &dyn TenantTransaction,
     realm: &Realm,
@@ -391,16 +391,12 @@ async fn account_roles(
 ) -> Result<BTreeSet<AccountRole>, AccountError> {
     let ctx = realm.context();
     let effective = effective_roles(tx, ctx, token.user.id).await?;
-    let granted = if token.client.full_scope_allowed {
-        effective
-    } else {
-        let scopes = GrantedScopes::grant(
-            &token.client,
-            tx.client_scopes().list(ctx).await?,
-            &ScopeRequest::parse(Some(&token.claims.scope)),
-        )?;
-        granted_roles(tx, ctx, &token.client, &scopes, effective).await?
-    };
+    let scopes = GrantedScopes::grant(
+        &token.client,
+        tx.client_scopes().list(ctx).await?,
+        &ScopeRequest::parse(Some(&token.claims.scope)),
+    )?;
+    let granted = mapped_roles(tx, ctx, &token.client, &scopes, effective).await?;
     Ok(tx
         .roles()
         .get_many(ctx, &granted)

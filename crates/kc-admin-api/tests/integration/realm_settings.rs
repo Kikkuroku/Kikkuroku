@@ -145,6 +145,46 @@ async fn webauthn_policies_are_checked_per_kind() {
     assert_eq!(credentials.passwordless.extra_origins.len(), 1);
 }
 
+const MODEL: &str = "00000000-0000-0000-0000-000000005eed";
+const ROOT_NAME: &str = "attestation.example";
+const NOT_A_CERTIFICATE: &str = "bm90IGEgY2VydGlmaWNhdGU=";
+
+#[tokio::test]
+async fn acceptable_authenticator_models_need_attestation_roots() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let listing = async |roots: Value| {
+        harness
+            .put(
+                &admin_path(WEBAUTHN),
+                &admin,
+                json!({
+                    "secondFactor": {"relyingPartyName": RELYING_PARTY,
+                                     "acceptableAaguids": [MODEL],
+                                     "attestationRoots": roots},
+                }),
+            )
+            .await
+    };
+    for roots in [json!([]), json!([NOT_A_CERTIFICATE])] {
+        let refused = listing(roots.clone()).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{roots}");
+        assert_eq!(
+            refused.fields(),
+            ["secondFactor.attestationRoots"],
+            "{roots}"
+        );
+    }
+
+    let root = rcgen::generate_simple_self_signed(vec![ROOT_NAME.to_owned()]).unwrap();
+    let encoded = data_encoding::BASE64.encode(root.cert.der());
+    let set = listing(json!([encoded])).await;
+    assert_eq!(set.status, StatusCode::OK, "{}", set.body);
+    let stored = harness.realm(TENANT, REALM).await.credentials.webauthn;
+    assert_eq!(stored.acceptable_aaguids.len(), 1);
+    assert_eq!(stored.attestation_roots.len(), 1);
+}
+
 #[tokio::test]
 async fn oauth_policies_need_positive_lifespans() {
     let harness = Harness::new().await;

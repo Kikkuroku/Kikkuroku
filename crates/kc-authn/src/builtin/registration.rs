@@ -7,7 +7,7 @@ use kc_core::{
 };
 use kc_federation::PasswordHandling;
 use kc_model::vocabulary::{attribute, authenticator};
-use kc_model::{FlowStep, Quota, Requirement, StepAction, User, UserId};
+use kc_model::{AuthenticationSessionId, FlowStep, Quota, Requirement, StepAction, User, UserId};
 
 use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
@@ -251,10 +251,15 @@ fn registration_profile<'a>(ctx: &StepContext<'a>) -> UserProfile<'a> {
         .with_validators(ctx.validators)
 }
 
+/// The id of the user a registration in `session` creates.
+pub fn registered_user_id(session: AuthenticationSessionId) -> UserId {
+    UserId::derived(session, REGISTERED_USER)
+}
+
 /// The user the registration creates; their id follows from the authentication session.
 fn new_user<'a>(ctx: &StepContext<'_>) -> ProfileTarget<'a> {
     ProfileTarget::New(NewUser {
-        id: UserId::derived(ctx.session.id, REGISTERED_USER),
+        id: registered_user_id(ctx.session.id),
         realm: ctx.realm.context(),
         created_at: ctx.request.now,
     })

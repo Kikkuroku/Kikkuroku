@@ -238,6 +238,13 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - One-time codes (OTP and recovery codes) are limited to 5 wrong guesses per user in 15 minutes on all instances, also when the realm's brute-force protection is off (#725).
 - LDAP: users disabled, locked or removed in the directory lose their sessions and offline tokens at the next token refresh or single sign-on; the directory is re-checked at most every `statusRecheckSeconds` (default 300), and a directory unreachable for longer than `statusGraceSeconds` (default 900) refuses the grant (#753).
 - LDAP: users of unsynced providers with a password stored in the realm are checked against the directory at every password login (#806).
+- Protocol mappers: a hardcoded role or an audience naming another client is stored only by an administrator who may grant that role or manage that client (#767).
+- Account API: a client carries `account` roles only through its role scope, which realm admins alone extend with them; full scope no longer reaches the account API, so full-scope applications calling it need the roles mapped (#742).
+- Invitations and e-mailed links match only accounts that verified the address; execute-actions links are bound to the address they were sent to and stop working when it changes, as do such links issued before this release (#776).
+- An account holding an unverified address is no longer linked or joined by someone proving ownership of that address; where the user profile lets the address be empty, the unverified claim is taken off that account (#731).
+- Sealed secrets are bound to their table and column (new sealed format `v2`; `v1` values still open and are rewritten on the next write or by `kc-server rekey`), and with encryption on an unsealed stored secret is refused unless `storage.encryption.accept_unsealed` is set. Builds older than this one cannot open `v2` values (#798).
+- The WebAuthn AAGUID allow-list is enforced only on attested AAGUIDs: a policy with an allow-list needs attestation roots (`attestationRoots`), and registrations with no attestation, self attestation or a chain that does not reach a root are refused. Realms using `acceptable_aaguids` register no new credentials until roots are added (#728).
+- Fine-grained admin permissions and their policies can be created, changed and deleted by realm admins only; `manage-realm` alone no longer suffices (#733).
 
 ## 0.1.0 - 2026-11-16
 

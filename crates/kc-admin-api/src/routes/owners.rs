@@ -39,6 +39,9 @@ pub(super) trait MapperOwner:
 
     fn id(&self) -> Self::Id;
 
+    /// The client whose tokens the owner's mappers change, when the owner is one.
+    fn client(&self) -> Option<ClientId>;
+
     /// Whether only realm admins change the owner: the built-in clients admins sign in with and
     /// the admin API scope.
     fn for_realm_admins(&self) -> bool;
@@ -68,6 +71,10 @@ impl MapperOwner for Client {
 
     fn id(&self) -> ClientId {
         self.id
+    }
+
+    fn client(&self) -> Option<ClientId> {
+        Some(self.id)
     }
 
     fn for_realm_admins(&self) -> bool {
@@ -103,6 +110,10 @@ impl MapperOwner for ClientScope {
 
     fn id(&self) -> ClientScopeId {
         self.id
+    }
+
+    fn client(&self) -> Option<ClientId> {
+        None
     }
 
     fn for_realm_admins(&self) -> bool {

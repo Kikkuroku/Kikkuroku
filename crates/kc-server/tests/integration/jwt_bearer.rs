@@ -14,7 +14,7 @@ use kc_model::{
     ClientId, ClientSecret, ContentEncryptionAlgorithm, EncryptionAlgorithm, FederatedIdentity,
     GrantType, IdentityProvider, IdentityProviderId, JweAlgorithms, JwksSource,
     KeyManagementAlgorithm, OidcProviderConfig, OidcSettings, ProviderClientAuthentication,
-    RealmId, RealmKeyId, Secret, StoredSecret, Tenant, TenantId, User, UserId,
+    RealmId, RealmKeyId, ScopeContainer, Secret, StoredSecret, Tenant, TenantId, User, UserId,
 };
 use kc_oidc::vocabulary::{grant_assertion, param, scheme, separator};
 use kc_server::config::{BrokeringConfig, CacheConfig, StorageConfig};
@@ -113,7 +113,12 @@ async fn server(idp: &FakeIdp, encryption: ClientEncryption) -> (Router, UserId)
                 expires_at: None,
             },
         )))
-        .with_full_scope(),
+        .with_full_scope()
+        .with_scope_mapping(built_in_client_role(
+            realm.id,
+            account::CLIENT_ID,
+            account::role::MANAGE_ACCOUNT,
+        )),
         |client, (id, binding)| client.with_scope(*id, *binding),
     );
     let user = User::new(

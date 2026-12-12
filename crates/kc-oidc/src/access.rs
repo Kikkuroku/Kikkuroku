@@ -18,6 +18,19 @@ pub async fn granted_roles(
     if client.full_scope_allowed {
         return Ok(effective);
     }
+    mapped_roles(tx, realm, client, scopes, effective).await
+}
+
+/// The roles among `effective` within the role scope of `client` and `scopes`, whether the
+/// client has full scope or not: its own roles and the roles mapped to it or to the scopes,
+/// with what they contain.
+pub async fn mapped_roles(
+    tx: &dyn TenantTransaction,
+    realm: RealmContext,
+    client: &Client,
+    scopes: &GrantedScopes,
+    effective: BTreeSet<RoleId>,
+) -> StorageResult<BTreeSet<RoleId>> {
     let own = tx
         .roles()
         .list(realm, RoleContainer::Client(client.id), None, Page::ALL)

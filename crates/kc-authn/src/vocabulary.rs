@@ -124,6 +124,10 @@ pub mod event_detail {
     /// [`EVENT_DETAIL_LIST_SEPARATOR`](super::EVENT_DETAIL_LIST_SEPARATOR).
     pub const FIELDS_TO_UPDATE: &str = "fields_to_update";
     pub const PREVIOUS_EMAIL: &str = "previous_email";
+    /// Why an account's e-mail address changed without its user asking.
+    pub const REASON: &str = "reason";
+    /// [`REASON`]: someone else proved the address theirs, which the account never verified.
+    pub const UNVERIFIED_CLAIM_RELEASED: &str = "unverified_claim_released";
     pub const UPDATED_EMAIL: &str = "updated_email";
     /// The failures counted when a lockout began.
     pub const NUM_FAILURES: &str = "num_failures";

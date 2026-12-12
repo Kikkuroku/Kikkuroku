@@ -104,7 +104,8 @@ async fn read<O: MapperOwner>(
     Versioned::new(representation)
 }
 
-/// Creates or replaces the mapper; the role or client it refers to must be in the realm.
+/// Creates or replaces the mapper; the role or client it refers to must be in the realm, and
+/// the actor allowed to put it into tokens ([`AdminRequest::may_map`]).
 async fn put<O: MapperOwner>(
     request: AdminRequest<O::Manage>,
     Ids(path): Ids<O::Path>,
@@ -122,6 +123,7 @@ async fn put<O: MapperOwner>(
         let at = FieldPath::member(reference_member(reference));
         request.known(vec![(at, reference.into())]).await?;
     }
+    request.may_map(owner.client(), &mapper.mapping).await?;
     if let Mapping::Custom(CustomMapping { provider, config }) = &mapper.mapping {
         let at = FieldPath::member(document::MAPPING);
         check_uses(
