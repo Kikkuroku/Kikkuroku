@@ -10,8 +10,8 @@ use sqlx::postgres::PgRow;
 use super::Surveying;
 use crate::error::OpResult;
 use crate::rows::{secret_json, value};
-use crate::schema::{Cast, Derived, System, Table};
-use crate::sealing::{Purpose, opened_text, sealed_text};
+use crate::schema::{Cast, Derived, SecretTable, System};
+use crate::sealing::{Purpose, RowKey, opened_text, sealed_text};
 use crate::sql::{Run, secret_json as secret_to_json, update};
 
 /// A column whose values hold secrets.
@@ -55,7 +55,7 @@ impl<C, T> JsonColumn<C, T> {
 }
 
 #[async_trait]
-impl<C: Table, T: Serialize + DeserializeOwned + 'static> SecretColumn for JsonColumn<C, T> {
+impl<C: SecretTable, T: Serialize + DeserializeOwned + 'static> SecretColumn for JsonColumn<C, T> {
     async fn page(
         &self,
         tx: &mut PgConnection,
@@ -69,7 +69,7 @@ impl<C: Table, T: Serialize + DeserializeOwned + 'static> SecretColumn for JsonC
         let stored: T = secret_json(row, self.column)?;
         survey
             .found_stale()
-            .then(|| secret_to_json(self.column, &stored).map(Expr::val))
+            .then(|| secret_to_json(self.column, &RowKey::read::<C>(row)?, &stored).map(Expr::val))
             .transpose()
     }
 
@@ -82,7 +82,7 @@ impl<C: Table, T: Serialize + DeserializeOwned + 'static> SecretColumn for JsonC
 pub(crate) struct TextColumn<C>(pub(crate) C);
 
 #[async_trait]
-impl<C: Table> SecretColumn for TextColumn<C> {
+impl<C: SecretTable> SecretColumn for TextColumn<C> {
     async fn page(
         &self,
         tx: &mut PgConnection,
@@ -96,10 +96,11 @@ impl<C: Table> SecretColumn for TextColumn<C> {
         let Some(stored) = value::<Option<String>>(row, self.0)? else {
             return Ok(None);
         };
-        let secret = opened_text(Purpose::of(self.0), stored)?;
+        let place = RowKey::read::<C>(row)?;
+        let secret = opened_text(Purpose::of(self.0, &place), stored)?;
         survey
             .found_stale()
-            .then(|| sealed_text(Purpose::of(self.0), &secret).map(Expr::val))
+            .then(|| sealed_text(Purpose::of(self.0, &place), &secret).map(Expr::val))
             .transpose()
     }
 
@@ -108,7 +109,7 @@ impl<C: Table> SecretColumn for TextColumn<C> {
     }
 }
 
-async fn page<C: Table>(
+async fn page<C: SecretTable>(
     tx: &mut PgConnection,
     column: C,
     after: Option<&str>,
@@ -118,6 +119,7 @@ async fn page<C: Table>(
     let query = Query::select()
         .expr_as(place.clone().cast_as(Cast::Text), Derived::Position)
         .column((C::TABLE, column))
+        .columns(C::ROW_KEY.iter().map(|key| (C::TABLE, *key)))
         .from(C::TABLE)
         .and_where_option(after.map(|after| place.clone().gt(Expr::val(after).cast_as(Cast::Tid))))
         .order_by_expr(place, Order::Asc)
@@ -126,7 +128,7 @@ async fn page<C: Table>(
     Ok(query.fetch_all(tx).await?)
 }
 
-async fn write<C: Table>(
+async fn write<C: SecretTable>(
     tx: &mut PgConnection,
     column: C,
     position: &str,

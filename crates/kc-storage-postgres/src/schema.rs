@@ -351,6 +351,48 @@ impl Tree for Components {
     const PARENT_ID: Self = Self::ParentId;
 }
 
+/// A table whose rows hold secrets.
+pub(crate) trait SecretTable: Table {
+    /// The columns that name a row within its tenant; a secret is sealed for their values.
+    const ROW_KEY: &'static [Self];
+}
+
+impl SecretTable for Realms {
+    const ROW_KEY: &'static [Self] = &[Self::Id];
+}
+
+impl SecretTable for IdentityProviders {
+    const ROW_KEY: &'static [Self] = &[Self::Id];
+}
+
+impl SecretTable for Components {
+    const ROW_KEY: &'static [Self] = &[Self::Id];
+}
+
+impl SecretTable for Extensions {
+    const ROW_KEY: &'static [Self] = &[Self::Id];
+}
+
+impl SecretTable for Credentials {
+    const ROW_KEY: &'static [Self] = &[Self::Id];
+}
+
+impl SecretTable for RealmKeys {
+    const ROW_KEY: &'static [Self] = &[Self::Id];
+}
+
+impl SecretTable for AuthenticationSessions {
+    const ROW_KEY: &'static [Self] = &[Self::Id];
+}
+
+impl SecretTable for OutgoingEmails {
+    const ROW_KEY: &'static [Self] = &[Self::Id];
+}
+
+impl SecretTable for FederatedIdentities {
+    const ROW_KEY: &'static [Self] = &[Self::UserId, Self::IdentityProvider];
+}
+
 /// The row proposed for insertion in `ON CONFLICT DO UPDATE`.
 #[derive(Debug, Clone, Copy, Iden)]
 pub(crate) enum Excluded {

@@ -13,7 +13,7 @@ use crate::rows::{
     value,
 };
 use crate::schema::{Derived, OutgoingEmails as Table, OutgoingEvents as Events};
-use crate::sealing::{Purpose, SecretColumn, TextColumn, opened_text, sealed_text};
+use crate::sealing::{Purpose, RowKey, SecretColumn, TextColumn, opened_text, sealed_text};
 use crate::sql::{
     Run, by_id, col, delete, insert, json as to_json, scope_fields, select, tenant_wide, update,
 };
@@ -45,14 +45,24 @@ const COLUMNS: [Table; 12] = [
 ];
 
 fn email(row: &PgRow) -> OpResult<OutgoingEmail> {
+    let place = RowKey::read::<Table>(row)?;
     Ok(OutgoingEmail {
         id: id(row, Table::Id)?,
         tenant_id: id(row, Table::TenantId)?,
         realm_id: id(row, Table::RealmId)?,
         to: parsed(row, Table::Recipient)?,
-        subject: opened_text(Purpose::of(Table::Subject), value(row, Table::Subject)?)?,
-        text: opened_text(Purpose::of(Table::TextBody), value(row, Table::TextBody)?)?,
-        html: opened_text(Purpose::of(Table::HtmlBody), value(row, Table::HtmlBody)?)?,
+        subject: opened_text(
+            Purpose::of(Table::Subject, &place),
+            value(row, Table::Subject)?,
+        )?,
+        text: opened_text(
+            Purpose::of(Table::TextBody, &place),
+            value(row, Table::TextBody)?,
+        )?,
+        html: opened_text(
+            Purpose::of(Table::HtmlBody, &place),
+            value(row, Table::HtmlBody)?,
+        )?,
         attempts: unsigned(row, Table::Attempts)?,
         next_attempt_at: value(row, Table::NextAttemptAt)?,
         last_error: value(row, Table::LastError)?,
@@ -66,6 +76,7 @@ impl OutgoingEmailRepository for PgTenantTransaction {
     async fn enqueue(&self, email: OutgoingEmail) -> StorageResult<OutgoingEmail> {
         let scope = self.scope_of(&email)?;
         self.write(KIND, async move |conn| {
+            let place = RowKey::of(&[&uuid(email.id)]);
             insert(
                 [
                     scope_fields::<Table>(scope),
@@ -74,15 +85,24 @@ impl OutgoingEmailRepository for PgTenantTransaction {
                         (Table::Recipient, Expr::val(email.to.as_str())),
                         (
                             Table::Subject,
-                            Expr::val(sealed_text(Purpose::of(Table::Subject), &email.subject)?),
+                            Expr::val(sealed_text(
+                                Purpose::of(Table::Subject, &place),
+                                &email.subject,
+                            )?),
                         ),
                         (
                             Table::TextBody,
-                            Expr::val(sealed_text(Purpose::of(Table::TextBody), &email.text)?),
+                            Expr::val(sealed_text(
+                                Purpose::of(Table::TextBody, &place),
+                                &email.text,
+                            )?),
                         ),
                         (
                             Table::HtmlBody,
-                            Expr::val(sealed_text(Purpose::of(Table::HtmlBody), &email.html)?),
+                            Expr::val(sealed_text(
+                                Purpose::of(Table::HtmlBody, &place),
+                                &email.html,
+                            )?),
                         ),
                         (Table::Attempts, Expr::val(signed(email.attempts)?)),
                         (Table::NextAttemptAt, Expr::val(email.next_attempt_at)),

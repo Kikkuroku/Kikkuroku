@@ -21,7 +21,7 @@ refuses to start as a database role that bypasses row-level security (a superuse
 
 | | Secret | Personal | Internal |
 |---|---|---|---|
-| **At rest** | Sealed with AES-256-GCM-SIV under a per-tenant data key that a key encryption key outside the database wraps, for the tenant and the column holding it, or hashed when only a check is needed; a stored value that is not sealed is refused unless `storage.encryption.accept_unsealed` is on | Plain columns; the database's volume encrypted by the platform. Mails waiting to be sent are sealed | Plain columns |
+| **At rest** | Sealed with AES-256-GCM-SIV under a per-tenant data key that a key encryption key outside the database wraps, for the tenant, column and row holding it, or hashed when only a check is needed; a stored value that is not sealed is refused unless `storage.encryption.accept_unsealed` is on | Plain columns; the database's volume encrypted by the platform. Mails waiting to be sent are sealed | Plain columns |
 | **In transit** | TLS, as the realm's `tls` setting requires; codes and tokens in URLs only where a protocol puts them there, used once | TLS | TLS |
 | **Access** | Write-only in every API; never answered | Admin roles (`view-users`, `view-events`, organization admins), the person through the account API, clients through the scopes and mappers the person consented to | Admin roles |
 | **Logs and traces** | Never; `Debug` output redacted | User ids, not profile fields; addresses only in security events (exceptions below) | Ids and names |

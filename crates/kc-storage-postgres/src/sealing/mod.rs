@@ -20,7 +20,7 @@ use crate::error::{Failure, OpResult};
 pub(crate) use self::data_keys::Encryption;
 use self::keyless::OUTSIDE_OPERATIONS;
 pub(crate) use self::keyless::{NO_TENANT, Refusing, Unsealed};
-pub(crate) use self::purpose::Purpose;
+pub(crate) use self::purpose::{Purpose, RowKey};
 pub(crate) use self::reseal::{JsonColumn, SecretColumn, TextColumn};
 pub use self::unsealed::UnsealedSecrets;
 
