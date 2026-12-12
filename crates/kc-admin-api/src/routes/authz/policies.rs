@@ -8,7 +8,7 @@ use kc_storage::ErrorKind;
 use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::{PolicyRepresentation, aggregate_members, compile_refusal};
-use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
+use crate::request::{AdminRequest, AdministerRealm, Change, ViewRealm};
 use crate::version::{Precondition, Versioned};
 use crate::violation::Refusal;
 
@@ -51,7 +51,7 @@ pub(super) async fn list_policies(
 
 /// The policies an aggregate combines must exist and must not lead back to it.
 pub(super) async fn create_policy(
-    request: AdminRequest<ManageRealm>,
+    request: AdminRequest<AdministerRealm>,
     Body(body): Body<PolicyRepresentation>,
 ) -> Result<(StatusCode, Json<PolicyRepresentation>), AdminError> {
     request.known(body.references(PolicyOwner::Realm)).await?;
@@ -81,7 +81,7 @@ pub(super) async fn read_policy(
 }
 
 pub(super) async fn update_policy(
-    request: AdminRequest<ManageRealm>,
+    request: AdminRequest<AdministerRealm>,
     Ids(path): Ids<PolicyPath>,
     precondition: Precondition,
     Body(body): Body<PolicyRepresentation>,
@@ -100,7 +100,7 @@ pub(super) async fn update_policy(
 }
 
 pub(super) async fn remove_policy(
-    request: AdminRequest<ManageRealm>,
+    request: AdminRequest<AdministerRealm>,
     Ids(path): Ids<PolicyPath>,
 ) -> Result<StatusCode, AdminError> {
     let deleted = match request
