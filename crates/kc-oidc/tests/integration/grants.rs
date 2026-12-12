@@ -16,7 +16,7 @@ use kc_model::{
 };
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, NoRemoteJwks, authenticate_client};
 use kc_oidc::dpop::DpopKey;
-use kc_oidc::grant::{AuthorizationCode, GrantContext, TokenEndpoint};
+use kc_oidc::grant::{AccountStatus, AuthorizationCode, GrantContext, TokenEndpoint, Unchecked};
 use kc_oidc::vocabulary::{dpop, param};
 use kc_oidc::{
     AccessToken, IdToken, KeySource, MapperRegistry, OAuthError, OAuthResult, Params, Reason,
@@ -36,6 +36,8 @@ pub(super) struct Fixture {
     pub(super) store: MemoryStore,
     pub(super) tenant: Tenant,
     pub(super) realm: Realm,
+    /// Asked about users before they get tokens.
+    pub(super) accounts: Arc<dyn AccountStatus>,
 }
 
 impl Fixture {
@@ -55,6 +57,7 @@ impl Fixture {
             store,
             tenant,
             realm,
+            accounts: Arc::new(Unchecked),
         }
     }
 
@@ -192,6 +195,7 @@ impl Fixture {
             registry: &registry,
             dpop,
             certificate: None,
+            accounts: self.accounts.as_ref(),
         };
         let result = f(&ctx).await;
         if result
@@ -237,6 +241,7 @@ impl Fixture {
             registry: &registry,
             dpop,
             certificate,
+            accounts: self.accounts.as_ref(),
         };
         let params = Params::parse(
             params
@@ -1919,4 +1924,48 @@ async fn introspection_adds_what_lightweight_access_tokens_leave_out() {
     assert_eq!(introspected["token_type"], "Bearer");
     let roles = introspected["realm_access"]["roles"].as_array().unwrap();
     assert!(roles.contains(&json!("reader")));
+}
+
+/// Says of every user that their account no longer stands.
+struct Withdrawn;
+
+#[async_trait::async_trait]
+impl AccountStatus for Withdrawn {
+    async fn current(&self, _: &Realm, _: &User, _: Timestamp) -> bool {
+        false
+    }
+}
+
+#[tokio::test]
+async fn users_whose_account_no_longer_stands_get_no_tokens() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let login = login(&f, now, &[scope::OFFLINE_ACCESS]).await;
+    let code = issue_code(&f, &login, now).await;
+    let tokens = f
+        .token(&login.client, &code_params(&code, VERIFIER), now)
+        .await
+        .unwrap();
+    let refresh = tokens.refresh_token.unwrap();
+    let another = issue_code(&f, &login, now).await;
+
+    let withdrawn = Fixture {
+        accounts: Arc::new(Withdrawn),
+        ..f
+    };
+    let later = now + TimeDelta::seconds(5);
+    assert_eq!(
+        reason(withdrawn.refresh(&login.client, &refresh, later).await),
+        Reason::UserInactive,
+        "the refresh token of a session, an offline one included"
+    );
+    assert_eq!(
+        reason(
+            withdrawn
+                .token(&login.client, &code_params(&another, VERIFIER), later)
+                .await
+        ),
+        Reason::UserInactive,
+        "the code of a login"
+    );
 }

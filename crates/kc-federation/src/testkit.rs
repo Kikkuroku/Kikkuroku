@@ -16,8 +16,8 @@ use async_trait::async_trait;
 use kc_model::vocabulary::attribute;
 use kc_model::{
     AdminRoleMapping, Component, FederationEditMode, FederationSync, LdapAttribute, LdapBind,
-    LdapConnection, LdapDn, LdapFederation, LdapScope, LdapUrl, LdapUsers, NewUsers, Timestamp,
-    User,
+    LdapConnection, LdapDn, LdapFederation, LdapScope, LdapUrl, LdapUsers, NewUsers, StatusChecks,
+    Timestamp, User,
 };
 
 use crate::error::{FederationError, FederationErrorKind, FederationResult};
@@ -44,6 +44,10 @@ const OTHER_SETTINGS: ProviderSettings = ProviderSettings {
         changed_every: None,
     },
     new_users: NewUsers::Realm,
+    status: StatusChecks {
+        recheck: StatusChecks::DEFAULT_RECHECK,
+        grace: StatusChecks::DEFAULT_GRACE,
+    },
 };
 
 /// A kind of federation provider whose providers all have the same users and passwords; LDAP

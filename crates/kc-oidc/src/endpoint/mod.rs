@@ -19,7 +19,7 @@ pub use self::introspection::{Introspection, introspect};
 pub use self::revocation::revoke;
 pub use self::userinfo::{UserInfo, userinfo};
 use crate::claims::MapperRegistry;
-use crate::grant::GrantContext;
+use crate::grant::{GrantContext, UNCHECKED};
 use crate::issue::Issuer;
 
 /// What the endpoints besides the token endpoint work with.
@@ -42,6 +42,7 @@ impl<'a> EndpointContext<'a> {
             registry: self.registry,
             dpop: None,
             certificate: None,
+            accounts: &UNCHECKED,
         }
     }
 }

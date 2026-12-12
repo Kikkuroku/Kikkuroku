@@ -4,6 +4,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use super::ldap::{LdapConnection, LdapDn, is_attribute_type};
+use super::status::StatusChecks;
 use crate::error::ValidationError;
 use crate::identity_provider::AdminRoleMapping;
 use crate::serde_util;
@@ -33,6 +34,9 @@ pub struct LdapFederation {
     /// Where the users the realm creates go while the provider is writable.
     #[serde(default)]
     pub new_users: NewUsers,
+    /// How long the directory's word on a user stands for the sessions they hold.
+    #[serde(default)]
+    pub status: StatusChecks,
 }
 
 /// Where the users a realm creates, by registration or through its admin API, go.
@@ -73,6 +77,7 @@ impl LdapFederation {
             admin_roles: AdminRoleMapping::default(),
             sync: FederationSync::default(),
             new_users: NewUsers::default(),
+            status: StatusChecks::default(),
         }
     }
 

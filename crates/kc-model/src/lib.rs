@@ -104,7 +104,7 @@ pub use federation::{
     FederationEditMode, FederationSync, GroupEntries, GroupMember, LdapAttribute, LdapBind,
     LdapBindName, LdapConnection, LdapDn, LdapFederation, LdapMapper, LdapMembership, LdapScope,
     LdapTransport, LdapUrl, LdapUsers, LdapVendor, MembershipEdits, MembershipSource,
-    MembershipTarget, NamePattern, NameRule, Nesting, NewUsers, Selection,
+    MembershipTarget, NamePattern, NameRule, Nesting, NewUsers, Selection, StatusChecks,
 };
 pub use group::Group;
 pub use identity_provider::{

@@ -39,6 +39,14 @@ impl Authenticator for CookieAuthenticator {
             .get(ctx.realm.context(), sso.user_id)
             .await?
             .filter(|user| user.enabled);
+        let user = match user {
+            Some(user) => ctx
+                .federation
+                .recheck(ctx.tx, ctx.realm, &user, ctx.request.now)
+                .await?
+                .then_some(user),
+            None => None,
+        };
         Ok(match (user, decision) {
             (None, _) => Outcome::Attempted,
             (Some(user), SsoDecision::StepUp { .. }) => Outcome::Recognized(user),

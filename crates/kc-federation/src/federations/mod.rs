@@ -2,6 +2,8 @@ mod access;
 mod grants;
 mod lookup;
 mod profile;
+mod recheck;
+mod status;
 mod writes;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,6 +18,7 @@ use crate::error::{FederationError, FederationErrorKind, FederationResult};
 use crate::provider::{FederationProvider, ProviderSettings, UserFederation};
 
 pub(crate) use self::lookup::imported;
+pub use self::status::DirectoryStatus;
 
 /// What the realm may not change of a federated user itself.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

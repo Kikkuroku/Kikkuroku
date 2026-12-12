@@ -1,3 +1,4 @@
+mod accounts;
 mod oidc;
 mod trusting;
 mod wiring;

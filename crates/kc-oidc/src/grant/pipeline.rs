@@ -100,8 +100,8 @@ pub(super) async fn consented(
         .all(|scope| given.contains(&scope.id)))
 }
 
-/// The enabled user `id`, unless tokens issued at `issued_at` were revoked for them, their
-/// client or the realm.
+/// The enabled user `id` whose account still stands, unless tokens issued at `issued_at` were
+/// revoked for them, their client or the realm.
 pub(super) async fn active_user(
     ctx: &GrantContext<'_>,
     id: UserId,
@@ -114,6 +114,9 @@ pub(super) async fn active_user(
         .await?
         .filter(|user| user.enabled)
         .ok_or(Reason::UserInactive)?;
+    if !ctx.accounts.current(ctx.realm, &user, ctx.issuer.now).await {
+        return Err(Reason::UserInactive.into());
+    }
     let revoked = issued_at.is_some_and(|issued_at| {
         [
             ctx.realm.tokens.revoked_before,

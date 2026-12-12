@@ -225,6 +225,7 @@ impl Fixture {
             registry: &registry,
             dpop: None,
             certificate: None,
+            accounts: &kc_oidc::grant::UNCHECKED,
         };
         let params = Params::parse(
             [
