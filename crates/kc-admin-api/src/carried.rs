@@ -4,13 +4,13 @@
 //! (see [`crate::escalation`]), and realm admins for the roles of the `account` client: every
 //! user holds them, and a client carrying them acts on the account of whoever signs in to it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use kc_core::expand_roles;
 use kc_model::vocabulary::account;
 use kc_model::{
-    Audience, AudienceClaim, ClientId, ClientIdentifier, HardcodedRole, Mapping, RoleContainer,
-    RoleId,
+    Audience, AudienceClaim, ClientId, ClientIdentifier, ClientScopeId, HardcodedRole, Mapping,
+    RoleContainer, RoleId, ScopeBinding,
 };
 
 use crate::auth::{AdminAction, AdminArea, AdminRole, AdminTarget};
@@ -29,6 +29,33 @@ impl<P> AdminRequest<P> {
         let roles: BTreeSet<RoleId> = roles.into_iter().collect();
         self.may_hand_out(roles.iter().copied()).await?;
         if self.manage_accounts(roles).await? {
+            self.only_realm_admins()
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Fails with 403 unless the actor administers the realm, when a client bound to the scopes
+    /// `before` is bound to `after` and gains a scope whose role scope holds, or contains, a
+    /// role of the `account` client.
+    pub(crate) async fn may_bind_roles(
+        &self,
+        before: &BTreeMap<ClientScopeId, ScopeBinding>,
+        after: &BTreeMap<ClientScopeId, ScopeBinding>,
+    ) -> Result<(), AdminError> {
+        if after.keys().all(|scope| before.contains_key(scope)) {
+            return Ok(());
+        }
+        let gained: BTreeSet<RoleId> = self
+            .tx
+            .client_scopes()
+            .list(self.context())
+            .await?
+            .into_iter()
+            .filter(|scope| after.contains_key(&scope.id) && !before.contains_key(&scope.id))
+            .flat_map(|scope| scope.scope_mappings)
+            .collect();
+        if self.manage_accounts(gained).await? {
             self.only_realm_admins()
         } else {
             Ok(())

@@ -522,3 +522,93 @@ async fn only_realm_admins_let_clients_carry_account_roles() {
         .await;
     assert_eq!(granted.status, StatusCode::NO_CONTENT, "{}", granted.body);
 }
+
+#[tokio::test]
+async fn account_roles_reach_clients_through_no_side_door() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let manager = harness
+        .token(TENANT, REALM, &[role::MANAGE_CLIENTS, role::MANAGE_USERS])
+        .await;
+    let manage_account = client_role(
+        &harness,
+        &admin,
+        account::CLIENT_ID,
+        account::role::MANAGE_ACCOUNT,
+    )
+    .await;
+    let refused = |response: crate::common::Response, what: &str| {
+        assert_eq!(
+            response.status,
+            StatusCode::FORBIDDEN,
+            "{what}: {}",
+            response.body
+        );
+        assert_eq!(response.body["code"], REALM_ADMIN_ONLY, "{what}");
+    };
+
+    let app = created_id(&harness, &manager, "/clients", confidential_client("app")).await;
+    let own = harness
+        .post(
+            &admin_path(&format!("/clients/{app}/roles")),
+            &manager,
+            json!({"name": "reader"}),
+        )
+        .await;
+    let own = own.body["id"].as_str().unwrap().to_owned();
+    let composite = admin_path(&format!(
+        "/clients/{app}/roles/{own}/composites/{manage_account}"
+    ));
+    refused(
+        harness.put(&composite, &manager, json!({})).await,
+        "composite",
+    );
+
+    let service_account = harness
+        .get(
+            &admin_path(&format!("/clients/{app}/service-account-user")),
+            &manager,
+        )
+        .await;
+    let service_account = service_account.body["id"].as_str().unwrap().to_owned();
+    let mapping = admin_path(&format!(
+        "/users/{service_account}/role-mappings/{manage_account}"
+    ));
+    refused(
+        harness.put(&mapping, &manager, json!({})).await,
+        "service account",
+    );
+
+    let scope = created_id(
+        &harness,
+        &admin,
+        "/client-scopes",
+        json!({"name": "self-service"}),
+    )
+    .await;
+    let mapped = harness
+        .put(
+            &admin_path(&format!(
+                "/client-scopes/{scope}/scope-mappings/{manage_account}"
+            )),
+            &admin,
+            json!({}),
+        )
+        .await;
+    assert_eq!(mapped.status, StatusCode::NO_CONTENT, "{}", mapped.body);
+    let mut bound = confidential_client("bound");
+    bound["clientScopes"] = json!({scope.clone(): "default"});
+    refused(
+        harness.post(&admin_path("/clients"), &manager, bound).await,
+        "created bound",
+    );
+    let path = admin_path(&format!("/clients/{app}"));
+    let mut rebound = harness.get(&path, &manager).await.body;
+    rebound["clientScopes"][scope.as_str()] = json!("optional");
+    refused(
+        harness.put(&path, &manager, rebound.clone()).await,
+        "bound later",
+    );
+    let granted = harness.put(&path, &admin, rebound).await;
+    assert_eq!(granted.status, StatusCode::OK, "{}", granted.body);
+}

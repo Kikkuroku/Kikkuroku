@@ -30,14 +30,14 @@ pub(super) async fn composites<O: Owner>(
 }
 
 /// Fails unless the actor may make `member` a composite of `role` or take it out: the change
-/// reaches every holder of `role` like a grant, and what the protected roles contain is for
-/// realm admins.
+/// reaches every holder of `role` like a grant and every client whose role scope holds `role`,
+/// and what the protected roles contain is for realm admins.
 async fn may_compose<P>(
     request: &AdminRequest<P>,
     role: &Role,
     member: RoleId,
 ) -> Result<(), AdminError> {
-    request.may_hand_out([member]).await?;
+    request.may_carry([member]).await?;
     request.may_supervise([member]).await?;
     if is_protected(request, role).await? {
         request.only_realm_admins()?;

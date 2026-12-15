@@ -456,9 +456,10 @@ async fn applications_act_for_users_through_their_service_account() {
         json!({ claim::SUBJECT: ids.agent, claim::CLIENT_ID: AGENT })
     );
     assert!(
-        subject_claims[claim::AUDIENCE]
-            .as_array()
-            .is_some_and(|audience| audience.contains(&json!(AGENT))),
+        match &subject_claims[claim::AUDIENCE] {
+            Value::Array(audience) => audience.contains(&json!(AGENT)),
+            audience => audience == AGENT,
+        },
         "{subject_claims}"
     );
 
