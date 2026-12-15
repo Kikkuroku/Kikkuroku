@@ -60,8 +60,19 @@ fn headless_failure(status: StatusCode, error: &str) -> Response {
         .into_response()
 }
 
-/// Starts a login through the JSON API for a client that allows it; PKCE is mandatory. The
-/// client's origins may read the answer.
+/// The refusal of a request that names an origin other than the web origins of `client`; a
+/// request without an origin (not a browser) is not refused here.
+fn foreign_origin(headers: &HeaderMap, client: Option<&Client>) -> Option<Response> {
+    let allowed = client.map(allowed_origins).unwrap_or_default();
+    (headers.contains_key(ORIGIN) && cors::grant(headers, &allowed).is_empty()).then(|| {
+        security_log::record(security_log::kind::FOREIGN_ORIGIN);
+        headless_failure(StatusCode::FORBIDDEN, headless_error::FOREIGN_ORIGIN)
+    })
+}
+
+/// Starts a login through the JSON API for a client that allows it, from the client's web
+/// origins or from no origin at all; PKCE is mandatory. The client's origins may read the
+/// answer.
 pub(crate) async fn headless_start(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -96,6 +107,9 @@ pub(crate) async fn headless_start(
         }
         None => None,
     };
+    if let Some(refusal) = foreign_origin(&headers, client.as_ref()) {
+        return Ok(refusal);
+    }
     let started = Box::pin(start(&state, request, &params, client.as_ref())).await;
     Ok(granted(&headers, client.as_ref(), started))
 }
@@ -166,13 +180,8 @@ pub(crate) async fn headless_continue(
         ));
     };
     let client = login_client(&request, answer.session, &answer.session_token).await?;
-    let allowed = client.as_ref().map(allowed_origins).unwrap_or_default();
-    if headers.contains_key(ORIGIN) && cors::grant(&headers, &allowed).is_empty() {
-        security_log::record(security_log::kind::FOREIGN_ORIGIN);
-        return Ok(headless_failure(
-            StatusCode::FORBIDDEN,
-            headless_error::FOREIGN_ORIGIN,
-        ));
+    if let Some(refusal) = foreign_origin(&headers, client.as_ref()) {
+        return Ok(refusal);
     }
     let answered = Box::pin(answer_challenge(&state, request, answer, step)).await;
     Ok(granted(&headers, client.as_ref(), answered))

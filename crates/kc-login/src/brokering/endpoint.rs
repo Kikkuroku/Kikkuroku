@@ -9,7 +9,7 @@ use kc_oidc::Params;
 use crate::error::LoginResult;
 use crate::identity::sso_session;
 use crate::membership::{self, Account};
-use crate::service::{Browser, Login, LoginService, Outcome, with_value};
+use crate::service::{Browser, Login, LoginService, Outcome, Transport, with_value};
 
 use super::{arrived, context, first_login_started, linking, provider};
 
@@ -26,7 +26,10 @@ impl LoginService {
         let Some(state) = LoginState::of(params) else {
             return Ok(Login::shown(Outcome::Error(Message::InvalidRequest)));
         };
-        let (session, client) = match self.resume(browser, state.session).await? {
+        let resumed = self
+            .resume_over(browser, state.session, Transport::Pages)
+            .await?;
+        let (session, client) = match resumed {
             Ok(resumed) => resumed,
             Err(login) => return Ok(login),
         };

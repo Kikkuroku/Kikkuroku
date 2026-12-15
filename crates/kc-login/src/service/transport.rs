@@ -84,7 +84,7 @@ impl LoginService {
     /// [`LoginService::resume`] for an answer that came over `transport`: a session started
     /// for the other transport, or whose client does not allow this one (any more), is refused
     /// and stays where it was.
-    pub(super) async fn resume_over(
+    pub(crate) async fn resume_over(
         &self,
         browser: Browser<'_>,
         id: AuthenticationSessionId,

@@ -36,6 +36,7 @@ pub use self::browser::{Browser, Cookies, Identity, Navigation};
 pub(crate) use self::finish::{with_note, with_value};
 pub use self::login::{Login, Outcome};
 pub(crate) use self::rejection::failure_code;
+pub(crate) use self::transport::Transport;
 
 /// Runs browser logins: validates authorization requests, drives the realm's flows (browser,
 /// registration, credential reset) and the user's required actions, opens action links, and
