@@ -16,6 +16,7 @@ use kc_model::{
 use kc_storage::TenantTransaction;
 use url::Url;
 
+use crate::compensation::{Compensation, Compensations};
 use crate::config::ConfigError;
 use crate::error::AuthResult;
 use crate::form::Form;
@@ -35,6 +36,8 @@ pub struct LoginRequest {
     /// The browser's TLS client certificate, from a trusted proxy and, when the server trusts
     /// authorities, chaining to one of them.
     pub client_certificate: Option<Certificate>,
+    /// What steps did outside the request's transaction, to undo when it does not commit.
+    pub compensations: Compensations,
 }
 
 /// What a step works with.
@@ -66,6 +69,14 @@ pub struct StepContext<'a> {
     pub siblings: &'a [FlowStep],
     pub config: Option<&'a StringMap>,
     pub registry: &'a Registry,
+}
+
+impl StepContext<'_> {
+    /// Has `compensation` run when the transaction carrying this step's work does not commit;
+    /// nothing runs when it does. For what the step did outside the transaction.
+    pub fn compensate(&self, compensation: Box<dyn Compensation>) {
+        self.request.compensations.register(compensation);
+    }
 }
 
 impl fmt::Debug for StepContext<'_> {

@@ -1484,10 +1484,12 @@ async fn writable_providers_take_new_users_and_lose_deleted_ones() {
         username("newbie"),
         Utc::now(),
     );
-    let adopted = writing
-        .adopt(tx.as_ref(), &fixture.realm, new.clone())
+    let adoption = writing
+        .adopt(tx.as_ref(), &fixture.realm, &new)
         .await
+        .unwrap()
         .unwrap();
+    let adopted = adoption.adopted(new.clone());
     let created = [CREATED_PREFIX, "newbie"].concat();
     assert_eq!(
         adopted.origin,
@@ -1510,9 +1512,17 @@ async fn writable_providers_take_new_users_and_lose_deleted_ones() {
                 username: "newbie".to_owned(),
             },
             FakeWrite::Deleted {
-                external_id: created,
+                external_id: created.clone(),
             },
         ]
+    );
+    adoption.withdraw().await;
+    assert_eq!(
+        directory.writes().last(),
+        Some(&FakeWrite::Deleted {
+            external_id: created
+        }),
+        "an adoption the realm does not keep is withdrawn without a transaction"
     );
 
     let realm_only = Fixture::new().await;
@@ -1524,14 +1534,10 @@ async fn writable_providers_take_new_users_and_lose_deleted_ones() {
         .await;
     let tx = realm_only.tx().await;
     let kept = writing
-        .adopt(tx.as_ref(), &realm_only.realm, new)
+        .adopt(tx.as_ref(), &realm_only.realm, &new)
         .await
         .unwrap();
-    assert_eq!(
-        kept.origin,
-        UserOrigin::Local,
-        "new users stay in the realm by default"
-    );
+    assert!(kept.is_none(), "new users stay in the realm by default");
 }
 
 #[tokio::test]

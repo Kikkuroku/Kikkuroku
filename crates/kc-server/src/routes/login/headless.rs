@@ -148,7 +148,7 @@ async fn start(
             .authorize_headless(site.browser(request.tx.as_ref(), &cookies), params),
     )
     .await?;
-    request.tx.commit().await?;
+    site.commit(request.tx).await?;
     let step = HeadlessStep::of(&login);
     futures::future::join_all(login.events.into_iter().map(Dispatch::send)).await;
     Ok(no_store_json(HeadlessStarted {
@@ -208,7 +208,7 @@ async fn answer_challenge(
         Form::new(answer.fields),
     ))
     .await?;
-    request.tx.commit().await?;
+    site.commit(request.tx).await?;
     let step = HeadlessStep::of(&login);
     futures::future::join_all(login.events.into_iter().map(Dispatch::send)).await;
     Ok(no_store_json(step))

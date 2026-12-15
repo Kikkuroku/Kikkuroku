@@ -18,6 +18,7 @@ use crate::provider::{FormAction, FormPage, Provider, StepContext};
 use crate::required_action::{PasswordProblem, confirmed_password, store_password};
 use crate::vocabulary::{REGISTERED_USER, field};
 
+use super::adoption::adopted;
 use super::invited::another_address;
 
 /// The registration form: the attributes the realm's user profile lets new users fill in, and
@@ -157,18 +158,14 @@ impl FormAction for RegistrationUserCreation {
             .filter(|action| action.enabled && action.default_action)
             .map(|action| action.alias);
         let user = ctx
-            .federation
-            .adopt(
-                ctx.tx,
-                ctx.realm,
-                defaults.fold(user, User::with_required_action),
-            )
+            .tx
+            .users()
+            .create(defaults.fold(user, User::with_required_action))
             .await?;
-        let user = ctx.tx.users().create(user).await?;
         stream::iter(ctx.realm.defaults.group_ids.iter().copied().map(Ok))
             .try_for_each(|group| ctx.tx.users().join_group(realm, user.id, group))
             .await?;
-        Ok(Some(user))
+        Ok(Some(adopted(ctx, user).await?))
     }
 }
 

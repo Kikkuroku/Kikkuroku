@@ -4,6 +4,7 @@ use std::net::IpAddr;
 use kc_crypto::x509::Certificate;
 
 use chrono::TimeDelta;
+use kc_authn::Compensations;
 use kc_crypto::{hash_secret, random_token, verify_secret};
 use kc_model::{
     AuthenticationSession, Locale, Quotas, REDACTED, Realm, Secret, SecretHash, Timestamp,
@@ -35,8 +36,11 @@ pub struct Browser<'a> {
     /// The browser's TLS client certificate, checked by the server's trust anchors if any.
     pub client_certificate: Option<&'a Certificate>,
     /// How many users the realm's tenant may hold, among others.
-    pub quotas: Quotas,
+    pub quotas: &'a Quotas,
     pub navigation: Navigation,
+    /// What the login's steps did outside `tx`: run when `tx` does not commit, discarded when
+    /// it does, by whoever commits it.
+    pub compensations: &'a Compensations,
 }
 
 /// How the browser asked: navigating to the page, or loading it into another one (an image, a

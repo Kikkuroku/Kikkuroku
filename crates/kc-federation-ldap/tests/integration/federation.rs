@@ -931,3 +931,105 @@ async fn directory_groups_take_the_memberships_the_realm_grants() {
             .contains(&GroupRef::Path("/operators".to_owned()))
     );
 }
+
+/// The entries below `PEOPLE` whose `cn` is `name`.
+async fn people_called(server: &Server, name: &str) -> usize {
+    LdapDirectory::new(&settings(server).connection, &local())
+        .unwrap()
+        .search(&Search {
+            base: &LdapDn::parse(PEOPLE).unwrap(),
+            scope: Scope::Subtree,
+            filter: &Filter::equals("cn", name),
+            attributes: &[],
+        })
+        .await
+        .unwrap()
+        .len()
+}
+
+#[tokio::test]
+async fn refused_creations_leave_no_entry() {
+    let server = server().await;
+    let federation = federation();
+    let named_by_cn = |users: LdapUsers| LdapUsers {
+        rdn_attribute: attribute("cn"),
+        ..users
+    };
+    let writable = |users: LdapUsers| {
+        component(
+            ComponentId::generate(),
+            LdapFederation {
+                edit_mode: FederationEditMode::Writable,
+                users,
+                ..settings(&server)
+            },
+        )
+    };
+    let full_name = |directory: &Component| {
+        mappers(
+            directory,
+            vec![
+                Component::new(
+                    ComponentId::generate(),
+                    realm(),
+                    "full name",
+                    LdapMapper::FullName {
+                        ldap_attribute: attribute("cn"),
+                    },
+                )
+                .child_of(directory.id),
+            ],
+        )
+    };
+    let new_user = |username: &str, last_name: &str| {
+        User::new(
+            UserId::generate(),
+            realm(),
+            username.parse().unwrap(),
+            chrono::Utc::now(),
+        )
+        .with_name("New", last_name)
+    };
+
+    let directory = writable(named_by_cn(settings(&server).users));
+    let mappers_of = full_name(&directory);
+    let provider = FederationProvider {
+        component: &directory,
+        mappers: &mappers_of,
+    };
+    let (taken, _, _) = person(0);
+    assert_eq!(
+        kind(
+            federation
+                .create(provider, &new_user(&taken, "Taken"))
+                .await
+        ),
+        Some(FederationErrorKind::Conflict),
+        "the directory has a user of that name under another entry name"
+    );
+    assert_eq!(people_called(&server, "New Taken").await, 0);
+
+    let without_id = writable(LdapUsers {
+        uuid_attribute: attribute("employeeNumber"),
+        ..named_by_cn(settings(&server).users)
+    });
+    let mappers_of = full_name(&without_id);
+    let provider = FederationProvider {
+        component: &without_id,
+        mappers: &mappers_of,
+    };
+    assert_eq!(
+        kind(
+            federation
+                .create(provider, &new_user("idless", "Idless"))
+                .await
+        ),
+        Some(FederationErrorKind::Misconfigured),
+        "the entry the directory made has no id"
+    );
+    assert_eq!(
+        people_called(&server, "New Idless").await,
+        0,
+        "an entry whose creation failed half way is removed again"
+    );
+}

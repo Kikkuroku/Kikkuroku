@@ -18,8 +18,23 @@ use super::page::texts;
 use super::render::render;
 
 /// Queues `login`'s e-mails, commits the request, renders `login`, then hands its events to
-/// listeners and wakes the outbox job.
+/// listeners and wakes the outbox job. When the request does not commit, what the login's
+/// steps did outside its transaction is undone.
 pub(in crate::routes) async fn respond(
+    state: &AppState,
+    request: RealmRequest,
+    headers: &HeaderMap,
+    site: &Site,
+    login: Login,
+) -> Result<Response, ApiError> {
+    let response = responding(state, request, headers, site, login).await;
+    if response.is_err() {
+        site.abandon().await;
+    }
+    response
+}
+
+async fn responding(
     state: &AppState,
     request: RealmRequest,
     headers: &HeaderMap,
@@ -46,7 +61,7 @@ pub(in crate::routes) async fn respond(
     mail::queue(request.tx.as_ref(), &request.realm, emails, Utc::now()).await?;
     let providers = offered_providers(state, &request, &login).await?;
     let brand = brand::of(&request, &login).await?;
-    request.tx.commit().await?;
+    site.commit(request.tx).await?;
     crate::routes::logout::notify_clients(state, &site.issuer(), site.realm(), &login.logged_out);
     let branded = brand.map(|brand| site.clone().branded(Some(brand)));
     let site = branded.as_ref().unwrap_or(site);

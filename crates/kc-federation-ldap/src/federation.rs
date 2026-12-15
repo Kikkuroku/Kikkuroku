@@ -346,32 +346,23 @@ impl UserFederation for LdapUserFederation {
                 format!("the new entry's name {dn} is no distinguished name"),
             )
         })?;
-        directory.add(&dn, &attributes).await.map_err(failed)?;
         let username = Filter::equals(users.username_attribute.as_str(), user.username.as_str());
-        let entry = only_entry(directory.as_ref(), federation, &mappers, username)
-            .await?
-            .ok_or_else(|| {
-                FederationError::new(
-                    FederationErrorKind::Refused,
-                    "the directory does not find the entry it added",
-                )
-            })?;
-        let changes: Vec<Change> = mappers
-            .iter()
-            .flat_map(|mapper| mapper.written(&entry, user))
-            .collect();
-        if !changes.is_empty() {
-            directory
-                .modify(&entry.dn, &changes)
-                .await
-                .map_err(failed)?;
+        let named_alike =
+            user_entries(directory.as_ref(), federation, &[], Some(username.clone())).await?;
+        if !named_alike.is_empty() {
+            return Err(FederationError::new(
+                FederationErrorKind::Conflict,
+                "the directory already has a user of that name",
+            ));
         }
-        entry_id(federation, &entry).ok_or_else(|| {
-            FederationError::new(
-                FederationErrorKind::Misconfigured,
-                format!("the new entry has no {}", users.uuid_attribute),
-            )
-        })
+        directory.add(&dn, &attributes).await.map_err(failed)?;
+        match completed(directory.as_ref(), federation, &mappers, username, user).await {
+            Ok(id) => Ok(id),
+            Err(err) => {
+                let _ = removed(directory.as_ref(), &dn).await;
+                Err(err)
+            }
+        }
     }
 
     async fn delete(
@@ -388,7 +379,7 @@ impl UserFederation for LdapUserFederation {
         )
         .await?
         {
-            Some(entry) => directory.delete(&entry.dn).await.map_err(failed),
+            Some(entry) => removed(directory.as_ref(), &entry.dn).await,
             None => Ok(()),
         }
     }
@@ -489,6 +480,50 @@ fn changed_after(federation: &LdapFederation, since: Timestamp) -> Filter {
         attribute: attribute.to_owned(),
         value: since.format(format).to_string(),
     }
+}
+
+/// Writes the mappers' changes against the entry the directory made of a new user, found by
+/// `username`; the entry's id.
+async fn completed(
+    directory: &dyn Directory,
+    federation: &LdapFederation,
+    mappers: &[Box<dyn EntryMapper>],
+    username: Filter,
+    user: &User,
+) -> FederationResult<String> {
+    let entry = only_entry(directory, federation, mappers, username)
+        .await?
+        .ok_or_else(|| {
+            FederationError::new(
+                FederationErrorKind::Refused,
+                "the directory does not find the entry it added",
+            )
+        })?;
+    let changes: Vec<Change> = mappers
+        .iter()
+        .flat_map(|mapper| mapper.written(&entry, user))
+        .collect();
+    if !changes.is_empty() {
+        directory
+            .modify(&entry.dn, &changes)
+            .await
+            .map_err(failed)?;
+    }
+    entry_id(federation, &entry).ok_or_else(|| {
+        FederationError::new(
+            FederationErrorKind::Misconfigured,
+            format!("the new entry has no {}", federation.users.uuid_attribute),
+        )
+    })
+}
+
+/// Deletes the user entry `dn`. An entry that cannot be deleted is logged as an error with
+/// its name, for an operator to remove: it may be one the realm keeps no user for.
+async fn removed(directory: &dyn Directory, dn: &LdapDn) -> FederationResult<()> {
+    directory.delete(dn).await.map_err(|err| {
+        tracing::error!(entry = %dn, error = %err, "a user entry was not removed from the directory");
+        failed(err)
+    })
 }
 
 /// The one user entry matching `condition`, with the attributes `mappers` read; refused when

@@ -365,6 +365,48 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
   may configure does as well, and which users it lists is fixed by settings only realm admins
   change.
 
+## New users in a writable directory
+
+With `new_users: provider` the users a realm creates (self-registration, a first login
+through an identity provider, the admin API) get an entry at the first writable provider
+(`Federations::adopt`). Keycloak adds the entry when the user is added and leaves it when the
+rest fails. Here:
+
+- **The realm first.** The quota, the profile, and the realm's own insert with its unique
+  names run before anything is written to the directory. The entry is added last and the
+  stored user is then linked to it (`Adoption::adopted`).
+- **The directory is asked for the name first.** `LdapUserFederation::create` searches the
+  users for the username before it adds anything, and answers a conflict when an entry has it,
+  under any entry name: the DN alone being free is not enough where the username attribute is
+  not the naming attribute or users sit in sub-containers. When a step after the add fails
+  (the entry cannot be read back, a mapper's change is refused, the entry has no id), the entry
+  is deleted again.
+- **Removed when the realm does not keep the user.** A login step registers the removal as a
+  compensation (below); the admin API, which commits itself, withdraws the entry when storing
+  the link or the commit fails.
+- **A removal that fails** is logged as an error with the entry's distinguished name (and by
+  the caller with the provider and the entry's id), for an operator to delete; until then a
+  sync imports the entry as a user.
+- **A commit whose outcome is unknown** (the connection lost while committing) counts as
+  failed: the entry is removed, and if the user was stored after all, their next login finds no
+  entry and deletes the copy.
+
+### Compensations of login steps
+
+A step that does something outside the request's transaction registers how to undo it:
+`StepContext::compensate(Box<dyn Compensation>)` (`kc_authn::Compensation`, one method,
+`undo`). The hook is generic; the directory entry above is its first user.
+
+- The compensations of a request are one `Compensations` value that the request's
+  `LoginRequest`, the login service's `Browser` and the server's `Site` share.
+- **Nothing runs on commit:** whoever commits the transaction discards them (`Site::commit`).
+- **They run, last registered first, when the transaction does not commit:** when the login
+  fails after the step (`LoginService::proceed`), when the response cannot be prepared, and when
+  the commit fails (`respond`, the headless endpoints).
+- A compensation cannot fail the request; it logs what it could not undo.
+- Fail-safe by construction: a path that neither runs nor discards them leaves the effect in
+  place, as before, and never undoes the work of a committed request.
+
 ## Directory status
 
 `Federations::status` is the one question the realm asks a directory about a user it already

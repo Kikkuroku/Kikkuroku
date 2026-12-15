@@ -1,6 +1,4 @@
-use kc_model::{
-    Component, FederationEditMode, FederationLink, GrantOwner, NewUsers, Realm, User, UserOrigin,
-};
+use kc_model::{Component, FederationEditMode, GrantOwner, Realm, User, UserOrigin};
 use kc_storage::TenantTransaction;
 
 use crate::error::{FederationError, FederationErrorKind, FederationResult};
@@ -24,34 +22,6 @@ impl Federations {
             }
             None => Ok(()),
         }
-    }
-
-    /// `user`, a user the realm is about to create, with an entry at the first writable
-    /// provider taking new users, by priority, and imported from it; as they are when no
-    /// provider takes them.
-    pub async fn adopt(
-        &self,
-        tx: &dyn TenantTransaction,
-        realm: &Realm,
-        user: User,
-    ) -> FederationResult<User> {
-        let taking = self
-            .providers(tx, realm)
-            .await?
-            .into_iter()
-            .find(|provider| {
-                provider.settings.edit_mode == FederationEditMode::Writable
-                    && provider.settings.new_users == NewUsers::Provider
-            });
-        let Some(provider) = taking else {
-            return Ok(user);
-        };
-        let kind = self.installed(&provider.component)?;
-        let external_id = kind.create(provider.provider(), &user).await?;
-        Ok(user.with_origin(UserOrigin::Federated(FederationLink {
-            provider: provider.component.id,
-            external_id,
-        })))
     }
 
     /// Makes `change` of `user`'s roles or groups at their writable provider when one of its

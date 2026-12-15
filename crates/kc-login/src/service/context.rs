@@ -54,7 +54,7 @@ impl LoginService {
             federation: &self.federations,
             verifiers: &self.verifiers,
             breaches: self.breaches.get(),
-            quotas: browser.quotas,
+            quotas: *browser.quotas,
         }
     }
 }

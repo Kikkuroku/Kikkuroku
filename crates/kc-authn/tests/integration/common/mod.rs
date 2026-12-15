@@ -259,6 +259,7 @@ impl Fixture {
             .unwrap()
             .unwrap();
         let request = LoginRequest {
+            compensations: kc_authn::Compensations::default(),
             now: Utc::now(),
             ip_address: None,
             sso,
@@ -356,6 +357,7 @@ impl Fixture {
             .unwrap()
             .unwrap();
         let request = LoginRequest {
+            compensations: kc_authn::Compensations::default(),
             now,
             ip_address: None,
             sso: None,

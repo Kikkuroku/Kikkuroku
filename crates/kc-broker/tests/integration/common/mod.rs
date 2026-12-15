@@ -266,6 +266,7 @@ impl Fixture {
     ) -> LoggedIn {
         let engine = FlowEngine::new(with_first_login_steps(builtin::built_in()));
         let request = LoginRequest {
+            compensations: kc_authn::Compensations::default(),
             now: Utc::now(),
             ip_address: None,
             sso: None,

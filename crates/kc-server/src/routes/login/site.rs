@@ -1,6 +1,7 @@
 use axum::http::HeaderMap;
 use axum::http::header::ORIGIN;
 use chrono::Utc;
+use kc_authn::Compensations;
 use kc_core::security_log;
 use kc_crypto::x509::KeyPurpose;
 use kc_login::Browser;
@@ -59,6 +60,7 @@ impl Site {
             quotas: state.quotas(&request.tenant),
             picked: None,
             brand: None,
+            compensations: Compensations::default(),
             ip_address: request.ip_address,
             user_agent: request.user_agent.clone(),
             client_certificate,
@@ -109,9 +111,34 @@ impl Site {
             restart: cookies.restart.as_deref(),
             locale: self.picked.as_ref(),
             client_certificate: self.client_certificate.as_ref(),
-            quotas: self.quotas,
+            quotas: &self.quotas,
             navigation: self.navigation,
+            compensations: &self.compensations,
         }
+    }
+
+    /// Commits `tx`, the request's transaction a login ran in. What the login's steps did
+    /// outside it stays when it commits and is undone when it does not.
+    pub(in crate::routes) async fn commit(
+        &self,
+        tx: Box<dyn TenantTransaction>,
+    ) -> Result<(), ApiError> {
+        match tx.commit().await {
+            Ok(()) => {
+                self.compensations.discard();
+                Ok(())
+            }
+            Err(err) => {
+                self.compensations.run().await;
+                Err(err.into())
+            }
+        }
+    }
+
+    /// Undoes what the login's steps did outside the request's transaction, which will not
+    /// commit.
+    pub(in crate::routes) async fn abandon(&self) {
+        self.compensations.run().await;
     }
 
     pub(in crate::routes) fn issuer(&self) -> Issuer<'_> {

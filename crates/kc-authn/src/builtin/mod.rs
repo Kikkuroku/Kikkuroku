@@ -1,4 +1,5 @@
 mod access;
+mod adoption;
 mod attribute;
 mod client_scope;
 mod code_attempts;
@@ -34,6 +35,7 @@ use kc_model::ProviderId;
 use kc_model::vocabulary::authenticator;
 
 pub use self::access::{AllowAccess, DenyAccess};
+pub use self::adoption::adopted;
 pub use self::attribute::{OrganizationAttribute, UserAttribute};
 pub use self::client_scope::ClientScopeRequested;
 pub use self::code_attempts::{MAX_WRONG_CODES, WRONG_CODE_WINDOW};
