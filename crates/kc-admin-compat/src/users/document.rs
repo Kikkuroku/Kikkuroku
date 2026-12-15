@@ -131,6 +131,7 @@ fn password_document(password: NativePassword) -> Result<PasswordDocument, Compa
         } => Ok(PasswordDocument::Plain(PlainPassword {
             value: Secret::new(password),
             temporary,
+            hashed: None,
         })),
         NativePassword::Hashed { hash, temporary } => SecretHash::from_phc(hash)
             .map(|hash| PasswordDocument::Hashed(HashedPassword { hash, temporary }))

@@ -344,8 +344,14 @@ costs a password hash within the request, while the request counts once against 
 rate. A document with more is refused with `too many` at the password of the first user beyond
 the limit (`users[i].password`), before anything is read or hashed; passwords given as hashes
 do not count, and the command line has no such limit. A tenant document counts the plain-text
-passwords of all its realms together and is refused at `realms[i].users[j].password`. The hashes are still computed inside the
-import's transaction. The admin endpoints refuse larger documents at
+passwords of all its realms together and is refused at `realms[i].users[j].password`. The three import endpoints (`imports`, `realm-imports`, the tenant document) hold no
+transaction while they read, check and prepare the document: the caller is authenticated and
+authorized in a short transaction that is closed again, the limits above are checked, the
+plain-text passwords are hashed (not on a dry run), and only then the writing transaction is
+opened, which authenticates and authorizes the caller once more and plans the import against
+what the realm holds at that moment. The realm's policy still reads each plain password while
+planning; a password it refuses was hashed for nothing, at most 50 per request. The command
+line hashes while it writes, as before. The admin endpoints refuse larger documents at
 `users` (`realms[i].users` for tenant documents); clients import the document without users, then
 its users in documents of their own, `{"version": 1, "realm": {"name"}, "users": […]}`, with
 `fail` or `skip`. The command line and the startup import directory do that themselves: a

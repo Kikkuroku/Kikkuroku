@@ -53,7 +53,7 @@ pub use holders::{
 pub use keys::{Rotation, active_keys_lost, imported_key, new_key, priority_above, rotation};
 pub use password_change::{
     ChosenBy, MAX_PASSWORD_HISTORY, PasswordChange, PasswordChangeError, change_password,
-    hash_password, import_password_hash, password_expired,
+    hash_password, hash_password_in_bulk, import_password_hash, password_expired,
 };
 pub use password_check::{PasswordSubject, PasswordVerdict, UncheckedRule, check_password};
 pub use password_policy::{MAX_PASSWORD_CHARS, PolicyViolation, password_violations};
