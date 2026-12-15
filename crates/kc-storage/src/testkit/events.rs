@@ -106,10 +106,18 @@ pub async fn login_events(store: &dyn Store) {
     assert_eq!(kept.len(), 3);
     assert_eq!(
         events
-            .purge_login(f.realm, at() + Duration::minutes(6))
+            .purge_login(f.realm, at() + Duration::minutes(6), 1)
             .await
             .unwrap(),
-        2
+        1,
+        "at most the limit at a time"
+    );
+    assert_eq!(
+        events
+            .purge_login(f.realm, at() + Duration::minutes(6), u64::MAX)
+            .await
+            .unwrap(),
+        1
     );
     assert_eq!(
         events
@@ -186,7 +194,7 @@ pub async fn admin_events(store: &dyn Store) {
     );
     assert_eq!(
         events
-            .purge_admin(f.realm, at() + Duration::minutes(2))
+            .purge_admin(f.realm, at() + Duration::minutes(2), u64::MAX)
             .await
             .unwrap(),
         2

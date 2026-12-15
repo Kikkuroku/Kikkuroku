@@ -357,11 +357,17 @@ pub async fn organization_invitations(store: &dyn Store) {
         .await
         .unwrap();
     assert_eq!(
-        invitations.purge(at() + Duration::hours(11)).await.unwrap(),
+        invitations
+            .purge(at() + Duration::hours(11), u64::MAX)
+            .await
+            .unwrap(),
         0
     );
     assert_eq!(
-        invitations.purge(at() + Duration::hours(12)).await.unwrap(),
+        invitations
+            .purge(at() + Duration::hours(12), u64::MAX)
+            .await
+            .unwrap(),
         1
     );
     assert!(

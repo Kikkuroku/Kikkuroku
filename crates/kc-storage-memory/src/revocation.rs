@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use kc_model::{EntityKind, RealmContext, RevokedToken, Timestamp};
 use kc_storage::{RevokedTokenRepository, StorageResult};
 
-use crate::state::{TenantState, count, keep};
+use crate::state::{TenantState, purged};
 use crate::transaction::MemoryTenantTransaction;
 
 impl TenantState {
@@ -19,13 +19,10 @@ impl TenantState {
         }))
     }
 
-    fn purged_revocations(&self, now: Timestamp) -> (Option<Self>, u64) {
-        let active = keep(&self.revoked_tokens, |_, token| now < token.expires_at);
-        let purged = count(
-            self.revoked_tokens
-                .keys()
-                .filter(|key| !active.contains_key(*key)),
-        );
+    fn purged_revocations(&self, now: Timestamp, limit: u64) -> (Option<Self>, u64) {
+        let (active, purged) = purged(&self.revoked_tokens, limit, |_, token| {
+            token.expires_at <= now
+        });
         (
             (purged > 0).then(|| Self {
                 revoked_tokens: active,
@@ -59,7 +56,7 @@ impl RevokedTokenRepository for MemoryTenantTransaction {
         }))
     }
 
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
-        self.apply(|state| Ok(state.purged_revocations(now)))
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
+        self.apply(|state| Ok(state.purged_revocations(now, limit)))
     }
 }

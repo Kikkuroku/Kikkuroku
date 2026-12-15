@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use kc_model::{EntityKind, RealmContext, RealmId, SingleUseEntry, Timestamp};
 use kc_storage::{SingleUseRepository, StorageResult};
 
-use crate::state::{TenantState, count, keep};
+use crate::state::{TenantState, purged};
 use crate::transaction::MemoryTenantTransaction;
 
 impl TenantState {
@@ -48,13 +48,8 @@ impl TenantState {
             })
     }
 
-    fn purged_entries(&self, now: Timestamp) -> (Option<Self>, u64) {
-        let live = keep(&self.single_use, |_, entry| now < entry.expires_at);
-        let purged = count(
-            self.single_use
-                .keys()
-                .filter(|key| !live.contains_key(*key)),
-        );
+    fn purged_entries(&self, now: Timestamp, limit: u64) -> (Option<Self>, u64) {
+        let (live, purged) = purged(&self.single_use, limit, |_, entry| entry.expires_at <= now);
         (
             (purged > 0).then(|| Self {
                 single_use: live,
@@ -92,7 +87,7 @@ impl SingleUseRepository for MemoryTenantTransaction {
         Ok(self.read(|state| state.live_entry(realm, key, now).cloned()))
     }
 
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
-        self.apply(|state| Ok(state.purged_entries(now)))
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
+        self.apply(|state| Ok(state.purged_entries(now, limit)))
     }
 }

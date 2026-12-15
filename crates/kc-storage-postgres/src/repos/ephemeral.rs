@@ -8,7 +8,8 @@ use crate::error::OpResult;
 use crate::rows::{affected, id, json, value};
 use crate::schema::SingleUseEntries as Entries;
 use crate::sql::{
-    Run, col, delete, insert, json as to_json, scope_fields, scoped, select, tenant_wide,
+    Run, col, delete, delete_batch, insert, json as to_json, scope_fields, scoped, select,
+    tenant_wide,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 
@@ -110,10 +111,11 @@ impl SingleUseRepository for PgTenantTransaction {
         .await
     }
 
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
         self.remove(ENTRY, async |conn| {
-            Ok(delete::<Entries>(
+            Ok(delete_batch::<Entries>(
                 tenant_wide::<Entries>(self.tenant_uuid()).add(col(Entries::ExpiresAt).lte(now)),
+                limit,
             )
             .run(conn)
             .await?

@@ -144,7 +144,7 @@ pub async fn authentication_sessions(store: &dyn Store) {
 
     let short = sessions.create(session(&f, client.id, 1)).await.unwrap();
     assert_eq!(sessions.get(f.realm, short.id, now).await.unwrap(), None);
-    assert_eq!(sessions.purge(now).await.unwrap(), 1);
+    assert_eq!(sessions.purge(now, u64::MAX).await.unwrap(), 1);
 
     assert!(sessions.delete(f.realm, created.id).await.unwrap());
     assert!(!sessions.delete(f.realm, created.id).await.unwrap());

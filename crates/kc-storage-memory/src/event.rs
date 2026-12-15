@@ -6,7 +6,7 @@ use kc_storage::{
     AdminEventQuery, EventRepository, LoginEventQuery, Page, Position, StorageResult,
 };
 
-use crate::state::{TenantState, count, inserted, keep, sorted_by};
+use crate::state::{TenantState, inserted, purged, sorted_by};
 use crate::transaction::MemoryTenantTransaction;
 
 fn within(time: Timestamp, from: Option<Timestamp>, to: Option<Timestamp>) -> bool {
@@ -62,15 +62,15 @@ impl TenantState {
         })
     }
 
-    fn purged_login_events(&self, realm: RealmId, before: Timestamp) -> (Option<Self>, u64) {
-        let kept = keep(&self.login_events, |_, e| {
-            e.realm_id != realm || e.time >= before
+    fn purged_login_events(
+        &self,
+        realm: RealmId,
+        before: Timestamp,
+        limit: u64,
+    ) -> (Option<Self>, u64) {
+        let (kept, purged) = purged(&self.login_events, limit, |_, e| {
+            e.realm_id == realm && e.time < before
         });
-        let purged = count(
-            self.login_events
-                .keys()
-                .filter(|id| !kept.contains_key(*id)),
-        );
         (
             (purged > 0).then(|| Self {
                 login_events: kept,
@@ -80,15 +80,15 @@ impl TenantState {
         )
     }
 
-    fn purged_admin_events(&self, realm: RealmId, before: Timestamp) -> (Option<Self>, u64) {
-        let kept = keep(&self.admin_events, |_, e| {
-            e.realm_id != realm || e.time >= before
+    fn purged_admin_events(
+        &self,
+        realm: RealmId,
+        before: Timestamp,
+        limit: u64,
+    ) -> (Option<Self>, u64) {
+        let (kept, purged) = purged(&self.admin_events, limit, |_, e| {
+            e.realm_id == realm && e.time < before
         });
-        let purged = count(
-            self.admin_events
-                .keys()
-                .filter(|id| !kept.contains_key(*id)),
-        );
         (
             (purged > 0).then(|| Self {
                 admin_events: kept,
@@ -147,13 +147,23 @@ impl EventRepository for MemoryTenantTransaction {
         }))
     }
 
-    async fn purge_login(&self, realm: RealmContext, before: Timestamp) -> StorageResult<u64> {
+    async fn purge_login(
+        &self,
+        realm: RealmContext,
+        before: Timestamp,
+        limit: u64,
+    ) -> StorageResult<u64> {
         let realm = self.scope(realm)?;
-        self.apply(|state| Ok(state.purged_login_events(realm, before)))
+        self.apply(|state| Ok(state.purged_login_events(realm, before, limit)))
     }
 
-    async fn purge_admin(&self, realm: RealmContext, before: Timestamp) -> StorageResult<u64> {
+    async fn purge_admin(
+        &self,
+        realm: RealmContext,
+        before: Timestamp,
+        limit: u64,
+    ) -> StorageResult<u64> {
         let realm = self.scope(realm)?;
-        self.apply(|state| Ok(state.purged_admin_events(realm, before)))
+        self.apply(|state| Ok(state.purged_admin_events(realm, before, limit)))
     }
 }

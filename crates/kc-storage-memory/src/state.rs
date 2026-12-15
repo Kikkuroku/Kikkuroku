@@ -471,6 +471,28 @@ where
         .collect()
 }
 
+/// `map` without at most `limit` of the entries `gone` picks, and how many those were.
+pub(crate) fn purged<K, V>(
+    map: &OrdMap<K, V>,
+    limit: u64,
+    gone: impl Fn(&K, &V) -> bool,
+) -> (OrdMap<K, V>, u64)
+where
+    K: Ord + Clone,
+    V: Clone,
+{
+    let picked: Vec<K> = map
+        .iter()
+        .filter(|(k, v)| gone(k, v))
+        .take(usize::try_from(limit).unwrap_or(usize::MAX))
+        .map(|(k, _)| k.clone())
+        .collect();
+    let left = picked
+        .iter()
+        .fold(map.clone(), |left, key| left.without(key));
+    (left, count(picked.iter()))
+}
+
 fn keep_set<A: Ord + Clone>(set: &OrdSet<A>, predicate: impl Fn(&A) -> bool) -> OrdSet<A> {
     set.iter().filter(|a| predicate(a)).cloned().collect()
 }

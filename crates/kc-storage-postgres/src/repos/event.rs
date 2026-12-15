@@ -17,8 +17,8 @@ use crate::error::OpResult;
 use crate::rows::{id, json, optional_id, optional_parsed, uuid, value};
 use crate::schema::{AdminEvents, LoginEvents, RealmTable};
 use crate::sql::{
-    Paged, Run, col, delete, insert, json as to_json, json_in, position, position_of, scope_fields,
-    scoped, select, starting_with,
+    Paged, Run, col, delete_batch, insert, json as to_json, json_in, position, position_of,
+    scope_fields, scoped, select, starting_with,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 use crate::vocabulary::admin_event_data;
@@ -312,11 +312,17 @@ impl EventRepository for PgTenantTransaction {
         .await
     }
 
-    async fn purge_login(&self, realm: RealmContext, before: Timestamp) -> StorageResult<u64> {
+    async fn purge_login(
+        &self,
+        realm: RealmContext,
+        before: Timestamp,
+        limit: u64,
+    ) -> StorageResult<u64> {
         let scope = self.scope(realm, LOGIN)?;
         self.remove(LOGIN, async |conn| {
-            Ok(delete::<LoginEvents>(
+            Ok(delete_batch::<LoginEvents>(
                 scoped::<LoginEvents>(scope).add(col(LoginEvents::Time).lt(before)),
+                limit,
             )
             .run(conn)
             .await?
@@ -325,11 +331,17 @@ impl EventRepository for PgTenantTransaction {
         .await
     }
 
-    async fn purge_admin(&self, realm: RealmContext, before: Timestamp) -> StorageResult<u64> {
+    async fn purge_admin(
+        &self,
+        realm: RealmContext,
+        before: Timestamp,
+        limit: u64,
+    ) -> StorageResult<u64> {
         let scope = self.scope(realm, ADMIN)?;
         self.remove(ADMIN, async |conn| {
-            Ok(delete::<AdminEvents>(
+            Ok(delete_batch::<AdminEvents>(
                 scoped::<AdminEvents>(scope).add(col(AdminEvents::Time).lt(before)),
+                limit,
             )
             .run(conn)
             .await?
