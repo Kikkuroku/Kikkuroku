@@ -251,6 +251,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - The confirmation page of an e-mailed link names the account and the address it acts on (#776).
 - Password recovery for unverified addresses resets only the password of the account holding the address and is recorded in the threat model as an accepted risk (#731).
 - Sealed secrets are bound to their row as well as their column, so a value copied between rows no longer opens (#798).
+- Headless logins start only from the client's web origins and cannot be resumed through identity provider brokering or e-mailed links (#773).
 
 ## 0.1.0 - 2026-11-16
 
