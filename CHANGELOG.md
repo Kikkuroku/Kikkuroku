@@ -256,6 +256,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - Full-scope tokens no longer carry `account` roles or the `account` audience unless the client's role scope maps them; composites, service account role mappings and bound client scopes can hand `account` roles to a client only when a realm admin sets them (#742).
 - Only role mappers write into the claims the server reads roles from (`realm_access`, `resource_access`, a configured roles claim): other mappers targeting them are refused when saved and ignored in tokens, and `role_rename` may not rename a role to another role's name (#767).
 - Imports through the admin API hold no database transaction while they read their document and hash its passwords; the caller is authorized before and again when the import is written (#741).
+- LDAP: users created into a writable directory (registration, first broker login, admin API) get their entry only after the realm's checks, the directory is asked for the name first, and the entry is removed when the realm does not keep the user (#805).
 
 ## 0.1.0 - 2026-11-16
 
