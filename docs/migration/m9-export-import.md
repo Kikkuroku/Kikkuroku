@@ -343,7 +343,8 @@ import carries plain-text passwords for at most 50 users (`PLAIN_PASSWORDS_PER_I
 costs a password hash within the request, while the request counts once against the tenant's
 rate. A document with more is refused with `too many` at the password of the first user beyond
 the limit (`users[i].password`), before anything is read or hashed; passwords given as hashes
-do not count, and the command line has no such limit. The hashes are still computed inside the
+do not count, and the command line has no such limit. A tenant document counts the plain-text
+passwords of all its realms together and is refused at `realms[i].users[j].password`. The hashes are still computed inside the
 import's transaction. The admin endpoints refuse larger documents at
 `users` (`realms[i].users` for tenant documents); clients import the document without users, then
 its users in documents of their own, `{"version": 1, "realm": {"name"}, "users": […]}`, with

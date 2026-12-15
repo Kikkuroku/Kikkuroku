@@ -5,6 +5,7 @@ use kc_model::validation::{FieldPath, Refused};
 
 use super::ImportReport;
 use super::document::{RealmDocument, SettingsDocument, TenantDocument};
+use super::size::{PLAIN_PASSWORDS_PER_IMPORT, plain_passwords};
 use crate::error::AdminError;
 use crate::representation::RealmRepresentation;
 use crate::vocabulary::document as member;
@@ -57,7 +58,8 @@ impl RealmDocument {
     }
 }
 
-/// Fails unless each realm of `document` holds at most [`USERS_PER_IMPORT`] users.
+/// Fails unless each realm of `document` holds at most [`USERS_PER_IMPORT`] users and all of
+/// them together carry plain-text passwords for at most [`PLAIN_PASSWORDS_PER_IMPORT`] users.
 pub(crate) fn tenant_within_one_import(document: &TenantDocument) -> Result<(), AdminError> {
     document
         .realms
@@ -66,6 +68,31 @@ pub(crate) fn tenant_within_one_import(document: &TenantDocument) -> Result<(), 
         .try_for_each(|(index, realm)| {
             too_many_users(realm, &FieldPath::member(member::REALMS).index(index))
                 .map_or(Ok(()), |refused| Err(AdminError::validation(vec![refused])))
+        })?;
+    too_many_plain_passwords(document)
+        .map_or(Ok(()), |refused| Err(AdminError::validation(vec![refused])))
+}
+
+/// The refusal, at the first user beyond the limit, of a tenant document whose realms together
+/// carry plain-text passwords for more than [`PLAIN_PASSWORDS_PER_IMPORT`] users.
+fn too_many_plain_passwords(document: &TenantDocument) -> Option<Refused> {
+    document
+        .realms
+        .iter()
+        .enumerate()
+        .flat_map(|(realm, held)| plain_passwords(held).map(move |user| (realm, user)))
+        .nth(PLAIN_PASSWORDS_PER_IMPORT)
+        .map(|(realm, user)| {
+            Refused::new(
+                FieldPath::member(member::REALMS)
+                    .index(realm)
+                    .at(member::USERS)
+                    .index(user)
+                    .at(member::PASSWORD),
+                Invalid::TooMany {
+                    max: PLAIN_PASSWORDS_PER_IMPORT,
+                },
+            )
         })
 }
 
@@ -99,6 +126,40 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn tenant_documents_carry_a_bounded_number_of_plain_passwords_over_all_realms() {
+        let realm = |name: &str, users: usize| {
+            let users: Vec<_> = (0..users)
+                .map(|index| {
+                    json!({"username": format!("user{index}"), "password": {"value": "a plain one"}})
+                })
+                .collect();
+            json!({"version": 1, "realm": {"name": name}, "users": users})
+        };
+        let tenant = |second: usize| -> TenantDocument {
+            serde_json::from_value(json!({
+                "version": 1, "tenant": {"name": "globex", "displayName": "Globex"},
+                "realms": [realm("one", 30), realm("two", second)],
+            }))
+            .unwrap()
+        };
+        assert!(tenant_within_one_import(&tenant(PLAIN_PASSWORDS_PER_IMPORT - 30)).is_ok());
+        let refused = tenant_within_one_import(&tenant(PLAIN_PASSWORDS_PER_IMPORT - 29));
+        assert_eq!(
+            refused.unwrap_err().field_errors(),
+            [Refused::new(
+                FieldPath::member(member::REALMS)
+                    .index(1)
+                    .at(member::USERS)
+                    .index(PLAIN_PASSWORDS_PER_IMPORT - 30)
+                    .at(member::PASSWORD),
+                Invalid::TooMany {
+                    max: PLAIN_PASSWORDS_PER_IMPORT
+                },
+            )]
+        );
+    }
 
     #[test]
     fn documents_split_into_configuration_and_user_batches() {
