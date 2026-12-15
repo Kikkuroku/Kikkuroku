@@ -20,6 +20,8 @@ pub trait AuthenticationSessionRepository: Send + Sync {
     async fn update(&self, session: AuthenticationSession) -> StorageResult<AuthenticationSession>;
     async fn delete(&self, realm: RealmContext, id: AuthenticationSessionId)
     -> StorageResult<bool>;
-    /// Deletes expired sessions of every realm of the tenant; returns how many.
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64>;
+    /// Deletes expired sessions of every realm of the tenant; returns how many. At most `limit` of
+    /// them go, in no order: a caller repeats the call, each in a transaction of its own, while
+    /// it returns `limit` or more.
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64>;
 }

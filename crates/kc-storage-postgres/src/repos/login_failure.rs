@@ -12,7 +12,7 @@ use crate::error::OpResult;
 use crate::rows::{id, json, uuid};
 use crate::schema::{Cast, LoginFailures as Failures};
 use crate::sql::{
-    Run, col, delete, insert, json as to_json, matching, scope_fields, scoped, select,
+    Run, col, delete, delete_batch, insert, json as to_json, matching, scope_fields, scoped, select,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 use crate::vocabulary::failure_state;
@@ -152,13 +152,16 @@ impl LoginFailureRepository for PgTenantTransaction {
         realm: RealmContext,
         failed_before: Timestamp,
         now: Timestamp,
+        limit: u64,
     ) -> StorageResult<u64> {
         let scope = self.scope(realm, FAILURES)?;
         self.remove(FAILURES, async |conn| {
-            Ok(delete::<Failures>(stale(scope, failed_before, now))
-                .run(conn)
-                .await?
-                .rows_affected())
+            Ok(
+                delete_batch::<Failures>(stale(scope, failed_before, now), limit)
+                    .run(conn)
+                    .await?
+                    .rows_affected(),
+            )
         })
         .await
     }

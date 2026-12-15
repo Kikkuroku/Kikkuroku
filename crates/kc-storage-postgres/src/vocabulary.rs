@@ -47,6 +47,12 @@ pub(crate) mod transaction {
 }
 
 /// Text encoding for byte-wise ordering.
+/// Columns PostgreSQL gives every table.
+pub(crate) mod system_column {
+    /// Where a row version is stored: names a row of a table within one statement.
+    pub(crate) const ROW: &str = "ctid";
+}
+
 pub(crate) mod encoding {
     pub(crate) const UTF8: &str = "UTF8";
 }

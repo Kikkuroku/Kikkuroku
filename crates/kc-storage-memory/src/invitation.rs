@@ -6,9 +6,7 @@ use kc_model::{
 use kc_storage::vocabulary::field;
 use kc_storage::{OrganizationInvitationRepository, Page, StorageError, StorageResult};
 
-use crate::state::{
-    TenantState, count, ensure, existing, in_realm, inserted, keep, require, sorted_by,
-};
+use crate::state::{TenantState, ensure, existing, in_realm, inserted, purged, require, sorted_by};
 use crate::transaction::MemoryTenantTransaction;
 
 impl TenantState {
@@ -85,15 +83,10 @@ impl TenantState {
         })
     }
 
-    fn purged_invitations(&self, now: Timestamp) -> (Option<Self>, u64) {
-        let live = keep(&self.organization_invitations, |_, invitation| {
-            now < invitation.expires_at
+    fn purged_invitations(&self, now: Timestamp, limit: u64) -> (Option<Self>, u64) {
+        let (live, purged) = purged(&self.organization_invitations, limit, |_, invitation| {
+            invitation.expires_at <= now
         });
-        let purged = count(
-            self.organization_invitations
-                .keys()
-                .filter(|id| !live.contains_key(*id)),
-        );
         (
             (purged > 0).then(|| Self {
                 organization_invitations: live,
@@ -176,7 +169,7 @@ impl OrganizationInvitationRepository for MemoryTenantTransaction {
         self.remove(|state| state.without_invitation(realm, id))
     }
 
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
-        self.apply(|state| Ok(state.purged_invitations(now)))
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
+        self.apply(|state| Ok(state.purged_invitations(now, limit)))
     }
 }

@@ -256,6 +256,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - Full-scope tokens no longer carry `account` roles or the `account` audience unless the client's role scope maps them; composites, service account role mappings and bound client scopes can hand `account` roles to a client only when a realm admin sets them (#742).
 - Only role mappers write into the claims the server reads roles from (`realm_access`, `resource_access`, a configured roles claim): other mappers targeting them are refused when saved and ignored in tokens, and `role_rename` may not rename a role to another role's name (#767).
 - Imports through the admin API hold no database transaction while they read their document and hash its passwords; the caller is authorized before and again when the import is written (#741).
+- The purge removes expired rows in batches of 1000, each in its own transaction, and checks its lease between them, so a large backlog no longer fails every round (#799).
 
 ## 0.1.0 - 2026-11-16
 

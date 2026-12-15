@@ -67,13 +67,28 @@ on when one expired.
 
 A purge round goes through the tenants one after another and, per tenant, removes each kind of
 expired entry (revocations, initial access tokens, sessions, single-use entries, authentication
-sessions, invitations, and per realm old events and lockout records) in a transaction of its
-own. A kind or a tenant that fails, for instance because a statement ran into the statement
-timeout, is logged and counted, and the round goes on: it keeps neither the tenant's other kinds
-nor the tenants after it from being purged. The round then counts as failed
-(`kc_purge_runs_total{outcome="failure"}`), with what it removed still counted. Each kind is
-still removed by one statement, without a batch size: a backlog one statement cannot remove
-within the statement timeout stays until an operator removes it or raises the timeout.
+sessions, invitations, and per realm old events and lockout records) in transactions of its
+own. A kind or a tenant that fails is logged and counted, and the round goes on: it keeps
+neither the tenant's other kinds nor the tenants after it from being purged. The round then
+counts as failed (`kc_purge_runs_total{outcome="failure"}`), with what it removed still counted.
+
+Expired entries are removed in batches of at most 1000 rows of a kind (`PURGE_BATCH`), each
+batch in a transaction of its own, so no statement and no lock lasts longer because a backlog
+is large; Keycloak removes expired rows in one statement per table. Every `purge` of the
+storage contract takes the limit and removes at most that many, in no order. On PostgreSQL a
+batch is `DELETE ... WHERE ctid IN (SELECT ctid ... LIMIT n)`: the tables have composite keys,
+and the row's place names it within the statement. A kind is purged batch after batch until a
+batch comes back short. Three things end it sooner:
+
+- **The lease.** Between batches the job renews its lease at the storage's time. When another
+  instance holds it, or the storage cannot be asked, the round stops there and the next round,
+  of whoever holds the lease then, goes on with what is left.
+- **The round's share.** A kind of one tenant gets at most 100 batches a round (100,000 rows);
+  the rest waits for the next round, so a backlog that grows as fast as it is removed does not
+  keep the round from the tenants after it.
+- **A failure,** as above.
+
+Batches of a round that stopped or failed stay removed: each was committed on its own.
 
 The bootstrap (system tenant, `master` realm, initial administrator) and the startup import run
 before an instance serves, and `kc-server import` bootstraps too. Instances starting together,

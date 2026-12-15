@@ -12,8 +12,8 @@ use crate::error::OpResult;
 use crate::rows::{ensure, id, parsed, url, uuid, value};
 use crate::schema::OrganizationInvitations as Table;
 use crate::sql::{
-    Fields, Paged, Run, by_id, byte_order, col, delete, insert, matching, scope_fields, select,
-    tenant_wide, update,
+    Fields, Paged, Run, by_id, byte_order, col, delete_batch, insert, matching, scope_fields,
+    select, tenant_wide, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 use crate::vocabulary::message;
@@ -180,10 +180,11 @@ impl OrganizationInvitationRepository for PgTenantTransaction {
             .await
     }
 
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
         self.remove(KIND, async |conn| {
-            Ok(delete::<Table>(
+            Ok(delete_batch::<Table>(
                 tenant_wide::<Table>(self.tenant_uuid()).add(col(Table::ExpiresAt).lte(now)),
+                limit,
             )
             .run(conn)
             .await?

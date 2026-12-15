@@ -23,8 +23,21 @@ pub trait EventRepository: Send + Sync {
         query: &AdminEventQuery,
         page: Page,
     ) -> StorageResult<Vec<AdminEvent>>;
-    /// Deletes login events older than `before`; returns how many.
-    async fn purge_login(&self, realm: RealmContext, before: Timestamp) -> StorageResult<u64>;
-    /// Deletes admin events older than `before`; returns how many.
-    async fn purge_admin(&self, realm: RealmContext, before: Timestamp) -> StorageResult<u64>;
+    /// Deletes login events older than `before`; returns how many. At most `limit` of
+    /// them go, in no order: a caller repeats the call, each in a transaction of its own, while
+    /// it returns `limit` or more.
+    async fn purge_login(
+        &self,
+        realm: RealmContext,
+        before: Timestamp,
+        limit: u64,
+    ) -> StorageResult<u64>;
+    /// Deletes admin events older than `before`; returns how many, at most `limit` as
+    /// [`purge_login`](Self::purge_login).
+    async fn purge_admin(
+        &self,
+        realm: RealmContext,
+        before: Timestamp,
+        limit: u64,
+    ) -> StorageResult<u64>;
 }

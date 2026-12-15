@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use chrono::TimeDelta;
 use futures::future::{self, Either};
 use futures::{StreamExt, TryStreamExt};
@@ -14,6 +15,8 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_stream::wrappers::IntervalStream;
 use tokio_util::sync::CancellationToken;
+
+use super::purge::Permit;
 
 /// The lease of a periodic job that one instance runs at a time.
 #[derive(Clone)]
@@ -209,6 +212,18 @@ impl Leased {
     }
 }
 
+/// Holds while this instance still has the lease at the storage's time; asking renews it. A
+/// storage that cannot be asked does not hold: the step after would fail on it too.
+#[async_trait]
+impl Permit for Leased {
+    async fn holds(&self) -> bool {
+        self.hold_at_storage_time().await.unwrap_or_else(|err| {
+            tracing::warn!(job = %self.job, error = %err, "cannot renew the job's lease");
+            false
+        })
+    }
+}
+
 impl fmt::Debug for Leased {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Leased")
@@ -341,6 +356,75 @@ mod tests {
         tokio::time::timeout(EVERY * 25, round_ended)
             .await
             .expect("the round stops when its lease cannot be renewed")
+            .unwrap();
+        running.abort();
+    }
+
+    /// A store whose system transactions fail while it is `down`.
+    #[derive(Debug)]
+    struct Flaky {
+        inner: MemoryStore,
+        down: Arc<AtomicBool>,
+    }
+
+    #[async_trait]
+    impl Store for Flaky {
+        async fn begin(
+            &self,
+            tenant: kc_model::TenantContext,
+        ) -> StorageResult<Box<dyn kc_storage::TenantTransaction>> {
+            self.inner.begin(tenant).await
+        }
+
+        async fn begin_system(&self) -> StorageResult<Box<dyn SystemTransaction>> {
+            if self.down.load(Ordering::Relaxed) {
+                Err(kc_storage::StorageError::unavailable(
+                    std::io::Error::other("down"),
+                ))
+            } else {
+                self.inner.begin_system().await
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_round_outlasts_short_storage_failures_and_stops_once_the_lease_ran_out() {
+        const EVERY: Duration = Duration::from_millis(20);
+        const SHORT_HOLD: Duration = Duration::from_millis(400);
+        let down = Arc::new(AtomicBool::new(false));
+        let lease = Leased::new(
+            Arc::new(Flaky {
+                inner: MemoryStore::new(),
+                down: Arc::clone(&down),
+            }),
+            JobName::parse("purge").unwrap(),
+            InstanceId::generate(),
+            SHORT_HOLD,
+        );
+        let (started, round_started) = oneshot::channel();
+        let (ended, mut round_ended) = oneshot::channel();
+        let signals = Arc::new(tokio::sync::Mutex::new(Some((started, Ended(Some(ended))))));
+        let running = lease.spawn(EVERY, CancellationToken::new(), move || {
+            let signals = Arc::clone(&signals);
+            async move {
+                if let Some((started, ended)) = signals.lock().await.take() {
+                    started.send(()).unwrap();
+                    std::future::pending::<()>().await;
+                    drop(ended);
+                }
+            }
+        });
+        round_started.await.unwrap();
+
+        down.store(true, Ordering::Relaxed);
+        tokio::time::sleep(SHORT_HOLD / 4).await;
+        assert!(
+            round_ended.try_recv().is_err(),
+            "renewals failing for less than a lease lasts stop nothing"
+        );
+        tokio::time::timeout(SHORT_HOLD * 3, round_ended)
+            .await
+            .expect("the round stops once no renewal succeeded for as long as a lease lasts")
             .unwrap();
         running.abort();
     }

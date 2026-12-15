@@ -19,8 +19,8 @@ use crate::rows::{
 use crate::schema::AuthenticationSessions as Table;
 use crate::sealing::{JsonColumn, RowKey, SecretColumn};
 use crate::sql::{
-    Fields, Run, by_id, col, delete, insert, scope_fields, secret_json as secret_to_json, select,
-    tenant_wide, update,
+    Fields, Run, by_id, col, delete, delete_batch, insert, scope_fields,
+    secret_json as secret_to_json, select, tenant_wide, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 use crate::vocabulary::message;
@@ -210,10 +210,11 @@ impl AuthenticationSessionRepository for PgTenantTransaction {
         .await
     }
 
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
         self.remove(KIND, async |conn| {
-            Ok(delete::<Table>(
+            Ok(delete_batch::<Table>(
                 tenant_wide::<Table>(self.tenant_uuid()).add(col(Table::ExpiresAt).lte(now)),
+                limit,
             )
             .run(conn)
             .await?

@@ -5,7 +5,7 @@ use sea_query::{Expr, ExprTrait, Func, OnConflict, Query};
 
 use crate::rows::result;
 use crate::schema::{Excluded, RevokedTokens as Table};
-use crate::sql::{Run, col, delete, exists, insert, scope_fields, scoped, tenant_wide};
+use crate::sql::{Run, col, delete_batch, exists, insert, scope_fields, scoped, tenant_wide};
 use crate::tx::PgTenantTransaction;
 
 const KIND: EntityKind = EntityKind::RevokedToken;
@@ -65,10 +65,11 @@ impl RevokedTokenRepository for PgTenantTransaction {
         .await
     }
 
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
         self.remove(KIND, async |conn| {
-            Ok(delete::<Table>(
+            Ok(delete_batch::<Table>(
                 tenant_wide::<Table>(self.tenant_uuid()).add(col(Table::ExpiresAt).lte(now)),
+                limit,
             )
             .run(conn)
             .await?

@@ -59,7 +59,13 @@ pub async fn client_initial_access(store: &dyn Store) {
         Some(used)
     );
 
-    assert_eq!(accesses.purge(at() + Duration::hours(2)).await.unwrap(), 2);
+    assert_eq!(
+        accesses
+            .purge(at() + Duration::hours(2), u64::MAX)
+            .await
+            .unwrap(),
+        2
+    );
     let remaining: Vec<ClientInitialAccessId> = accesses
         .list(f.realm)
         .await
@@ -105,7 +111,13 @@ pub async fn revoked_tokens(store: &dyn Store) {
     assert!(!tokens.is_revoked(f.realm, "unknown", at()).await.unwrap());
     assert!(!tokens.is_revoked(other.context(), "b", at()).await.unwrap());
 
-    assert_eq!(tokens.purge(at() + Duration::minutes(15)).await.unwrap(), 1);
+    assert_eq!(
+        tokens
+            .purge(at() + Duration::minutes(15), u64::MAX)
+            .await
+            .unwrap(),
+        1
+    );
     assert!(
         tokens
             .is_revoked(f.realm, "b", at() + Duration::minutes(15))

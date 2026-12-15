@@ -10,7 +10,8 @@ use crate::error::OpResult;
 use crate::rows::{decode_error, id, positive, touched, unsigned, uuid, value};
 use crate::schema::ClientInitialAccess as Table;
 use crate::sql::{
-    Fields, Run, by_id, col, delete, insert, scope_fields, scoped, select, tenant_wide, update,
+    Fields, Run, by_id, col, delete_batch, insert, scope_fields, scoped, select, tenant_wide,
+    update,
 };
 use crate::tx::PgTenantTransaction;
 
@@ -119,13 +120,13 @@ impl ClientInitialAccessRepository for PgTenantTransaction {
             .await
     }
 
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
         self.remove(KIND, async |conn| {
             let spent = Condition::any()
                 .add(col(Table::ExpiresAt).lte(now))
                 .add(col(Table::Remaining).eq(EXHAUSTED));
             Ok(
-                delete::<Table>(tenant_wide::<Table>(self.tenant_uuid()).add(spent))
+                delete_batch::<Table>(tenant_wide::<Table>(self.tenant_uuid()).add(spent), limit)
                     .run(conn)
                     .await?
                     .rows_affected(),
