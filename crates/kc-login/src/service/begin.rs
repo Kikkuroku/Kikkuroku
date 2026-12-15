@@ -37,6 +37,7 @@ pub(super) fn login_request(
         issuer: Url::parse(browser.issuer.url)
             .map_err(|_| LoginError::internal("the issuer is not a URL"))?,
         client_certificate: browser.client_certificate.cloned(),
+        compensations: browser.compensations.clone(),
     })
 }
 

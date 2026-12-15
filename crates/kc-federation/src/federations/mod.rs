@@ -1,4 +1,5 @@
 mod access;
+mod adoption;
 mod grants;
 mod lookup;
 mod profile;
@@ -17,6 +18,7 @@ use kc_storage::{ComponentParent, ComponentQuery, TenantTransaction};
 use crate::error::{FederationError, FederationErrorKind, FederationResult};
 use crate::provider::{FederationProvider, ProviderSettings, UserFederation};
 
+pub use self::adoption::Adoption;
 pub(crate) use self::lookup::imported;
 pub use self::status::DirectoryStatus;
 
@@ -140,6 +142,22 @@ impl Federations {
                 format!("no {} user federation is installed", component.provider()),
             )
         })
+    }
+
+    /// The kind of `component`, to keep past the call.
+    pub(super) fn shared(
+        &self,
+        component: &Component,
+    ) -> FederationResult<Arc<dyn UserFederation>> {
+        self.kinds
+            .get(component.provider())
+            .cloned()
+            .ok_or_else(|| {
+                FederationError::new(
+                    FederationErrorKind::Misconfigured,
+                    format!("no {} user federation is installed", component.provider()),
+                )
+            })
     }
 
     /// The realm's enabled providers of known kinds, in ascending priority.

@@ -13,6 +13,7 @@ mod steps;
 use std::net::IpAddr;
 use std::sync::Arc;
 
+use kc_authn::Compensations;
 use kc_crypto::KeyRing;
 use kc_crypto::x509::Certificate;
 use kc_login::Navigation;
@@ -52,4 +53,6 @@ pub(super) struct Site {
     /// The organization whose theme the pages show, over the realm's.
     brand: Option<Organization>,
     navigation: Navigation,
+    /// What the login's steps did outside the request's transaction.
+    compensations: Compensations,
 }

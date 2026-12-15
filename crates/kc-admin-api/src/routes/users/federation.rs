@@ -17,7 +17,9 @@ pub(in crate::routes) mod detail {
 pub(in crate::routes) fn federation_error(err: &kc_federation::FederationError) -> AdminError {
     tracing::warn!(error = %err, "user federation provider failed");
     match err.kind() {
-        FederationErrorKind::Refused => AdminError::invalid_request(detail::REFUSED),
+        FederationErrorKind::Refused | FederationErrorKind::Conflict => {
+            AdminError::invalid_request(detail::REFUSED)
+        }
         FederationErrorKind::Storage => AdminError::internal(),
         _ => AdminError::bad_gateway(detail::UNAVAILABLE),
     }

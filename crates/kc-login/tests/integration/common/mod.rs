@@ -245,8 +245,9 @@ impl Fixture {
             restart: jar.restart.as_deref(),
             locale: jar.locale.as_ref(),
             client_certificate: None,
-            quotas: Quotas::default(),
+            quotas: &Quotas::default(),
             navigation: Navigation::default(),
+            compensations: &kc_authn::Compensations::default(),
         })
         .await;
         tx.commit().await.unwrap();

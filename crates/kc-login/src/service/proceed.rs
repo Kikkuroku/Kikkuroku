@@ -16,7 +16,24 @@ use super::identify::Identified;
 use super::login::{Login, Outcome};
 
 impl LoginService {
+    /// Goes on with the login of `session`. A login that fails has undone what its steps did
+    /// outside the transaction: nothing of it will commit.
     pub(crate) async fn proceed(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: AuthenticationSession,
+        sso: Option<(UserSession, User)>,
+        answer: Option<Form>,
+    ) -> LoginResult<Login> {
+        let login = Box::pin(self.proceeding(browser, client, session, sso, answer)).await;
+        if login.is_err() {
+            browser.compensations.run().await;
+        }
+        login
+    }
+
+    async fn proceeding(
         &self,
         browser: Browser<'_>,
         client: &Client,

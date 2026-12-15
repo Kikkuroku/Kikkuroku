@@ -166,8 +166,9 @@ impl Fixture {
             restart: None,
             locale: None,
             client_certificate: None,
-            quotas: Quotas::default(),
+            quotas: &Quotas::default(),
             navigation: Navigation::default(),
+            compensations: &kc_authn::Compensations::default(),
         })
         .await;
         tx.commit().await.unwrap();

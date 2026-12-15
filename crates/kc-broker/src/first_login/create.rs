@@ -60,9 +60,9 @@ impl Authenticator for CreateUserIfUnique {
                 message: Message::RegistrationNotAllowed,
             })));
         }
-        let user = ctx.federation.adopt(ctx.tx, ctx.realm, user).await?;
         let user =
             accounts::create(ctx.tx, ctx.realm, &first.identity, user, &first.profile).await?;
+        let user = kc_authn::builtin::adopted(ctx, user).await?;
         Ok(recorded(Outcome::Success(Some(user))))
     }
 

@@ -4,6 +4,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use kc_core::MemberDomains;
 use kc_core::user_profile::{NewUser, ProfileTarget, crossed_identities};
+use kc_federation::Adoption;
 use kc_model::{AdminResource, Alias, Quota, Refusals, User, UserId};
 
 use crate::error::AdminError;
@@ -81,19 +82,13 @@ pub(super) async fn create(
         .into_iter()
         .filter(|action| action.enabled && action.default_action)
         .map(|action| action.alias);
-    let adopted = request
-        .state
-        .federations()
-        .adopt(
-            request.tx.as_ref(),
-            &request.realm,
-            defaults.fold(applied, User::with_required_action),
-        )
-        .await
-        .map_err(|err| federation_error(&err))?;
     let quotas = request.state.quotas(&request.tenant);
     admit(request.tx.as_ref(), quotas, Quota::Users, 1).await?;
-    let user = request.tx.users().create(adopted).await?;
+    let user = request
+        .tx
+        .users()
+        .create(defaults.fold(applied, User::with_required_action))
+        .await?;
     for group in &request.realm.defaults.group_ids {
         request
             .tx
@@ -101,12 +96,39 @@ pub(super) async fn create(
             .join_group(request.context(), user.id, *group)
             .await?;
     }
+    let adoption = request
+        .state
+        .federations()
+        .adopt(request.tx.as_ref(), &request.realm, &user)
+        .await
+        .map_err(|err| federation_error(&err))?;
+    match Box::pin(committed(request, user, adoption.as_ref())).await {
+        Ok(representation) => Ok((StatusCode::CREATED, Json(representation))),
+        Err(err) => {
+            if let Some(adoption) = adoption {
+                adoption.withdraw().await;
+            }
+            Err(err)
+        }
+    }
+}
+
+/// Links the new `user` to the entry a provider made of them, if one did, and commits.
+async fn committed(
+    request: AdminRequest<ManageUsers>,
+    user: User,
+    adoption: Option<&Adoption>,
+) -> Result<UserRepresentation, AdminError> {
+    let user = match adoption {
+        Some(adoption) => request.tx.users().update(adoption.adopted(user)).await?,
+        None => user,
+    };
     let representation = UserRepresentation::of(&user, &request.realm);
     let id = user.id.to_string();
     let change = Change::create(AdminResource::User, &[segment::USERS, &id])
         .with_representation(&representation);
     request.commit([change]).await?;
-    Ok((StatusCode::CREATED, Json(representation)))
+    Ok(representation)
 }
 
 pub(super) async fn update(

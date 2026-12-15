@@ -5,6 +5,7 @@
 
 pub mod builtin;
 mod check;
+mod compensation;
 pub mod component;
 mod config;
 mod engine;
@@ -21,6 +22,7 @@ pub mod vocabulary;
 mod webauthn;
 
 pub use check::{FlowProblem, StepPath, StepProblem};
+pub use compensation::{Compensation, Compensations};
 pub use config::{ConfigEntries, ConfigError, ConfigErrorKind, StepConfig, check_config};
 pub use engine::{FlowContext, FlowEngine, FlowResult, Run};
 pub use error::{AuthError, AuthErrorKind, AuthResult};

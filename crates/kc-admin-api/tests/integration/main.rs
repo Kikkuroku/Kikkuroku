@@ -61,6 +61,7 @@ mod tenants;
 mod theme_settings;
 mod transfers;
 mod user_federation;
+mod user_federation_creation;
 mod user_federation_errors;
 mod user_federation_guards;
 mod user_profile;
