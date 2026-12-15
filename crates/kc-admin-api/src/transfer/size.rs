@@ -62,13 +62,9 @@ pub(crate) fn within_one_import(document: &RealmDocument) -> Result<(), AdminErr
 /// The refusal, at the first user beyond the limit, of a document carrying plain-text passwords
 /// for more than [`PLAIN_PASSWORDS_PER_IMPORT`] users.
 fn too_many_plain_passwords(document: &RealmDocument) -> Option<Refused> {
-    document
-        .users
-        .iter()
-        .enumerate()
-        .filter(|(_, user)| matches!(user.password, Some(PasswordDocument::Plain(_))))
+    plain_passwords(document)
         .nth(PLAIN_PASSWORDS_PER_IMPORT)
-        .map(|(index, _)| {
+        .map(|index| {
             Refused::new(
                 FieldPath::member(member::USERS)
                     .index(index)
@@ -78,6 +74,16 @@ fn too_many_plain_passwords(document: &RealmDocument) -> Option<Refused> {
                 },
             )
         })
+}
+
+/// The positions, among the users of `document`, of those with a plain-text password.
+pub(super) fn plain_passwords(document: &RealmDocument) -> impl Iterator<Item = usize> + '_ {
+    document
+        .users
+        .iter()
+        .enumerate()
+        .filter(|(_, user)| matches!(user.password, Some(PasswordDocument::Plain(_))))
+        .map(|(index, _)| index)
 }
 
 /// The refusal of a document over [`ENTITIES_PER_IMPORT`], at its largest list.
