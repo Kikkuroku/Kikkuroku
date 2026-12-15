@@ -11,8 +11,9 @@ use crate::negotiation::{Accepted, Formatted};
 use crate::request::{Change, ManageTenants, OperatorRequest};
 use crate::transfer::{
     ImportStrategy, TenantDocument, TenantImport, TenantImportReport, export_tenant, import_tenant,
-    tenant_within_one_import,
+    tenant_with_hashed_passwords, tenant_within_one_import,
 };
+use crate::unheld::Unheld;
 
 use super::{TenantPath, find, tenant_path};
 
@@ -26,11 +27,13 @@ pub(super) struct TenantImportOptions {
 
 /// A new tenant with the realms of `document`, for moving tenants between installations.
 pub(super) async fn import_document(
-    request: OperatorRequest<ManageTenants>,
-    Params(options): Params<TenantImportOptions>,
-    Document(document): Document<TenantDocument>,
+    unheld: Unheld<OperatorRequest<ManageTenants>, Document<TenantDocument>>,
 ) -> Result<(StatusCode, Json<TenantImportReport>), AdminError> {
+    let (Document(document), reopening) = unheld.split();
+    let Params(options): Params<TenantImportOptions> = reopening.extract().await?;
     tenant_within_one_import(&document)?;
+    let document = tenant_with_hashed_passwords(document, reopening.state.hashing()).await?;
+    let request = reopening.open().await?;
     let import = TenantImport {
         strategy: options.strategy,
         hashing: request.state.hashing(),
