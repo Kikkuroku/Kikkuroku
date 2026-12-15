@@ -58,6 +58,9 @@ pub(super) async fn create(
     let applied = body.apply(base, Some(&hash))?;
     let configured = by_policies(&request, applied, &hash).await?;
     request.may_bind(&BTreeMap::new(), &configured.client_scopes)?;
+    request
+        .may_bind_roles(&BTreeMap::new(), &configured.client_scopes)
+        .await?;
     unique_idp_initiated(&request, &configured).await?;
     let quotas = request.state.quotas(&request.tenant);
     admit(request.tx.as_ref(), quotas, Quota::Clients, 1).await?;
@@ -109,6 +112,9 @@ pub(super) async fn update(
     let applied = body.apply(existing, Some(&hash))?;
     let configured = by_policies(&request, applied, &hash).await?;
     request.may_bind(&bound, &configured.client_scopes)?;
+    request
+        .may_bind_roles(&bound, &configured.client_scopes)
+        .await?;
     unique_idp_initiated(&request, &configured).await?;
     let client = request.tx.clients().update(configured).await?;
     ensure_service_account(&request, &client).await?;

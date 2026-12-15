@@ -23,6 +23,8 @@ pub mod claim {
     pub const CONFIRMATION: &str = "cnf";
     /// The permissions a resource server granted, in a requesting party token.
     pub const AUTHORIZATION: &str = "authorization";
+    /// Realm roles.
+    pub const REALM_ACCESS: &str = "realm_access";
     /// Client roles by client id.
     pub const RESOURCE_ACCESS: &str = "resource_access";
     pub const SCOPE: &str = "scope";

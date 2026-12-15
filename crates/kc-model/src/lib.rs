@@ -144,7 +144,7 @@ pub use protocol_mapper::{
     AttributeNameFormat, AttributeValues, Audience, AudienceClaim, Claim, ClaimPath, ClaimType,
     ClientRolesClaim, CustomMapping, GroupsClaim, HardcodedClaim, HardcodedRole, MapperContainer,
     Mapping, MappingReference, OrganizationDetail, OrganizationFormat, OrganizationsClaim,
-    ProtocolMapper, ProtocolMappers, RealmRolesClaim, RoleRename, SamlAttribute,
+    ProtocolMapper, ProtocolMappers, RealmRolesClaim, RoleClaims, RoleRename, SamlAttribute,
     SamlAttributeMapping, SamlValue, ScopeContainer, SessionNoteClaim, TokenTarget, UserClaim,
     UserField,
 };

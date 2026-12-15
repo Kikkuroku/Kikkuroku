@@ -7,12 +7,13 @@ use axum::body::Body;
 use axum::http::header::{ACCESS_CONTROL_ALLOW_ORIGIN, AUTHORIZATION, ORIGIN, WWW_AUTHENTICATE};
 use axum::http::{Method, Request, StatusCode};
 use kc_core::user_profile::{AsyncValidator, CustomViolation};
+use kc_crypto::UnverifiedJws;
 use kc_model::realm::{AttributeDefinition, UserProfileConfig, Validation};
 use kc_model::vocabulary::account;
 use kc_model::vocabulary::attribute;
 use kc_model::{EventKind, Realm, RealmContext, StringMap};
 use kc_server::Extensions;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{
     ACCOUNT, APP_ORIGIN, BEARER, DOCUMENT, DOCUMENTED_PATH, EVERYTHING, JANE, JANE_EMAIL,
@@ -121,14 +122,37 @@ async fn invalid_and_taken_values_are_refused_on_their_attributes() {
     assert_eq!(server.login_events(EventKind::UpdateProfile).await, 0);
 }
 
+/// The JSON payload of a JWT, unverified.
+fn token_claims(token: &str) -> Value {
+    serde_json::from_slice(UnverifiedJws::parse(token).unwrap().untrusted_payload()).unwrap()
+}
+
+/// Whether the `aud` claim `audience`, one name or several, names the `account` client.
+fn names_account(audience: &Value) -> bool {
+    match audience {
+        Value::Array(names) => names.contains(&Value::from(account::CLIENT_ID)),
+        name => name == account::CLIENT_ID,
+    }
+}
+
 #[tokio::test]
 async fn full_scope_alone_carries_no_account_roles() {
     let server = server().await;
     let everything = server.token(EVERYTHING).await;
+    let claims = token_claims(&everything);
+    assert!(!names_account(&claims["aud"]), "{}", claims["aud"]);
+    assert_eq!(claims["resource_access"]["account"], Value::Null);
     for method in [Method::GET, Method::PUT] {
         let refused = server.account(method, &everything, None).await;
-        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+        assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{}", refused.body);
     }
+    let spa = token_claims(&server.token(SPA).await);
+    assert!(names_account(&spa["aud"]), "{}", spa["aud"]);
+    assert!(
+        spa["resource_access"]["account"]["roles"]
+            .as_array()
+            .is_some_and(|roles| roles.contains(&Value::from("manage-account")))
+    );
 }
 
 #[tokio::test]

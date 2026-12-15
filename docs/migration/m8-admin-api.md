@@ -47,7 +47,7 @@ tenant routes.
 | `/roles-by-id/{id}/composites` (bodies with role lists) | `GET .../composites`, `PUT/DELETE .../composites/{role}` one role at a time |
 | `/client-scopes` | same |
 | `/clients/{id}/protocol-mappers/models`, `.../models/{id}`, `.../add-models` (`protocolMapper` id and a string `config`) | `GET /clients/{id}/protocol-mappers`, `GET/PUT/DELETE .../protocol-mappers/{name}`: typed mappings addressed by name, see below; the same below `/client-scopes/{id}` |
-| `/clients/{id}/scope-mappings/realm`, `.../clients/{client}` (role lists), `.../available`, `.../composite` | `GET /clients/{id}/scope-mappings` (direct), `PUT/DELETE .../scope-mappings/{role}` one role at a time, for realm and client roles alike; the same below `/client-scopes/{id}`; no `available` or `composite` listings. Adding a role asks what handing it out asks (403 `error-admin-role-not-held`), and a role of the `account` client, or one containing it, is added by realm admins only (403 `error-realm-admin-only`): a client carrying `manage-account` acts on the account of everyone who signs in to it. The same holds for a `hardcoded_role` mapper of such a role |
+| `/clients/{id}/scope-mappings/realm`, `.../clients/{client}` (role lists), `.../available`, `.../composite` | `GET /clients/{id}/scope-mappings` (direct), `PUT/DELETE .../scope-mappings/{role}` one role at a time, for realm and client roles alike; the same below `/client-scopes/{id}`; no `available` or `composite` listings. Adding a role asks what handing it out asks (403 `error-admin-role-not-held`), and a role of the `account` client, or one containing it, is added by realm admins only (403 `error-realm-admin-only`): a client carrying `manage-account` acts on the account of everyone who signs in to it. The same holds for every other way a client comes to carry such a role: a `hardcoded_role` mapper, a composite put into a role (the role may be the client's own or lie in a role scope), a role mapped to a service account, and binding a client scope whose role scope holds one, when a client is created (the realm's default scopes included) or updated. What the default role contains was for realm admins already; clients have no default roles of their own. The Keycloak-compatible routes call these routes as the caller and are held to the same checks |
 | `/groups`, `/groups/{id}/children`, `/groups/{id}/members` | same; moving a group is a `PUT` with another `parentId`, and `POST /groups/{id}/children` only creates subgroups (Keycloak's also moves existing ones) |
 | No attribute inheritance between groups | the realm switch `subgroupAttributes`: `own` (default) or `inherited`, where a new subgroup, of the realm or of an organization, starts with its parent's attributes and its own win per name; later changes to the parent do not propagate, moves change nothing, and imports write groups as the document describes them |
 | `GET /admin-events` (`operationTypes`, `resourceTypes`, `authUser`, `dateFrom`, `dateTo`) | `GET /admin-events` (`operation`, `resource`, `actor`, `from`, `to` as RFC 3339), newest first, by cursor |
@@ -707,6 +707,16 @@ the grant asks (Keycloak checks only `manage-clients`):
 The check runs when a mapper is created or replaced, on clients and client scopes. Mappers
 stored earlier stay as they are and keep working: tokens do not re-check them. Realm imports are
 for realm admins, and dynamic client registration stores no mappers.
+
+Tokens name roles only through the mappings of roles (`realm_roles`, `client_roles`). The
+claims roles are read from are `realm_access`, `resource_access` and the top-level claim of
+every `realm_roles` or `client_roles` mapper in use. A mapper that would write anything else
+below one of them (`user`, `session_note`, `hardcoded`, `groups`, `organizations`) is refused
+whoever stores it (400 `error-reserved` at `mapping.claim`), and a `role_rename` giving a role
+the name of another role of its realm or client is refused at `mapping.name`. Keycloak stores
+both. When tokens are built, a stored mapper of that kind contributes nothing, also one that
+came to write into a role claim later, because a mapper of roles was pointed at its claim.
+Custom (component) mappers are not held to this: they are code a realm admin installed.
 
 ## Errors
 

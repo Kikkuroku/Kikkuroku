@@ -95,7 +95,11 @@ pub(super) async fn grant_role(
 ) -> Result<StatusCode, AdminError> {
     let user = find(&request, path.user).await?;
     let role = find_role(&request, role.role).await?;
-    request.may_hand_out([role.id]).await?;
+    if user.is_service_account() {
+        request.may_carry([role.id]).await?;
+    } else {
+        request.may_hand_out([role.id]).await?;
+    }
     request.may_supervise([role.id]).await?;
     let granted = GrantChange::Grant(GrantRef::Role(RoleRef::Id(role.id)));
     match provider_grant(&request, &user, granted).await? {
