@@ -253,6 +253,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - Sealed secrets are bound to their row as well as their column, so a value copied between rows no longer opens (#798).
 - Headless logins start only from the client's web origins and cannot be resumed through identity provider brokering or e-mailed links (#773).
 - Tenant document imports hash plain passwords for at most 50 users over all their realms (#741).
+- Imports through the admin API hold no database transaction while they read their document and hash its passwords; the caller is authorized before and again when the import is written (#741).
 
 ## 0.1.0 - 2026-11-16
 
