@@ -124,6 +124,16 @@ async fn put<O: MapperOwner>(
         request.known(vec![(at, reference.into())]).await?;
     }
     request.may_map(owner.client(), &mapper.mapping).await?;
+    request
+        .forges_no_roles(
+            owner
+                .protocol_mappers()
+                .iter()
+                .filter(|(stored, _)| **stored != name)
+                .map(|(_, stored)| stored),
+            &mapper,
+        )
+        .await?;
     if let Mapping::Custom(CustomMapping { provider, config }) = &mapper.mapping {
         let at = FieldPath::member(document::MAPPING);
         check_uses(

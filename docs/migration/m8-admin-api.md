@@ -708,6 +708,16 @@ The check runs when a mapper is created or replaced, on clients and client scope
 stored earlier stay as they are and keep working: tokens do not re-check them. Realm imports are
 for realm admins, and dynamic client registration stores no mappers.
 
+Tokens name roles only through the mappings of roles (`realm_roles`, `client_roles`). The
+claims roles are read from are `realm_access`, `resource_access` and the top-level claim of
+every `realm_roles` or `client_roles` mapper in use. A mapper that would write anything else
+below one of them (`user`, `session_note`, `hardcoded`, `groups`, `organizations`) is refused
+whoever stores it (400 `error-reserved` at `mapping.claim`), and a `role_rename` giving a role
+the name of another role of its realm or client is refused at `mapping.name`. Keycloak stores
+both. When tokens are built, a stored mapper of that kind contributes nothing, also one that
+came to write into a role claim later, because a mapper of roles was pointed at its claim.
+Custom (component) mappers are not held to this: they are code a realm admin installed.
+
 ## Errors
 
 Every error is an RFC 9457 problem (`application/problem+json`):

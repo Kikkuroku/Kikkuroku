@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use kc_model::{
-    Mapping, ProtocolMapper, ProviderId, RealmContext, RealmScoped, RoleId, RoleName,
+    Mapping, ProtocolMapper, ProviderId, RealmContext, RealmScoped, RoleClaims, RoleId, RoleName,
     SamlAttributeMapping, SamlValue, StringMap, TokenTarget,
 };
 use kc_storage::TenantTransaction;
@@ -142,7 +142,8 @@ impl MapperRegistry {
     }
 
     /// The claims `mappers` contribute to `target`, in order; fails with the first custom
-    /// mapper that fails. The subject's realm's own mappers are found with `tx`.
+    /// mapper that fails. A mapping that would write something other than roles into a claim
+    /// roles are named in ([`RoleClaims`]) contributes nothing. The subject's realm's own mappers are found with `tx`.
     pub async fn map_claims<'a>(
         &self,
         tx: &dyn TenantTransaction,
@@ -150,9 +151,11 @@ impl MapperRegistry {
         target: TokenTarget,
         subject: &TokenSubject,
     ) -> Result<MappedToken, MapperError> {
+        let mappers: Vec<&ProtocolMapper> = mappers.into_iter().collect();
+        let role_claims = RoleClaims::of(mappers.iter().copied());
         let applying: Vec<&ProtocolMapper> = mappers
             .into_iter()
-            .filter(|mapper| mapper.applies_to(target))
+            .filter(|mapper| mapper.applies_to(target) && !role_claims.forged_by(&mapper.mapping))
             .collect();
         let mut token = MappedToken::default();
         for mapper in applying {
@@ -236,9 +239,9 @@ impl fmt::Debug for MapperRegistry {
 mod tests {
     use chrono::Utc;
     use kc_model::{
-        ClaimPath, Client, ClientId, ClientIdentifier, CustomMapping, GroupsClaim,
-        OrganizationDetail, OrganizationFormat, OrganizationsClaim, RealmId, Tenant, TenantId,
-        User, UserId, Username,
+        Claim, ClaimPath, ClaimType, Client, ClientId, ClientIdentifier, CustomMapping,
+        GroupsClaim, HardcodedClaim, OrganizationDetail, OrganizationFormat, OrganizationsClaim,
+        RealmId, RealmRolesClaim, Tenant, TenantId, User, UserId, Username,
     };
     use kc_storage::Store;
     use kc_storage_memory::MemoryStore;
@@ -357,6 +360,46 @@ mod tests {
             audiences: BTreeMap::new(),
             acr: None,
         }
+    }
+
+    const TIER: &str = "tier";
+    const GOLD: &str = "gold";
+    const FORGED_ROLES: [&str; 3] = [
+        "realm_access.roles",
+        "resource_access.account.roles",
+        "roles",
+    ];
+
+    #[tokio::test]
+    async fn only_mappings_of_roles_write_into_role_claims() {
+        let hardcoded = |path: &str| {
+            mapper(Mapping::Hardcoded(HardcodedClaim {
+                value: GOLD.to_owned(),
+                claim: Claim::new(claim(path), ClaimType::String),
+            }))
+        };
+        let roles = mapper(Mapping::RealmRoles(RealmRolesClaim {
+            claim: claim("roles"),
+            prefix: None,
+        }));
+        let forged = FORGED_ROLES.map(hardcoded);
+        let harmless = hardcoded(TIER);
+        let (tx, realm) = tenant().await;
+        let token = MapperRegistry::default()
+            .map_claims(
+                tx.as_ref(),
+                forged.iter().chain([&roles, &harmless]),
+                TokenTarget::AccessToken,
+                &subject(realm),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            token.claims().keys().collect::<Vec<_>>(),
+            [TIER],
+            "{:?}",
+            token.claims()
+        );
     }
 
     #[tokio::test]

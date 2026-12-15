@@ -612,3 +612,55 @@ async fn account_roles_reach_clients_through_no_side_door() {
     let granted = harness.put(&path, &admin, rebound).await;
     assert_eq!(granted.status, StatusCode::OK, "{}", granted.body);
 }
+
+/// The id of the role `name` created at the path `roles`.
+async fn created_role(harness: &Harness, admin: &str, roles: &str, name: &str) -> String {
+    let created = harness.post(roles, admin, json!({"name": name})).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    created.body["id"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn mappers_write_no_roles_under_another_name() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let app = created_id(&harness, &admin, "/clients", confidential_client("app")).await;
+    let mapper = |name: &str| admin_path(&format!("/clients/{app}/protocol-mappers/{name}"));
+    let hardcoded = |path: &str| {
+        json!({"mapping": {"type": "hardcoded", "value": role::REALM_ADMIN,
+                           "claim": {"path": path}}})
+    };
+    for path in [
+        "realm_access.roles",
+        "resource_access.realm-management.roles",
+    ] {
+        let refused = harness
+            .put(&mapper("forged"), &admin, hardcoded(path))
+            .await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+        assert_eq!(refused.fields(), ["mapping.claim"]);
+    }
+    let groups = json!({"mapping": {"type": "groups", "claim": "realm_access.roles",
+                                    "fullPath": false}});
+    let refused = harness.put(&mapper("groups"), &admin, groups).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    let stored = harness
+        .put(&mapper("tier"), &admin, hardcoded("tier"))
+        .await;
+    assert_eq!(stored.status, StatusCode::CREATED, "{}", stored.body);
+
+    let roles = admin_path(&format!("/clients/{app}/roles"));
+    let reader = created_role(&harness, &admin, &roles, "reader").await;
+    created_role(&harness, &admin, &roles, "writer").await;
+    let renamed =
+        |name: &str| json!({"mapping": {"type": "role_rename", "role": reader, "name": name}});
+    let refused = harness
+        .put(&mapper("rename"), &admin, renamed("writer"))
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert_eq!(refused.fields(), ["mapping.name"]);
+    let stored = harness
+        .put(&mapper("rename"), &admin, renamed("viewer"))
+        .await;
+    assert_eq!(stored.status, StatusCode::CREATED, "{}", stored.body);
+}

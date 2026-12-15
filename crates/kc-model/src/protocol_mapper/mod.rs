@@ -1,5 +1,6 @@
 mod claim;
 mod mapping;
+mod role_claims;
 mod saml;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,6 +13,7 @@ pub use self::mapping::{
     HardcodedRole, Mapping, MappingReference, OrganizationDetail, OrganizationFormat,
     OrganizationsClaim, RealmRolesClaim, RoleRename, SessionNoteClaim, UserClaim, UserField,
 };
+pub use self::role_claims::RoleClaims;
 pub use self::saml::{
     AttributeNameFormat, AttributeValues, SamlAttribute, SamlAttributeMapping, SamlValue,
 };

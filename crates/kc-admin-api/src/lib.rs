@@ -26,6 +26,7 @@ mod preconditions;
 mod quota;
 pub mod representation;
 mod request;
+mod role_claims;
 mod routes;
 mod scanning;
 mod state;
