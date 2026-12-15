@@ -16,7 +16,7 @@ use kc_model::{
 use kc_oidc::authorize::AuthorizationResponse;
 
 use crate::error::LoginResult;
-use crate::service::{Browser, Login, LoginService, Outcome, with_note};
+use crate::service::{Browser, Login, LoginService, Outcome, Transport, with_note};
 use crate::vocabulary::note;
 
 /// The enabled provider called `alias` that users may sign in with.
@@ -168,7 +168,8 @@ impl LoginService {
         session: AuthenticationSessionId,
         alias: &Alias,
     ) -> LoginResult<Login> {
-        let (session, client) = match self.resume(browser, session).await? {
+        let resumed = self.resume_over(browser, session, Transport::Pages).await?;
+        let (session, client) = match resumed {
             Ok(resumed) => resumed,
             Err(login) => return Ok(login),
         };

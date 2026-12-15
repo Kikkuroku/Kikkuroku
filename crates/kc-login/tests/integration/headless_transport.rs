@@ -182,3 +182,31 @@ async fn headless_answers_need_the_token_of_their_challenge() {
     let done = answer_headless(&f, &jar, &started).await;
     assert!(query_value(&done, param::CODE).is_some());
 }
+
+const PROVIDER: &str = "corp";
+
+#[tokio::test]
+async fn headless_logins_are_not_taken_over_by_the_browser_routes_of_brokering() {
+    let f = Fixture::new().await;
+    headless(&f, HeadlessLogin::Enabled).await;
+    let started = start_headless(&f, &Jar::default()).await;
+    let jar = Jar::default().absorb(&started);
+    let session = session_of(&started);
+    let through_provider = f
+        .with_browser(&jar, async |browser| {
+            Box::pin(
+                f.service
+                    .broker_login(browser, session, &PROVIDER.parse().unwrap()),
+            )
+            .await
+            .unwrap()
+        })
+        .await;
+    assert!(refused(&through_provider), "{:?}", through_provider.outcome);
+
+    let done = answer_headless(&f, &jar, &started).await;
+    assert!(
+        query_value(&done, param::CODE).is_some(),
+        "the refused request left the login where it was"
+    );
+}

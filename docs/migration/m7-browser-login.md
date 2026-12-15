@@ -275,7 +275,7 @@ A login is bound to the transport it was started over: `continue` answers only l
 the authorization endpoint cannot be finished as JSON without the page's form token and
 origin check; the page routes in turn refuse headless logins, so a `session_token` is never
 usable as a binding cookie. The mark is part of the stored authentication session and
-survives a restart of the flow, so every instance decides the same. An answer without the login's `session_token` is the same whether the login exists or not, and is not readable from the client's origins. A `continue` request that names an `Origin` is answered only when that origin is one of the client's web origins (`foreign_origin`, 403, otherwise); requests without an `Origin`, as native apps send them, are judged by their tokens alone.
+survives a restart of the flow, so every instance decides the same. An answer without the login's `session_token` is the same whether the login exists or not, and is not readable from the client's origins. A `continue` request that names an `Origin` is answered only when that origin is one of the client's web origins (`foreign_origin`, 403, otherwise); requests without an `Origin`, as native apps send them, are judged by their tokens alone. `start` applies the same origin rule. The browser routes that resume a login by its id - the identity provider button and callback, and links sent by e-mail - do not resume a headless login: such steps answer `browser_required`, and a link opened for one goes on without it.
 Single-page apps call both endpoints from the client's web origins: they answer preflights,
 and their answers are readable from those origins only, as the token endpoint's.
 

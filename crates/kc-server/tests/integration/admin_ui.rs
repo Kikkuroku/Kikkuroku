@@ -533,3 +533,40 @@ async fn headless_answers_need_the_challenges_token_and_a_known_origin() {
     let done = send(&app, json_post(&proceed, &right)).await;
     assert_eq!(done.body["status"], "authorized", "{}", done.body);
 }
+
+#[tokio::test]
+async fn headless_logins_start_only_from_the_clients_origins() {
+    let app = server().await;
+    let body = json!({
+        "client_id": admin_ui::CLIENT_ID,
+        "response_type": "code",
+        "redirect_uri": CALLBACK,
+        "scope": "openid",
+        "code_challenge": s256_challenge(VERIFIER),
+        "code_challenge_method": "S256",
+    });
+    let start = format!("{PROTOCOL}/headless/start");
+    let foreign = send(
+        &app,
+        from(FOREIGN_ORIGIN, Request::post(&start))
+            .header(CONTENT_TYPE, MediaType::Json.as_str())
+            .body(Body::from(body.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(foreign.status, StatusCode::FORBIDDEN, "{}", foreign.body);
+    assert_eq!(foreign.body["session"], Value::Null);
+    assert_eq!(granted(&foreign), None);
+
+    let own = send(&app, json_post(&start, &body)).await;
+    assert_eq!(own.status, StatusCode::OK, "{}", own.body);
+    let native = send(
+        &app,
+        Request::post(&start)
+            .header(CONTENT_TYPE, MediaType::Json.as_str())
+            .body(Body::from(body.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(native.status, StatusCode::OK, "{}", native.body);
+}

@@ -13,7 +13,7 @@ use super::registry::VerifiedLink;
 use super::token::LinkClaims;
 use crate::error::LoginResult;
 use crate::identity::sso_session;
-use crate::service::{Browser, Login, LoginService, Outcome};
+use crate::service::{Browser, Login, LoginService, Outcome, Transport};
 use crate::vocabulary::{action_token, note};
 
 impl LoginService {
@@ -58,13 +58,12 @@ impl LoginService {
             return invalid();
         };
         let session = match claims.asid {
-            Some(id) => {
-                browser
-                    .tx
-                    .authentication_sessions()
-                    .get(context, id, now)
-                    .await?
-            }
+            Some(id) => browser
+                .tx
+                .authentication_sessions()
+                .get(context, id, now)
+                .await?
+                .filter(|session| Transport::of(session) == Transport::Pages),
             None => None,
         };
         let bound = session
