@@ -20,8 +20,8 @@ use crate::error::OpResult;
 use crate::rows::{affected, id, json, optional_parsed, uuid, value};
 use crate::schema::{ClientSessions, UserSessions};
 use crate::sql::{
-    Fields, Paged, Run, by_id, col, delete, insert, json as to_json, matching, position,
-    position_of, scope_fields, scoped, select, tenant_wide, update,
+    Fields, Paged, Run, by_id, col, delete, delete_batch, insert, json as to_json, matching,
+    position, position_of, scope_fields, scoped, select, tenant_wide, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 use crate::vocabulary::message;
@@ -428,21 +428,25 @@ impl UserSessionRepository for PgTenantTransaction {
         .await
     }
 
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
         self.remove(USER_SESSION, async |conn| {
-            delete::<ClientSessions>(
+            let of_clients = delete_batch::<ClientSessions>(
                 tenant_wide::<ClientSessions>(self.tenant_uuid())
                     .add(col(ClientSessions::ExpiresAt).lte(now)),
+                limit,
             )
             .run(&mut *conn)
-            .await?;
-            Ok(delete::<UserSessions>(
+            .await?
+            .rows_affected();
+            let of_users = delete_batch::<UserSessions>(
                 tenant_wide::<UserSessions>(self.tenant_uuid())
                     .add(col(UserSessions::ExpiresAt).lte(now)),
+                limit,
             )
             .run(conn)
             .await?
-            .rows_affected())
+            .rows_affected();
+            Ok(of_clients.saturating_add(of_users))
         })
         .await
     }

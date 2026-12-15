@@ -26,7 +26,7 @@ pub use self::event_outbox::{DeliveryRound, EventOutboxJob};
 pub use self::federation_sync::{FederationSyncJob, FederationSyncRound};
 pub use self::lease::Leased;
 pub use self::outbox::{OutboxJob, OutboxRound, OutboxWaker};
-pub use self::purge::{PurgeRound, purge_all};
+pub use self::purge::{Permit, PurgeRound, Unleased, purge_all, purge_while};
 
 /// Names of the jobs one instance runs at a time.
 pub mod job {
@@ -67,22 +67,24 @@ pub async fn at_startup<T>(
 /// Periodically removes expired sessions, authentication sessions, single-use entries,
 /// revocations, initial access tokens and events past their realm's retention, in every
 /// tenant, until `shutdown` is cancelled. One instance purges at a time, `holder` while it
-/// holds the purge's lease, which it renews while a round runs.
+/// holds the purge's lease, which it renews while a round runs and between the batches it
+/// removes.
 pub fn spawn_purge(
     store: Arc<dyn Store>,
     holder: InstanceId,
     every: Duration,
     shutdown: CancellationToken,
 ) -> JoinHandle<()> {
-    Leased::new(
+    let lease = Leased::new(
         Arc::clone(&store),
         named(job::PURGE),
         holder,
         every.saturating_mul(LEASE_ROUNDS),
-    )
-    .spawn(every, shutdown, move || {
-        let store = Arc::clone(&store);
-        async move { purge::purge_round(store.as_ref()).await }
+    );
+    let permit = lease.clone();
+    lease.spawn(every, shutdown, move || {
+        let (store, permit) = (Arc::clone(&store), permit.clone());
+        async move { purge::purge_round(store.as_ref(), &permit).await }
     })
 }
 

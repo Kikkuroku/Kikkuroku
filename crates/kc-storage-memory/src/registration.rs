@@ -4,7 +4,7 @@ use kc_model::{
 };
 use kc_storage::{ClientInitialAccessRepository, StorageResult};
 
-use crate::state::{TenantState, count, existing, in_realm, inserted, keep, sorted_by};
+use crate::state::{TenantState, existing, in_realm, inserted, purged, sorted_by};
 use crate::transaction::MemoryTenantTransaction;
 
 impl TenantState {
@@ -46,15 +46,10 @@ impl TenantState {
         })
     }
 
-    fn purged_initial_access(&self, now: Timestamp) -> (Option<Self>, u64) {
-        let usable = keep(&self.client_initial_access, |_, a| {
-            !a.is_expired(now) && a.remaining > 0
+    fn purged_initial_access(&self, now: Timestamp, limit: u64) -> (Option<Self>, u64) {
+        let (usable, purged) = purged(&self.client_initial_access, limit, |_, a| {
+            a.is_expired(now) || a.remaining == 0
         });
-        let purged = count(
-            self.client_initial_access
-                .keys()
-                .filter(|id| !usable.contains_key(*id)),
-        );
         (
             (purged > 0).then(|| Self {
                 client_initial_access: usable,
@@ -102,7 +97,7 @@ impl ClientInitialAccessRepository for MemoryTenantTransaction {
         self.remove(|state| state.without_initial_access(realm, id))
     }
 
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
-        self.apply(|state| Ok(state.purged_initial_access(now)))
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
+        self.apply(|state| Ok(state.purged_initial_access(now, limit)))
     }
 }

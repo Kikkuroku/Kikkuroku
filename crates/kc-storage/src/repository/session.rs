@@ -54,9 +54,11 @@ pub trait UserSessionRepository: Send + Sync {
         user: UserId,
         kind: Option<SessionKind>,
     ) -> StorageResult<u64>;
-    /// Deletes expired user and client sessions of every realm of the tenant; returns how many
-    /// user sessions were removed.
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64>;
+    /// Deletes expired client sessions and then expired user sessions of every realm of the
+    /// tenant, at most `limit` of each, in no order; returns how many of both, the client
+    /// sessions that went with their user session not counted. A caller repeats the call,
+    /// each in a transaction of its own, while it returns `limit` or more.
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64>;
 }
 
 #[async_trait]

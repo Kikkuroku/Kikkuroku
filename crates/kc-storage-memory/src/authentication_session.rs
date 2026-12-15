@@ -4,7 +4,7 @@ use kc_model::{
 };
 use kc_storage::{AuthenticationSessionRepository, StorageError, StorageResult};
 
-use crate::state::{TenantState, count, ensure, existing, in_realm, inserted, keep, require};
+use crate::state::{TenantState, ensure, existing, in_realm, inserted, purged, require};
 use crate::transaction::MemoryTenantTransaction;
 
 impl TenantState {
@@ -77,15 +77,10 @@ impl TenantState {
         })
     }
 
-    fn purged_authentication_sessions(&self, now: Timestamp) -> (Option<Self>, u64) {
-        let live = keep(&self.authentication_sessions, |_, session| {
-            !session.is_expired(now)
+    fn purged_authentication_sessions(&self, now: Timestamp, limit: u64) -> (Option<Self>, u64) {
+        let (live, purged) = purged(&self.authentication_sessions, limit, |_, session| {
+            session.is_expired(now)
         });
-        let purged = count(
-            self.authentication_sessions
-                .keys()
-                .filter(|id| !live.contains_key(*id)),
-        );
         (
             (purged > 0).then(|| Self {
                 authentication_sessions: live,
@@ -131,7 +126,7 @@ impl AuthenticationSessionRepository for MemoryTenantTransaction {
         self.remove(|state| state.without_authentication_session(realm, id))
     }
 
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
-        self.apply(|state| Ok(state.purged_authentication_sessions(now)))
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
+        self.apply(|state| Ok(state.purged_authentication_sessions(now, limit)))
     }
 }

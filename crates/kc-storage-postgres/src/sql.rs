@@ -6,8 +6,9 @@ use std::future::Future;
 use kc_model::Timestamp;
 use kc_storage::Page;
 use sea_query::{
-    Asterisk, Condition, DeleteStatement, Expr, ExprTrait, Func, FunctionCall, InsertStatement,
-    LikeExpr, OnConflict, PostgresQueryBuilder, Query, SelectStatement, UpdateStatement,
+    Alias, Asterisk, Condition, DeleteStatement, Expr, ExprTrait, Func, FunctionCall,
+    InsertStatement, LikeExpr, OnConflict, PostgresQueryBuilder, Query, SelectStatement,
+    UpdateStatement,
 };
 use sea_query_sqlx::SqlxBinder;
 use serde::Serialize;
@@ -20,7 +21,7 @@ use crate::rows::result;
 use crate::schema::{Derived, Function, Keyed, RealmTable, SecretTable, Table};
 use crate::sealing::{Purpose, RowKey, sealed_serde, sealed_serde_for};
 use crate::tx::Scope;
-use crate::vocabulary::{encoding, pattern, search};
+use crate::vocabulary::{encoding, pattern, search, system_column};
 
 /// Executes statements on a connection. The SQL is rendered before the returned future runs,
 /// so the future only borrows the connection.
@@ -160,6 +161,25 @@ pub(crate) fn delete<T: Table>(target: Condition) -> DeleteStatement {
     Query::delete()
         .from_table(T::TABLE)
         .cond_where(target)
+        .to_owned()
+}
+
+/// The largest row count PostgreSQL takes as a `LIMIT`.
+const MOST_ROWS: u64 = i64::MAX.unsigned_abs();
+
+/// Deletes at most `limit` of the rows `target` picks, in no order: the statement stays short
+/// however many rows wait.
+pub(crate) fn delete_batch<T: Table>(target: Condition, limit: u64) -> DeleteStatement {
+    let row = || Alias::new(system_column::ROW);
+    let picked = Query::select()
+        .column(row())
+        .from(T::TABLE)
+        .cond_where(target)
+        .limit(Ord::min(limit, MOST_ROWS))
+        .to_owned();
+    Query::delete()
+        .from_table(T::TABLE)
+        .cond_where(Expr::col(row()).in_subquery(picked))
         .to_owned()
 }
 

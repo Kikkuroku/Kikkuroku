@@ -154,7 +154,7 @@ pub async fn user_sessions(store: &dyn Store) {
         .collect();
     assert_eq!(remaining, [offline.id]);
 
-    assert_eq!(sessions.purge(now).await.unwrap(), 1);
+    assert_eq!(sessions.purge(now, u64::MAX).await.unwrap(), 1);
     assert!(sessions.delete(f.realm, offline.id).await.unwrap());
     assert!(!sessions.delete(f.realm, offline.id).await.unwrap());
 

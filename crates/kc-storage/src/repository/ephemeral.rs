@@ -21,8 +21,10 @@ pub trait SingleUseRepository: Send + Sync {
         key: &str,
         now: Timestamp,
     ) -> StorageResult<Option<SingleUseEntry>>;
-    /// Deletes expired entries of every realm of the tenant; returns how many.
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64>;
+    /// Deletes expired entries of every realm of the tenant; returns how many. At most `limit` of
+    /// them go, in no order: a caller repeats the call, each in a transaction of its own, while
+    /// it returns `limit` or more.
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64>;
 }
 
 #[async_trait]
@@ -34,11 +36,14 @@ pub trait LoginFailureRepository: Send + Sync {
     /// Deletes the failures of every user of the realm; returns how many records there were.
     async fn delete_all(&self, realm: RealmContext) -> StorageResult<u64>;
     /// Deletes the realm's records whose last failure came before `failed_before` and that lock
-    /// nobody at `now`; returns how many. Records without a failure are kept.
+    /// nobody at `now`; returns how many. Records without a failure are kept. At most `limit` of
+    /// them go, in no order: a caller repeats the call, each in a transaction of its own, while
+    /// it returns `limit` or more.
     async fn purge(
         &self,
         realm: RealmContext,
         failed_before: Timestamp,
         now: Timestamp,
+        limit: u64,
     ) -> StorageResult<u64>;
 }

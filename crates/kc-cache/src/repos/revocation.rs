@@ -34,7 +34,7 @@ impl RevokedTokenRepository for CachedTenantTransaction {
         }
     }
 
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
-        self.inner.revoked_tokens().purge(now).await
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
+        self.inner.revoked_tokens().purge(now, limit).await
     }
 }

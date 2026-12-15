@@ -15,6 +15,8 @@ pub trait RevokedTokenRepository: Send + Sync {
         now: Timestamp,
     ) -> StorageResult<bool>;
     /// Deletes the revocations of every realm of the tenant that expired at `now`; returns how
-    /// many.
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64>;
+    /// many. At most `limit` of
+    /// them go, in no order: a caller repeats the call, each in a transaction of its own, while
+    /// it returns `limit` or more.
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64>;
 }

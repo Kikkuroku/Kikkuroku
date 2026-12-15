@@ -52,13 +52,32 @@ pub async fn single_use_entries(store: &dyn Store) {
             .await
             .unwrap()
     );
-    assert_eq!(entries.purge(later).await.unwrap(), 1);
+    assert_eq!(entries.purge(later, u64::MAX).await.unwrap(), 1);
     assert!(
         entries
             .get(f.realm, "code-1", later)
             .await
             .unwrap()
             .is_some()
+    );
+    for n in 0..5 {
+        let short = SingleUseEntry::new(f.realm, format!("batch-{n}"), later);
+        assert!(entries.put_if_absent(short, at()).await.unwrap());
+    }
+    let in_batches = [
+        entries.purge(later, 2).await.unwrap(),
+        entries.purge(later, 2).await.unwrap(),
+        entries.purge(later, 2).await.unwrap(),
+        entries.purge(later, 2).await.unwrap(),
+    ];
+    assert_eq!(in_batches, [2, 2, 1, 0], "at most the limit at a time");
+    assert!(
+        entries
+            .get(f.realm, "code-1", later)
+            .await
+            .unwrap()
+            .is_some(),
+        "unexpired entries stay"
     );
     tx.commit().await.unwrap();
 
@@ -182,7 +201,7 @@ pub async fn login_failures(store: &dyn Store) {
     }
     assert_eq!(
         failures
-            .purge(f.realm, at() + Duration::minutes(10), now)
+            .purge(f.realm, at() + Duration::minutes(10), now, u64::MAX)
             .await
             .unwrap(),
         2,

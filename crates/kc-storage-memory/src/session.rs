@@ -9,7 +9,7 @@ use kc_storage::{
 };
 
 use crate::state::{
-    TenantState, count, ensure, existing, in_realm, inserted, keep, require, sorted_by,
+    TenantState, count, ensure, existing, in_realm, inserted, keep, purged, require, sorted_by,
 };
 use crate::transaction::MemoryTenantTransaction;
 
@@ -98,24 +98,24 @@ impl TenantState {
         )
     }
 
-    fn purged_sessions(&self, now: Timestamp) -> (Option<Self>, u64) {
-        let user_sessions = keep(&self.user_sessions, |_, session| !session.is_expired(now));
-        let client_sessions = keep(&self.client_sessions, |(user_session, _), session| {
-            user_sessions.contains_key(user_session) && now < session.expires_at
+    fn purged_sessions(&self, now: Timestamp, limit: u64) -> (Option<Self>, u64) {
+        let (unexpired, of_clients) = purged(&self.client_sessions, limit, |_, session| {
+            session.expires_at <= now
         });
-        let purged = count(
-            self.user_sessions
-                .keys()
-                .filter(|id| !user_sessions.contains_key(*id)),
-        );
-        let changed = purged > 0 || client_sessions.len() != self.client_sessions.len();
+        let (user_sessions, of_users) = purged(&self.user_sessions, limit, |_, session| {
+            session.is_expired(now)
+        });
+        let client_sessions = keep(&unexpired, |(user_session, _), _| {
+            user_sessions.contains_key(user_session)
+        });
+        let removed = of_clients.saturating_add(of_users);
         (
-            changed.then(|| Self {
+            (removed > 0).then(|| Self {
                 user_sessions,
                 client_sessions,
                 ..self.clone()
             }),
-            purged,
+            removed,
         )
     }
 
@@ -260,8 +260,8 @@ impl UserSessionRepository for MemoryTenantTransaction {
         })
     }
 
-    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
-        self.apply(|state| Ok(state.purged_sessions(now)))
+    async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
+        self.apply(|state| Ok(state.purged_sessions(now, limit)))
     }
 }
 

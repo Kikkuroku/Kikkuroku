@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use kc_model::{EntityKind, LoginFailures, RealmContext, RealmId, Timestamp, UserId};
 use kc_storage::{LoginFailureRepository, StorageResult};
 
-use crate::state::{TenantState, count, in_realm, keep, require};
+use crate::state::{TenantState, in_realm, purged, require};
 use crate::transaction::MemoryTenantTransaction;
 
 impl TenantState {
@@ -22,17 +22,13 @@ impl TenantState {
         ))
     }
 
-    /// The state without the records `drop` picks, and how many there were.
+    /// The state without at most `limit` of the records `drop` picks, and how many those were.
     fn without_login_failures_where(
         &self,
+        limit: u64,
         drop: impl Fn(&LoginFailures) -> bool,
     ) -> (Option<Self>, u64) {
-        let kept = keep(&self.login_failures, |_, failures| !drop(failures));
-        let removed = count(
-            self.login_failures
-                .keys()
-                .filter(|user| !kept.contains_key(*user)),
-        );
+        let (kept, removed) = purged(&self.login_failures, limit, |_, failures| drop(failures));
         (
             (removed > 0).then(|| Self {
                 login_failures: kept,
@@ -70,7 +66,7 @@ impl LoginFailureRepository for MemoryTenantTransaction {
     async fn delete_all(&self, realm: RealmContext) -> StorageResult<u64> {
         let realm = self.scope(realm)?;
         self.apply(|state| {
-            Ok(state.without_login_failures_where(|failures| failures.realm_id == realm))
+            Ok(state.without_login_failures_where(u64::MAX, |failures| failures.realm_id == realm))
         })
     }
 
@@ -79,6 +75,7 @@ impl LoginFailureRepository for MemoryTenantTransaction {
         realm: RealmContext,
         failed_before: Timestamp,
         now: Timestamp,
+        limit: u64,
     ) -> StorageResult<u64> {
         let realm = self.scope(realm)?;
         let stale = |failures: &LoginFailures| {
@@ -88,6 +85,6 @@ impl LoginFailureRepository for MemoryTenantTransaction {
                     .is_some_and(|last| last < failed_before)
                 && !failures.is_locked(now)
         };
-        self.apply(|state| Ok(state.without_login_failures_where(stale)))
+        self.apply(|state| Ok(state.without_login_failures_where(limit, stale)))
     }
 }
