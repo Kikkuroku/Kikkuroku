@@ -92,8 +92,13 @@ pub async fn hash_password(
     password_work(move || hashing.hash(&password)).await?
 }
 
-/// Hashes `password` as bulk work ([`bulk_password_work`]).
-pub(super) async fn hash_password_in_bulk(
+/// Hashes `password` as bulk work ([`bulk_password_work`]): for callers hashing many
+/// passwords in one request.
+///
+/// # Errors
+///
+/// When hashing fails or finds no turn in time.
+pub async fn hash_password_in_bulk(
     hashing: PasswordHashing,
     password: String,
 ) -> Result<SecretHash, CryptoError> {

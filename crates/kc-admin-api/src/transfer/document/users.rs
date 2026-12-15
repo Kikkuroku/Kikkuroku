@@ -120,4 +120,9 @@ pub struct PlainPassword {
     pub value: Secret,
     #[serde(default)]
     pub temporary: bool,
+    /// The hash of `value` when it was computed ahead of the import, so that the import stores
+    /// it instead of hashing; no part of a document.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub hashed: Option<SecretHash>,
 }

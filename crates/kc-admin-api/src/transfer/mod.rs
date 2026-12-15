@@ -9,6 +9,7 @@ mod document;
 mod export;
 mod format;
 mod plan;
+mod prepare;
 mod run;
 mod schema;
 mod size;
@@ -38,6 +39,7 @@ pub use self::export::{
 };
 pub use self::format::{DocumentError, DocumentFormat};
 pub use self::plan::{Entries, Entry, ImportPolicy, ImportStrategy, Plan, Pruning, Step, plan};
+pub use self::prepare::{tenant_with_hashed_passwords, with_hashed_passwords};
 pub use self::run::{ImportRun, Imported, Run, export_realm, import_into, import_new};
 pub use self::schema::document_schema;
 pub use self::size::{ENTITIES_PER_IMPORT, PLAIN_PASSWORDS_PER_IMPORT, USERS_PER_EXPORT};

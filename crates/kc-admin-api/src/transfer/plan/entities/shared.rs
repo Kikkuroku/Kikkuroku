@@ -105,7 +105,8 @@ impl Context<'_> {
         }
     }
 
-    /// A password the realm's policy accepts for `user`, hashed when the import is applied.
+    /// A password the realm's policy accepts for `user`: stored as the hash computed ahead of
+    /// the import, or hashed when the import is applied.
     pub(super) fn plain_password(
         &self,
         field: &FieldPath,
@@ -124,6 +125,16 @@ impl Context<'_> {
                     .map(|violation| Refused::new(&at, violation)),
             )
             .collect();
-        validated(PlannedPassword::Plain(plain.value.clone()), errors)
+        let planned = match &plain.hashed {
+            Some(hash) => PlannedPassword::Hashed(Credential::new(
+                ids::password(user.id),
+                self.realm(),
+                user.id,
+                CredentialData::Password(hash.clone()),
+                self.now,
+            )),
+            None => PlannedPassword::Plain(plain.value.clone()),
+        };
+        validated(planned, errors)
     }
 }

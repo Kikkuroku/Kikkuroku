@@ -866,6 +866,64 @@ fn plain_passwords_follow_the_realm_policy_and_are_hashed_later() {
 }
 
 #[test]
+fn passwords_hashed_ahead_are_stored_as_they_are_after_the_policy_checked_them() {
+    use crate::transfer::document::{PasswordDocument, PlainPassword, UserDocument};
+    use kc_model::{CredentialData, Secret};
+
+    let hash = PasswordHashing {
+        memory_kib: 8,
+        iterations: 1,
+        parallelism: 1,
+    }
+    .hash("whatever")
+    .unwrap();
+    let prepared = |value: &str| {
+        let written =
+            document(&json!({"users": [{"username": "jane", "password": {"value": value}}]}));
+        let users = written
+            .users
+            .iter()
+            .cloned()
+            .map(|user| UserDocument {
+                password: Some(PasswordDocument::Plain(PlainPassword {
+                    value: Secret::new(value.to_owned()),
+                    temporary: false,
+                    hashed: Some(hash.clone()),
+                })),
+                ..user
+            })
+            .collect();
+        let policy = ImportPolicy {
+            strategy: ImportStrategy::Fail,
+            pruning: Pruning::Keep,
+        };
+        plan(
+            &RealmDocument { users, ..written },
+            &snapshot(),
+            policy,
+            &Presets::built_in(),
+            &ValidatorRegistry::new(),
+            &HashVerifiers::built_in(),
+            Utc::now(),
+        )
+    };
+    let plan = prepared("correct horse battery").unwrap();
+    assert_eq!(
+        outline(&plan.steps),
+        ["create user jane", "create password"]
+    );
+    assert!(plan.steps.iter().any(|step| matches!(
+        step,
+        Step::CreateCredential(credential)
+            if credential.data == CredentialData::Password(hash.clone())
+    )));
+    assert!(
+        prepared("jane").is_err(),
+        "the policy still reads the password"
+    );
+}
+
+#[test]
 fn documents_carry_the_secrets_of_their_clients() {
     let backend = |authentication: Value| {
         json!({"clients": [{"clientId": "backend", "authentication": authentication,
