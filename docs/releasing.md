@@ -16,14 +16,16 @@ the checked-out commit; what counts as a breaking change, and so which number go
    day of the release, with what changed and, under **Breaking**, what to do about each
    breaking change: the section `## Unreleased` that changes add to along the way, renamed.
    The section becomes the release notes.
-3. Both through a pull request, merged into `main`.
+3. **The examples:** the version in the commands of `deploy/README.md`, `deploy/docker/Dockerfile`
+   and `docs/start/features.md`.
+4. All of it through a pull request, merged into `main`.
 
 ## The run
 
 ```sh
 git switch main && git pull
-scripts/release.sh --dry-run 0.1.0
-scripts/release.sh 0.1.0
+scripts/release.sh --dry-run VERSION
+scripts/release.sh VERSION
 ```
 
 The dry run does everything but publish, into `dist/release/`, so the files and `notes.md`
@@ -59,6 +61,11 @@ Pushing needs logins to the registry, `docker login ghcr.io` and `helm registry 
 with a token that may write packages (`write:packages`), and `gh auth login` (or `GH_TOKEN`)
 with write access to the repository. On GitHub, a package's first push makes it private: make
 `kikkuroku` and `charts/kikkuroku` public in the organization's package settings once.
+
+## After
+
+The documentation site is not part of the run: publish it from the released commit with
+`site/scripts/publish.sh` ([site/README.md](../site/README.md#publishing)).
 
 ## When a step fails
 

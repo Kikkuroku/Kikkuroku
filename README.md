@@ -38,9 +38,11 @@ security review has been done yet. What stays stable and when: [docs/stability.m
 
 ## Try it
 
-From a checkout, with a stable Rust toolchain and the in-memory storage:
+From a checkout, with Rust 1.94 or later and the in-memory storage:
 
 ```sh
+git clone https://github.com/Kikkuroku/Kikkuroku.git && cd Kikkuroku
+
 KC_BOOTSTRAP__ADMIN_USERNAME=admin KC_BOOTSTRAP__ADMIN_PASSWORD=change-me \
 KC_BOOTSTRAP__ADMIN_CLIENT__CLIENT_ID=automation \
 KC_BOOTSTRAP__ADMIN_CLIENT__SECRET=change-me-to-32-or-more-characters \
@@ -66,13 +68,16 @@ open `verification_uri_complete` and poll the token endpoint with
 
 For a real installation, use PostgreSQL (`KC_STORAGE__KIND=postgres`,
 `KC_STORAGE__URL=postgres://...`) and one of the deployments in [deploy/](deploy/README.md): the
-container image, the Helm chart or systemd units. Every setting, with its default:
+container image, the Helm chart or systemd units; binaries are attached to each
+[release](https://github.com/Kikkuroku/Kikkuroku/releases). Every setting, with its default:
 `cargo run -q -p kc-server -- config-schema`, or the configuration guide below.
 
 ## Documentation
 
-The guides live in [docs/](docs/) and render as a site with diagrams of every flow
-(`cd site && npm ci && npm run dev`, see [site/README.md](site/README.md)).
+Read it at **[kikkuroku.github.io/Kikkuroku](https://kikkuroku.github.io/Kikkuroku/)**: the guides
+with diagrams of every flow, and the [API reference](https://kikkuroku.github.io/Kikkuroku/api/) of
+the crates. The guides live in [docs/](docs/); to render them locally:
+`cd site && npm ci && npm run dev` (see [site/README.md](site/README.md)).
 
 | Start with | |
 |---|---|
