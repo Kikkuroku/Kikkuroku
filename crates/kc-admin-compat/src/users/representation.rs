@@ -1,5 +1,5 @@
 use kc_admin_api::representation::{UserOriginRepresentation, UserRepresentation};
-use kc_model::Attributes;
+use kc_model::{Attributes, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::credentials::KcCredential;
@@ -58,7 +58,7 @@ impl From<UserRepresentation> for KcUser {
                     .map(ToString::to_string)
                     .collect(),
             ),
-            created_timestamp: user.created_at.map(|at| at.timestamp_millis()),
+            created_timestamp: user.created_at.map(Timestamp::unix_millis),
             user_profile_metadata: None,
             federation_link: federation_link(user.origin.as_ref()),
             groups: Vec::new(),

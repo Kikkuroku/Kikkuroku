@@ -1,11 +1,11 @@
 use std::fmt;
 use std::net::IpAddr;
 
-use chrono::TimeDelta;
 use kc_core::{client_session_expiry, user_session_expiry};
 use kc_model::{
     AuthenticationSession, BrokerSession, Client, ClientSession, Realm, Secret, SecretHash,
-    SessionKind, SignIn, StringMap, Timestamp, User, UserAgent, UserSession, UserSessionId,
+    SessionKind, SignIn, StringMap, TimeDelta, Timestamp, User, UserAgent, UserSession,
+    UserSessionId,
 };
 use kc_storage::TenantTransaction;
 use url::Url;
@@ -219,9 +219,9 @@ pub async fn complete(completion: Completion<'_>) -> OAuthResult<Completed> {
         user_session,
         scopes,
     } = sign_in(&completion, &request.redirect_uri, request.scope.as_deref()).await?;
-    let code_expires_at = TimeDelta::from_std(realm.tokens.authorization_code_lifespan)
+    let code_expires_at = TimeDelta::try_from(realm.tokens.authorization_code_lifespan)
         .ok()
-        .and_then(|lifespan| now.checked_add_signed(lifespan))
+        .and_then(|lifespan| now.checked_add(lifespan))
         .unwrap_or(now);
     let code = AuthorizationCode {
         client_id: client.id,

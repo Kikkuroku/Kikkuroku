@@ -27,7 +27,6 @@ jsonschema = { version = "0.60", default-features = false }
 
 [dev-dependencies]
 axum.workspace = true
-chrono.workspace = true
 kc-media.workspace = true
 tokio = { workspace = true, features = ["fs"] }
 

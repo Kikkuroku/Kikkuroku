@@ -3,7 +3,6 @@
 
 use std::collections::BTreeSet;
 
-use chrono::Utc;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::vocabulary::{claim, scope};
 use kc_model::{ClientScopeId, ClientSession, Timestamp};
@@ -89,7 +88,7 @@ async fn access_token(f: &Fixture, response: &TokenResponse) -> AccessToken {
 #[tokio::test]
 async fn refresh_tokens_keep_to_the_scopes_and_acr_of_their_own_authorization() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     let narrow = scope_ids(&f, &[scope::ACR, scope::EMAIL]).await;
     let wide = scope_ids(&f, &[scope::ACR, scope::EMAIL, scope::PROFILE]).await;
@@ -137,7 +136,7 @@ async fn refresh_tokens_keep_to_the_scopes_and_acr_of_their_own_authorization() 
 #[tokio::test]
 async fn codes_keep_to_the_scopes_of_their_own_authorization() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     let narrow = scope_ids(&f, &[scope::ACR, scope::EMAIL]).await;
     let wide = scope_ids(&f, &[scope::ACR, scope::EMAIL, scope::PROFILE]).await;

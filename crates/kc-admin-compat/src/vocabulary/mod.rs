@@ -69,7 +69,6 @@ pub(crate) mod event {
     pub(crate) const AUTH_USER: &str = "authUser";
     pub(crate) const DATE_FROM: &str = "dateFrom";
     pub(crate) const DATE_TO: &str = "dateTo";
-    pub(crate) const DATE_FORMAT: &str = "%Y-%m-%d";
 }
 
 pub(crate) mod attribute;

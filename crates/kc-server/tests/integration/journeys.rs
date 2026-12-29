@@ -10,7 +10,6 @@ use axum::body::Body;
 use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, ORIGIN, SET_COOKIE};
 use axum::http::request::Builder;
 use axum::http::{HeaderMap, Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, from_base64url, s256_challenge};
@@ -203,7 +202,7 @@ async fn served(start: Start) -> (Router, Arc<dyn Store>, Realm) {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -476,7 +475,7 @@ async fn a_revocation_ends_single_sign_on_until_the_user_signs_in_again() {
     tx.realms()
         .update(Realm {
             tokens: TokenSettings {
-                revoked_before: Some(Utc::now()),
+                revoked_before: Some(Timestamp::now()),
                 ..current.tokens.clone()
             },
             ..current

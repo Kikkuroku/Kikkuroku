@@ -35,7 +35,7 @@ impl Login {
                 UserId::generate(),
                 realm,
                 "jane".parse().unwrap(),
-                chrono::Utc::now(),
+                kc_model::Timestamp::now(),
             ),
         }
     }

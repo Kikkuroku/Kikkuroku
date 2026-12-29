@@ -4,11 +4,10 @@ use std::sync::Arc;
 use crate::common::{Harness, REALM, TENANT, admin_path};
 use async_trait::async_trait;
 use axum::http::StatusCode;
-use chrono::{TimeDelta, Utc};
 use kc_model::vocabulary::management;
 use kc_model::{
-    BackchannelLogout, Client, ClientId, ClientSession, OidcSettings, SessionKind, UserConsent,
-    UserId, UserSession, UserSessionId,
+    BackchannelLogout, Client, ClientId, ClientSession, OidcSettings, SessionKind, TimeDelta,
+    Timestamp, UserConsent, UserId, UserSession, UserSessionId,
 };
 use kc_oidc::logout::{BackchannelNotifier, BackchannelOutcome};
 use serde_json::{Value, json};
@@ -95,7 +94,7 @@ impl Fixture {
         let tenant = self.harness.find_tenant(TENANT).await;
         let realm = self.harness.realm(TENANT, REALM).await;
         let tx = self.harness.store.begin(tenant.context()).await.unwrap();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let later = now + TimeDelta::hours(1);
         let session = tx
             .user_sessions()
@@ -297,7 +296,7 @@ async fn revoking_a_consent_ends_the_clients_offline_access() {
     tx.user_consents()
         .create(UserConsent {
             scopes: BTreeSet::from([profile.id]),
-            ..UserConsent::new(realm.context(), fixture.user, fixture.web, Utc::now())
+            ..UserConsent::new(realm.context(), fixture.user, fixture.web, Timestamp::now())
         })
         .await
         .unwrap();

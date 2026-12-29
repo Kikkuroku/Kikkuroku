@@ -1,7 +1,8 @@
-use chrono::TimeDelta;
 use kc_authn::Message;
 use kc_crypto::random_token;
-use kc_model::{Client, Mapping, ProtocolMapper, SamlAuthnRequest, StringMap, TokenTarget, User};
+use kc_model::{
+    Client, Mapping, ProtocolMapper, SamlAuthnRequest, StringMap, TimeDelta, TokenTarget, User,
+};
 use kc_oidc::authorize::{AuthorizationResponse, SignedIn};
 use kc_oidc::grant::{GrantContext, UNCHECKED, load_subject, mappers};
 use kc_oidc::organization::OrganizationSelection;
@@ -96,7 +97,7 @@ pub(crate) async fn answer(
         id: &id,
         audience: client.client_id.as_str(),
         subject: name_id,
-        lifespan: TimeDelta::from_std(
+        lifespan: TimeDelta::try_from(
             settings
                 .assertion_lifespan
                 .unwrap_or(browser.realm.tokens.access_token_lifespan),

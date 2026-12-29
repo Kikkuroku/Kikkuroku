@@ -6,9 +6,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
-use crate::rows::{id, json, uuid, value};
+use crate::rows::{id, instant, json, uuid};
 use crate::schema::InstanceReports as Table;
-use crate::sql::{Run, col, delete, insert, json as to_json, select};
+use crate::sql::{Run, at, col, delete, insert, json as to_json, select};
 use crate::tx::PgSystemTransaction;
 
 const KIND: EntityKind = EntityKind::InstanceReport;
@@ -54,7 +54,7 @@ fn report(row: &PgRow) -> OpResult<InstanceReport> {
         instance: id(row, Table::Instance)?,
         version: data.version,
         started_at: data.started_at,
-        reported_at: value(row, Table::ReportedAt)?,
+        reported_at: instant(row, Table::ReportedAt)?,
         checks: data
             .checks
             .into_iter()
@@ -74,7 +74,7 @@ impl InstanceReportRepository for PgSystemTransaction {
             .write(KIND, Access::Write, async move |conn| {
                 insert([
                     (Table::Instance, Expr::val(uuid(report.instance))),
-                    (Table::ReportedAt, Expr::val(report.reported_at)),
+                    (Table::ReportedAt, at(report.reported_at)),
                     (Table::Data, Expr::val(to_json(&ReportData::from(&report))?)),
                 ])?
                 .on_conflict(
@@ -94,7 +94,7 @@ impl InstanceReportRepository for PgSystemTransaction {
         self.session
             .read(KIND, async |conn| {
                 select(&COLUMNS)
-                    .cond_where(Condition::all().add(col(Table::ReportedAt).gte(since)))
+                    .cond_where(Condition::all().add(col(Table::ReportedAt).gte(at(since))))
                     .order_by(Table::Instance, Order::Asc)
                     .to_owned()
                     .fetch_all(conn)
@@ -110,7 +110,7 @@ impl InstanceReportRepository for PgSystemTransaction {
         self.session
             .write(KIND, Access::Delete, async move |conn| {
                 Ok(
-                    delete::<Table>(Condition::all().add(col(Table::ReportedAt).lt(before)))
+                    delete::<Table>(Condition::all().add(col(Table::ReportedAt).lt(at(before))))
                         .run(conn)
                         .await?
                         .rows_affected(),

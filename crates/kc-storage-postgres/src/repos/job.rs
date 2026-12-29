@@ -5,9 +5,9 @@ use sea_query::{Condition, Expr, ExprTrait, OnConflict, Order};
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
-use crate::rows::{affected, id, parsed, uuid, value};
+use crate::rows::{affected, id, instant, parsed, uuid};
 use crate::schema::JobLeases as Table;
-use crate::sql::{Run, col, delete, insert, select};
+use crate::sql::{Run, at, col, delete, insert, select};
 use crate::tx::PgSystemTransaction;
 
 const KIND: EntityKind = EntityKind::JobLease;
@@ -18,7 +18,7 @@ fn lease(row: &PgRow) -> OpResult<JobLease> {
     Ok(JobLease {
         job: parsed(row, Table::Job)?,
         holder: id(row, Table::Holder)?,
-        expires_at: value(row, Table::ExpiresAt)?,
+        expires_at: instant(row, Table::ExpiresAt)?,
     })
 }
 
@@ -35,11 +35,11 @@ impl JobLeaseRepository for PgSystemTransaction {
             .write(KIND, Access::Write, async move |conn| {
                 let yields = Expr::col((Table::Table, Table::Holder))
                     .eq(uuid(lease.holder))
-                    .or(Expr::col((Table::Table, Table::ExpiresAt)).lte(now));
+                    .or(Expr::col((Table::Table, Table::ExpiresAt)).lte(at(now)));
                 let taken = insert([
                     (Table::Job, Expr::val(lease.job.as_str())),
                     (Table::Holder, Expr::val(uuid(lease.holder))),
-                    (Table::ExpiresAt, Expr::val(lease.expires_at)),
+                    (Table::ExpiresAt, at(lease.expires_at)),
                 ])?
                 .on_conflict(
                     OnConflict::column(Table::Job)

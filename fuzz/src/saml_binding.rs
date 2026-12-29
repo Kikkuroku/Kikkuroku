@@ -1,12 +1,12 @@
 use std::sync::LazyLock;
 
-use chrono::{DateTime, TimeDelta};
 use kc_crypto::x509::Certificate;
 use kc_crypto::{SigningKey, base64, generate_key};
 use kc_model::{
     KeyAlgorithm, ProviderSignatures, RealmId, RealmKeyId, RequestSigning, TenantContext, TenantId,
     X509Certificate,
 };
+use kc_model::{TimeDelta, Timestamp};
 use kc_saml::vocabulary::parameter;
 use kc_saml::{AuthnRequest, ExpectedResponse, LogoutRequest, Received};
 use kc_xmlsec::Limits;
@@ -26,7 +26,7 @@ static CERTIFICATE: LazyLock<Certificate> = LazyLock::new(|| {
         RealmKeyId::generate(),
         realm,
         KeyAlgorithm::Es256,
-        DateTime::UNIX_EPOCH,
+        Timestamp::UNIX_EPOCH,
     )
     .and_then(|key| SigningKey::load(&key))
     .ok()
@@ -45,7 +45,7 @@ pub fn saml_binding(data: &[u8]) {
     let redirect = Received::from_redirect(text, &Limits::default());
     let request = Received::from_post([(parameter::SAML_REQUEST, text)], &Limits::default());
     let response = Received::from_post([(parameter::SAML_RESPONSE, text)], &Limits::default());
-    let now = DateTime::UNIX_EPOCH;
+    let now = Timestamp::UNIX_EPOCH;
     let expected = ExpectedResponse {
         issuer: PROVIDER,
         audience: REALM,

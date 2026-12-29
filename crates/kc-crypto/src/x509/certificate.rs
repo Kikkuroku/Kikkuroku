@@ -2,7 +2,6 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use chrono::DateTime;
 use data_encoding::HEXLOWER;
 use kc_model::{KeyAlgorithm, Timestamp};
 use x509_parser::certificate::{self, X509Certificate};
@@ -237,7 +236,7 @@ impl Validity {
 }
 
 fn timestamp(time: ASN1Time) -> X509Result<Timestamp> {
-    DateTime::from_timestamp(time.timestamp(), 0).ok_or_else(X509Error::malformed)
+    Timestamp::from_unix_seconds(time.timestamp()).ok_or_else(X509Error::malformed)
 }
 
 fn alt_names(certificate: &X509Certificate<'_>) -> X509Result<Vec<SubjectAltName>> {

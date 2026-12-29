@@ -4,7 +4,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{HeaderMap, Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_broker::testkit::{FakeClientCheck, FakeIdp, path as fake_path};
 use kc_core::{default_keys, provision_tenant};
@@ -14,7 +13,7 @@ use kc_model::{
     Client, ClientId, GrantType, IdentityProvider, IdentityProviderId, IdentityProviderLink,
     LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig, OidcProviderConfig, OidcSettings,
     Organization, OrganizationId, ProviderClientAuthentication, ProviderPrompt, Realm,
-    RealmContext, RealmId, Secret, Tenant, TenantId, TokenParameters, UserClaims,
+    RealmContext, RealmId, Secret, Tenant, TenantId, Timestamp, TokenParameters, UserClaims,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::components::RealmProviders;
@@ -172,7 +171,7 @@ async fn server_with_realm_components(
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)

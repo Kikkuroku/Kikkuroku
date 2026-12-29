@@ -110,7 +110,7 @@ pub enum JwksSource {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeZone, Utc};
+    use crate::{TimeDelta, Timestamp};
 
     use super::*;
 
@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn rotation_keeps_the_previous_secret_during_grace_period() {
-        let t = |h| Utc.with_ymd_and_hms(2026, 1, 1, h, 0, 0).unwrap();
+        let t = |hour| Timestamp::UNIX_EPOCH + TimeDelta::hours(hour);
         let secret = ClientSecret::new(stored("old")).rotate(stored("new"), t(12));
         assert_eq!(secret.valid_at(t(11)).count(), 2);
         assert_eq!(

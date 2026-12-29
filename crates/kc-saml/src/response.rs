@@ -1,9 +1,6 @@
-use chrono::{SecondsFormat, TimeDelta};
 use kc_crypto::SigningKey;
 use kc_crypto::x509::Certificate;
-use kc_model::{
-    AssertionEncryption, NameIdFormat, SamlBinding, SaturatingTime, SignedParts, Timestamp,
-};
+use kc_model::{AssertionEncryption, NameIdFormat, SamlBinding, SignedParts, TimeDelta, Timestamp};
 use kc_xmlsec::{Element, ElementBuilder, Placement, encrypt_element, sign_enveloped};
 use url::Url;
 
@@ -282,5 +279,5 @@ pub(crate) fn assertion_element(local: &'static str) -> ElementBuilder {
 
 /// `at` as an `xs:dateTime` in UTC.
 pub(crate) fn instant(at: Timestamp) -> String {
-    at.to_rfc3339_opts(SecondsFormat::Secs, true)
+    at.whole_second().to_string()
 }

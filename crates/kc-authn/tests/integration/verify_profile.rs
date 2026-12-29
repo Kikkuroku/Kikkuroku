@@ -1,5 +1,4 @@
 use crate::common::{EMAIL, FIRST_NAME, Fixture, LAST_NAME, checked_remotely, remote};
-use chrono::Utc;
 use kc_authn::level::Standing;
 use kc_authn::vocabulary::event_detail;
 use kc_authn::{ActionEvent, ActionsResult, Form, FormError, Page};
@@ -7,7 +6,7 @@ use kc_model::realm::{AttributeDefinition, AttributeRequirement};
 use kc_model::vocabulary::attribute;
 use kc_model::{
     AuthenticationSession, Client, ClientScope, ClientScopeId, EventKind, OidcRequest, Realm,
-    ScopeBinding, ScopeName, User,
+    ScopeBinding, ScopeName, Timestamp, User,
 };
 use kc_storage::Store;
 
@@ -129,7 +128,7 @@ async fn incomplete_profiles_are_completed_before_the_login_ends() {
             f.session(&[]),
             user.clone(),
             None,
-            Utc::now(),
+            Timestamp::now(),
             &Standing::default(),
         )
         .await;

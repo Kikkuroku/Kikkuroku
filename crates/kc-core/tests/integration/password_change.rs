@@ -2,14 +2,13 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{TimeDelta, TimeZone, Utc};
 use kc_core::{
     BreachedPasswords, ChosenBy, NoBreachSource, PasswordChange, PolicyViolation, change_password,
     default_keys, password_expired, provision_tenant,
 };
 use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::realm::PasswordPolicy;
-use kc_model::{CredentialData, RealmId, Tenant, TenantId, Timestamp, User, UserId};
+use kc_model::{CredentialData, RealmId, Tenant, TenantId, TimeDelta, Timestamp, User, UserId};
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
 
@@ -21,8 +20,8 @@ const CHEAP: PasswordHashing = PasswordHashing {
 };
 
 fn at(day: u32) -> Timestamp {
-    Utc.with_ymd_and_hms(2026, 1, day, 0, 0, 0)
-        .single()
+    format!("2026-01-{day:02}T00:00:00Z")
+        .parse()
         .expect("valid timestamp")
 }
 

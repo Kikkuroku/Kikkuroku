@@ -1,4 +1,3 @@
-use chrono::{TimeDelta, TimeZone, Utc};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{JwkSet, hash_secret};
 use kc_model::duration::days;
@@ -12,8 +11,8 @@ use kc_model::{
     ClientAuthentication, ClientCiba, ClientEncryption, ClientId, ClientSecret,
     ContentEncryptionAlgorithm, GrantType, JweAlgorithms, JwksSource, KeyManagementAlgorithm,
     OidcRequest, OidcSettings, Realm, RealmId, RequestObjectRequirement, RequestedAcr,
-    ResponseSigning, Role, RoleId, SecretHash, StoredSecret, Tenant, TenantId, Timestamp,
-    WebOrigin, WebOrigins,
+    ResponseSigning, Role, RoleId, SecretHash, StoredSecret, Tenant, TenantId, TimeDelta,
+    Timestamp, WebOrigin, WebOrigins,
 };
 use kc_oidc::authorize::RequestForm;
 use kc_oidc::client_policy::{PolicyEvent, Setup, configured, enforce};
@@ -42,7 +41,7 @@ struct Fixture {
 impl Fixture {
     async fn new() -> Self {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -89,7 +88,7 @@ impl Fixture {
             client,
             Setup {
                 context,
-                now: Utc::now(),
+                now: Timestamp::now(),
                 fresh_secret: &hash_secret(FRESH_SECRET),
             },
         )
@@ -747,7 +746,7 @@ async fn secret_rotation_expires_and_renews_secrets() {
             renewal_window: days(10),
         }],
     );
-    let start = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    let start = "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
     let day = |n| start + TimeDelta::days(n);
     let issued = hash_secret(ISSUED_SECRET);
     let fresh = hash_secret(FRESH_SECRET);

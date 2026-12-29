@@ -37,7 +37,7 @@ async fn directory_failures_are_answered_without_the_directorys_words() {
                 UserId::generate(),
                 realm.context(),
                 "jane".parse().unwrap(),
-                chrono::Utc::now(),
+                kc_model::Timestamp::now(),
             )
             .with_origin(UserOrigin::Federated(FederationLink {
                 provider: provider_id.parse().unwrap(),

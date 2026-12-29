@@ -35,8 +35,8 @@ impl InvitationToken {
         Self {
             iss: issuer.url.to_owned(),
             azp: client,
-            iat: issuer.now.timestamp(),
-            exp: invitation.expires_at.timestamp(),
+            iat: issuer.now.unix_seconds(),
+            exp: invitation.expires_at.unix_seconds(),
             org: invitation.organization_id,
             inv: invitation.id,
         }
@@ -49,6 +49,6 @@ impl InvitationToken {
 
     /// Whether the token is this realm's (`issuer`) and has not expired.
     pub fn valid_for(&self, issuer: &Issuer<'_>) -> bool {
-        self.iss == issuer.url && self.exp > issuer.now.timestamp()
+        self.iss == issuer.url && self.exp > issuer.now.unix_seconds()
     }
 }

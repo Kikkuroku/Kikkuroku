@@ -1,7 +1,7 @@
 //! Access tokens of the instance metadata service for a managed identity.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use kc_model::Timestamp;
 use url::Url;
 
 use super::failure::{self, Failure};
@@ -42,7 +42,7 @@ impl ManagedIdentity {
 
 #[async_trait]
 impl TokenSource for ManagedIdentity {
-    async fn fetch(&self, _: DateTime<Utc>) -> Result<Token, Failure> {
+    async fn fetch(&self, _: Timestamp) -> Result<Token, Failure> {
         let request = self
             .client
             .get(self.token.clone())

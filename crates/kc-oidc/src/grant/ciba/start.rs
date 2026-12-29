@@ -1,12 +1,9 @@
 use std::fmt;
 
 use crate::grant::set_up::set_up;
-use chrono::TimeDelta;
 use kc_crypto::random_token;
 use kc_model::realm::CibaDeliveryMode;
-use kc_model::{
-    Client, Email, GrantType, REDACTED, Realm, SaturatingTime, Timestamp, User, Username,
-};
+use kc_model::{Client, Email, GrantType, REDACTED, Realm, TimeDelta, Timestamp, User, Username};
 use kc_storage::TenantTransaction;
 use serde::Serialize;
 
@@ -123,7 +120,7 @@ pub async fn start_authentication(
         .map_or(policy.expires_in, |requested| {
             requested.min(policy.expires_in)
         });
-    let expires_in = TimeDelta::from_std(lifespan).map_err(|_| Reason::Internal)?;
+    let expires_in = TimeDelta::try_from(lifespan).map_err(|_| Reason::Internal)?;
     let expires_at = now.saturating_add(expires_in);
     let auth_req_id = random_token(ciba::AUTH_REQ_ID_BYTES)?;
     let token = random_token(ciba::CALLBACK_TOKEN_BYTES)?;
@@ -146,7 +143,7 @@ pub async fn start_authentication(
     Ok(StartedAuthentication {
         response: BackchannelAuthentication {
             auth_req_id: auth_req_id.expose().to_owned(),
-            expires_in: expires_in.num_seconds(),
+            expires_in: expires_in.whole_seconds(),
             interval: policy.interval.as_secs(),
         },
         channel: ChannelRequest {

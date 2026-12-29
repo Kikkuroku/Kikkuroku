@@ -104,10 +104,5 @@ pub(crate) mod character {
     pub(crate) const IPV6_LITERAL_PREFIX: &str = "IPv6:";
 }
 
-pub(crate) mod format {
-    /// ISO 8601 calendar date.
-    pub(crate) const LOCAL_DATE: &str = "%Y-%m-%d";
-}
-
 /// Display name of the implicit `locale` attribute.
 pub(crate) const LOCALE_DISPLAY_NAME: &str = "Locale";

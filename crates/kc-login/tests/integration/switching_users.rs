@@ -1,11 +1,10 @@
 use crate::application_actions::signed_in;
 use crate::common::{Fixture, Jar, PASSWORD, complete_profile, query_value};
-use chrono::Utc;
 use kc_authn::Form;
 use kc_authn::vocabulary::field;
 use kc_crypto::PasswordHashing;
 use kc_login::SsoCookie;
-use kc_model::{Credential, CredentialData, CredentialId, User, UserId, UserSession};
+use kc_model::{Credential, CredentialData, CredentialId, Timestamp, User, UserId, UserSession};
 use kc_oidc::vocabulary::{param, prompt};
 use kc_storage::Store;
 
@@ -14,7 +13,7 @@ const JOE_EMAIL: &str = "joe@example.com";
 const CLIENT: &str = "other";
 
 async fn joe(f: &Fixture) -> User {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tx = f.store.begin(f.tenant.context()).await.unwrap();
     let user = tx
         .users()
@@ -49,7 +48,7 @@ async fn session_of(f: &Fixture, jar: &Jar) -> Option<UserSession> {
     let tx = f.store.begin(f.tenant.context()).await.unwrap();
     let session = tx
         .user_sessions()
-        .get(f.realm.context(), cookie.session, Utc::now())
+        .get(f.realm.context(), cookie.session, Timestamp::now())
         .await
         .unwrap();
     tx.rollback().await.unwrap();

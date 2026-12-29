@@ -1,9 +1,8 @@
 use crate::common::{Harness, REALM, TENANT, admin_path};
 use axum::http::StatusCode;
-use chrono::Utc;
 use kc_model::{
-    Component, ComponentId, CustomComponent, FederationLink, Group, GroupId, Role, RoleId, User,
-    UserId, UserOrigin,
+    Component, ComponentId, CustomComponent, FederationLink, Group, GroupId, Role, RoleId,
+    Timestamp, User, UserId, UserOrigin,
 };
 use serde_json::{Value, json};
 
@@ -66,7 +65,14 @@ async fn populated(harness: &Harness) -> Realm {
         ))
         .await
         .unwrap();
-    let user = |name: &str| User::new(UserId::generate(), ctx, name.parse().unwrap(), Utc::now());
+    let user = |name: &str| {
+        User::new(
+            UserId::generate(),
+            ctx,
+            name.parse().unwrap(),
+            Timestamp::now(),
+        )
+    };
     let alice = tx.users().create(user(ALICE)).await.unwrap();
     let bob = tx.users().create(user(BOB)).await.unwrap();
     tx.users().create(user(CAROL)).await.unwrap();
@@ -184,12 +190,16 @@ async fn federated(harness: &Harness) -> ComponentId {
         .unwrap();
     tx.users()
         .create(
-            User::new(UserId::generate(), ctx, DAVE.parse().unwrap(), Utc::now()).with_origin(
-                UserOrigin::Federated(FederationLink {
-                    provider: provider.id,
-                    external_id: DAVE.to_owned(),
-                }),
-            ),
+            User::new(
+                UserId::generate(),
+                ctx,
+                DAVE.parse().unwrap(),
+                Timestamp::now(),
+            )
+            .with_origin(UserOrigin::Federated(FederationLink {
+                provider: provider.id,
+                external_id: DAVE.to_owned(),
+            })),
         )
         .await
         .unwrap();

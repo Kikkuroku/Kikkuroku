@@ -2,11 +2,12 @@ use std::sync::Arc;
 
 use crate::common::{Harness, REALM, TENANT, TEST_HASHING, admin_path};
 use axum::http::StatusCode;
-use chrono::Utc;
 use kc_crypto::{HashVerifier, HashVerifiers, PasswordHash};
 use kc_model::vocabulary::management;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
-use kc_model::{AdminOperation, AdminResource, CredentialData, CredentialKind, User, UserId};
+use kc_model::{
+    AdminOperation, AdminResource, CredentialData, CredentialKind, Timestamp, User, UserId,
+};
 use kc_storage::{AdminEventQuery, Page};
 use serde_json::{Value, json};
 
@@ -554,7 +555,7 @@ async fn users_are_found_by_attributes_and_by_role() {
                 UserId::generate(),
                 realm.context(),
                 "jane".parse().unwrap(),
-                Utc::now(),
+                Timestamp::now(),
             )
             .with_attribute("phoneNumber", ["123".to_owned()]),
         )

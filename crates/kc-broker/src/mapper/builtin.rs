@@ -144,7 +144,7 @@ mod tests {
             .create(kc_model::Tenant::new(
                 TenantId::generate(),
                 "acme".parse().unwrap(),
-                chrono::Utc::now(),
+                kc_model::Timestamp::now(),
             ))
             .await
             .unwrap();

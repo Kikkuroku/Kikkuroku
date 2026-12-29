@@ -13,13 +13,13 @@ use uuid::Uuid;
 
 use crate::error::OpResult;
 use crate::rows::{
-    affected, converted, ensure, id, next_version, optional_id, secret_json, signed, touched,
-    unsigned, uuid, value,
+    affected, converted, ensure, id, instant, next_version, optional_id, secret_json, signed,
+    touched, unsigned, uuid, value,
 };
 use crate::schema::AuthenticationSessions as Table;
 use crate::sealing::{JsonColumn, RowKey, SecretColumn};
 use crate::sql::{
-    Fields, Run, by_id, col, delete, delete_batch, insert, scope_fields,
+    Fields, Run, at, by_id, col, delete, delete_batch, insert, scope_fields,
     secret_json as secret_to_json, select, tenant_wide, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
@@ -75,8 +75,8 @@ fn session(row: &PgRow) -> OpResult<AuthenticationSession> {
         notes: state.notes,
         secret_notes: state.secret_notes,
         user_session_notes: state.user_session_notes,
-        created_at: value(row, Table::CreatedAt)?,
-        expires_at: value(row, Table::ExpiresAt)?,
+        created_at: instant(row, Table::CreatedAt)?,
+        expires_at: instant(row, Table::ExpiresAt)?,
         version: unsigned(row, Table::Version)?,
     })
 }
@@ -103,14 +103,14 @@ fn fields(session: &AuthenticationSession) -> OpResult<Fields<Table>> {
                 },
             )?),
         ),
-        (Table::CreatedAt, Expr::val(session.created_at)),
-        (Table::ExpiresAt, Expr::val(session.expires_at)),
+        (Table::CreatedAt, at(session.created_at)),
+        (Table::ExpiresAt, at(session.expires_at)),
     ])
 }
 
 fn live(scope: Scope, id: Uuid, now: Timestamp) -> SelectStatement {
     select(&COLUMNS)
-        .cond_where(by_id::<Table>(scope, id).add(col(Table::ExpiresAt).gt(now)))
+        .cond_where(by_id::<Table>(scope, id).add(col(Table::ExpiresAt).gt(at(now))))
         .to_owned()
 }
 
@@ -213,7 +213,7 @@ impl AuthenticationSessionRepository for PgTenantTransaction {
     async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
         self.remove(KIND, async |conn| {
             Ok(delete_batch::<Table>(
-                tenant_wide::<Table>(self.tenant_uuid()).add(col(Table::ExpiresAt).lte(now)),
+                tenant_wide::<Table>(self.tenant_uuid()).add(col(Table::ExpiresAt).lte(at(now))),
                 limit,
             )
             .run(conn)

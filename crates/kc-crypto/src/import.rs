@@ -127,8 +127,7 @@ fn hash_len(algorithm: KeyAlgorithm) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-    use kc_model::{RealmId, TenantContext, TenantId};
+    use kc_model::{RealmId, TenantContext, TenantId, Timestamp};
 
     use super::*;
     use crate::encoding::from_base64url;
@@ -141,7 +140,8 @@ mod tests {
 
     /// A key generated here, with its PKCS #8 private key and certificate.
     fn generated(algorithm: impl Into<RealmKeyAlgorithm>) -> (RealmKey, Vec<u8>, Certificate) {
-        let key = generate_key(RealmKeyId::generate(), realm(), algorithm, Utc::now()).unwrap();
+        let key =
+            generate_key(RealmKeyId::generate(), realm(), algorithm, Timestamp::now()).unwrap();
         let KeyMaterial::Pkcs8(der) = &key.material else {
             panic!("an asymmetric key");
         };
@@ -160,7 +160,7 @@ mod tests {
             realm(),
             algorithm.into(),
             material,
-            Utc::now(),
+            Timestamp::now(),
         )
     }
 

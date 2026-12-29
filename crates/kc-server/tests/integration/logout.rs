@@ -12,14 +12,13 @@ use axum::http::header::{
 };
 use axum::http::{HeaderMap, Request, StatusCode};
 use axum::routing::post;
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, UnverifiedJws, s256_challenge};
 use kc_media::MediaType;
 use kc_model::{
     BackchannelLogout, Client, ClientId, Credential, CredentialData, CredentialId, GrantType,
-    OidcSettings, RealmId, Tenant, TenantId, User, UserId,
+    OidcSettings, RealmId, Tenant, TenantId, Timestamp, User, UserId,
 };
 use kc_oidc::vocabulary::{logout_event, param, pkce, response_type, token_type};
 use kc_server::config::{BackchannelLogoutConfig, CacheConfig, StorageConfig};
@@ -60,7 +59,7 @@ async fn server(logout: OidcSettings, config: ServerConfig) -> Router {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)

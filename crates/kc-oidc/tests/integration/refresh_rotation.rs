@@ -1,9 +1,8 @@
 //! Refresh tokens of public clients under the realm's default policy, which lets them be used
 //! again (RFC 9700 section 4.14.2).
 
-use chrono::{TimeDelta, Utc};
-use kc_model::GrantType;
 use kc_model::vocabulary::scope;
+use kc_model::{GrantType, TimeDelta, Timestamp};
 use kc_oidc::Reason;
 use kc_oidc::vocabulary::param;
 
@@ -15,7 +14,7 @@ use super::introspection::confidential_login;
 #[tokio::test]
 async fn a_public_client_s_unbound_refresh_tokens_rotate_and_reuse_ends_their_family() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     assert!(login.client.is_public());
     let code = issue_code(&f, &login, now).await;
@@ -48,7 +47,7 @@ async fn a_public_client_s_unbound_refresh_tokens_rotate_and_reuse_ends_their_fa
 #[tokio::test]
 async fn each_code_starts_a_family_of_its_own() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     let exchanged = |code: String| {
         let client = login.client.clone();
@@ -88,7 +87,7 @@ async fn each_code_starts_a_family_of_its_own() {
 #[tokio::test]
 async fn refresh_tokens_a_key_binds_keep_the_realm_s_policy() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let key = dpop_key(DPOP_KEY);
     let login = login(&f, now, &[]).await;
     let code = issue_code(&f, &login, now).await;
@@ -117,7 +116,7 @@ async fn refresh_tokens_a_key_binds_keep_the_realm_s_policy() {
 #[tokio::test]
 async fn a_replayed_code_ends_its_reusable_refresh_tokens_too() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (login, other) = confidential_login(&f, now).await;
     assert!(!login.client.is_public());
     let code = issue_code(&f, &login, now).await;
@@ -156,7 +155,7 @@ async fn a_replayed_code_ends_its_reusable_refresh_tokens_too() {
 #[tokio::test]
 async fn offline_tokens_of_one_login_keep_their_families_apart() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[scope::OFFLINE_ACCESS]).await;
     let exchanged = async || {
         let code = store_code(&f, super::grants::code_for(&login), now).await;

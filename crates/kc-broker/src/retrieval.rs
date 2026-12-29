@@ -1,5 +1,4 @@
-use chrono::TimeDelta;
-use kc_model::{FederatedIdentity, IdentityProvider, Secret, UserId};
+use kc_model::{FederatedIdentity, IdentityProvider, Secret, TimeDelta, UserId};
 
 use crate::broker::{Broker, BrokerContext};
 use crate::connector::TokenRefresh;

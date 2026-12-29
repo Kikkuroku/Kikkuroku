@@ -124,8 +124,13 @@ impl SoftwareAuthenticator {
             .expect("generated keys serialize")
             .as_ref()
             .to_vec();
-        let certificate = self_signed(&pkcs8, KeyAlgorithm::Es256, ATTESTER, chrono::Utc::now())
-            .expect("certificates of generated keys are issued");
+        let certificate = self_signed(
+            &pkcs8,
+            KeyAlgorithm::Es256,
+            ATTESTER,
+            kc_model::Timestamp::now(),
+        )
+        .expect("certificates of generated keys are issued");
         Self {
             attestation: AttestationFormat::Packed,
             attester: Some((pkcs8, certificate)),

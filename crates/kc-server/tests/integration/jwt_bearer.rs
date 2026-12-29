@@ -2,7 +2,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, WWW_AUTHENTICATE};
 use axum::http::{Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_broker::testkit::{FakeClientCheck, FakeIdp};
 use kc_core::{built_in_client_role, default_keys, provision_tenant};
@@ -14,7 +13,8 @@ use kc_model::{
     ClientId, ClientSecret, ContentEncryptionAlgorithm, EncryptionAlgorithm, FederatedIdentity,
     GrantType, IdentityProvider, IdentityProviderId, JweAlgorithms, JwksSource,
     KeyManagementAlgorithm, OidcProviderConfig, OidcSettings, ProviderClientAuthentication,
-    RealmId, RealmKeyId, ScopeContainer, Secret, StoredSecret, Tenant, TenantId, User, UserId,
+    RealmId, RealmKeyId, ScopeContainer, Secret, StoredSecret, Tenant, TenantId, Timestamp, User,
+    UserId,
 };
 use kc_oidc::vocabulary::{grant_assertion, param, scheme, separator};
 use kc_server::config::{BrokeringConfig, CacheConfig, StorageConfig};
@@ -64,7 +64,7 @@ async fn server(idp: &FakeIdp, encryption: ClientEncryption) -> (Router, UserId)
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -293,14 +293,18 @@ async fn assertions_for_another_audience_are_refused() {
 
 /// The client's private key, and its public half as an inline JWK Set.
 fn client_key() -> (DecryptionKey, JwksSource) {
-    let realm = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), Utc::now())
-        .context()
-        .realm(RealmId::generate());
+    let realm = Tenant::new(
+        TenantId::generate(),
+        TENANT.parse().unwrap(),
+        Timestamp::now(),
+    )
+    .context()
+    .realm(RealmId::generate());
     let key = generate_key(
         RealmKeyId::generate(),
         realm,
         EncryptionAlgorithm::RsaOaep,
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap();
     let private = DecryptionKey::load(&key).unwrap();

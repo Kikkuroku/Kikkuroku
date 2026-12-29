@@ -106,10 +106,9 @@ impl MemberDomains {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use kc_model::{
         Alias, Email, OrganizationDomain, OrganizationId, RealmContext, RealmId, TenantContext,
-        TenantId, UserEmail, UserId, Username,
+        TenantId, Timestamp, UserEmail, UserId, Username,
     };
 
     use super::*;
@@ -150,7 +149,7 @@ mod tests {
             UserId::generate(),
             realm,
             Username::parse(JANE).unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         );
         User {
             email: address.map(|address| UserEmail {

@@ -2,7 +2,6 @@ use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
 use crate::common::{Fixture, PASSWORD};
-use chrono::Utc;
 use kc_authn::level::Standing;
 use kc_authn::vocabulary::field;
 use kc_authn::{
@@ -14,7 +13,8 @@ use kc_crypto::{HashVerifiers, from_base32};
 use kc_model::realm::{OtpAlgorithm, OtpDigits, PasswordPolicy};
 use kc_model::vocabulary::required_action;
 use kc_model::{
-    Alias, AuthenticationSession, CredentialData, CredentialKind, Realm, RequiredAction, User,
+    Alias, AuthenticationSession, CredentialData, CredentialKind, Realm, RequiredAction, Timestamp,
+    User,
 };
 use kc_storage::Store;
 
@@ -160,7 +160,10 @@ async fn configure_totp_stores_the_offered_secret_once_a_code_verifies() {
 
     let code = hotp(
         &from_base32(secret.expose()).unwrap(),
-        totp_step(chrono::Utc::now(), std::time::Duration::from_secs(30)),
+        totp_step(
+            kc_model::Timestamp::now(),
+            std::time::Duration::from_secs(30),
+        ),
         OtpDigits::Six,
         OtpAlgorithm::Sha1,
     )
@@ -318,7 +321,7 @@ async fn a_new_password_signs_the_user_out_elsewhere_when_asked() {
                 session,
                 user.clone(),
                 Some(answer(password, logout)),
-                Utc::now(),
+                Timestamp::now(),
                 &Standing::default(),
             )
             .await;
@@ -348,7 +351,7 @@ async fn a_new_otp_signs_the_user_out_elsewhere_when_asked() {
     };
     let code = hotp(
         &from_base32(secret.expose()).unwrap(),
-        totp_step(Utc::now(), std::time::Duration::from_secs(30)),
+        totp_step(Timestamp::now(), std::time::Duration::from_secs(30)),
         OtpDigits::Six,
         OtpAlgorithm::Sha1,
     )
@@ -363,7 +366,7 @@ async fn a_new_otp_signs_the_user_out_elsewhere_when_asked() {
             session,
             user,
             Some(answer),
-            Utc::now(),
+            Timestamp::now(),
             &Standing::default(),
         )
         .await;

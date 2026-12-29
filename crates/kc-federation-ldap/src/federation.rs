@@ -478,7 +478,7 @@ fn changed_after(federation: &LdapFederation, since: Timestamp) -> Filter {
     };
     Filter::AtLeast {
         attribute: attribute.to_owned(),
-        value: since.format(format).to_string(),
+        value: since.written_as(format),
     }
 }
 

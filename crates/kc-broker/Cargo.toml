@@ -14,7 +14,6 @@ testkit = ["dep:axum", "dep:http-body-util", "dep:tower"]
 kc-media.workspace = true
 async-trait.workspace = true
 axum = { workspace = true, optional = true }
-chrono.workspace = true
 data-encoding.workspace = true
 futures.workspace = true
 http-body-util = { workspace = true, optional = true }

@@ -1,15 +1,14 @@
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::LazyLock;
 
-use chrono::NaiveDate;
 use kc_model::vocabulary::url_scheme;
-use kc_model::{Length, Range, Rule};
+use kc_model::{Length, Range, Rule, calendar_date};
 use regex::Regex;
 use url::Url;
 
 use super::text::{matches, reject_if};
 use crate::user_profile::error::FieldErrorKind;
-use crate::user_profile::vocabulary::{character, format, limit, pattern};
+use crate::user_profile::vocabulary::{character, limit, pattern};
 
 const URI_SCHEMES: [&str; 2] = [url_scheme::HTTP, url_scheme::HTTPS];
 
@@ -90,11 +89,7 @@ impl Rule<str> for LocalDateRule {
     type Broken = FieldErrorKind;
 
     fn check(&self, value: &str) -> Result<(), FieldErrorKind> {
-        reject_if(
-            !NaiveDate::parse_from_str(value, format::LOCAL_DATE)
-                .is_ok_and(|date| date.format(format::LOCAL_DATE).to_string() == value),
-            FieldErrorKind::Date,
-        )
+        reject_if(calendar_date(value).is_none(), FieldErrorKind::Date)
     }
 }
 

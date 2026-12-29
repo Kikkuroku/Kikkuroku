@@ -77,7 +77,7 @@ impl KcTokens {
             },
             revoked_before: positive(self.not_before)
                 .and_then(|seconds| i64::try_from(seconds).ok())
-                .and_then(|seconds| Timestamp::from_timestamp(seconds, 0)),
+                .and_then(Timestamp::from_unix_seconds),
         }))
     }
 
@@ -139,7 +139,7 @@ mod tests {
             (3600, 120)
         );
         assert_eq!(
-            read.revoked_before.map(|at| at.timestamp()),
+            read.revoked_before.map(Timestamp::unix_seconds),
             Some(1_700_000_000)
         );
     }

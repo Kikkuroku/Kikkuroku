@@ -4,8 +4,7 @@
 
 use std::ops::Range;
 
-use chrono::TimeDelta;
-use kc_model::{ProviderSignatures, SignedParts};
+use kc_model::{ProviderSignatures, SignedParts, TimeDelta};
 use kc_saml::Status;
 
 use crate::sign_on::{answered, expected, idp, issued_at};

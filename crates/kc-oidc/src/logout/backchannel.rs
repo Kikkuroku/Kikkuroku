@@ -105,7 +105,7 @@ impl BackchannelTarget {
 
     /// The target's logout token, signed like the client's ID tokens.
     pub fn delivery(&self, issuer: &Issuer<'_>, realm: &Realm) -> OAuthResult<BackchannelDelivery> {
-        let now = issuer.now.timestamp();
+        let now = issuer.now.unix_seconds();
         let claims = LogoutToken {
             iss: issuer.url.to_owned(),
             aud: BTreeSet::from([self.client.client_id.to_string()]),

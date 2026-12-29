@@ -18,15 +18,15 @@ use uuid::Uuid;
 use super::realm::email_usage;
 use crate::error::{Failure, OpResult};
 use crate::rows::{
-    affected, ensure, grouped_ids, id, ids, json, optional_id, optional_parsed, parsed, touched,
-    uuid, value,
+    affected, ensure, grouped_ids, id, ids, instant, json, optional_id, optional_instant,
+    optional_parsed, parsed, touched, uuid, value,
 };
 use crate::schema::{
     Components, Credentials, FederatedIdentities, IdentityProviders, OrganizationMembers,
     RealmTable, UserGroupMemberships, UserRoleMappings, Users,
 };
 use crate::sql::{
-    Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, delete,
+    Fields, Paged, Run, at, by_id, byte_order, col, contains_ignoring_case, count, delete,
     equals_ignoring_case, has_rows, insert, json as to_json, matching, scope_fields, scoped,
     select, update,
 };
@@ -89,8 +89,8 @@ fn user(row: &PgRow) -> OpResult<User> {
         origin: federated.or(service_account).unwrap_or(UserOrigin::Local),
         attributes: json(row, Users::Attributes)?,
         required_actions: json(row, Users::RequiredActions)?,
-        revoked_before: value(row, Users::RevokedBefore)?,
-        created_at: value(row, Users::CreatedAt)?,
+        revoked_before: optional_instant(row, Users::RevokedBefore)?,
+        created_at: instant(row, Users::CreatedAt)?,
     })
 }
 
@@ -306,8 +306,8 @@ async fn fields(conn: &mut PgConnection, scope: Scope, user: &User) -> OpResult<
             Users::RequiredActions,
             Expr::val(to_json(&user.required_actions)?),
         ),
-        (Users::RevokedBefore, Expr::val(user.revoked_before)),
-        (Users::CreatedAt, Expr::val(user.created_at)),
+        (Users::RevokedBefore, at(user.revoked_before)),
+        (Users::CreatedAt, at(user.created_at)),
     ])
 }
 

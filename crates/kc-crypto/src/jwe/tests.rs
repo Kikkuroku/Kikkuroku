@@ -1,7 +1,6 @@
-use chrono::Utc;
 use kc_model::{
     ContentEncryptionAlgorithm, EncryptionAlgorithm, KeyManagementAlgorithm, RealmId, RealmKeyId,
-    TenantContext, TenantId,
+    TenantContext, TenantId, Timestamp,
 };
 
 use super::rfc7516::{COMPACT, PLAINTEXT, pkcs8};
@@ -15,7 +14,7 @@ fn realm_key() -> (DecryptionKey, EncryptionKey) {
         RealmKeyId::generate(),
         realm,
         EncryptionAlgorithm::RsaOaep,
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap();
     let decryption = DecryptionKey::load(&key).unwrap();

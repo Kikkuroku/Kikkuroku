@@ -1,6 +1,5 @@
-use chrono::TimeDelta;
 use kc_crypto::{hash_secret, random_token};
-use kc_model::{Client, Realm, SaturatingTime, SingleUseEntry};
+use kc_model::{Client, Realm, SingleUseEntry, TimeDelta};
 use kc_storage::TenantTransaction;
 use serde::Serialize;
 
@@ -66,7 +65,7 @@ pub async fn push(
         form: *form,
     };
     enforce(tx, realm, event).await?;
-    let lifespan = TimeDelta::from_std(realm.oauth.par.request_uri_lifespan)
+    let lifespan = TimeDelta::try_from(realm.oauth.par.request_uri_lifespan)
         .map_err(|_| OAuthError::from(Reason::Internal))?;
     let request_uri = [
         PUSHED_REQUEST_URI_PREFIX,
@@ -84,7 +83,7 @@ pub async fn push(
     if tx.single_use().put_if_absent(entry, now).await? {
         Ok(PushedRequest {
             request_uri,
-            expires_in: lifespan.num_seconds(),
+            expires_in: lifespan.whole_seconds(),
         })
     } else {
         Err(Reason::Internal.into())

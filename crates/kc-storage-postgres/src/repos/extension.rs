@@ -9,12 +9,12 @@ use sqlx::PgConnection;
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
-use crate::rows::{affected, id, parsed, secret_json, touched, uuid, value};
+use crate::rows::{affected, id, instant, parsed, secret_json, touched, uuid, value};
 use crate::schema::{Derived, ExtensionModules, Extensions, Function};
 use crate::sealing::{JsonColumn, RowKey, SecretColumn};
 use crate::sql::{
-    Fields, Run, by_id, byte_order, col, count, delete, insert, insert_new, scope_fields, scoped,
-    secret_json as secret_to_json, select, update,
+    Fields, Run, at, by_id, byte_order, col, count, delete, insert, insert_new, scope_fields,
+    scoped, secret_json as secret_to_json, select, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 
@@ -56,8 +56,8 @@ fn extension(row: &PgRow) -> OpResult<RealmExtension> {
         module: parsed(row, Extensions::Module)?,
         enabled: value(row, Extensions::Enabled)?,
         settings: secret_json(row, Extensions::Settings)?,
-        created_at: value(row, Extensions::CreatedAt)?,
-        updated_at: value(row, Extensions::UpdatedAt)?,
+        created_at: instant(row, Extensions::CreatedAt)?,
+        updated_at: instant(row, Extensions::UpdatedAt)?,
     })
 }
 
@@ -67,7 +67,7 @@ fn module(row: &PgRow) -> OpResult<ExtensionModule> {
         realm_id: id(row, ExtensionModules::RealmId)?,
         hash: parsed(row, ExtensionModules::Hash)?,
         bytes: value(row, ExtensionModules::Bytes)?,
-        created_at: value(row, ExtensionModules::CreatedAt)?,
+        created_at: instant(row, ExtensionModules::CreatedAt)?,
     })
 }
 
@@ -84,8 +84,8 @@ fn fields(extension: &RealmExtension) -> OpResult<Fields<Extensions>> {
                 &extension.settings,
             )?),
         ),
-        (Extensions::CreatedAt, Expr::val(extension.created_at)),
-        (Extensions::UpdatedAt, Expr::val(extension.updated_at)),
+        (Extensions::CreatedAt, at(extension.created_at)),
+        (Extensions::UpdatedAt, at(extension.updated_at)),
     ])
 }
 
@@ -214,7 +214,7 @@ impl ExtensionRepository for PgTenantTransaction {
                     vec![
                         (ExtensionModules::Hash, Expr::val(module.hash.as_str())),
                         (ExtensionModules::Bytes, Expr::val(module.bytes)),
-                        (ExtensionModules::CreatedAt, Expr::val(module.created_at)),
+                        (ExtensionModules::CreatedAt, at(module.created_at)),
                     ],
                 ]
                 .concat(),
@@ -258,7 +258,7 @@ impl ExtensionRepository for PgTenantTransaction {
         let scope = self.scope(realm, MODULE)?;
         self.write(MODULE, async move |conn| {
             let result = delete::<ExtensionModules>(
-                unused(scope).add(col(ExtensionModules::CreatedAt).lt(stored_before)),
+                unused(scope).add(col(ExtensionModules::CreatedAt).lt(at(stored_before))),
             )
             .run(conn)
             .await?;

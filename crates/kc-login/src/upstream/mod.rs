@@ -3,14 +3,13 @@
 mod backchannel;
 mod saml_provider;
 
-use chrono::{DateTime, TimeDelta};
 use kc_authn::Message;
 use kc_broker::BrokerContext;
 use kc_core::Dispatch;
 use kc_crypto::{random_token, verify_secret};
 use kc_model::{
     Alias, EventId, EventKind, IdentityProvider, KeyAlgorithm, LoginEvent, RealmContext, Secret,
-    SecretHash, SingleUseEntry, UserSession,
+    SecretHash, SingleUseEntry, TimeDelta, Timestamp, UserSession,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::endpoint::EndpointContext;
@@ -96,14 +95,14 @@ fn state(
         .ok_or(Reason::NoSigningKey)
         .map_err(OAuthError::from)?;
     let jti = random_token(BROKER_LOGOUT_ID_BYTES)?.expose().to_owned();
-    let expires_at = TimeDelta::from_std(browser.realm.tokens.login_timeout)
+    let expires_at = TimeDelta::try_from(browser.realm.tokens.login_timeout)
         .ok()
-        .and_then(|lifespan| issuer.now.checked_add_signed(lifespan))
+        .and_then(|lifespan| issuer.now.checked_add(lifespan))
         .unwrap_or(issuer.now);
     Ok(sign(
         &BrokerLogoutState {
             iss: issuer.url.to_owned(),
-            exp: expires_at.timestamp(),
+            exp: expires_at.unix_seconds(),
             jti,
             bnd: binding,
             idp: provider.clone(),
@@ -115,7 +114,7 @@ fn state(
 
 /// Marks `state` used in the store every instance shares; `false` when it was used before.
 async fn use_up(browser: Browser<'_>, state: &BrokerLogoutState) -> LoginResult<bool> {
-    let Some(expires_at) = DateTime::from_timestamp(state.exp, 0) else {
+    let Some(expires_at) = Timestamp::from_unix_seconds(state.exp) else {
         return Ok(false);
     };
     let key = single_use::key(BROKER_LOGOUT_SINGLE_USE, &[&state.jti]);
@@ -194,7 +193,7 @@ impl LoginService {
             .filter(|state| {
                 state.iss == browser.issuer.url
                     && state.idp == *alias
-                    && DateTime::from_timestamp(state.exp, 0)
+                    && Timestamp::from_unix_seconds(state.exp)
                         .is_some_and(|exp| exp > browser.issuer.now)
             })
             .filter(|state| {

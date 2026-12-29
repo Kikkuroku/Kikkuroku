@@ -1,11 +1,10 @@
 use std::collections::BTreeSet;
 
-use chrono::Utc;
 use kc_core::{
     Breadth, ExpansionError, GroupMembers, Holders, RoleHolding, default_keys, member_groups,
     provision_tenant, role_holders,
 };
-use kc_model::{Group, GroupId, Realm, RealmId, Role, RoleId, Tenant, TenantId};
+use kc_model::{Group, GroupId, Realm, RealmId, Role, RoleId, Tenant, TenantId, Timestamp};
 use kc_storage::{Holding, Store, TenantTransaction};
 use kc_storage_memory::MemoryStore;
 
@@ -30,9 +29,13 @@ struct Setup {
 
 async fn setup() -> Setup {
     let store = MemoryStore::new();
-    let tenant = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), Utc::now());
+    let tenant = Tenant::new(
+        TenantId::generate(),
+        TENANT.parse().unwrap(),
+        Timestamp::now(),
+    );
     let realm_id = RealmId::generate();
-    let keys = default_keys(tenant.context().realm(realm_id), Utc::now())
+    let keys = default_keys(tenant.context().realm(realm_id), Timestamp::now())
         .await
         .unwrap();
     let (tenant, realm) = provision_tenant(&store, tenant, realm_id, REALM.parse().unwrap(), keys)

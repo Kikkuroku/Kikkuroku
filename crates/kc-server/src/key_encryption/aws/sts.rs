@@ -1,7 +1,6 @@
 //! Temporary keys from STS for a web identity (`AssumeRoleWithWebIdentity`).
 
-use chrono::{DateTime, Utc};
-use kc_model::Secret;
+use kc_model::{Secret, Timestamp};
 use kc_xmlsec::{Document, Limits, parse};
 
 use super::credentials::Keys;
@@ -18,7 +17,7 @@ use crate::key_encryption::answer::Answer;
 /// Temporary keys, and when they expire.
 pub(super) struct Assumed {
     pub(super) keys: Keys,
-    pub(super) expiration: DateTime<Utc>,
+    pub(super) expiration: Timestamp,
 }
 
 /// The keys of `role` STS gives `token`'s holder for the session `session`.
@@ -27,7 +26,7 @@ pub(super) async fn assume_role(
     role: &AwsName,
     session: &AwsName,
     token: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Assumed, Failure> {
     let form = url::form_urlencoded::Serializer::new(String::new())
         .extend_pairs([
@@ -61,7 +60,8 @@ fn assumed(answer: &Answer) -> Result<Assumed, Failure> {
     let required = |name: &str| {
         text(&document, name).ok_or_else(|| Failure::Rejected(format!("{MISSING} {name}")))
     };
-    let expiration = DateTime::parse_from_rfc3339(&required(EXPIRATION)?)
+    let expiration = required(EXPIRATION)?
+        .parse()
         .map_err(|error| Failure::Rejected(format!("{UNREADABLE}: {error}")))?;
     Ok(Assumed {
         keys: Keys {
@@ -69,7 +69,7 @@ fn assumed(answer: &Answer) -> Result<Assumed, Failure> {
             secret_access_key: Secret::new(required(SECRET_ACCESS_KEY)?),
             session_token: Some(Secret::new(required(SESSION_TOKEN)?)),
         },
-        expiration: expiration.with_timezone(&Utc),
+        expiration,
     })
 }
 
@@ -117,7 +117,7 @@ mod tests {
             assumed.keys.session_token.as_ref().map(Secret::expose),
             Some("FwoGZXIvYXdz")
         );
-        assert_eq!(assumed.expiration.to_rfc3339(), "2026-11-06T13:00:00+00:00");
+        assert_eq!(assumed.expiration.to_string(), "2026-11-06T13:00:00Z");
     }
 
     #[test]

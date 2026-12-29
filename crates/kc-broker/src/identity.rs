@@ -1,4 +1,3 @@
-use chrono::DateTime;
 use kc_model::vocabulary::claim;
 use kc_model::{
     Alias, BrokerSession, ClaimPath, ClaimType, Email, IdentityProvider, StringMap, Timestamp,
@@ -97,7 +96,7 @@ impl BrokeredIdentity {
         self.claims
             .get(claim::AUTH_TIME)
             .and_then(Value::as_i64)
-            .and_then(|seconds| DateTime::from_timestamp(seconds, 0))
+            .and_then(Timestamp::from_unix_seconds)
     }
 
     pub fn broker_session(&self) -> BrokerSession {

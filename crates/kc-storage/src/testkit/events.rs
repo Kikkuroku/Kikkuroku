@@ -1,9 +1,8 @@
 use std::collections::BTreeSet;
 
-use chrono::Duration;
 use kc_model::{
     AdminActor, AdminEvent, AdminOperation, AdminResource, EventId, EventKind, LoginEvent, Realm,
-    RealmId,
+    RealmId, TimeDelta,
 };
 
 use super::{Fixture, assert_kind, at, pages, parse};
@@ -21,7 +20,7 @@ pub async fn login_events(store: &dyn Store) {
             EventId::generate(),
             f.realm,
             kind,
-            at() + Duration::minutes(minutes),
+            at() + TimeDelta::minutes(minutes),
         )
     };
 
@@ -90,7 +89,7 @@ pub async fn login_events(store: &dyn Store) {
     );
     let web = LoginEventQuery {
         client: Some(parse("web")),
-        to: Some(at() + Duration::minutes(5)),
+        to: Some(at() + TimeDelta::minutes(5)),
         ..LoginEventQuery::default()
     };
     assert_eq!(
@@ -106,7 +105,7 @@ pub async fn login_events(store: &dyn Store) {
     assert_eq!(kept.len(), 3);
     assert_eq!(
         events
-            .purge_login(f.realm, at() + Duration::minutes(6), 1)
+            .purge_login(f.realm, at() + TimeDelta::minutes(6), 1)
             .await
             .unwrap(),
         1,
@@ -114,7 +113,7 @@ pub async fn login_events(store: &dyn Store) {
     );
     assert_eq!(
         events
-            .purge_login(f.realm, at() + Duration::minutes(6), u64::MAX)
+            .purge_login(f.realm, at() + TimeDelta::minutes(6), u64::MAX)
             .await
             .unwrap(),
         1
@@ -138,7 +137,7 @@ pub async fn admin_events(store: &dyn Store) {
         id: EventId::generate(),
         tenant_id: f.tenant.tenant_id(),
         realm_id: f.realm.realm_id(),
-        time: at() + Duration::minutes(minutes),
+        time: at() + TimeDelta::minutes(minutes),
         operation,
         resource,
         resource_path: "clients/1".to_owned(),
@@ -181,7 +180,7 @@ pub async fn admin_events(store: &dyn Store) {
     );
     let by_admin = AdminEventQuery {
         actor: Some(admin.id),
-        from: Some(at() + Duration::minutes(1)),
+        from: Some(at() + TimeDelta::minutes(1)),
         ..AdminEventQuery::default()
     };
     assert_eq!(
@@ -194,7 +193,7 @@ pub async fn admin_events(store: &dyn Store) {
     );
     assert_eq!(
         events
-            .purge_admin(f.realm, at() + Duration::minutes(2), u64::MAX)
+            .purge_admin(f.realm, at() + TimeDelta::minutes(2), u64::MAX)
             .await
             .unwrap(),
         2
@@ -244,7 +243,7 @@ pub async fn admin_event_resource_paths(store: &dyn Store) {
                 id: EventId::generate(),
                 tenant_id: f.tenant.tenant_id(),
                 realm_id: f.realm.realm_id(),
-                time: at() + Duration::minutes(minutes),
+                time: at() + TimeDelta::minutes(minutes),
                 operation: AdminOperation::Update,
                 resource: AdminResource::Client,
                 resource_path: path.to_owned(),
@@ -300,7 +299,7 @@ pub async fn event_listings(store: &dyn Store) {
     let tx = f.tx(store).await;
     let events = tx.events();
     let admin = tx.users().create(f.user(ADMIN)).await.unwrap();
-    let time = |minutes| at() + Duration::minutes(minutes);
+    let time = |minutes| at() + TimeDelta::minutes(minutes);
     for minutes in EVENT_MINUTES {
         let login = LoginEvent::new(
             EventId::generate(),

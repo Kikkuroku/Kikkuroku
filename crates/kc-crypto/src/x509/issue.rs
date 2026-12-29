@@ -1,4 +1,3 @@
-use chrono::Months;
 use kc_model::{KeyAlgorithm, Timestamp};
 use rcgen::{
     CertificateParams, DistinguishedName, DnType, KeyPair, KeyUsagePurpose, PKCS_ECDSA_P256_SHA256,
@@ -11,8 +10,9 @@ use time::OffsetDateTime;
 use crate::error::{CryptoError, CryptoResult};
 use crate::x509::Certificate;
 
-/// How long a self-signed certificate is valid from its issue.
-const LIFETIME: Months = Months::new(120);
+/// How many years a self-signed certificate is valid from its issue.
+const LIFETIME_YEARS: i32 = 10;
+const LAST_DAY_OF_EVERY_FEBRUARY: u8 = 28;
 
 /// A self-signed certificate of the private key `pkcs8` of `algorithm`, with `common_name` as
 /// subject and issuer, for digital signatures from `issued_at` for ten years. Its serial number
@@ -57,20 +57,26 @@ fn certificate_signature(algorithm: KeyAlgorithm) -> CryptoResult<&'static Signa
 }
 
 fn params(common_name: &str, issued_at: Timestamp) -> CryptoResult<CertificateParams> {
-    let expires_at = issued_at
-        .checked_add_months(LIFETIME)
-        .ok_or_else(|| CryptoError::internal("certificate expiry out of range"))?;
+    let issued_at = OffsetDateTime::from(issued_at.whole_second());
     let mut subject = DistinguishedName::new();
     subject.push(DnType::CommonName, common_name);
     let mut params = CertificateParams::default();
-    params.not_before = offset_date_time(issued_at)?;
-    params.not_after = offset_date_time(expires_at)?;
+    params.not_before = issued_at;
+    params.not_after = expiry(issued_at)?;
     params.distinguished_name = subject;
     params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     Ok(params)
 }
 
-fn offset_date_time(at: Timestamp) -> CryptoResult<OffsetDateTime> {
-    OffsetDateTime::from_unix_timestamp(at.timestamp())
-        .map_err(|_| CryptoError::internal("certificate validity out of range"))
+/// The same day [`LIFETIME_YEARS`] later, or the 28th when that February has no 29th.
+fn expiry(issued_at: OffsetDateTime) -> CryptoResult<OffsetDateTime> {
+    let year = issued_at.year().saturating_add(LIFETIME_YEARS);
+    issued_at
+        .replace_year(year)
+        .or_else(|_| {
+            issued_at
+                .replace_day(LAST_DAY_OF_EVERY_FEBRUARY)
+                .and_then(|day| day.replace_year(year))
+        })
+        .map_err(|_| CryptoError::internal("certificate expiry out of range"))
 }

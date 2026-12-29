@@ -266,7 +266,7 @@ mod tests {
                     policy: &self.policy,
                     relying_party: &self.rp,
                     challenge: &challenge,
-                    now: chrono::Utc::now(),
+                    now: kc_model::Timestamp::now(),
                 },
                 &authenticator.register(&options, ORIGIN),
             )
@@ -289,7 +289,7 @@ mod tests {
                     policy: &self.policy,
                     relying_party: &self.rp,
                     challenge: &challenge,
-                    now: chrono::Utc::now(),
+                    now: kc_model::Timestamp::now(),
                 },
                 credential,
                 &authenticator.assert(&options, ORIGIN, None),

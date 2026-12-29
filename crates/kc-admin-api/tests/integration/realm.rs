@@ -1,8 +1,9 @@
 use crate::common::{Harness, REALM, TENANT, admin_path};
 use axum::http::StatusCode;
-use chrono::{TimeDelta, Utc};
 use kc_model::vocabulary::management;
-use kc_model::{AdminOperation, AdminResource, EventId, EventKind, LoginEvent};
+use kc_model::{
+    AdminOperation, AdminResource, EventId, EventKind, LoginEvent, TimeDelta, Timestamp,
+};
 use kc_storage::AdminEventQuery;
 use serde_json::json;
 
@@ -246,7 +247,7 @@ async fn login_events_are_listed_newest_first_and_filtered() {
     let realm = harness.realm(TENANT, REALM).await;
     let tenant = harness.find_tenant(TENANT).await;
     let tx = harness.store.begin(tenant.context()).await.unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     for (minutes, kind) in [
         (3, EventKind::Login),
         (2, EventKind::Logout),

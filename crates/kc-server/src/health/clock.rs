@@ -3,8 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{DateTime, TimeDelta, Utc};
-use kc_model::SaturatingTime;
+use kc_model::{TimeDelta, Timestamp};
 use kc_storage::Store;
 
 use super::report::{CheckReport, Gate};
@@ -14,7 +13,7 @@ use super::vocabulary;
 #[async_trait]
 pub trait DatabaseClock: Send + Sync {
     /// Fails with why the clock could not be read.
-    async fn now(&self) -> Result<DateTime<Utc>, String>;
+    async fn now(&self) -> Result<Timestamp, String>;
 }
 
 /// The clock of the storage every instance shares.
@@ -23,7 +22,7 @@ pub struct StorageClock(pub Arc<dyn Store>);
 
 #[async_trait]
 impl DatabaseClock for StorageClock {
-    async fn now(&self) -> Result<DateTime<Utc>, String> {
+    async fn now(&self) -> Result<Timestamp, String> {
         let unavailable = |_| vocabulary::UNAVAILABLE.to_owned();
         let sys = self.0.begin_system().await.map_err(unavailable)?;
         let now = sys.clock().await.map_err(unavailable)?;
@@ -52,9 +51,9 @@ impl ClockSkew {
     }
 
     pub async fn check(&self) -> CheckReport {
-        let before = Utc::now();
+        let before = Timestamp::now();
         let shared = self.shared.now().await;
-        let after = Utc::now();
+        let after = Timestamp::now();
         CheckReport::of(
             vocabulary::CLOCK,
             Gate::Readiness,
@@ -65,9 +64,9 @@ impl ClockSkew {
 
 /// Fails when `shared` differs from the midpoint of `before` and `after` by more than `max`.
 fn evaluate(
-    before: DateTime<Utc>,
-    after: DateTime<Utc>,
-    shared: DateTime<Utc>,
+    before: Timestamp,
+    after: Timestamp,
+    shared: Timestamp,
     max: Duration,
 ) -> Result<(), String> {
     let local = before.saturating_add(
@@ -77,12 +76,12 @@ fn evaluate(
             .unwrap_or_default(),
     );
     let skew = shared.signed_duration_since(local).abs();
-    let allowed = TimeDelta::from_std(max).unwrap_or(TimeDelta::MAX);
+    let allowed = TimeDelta::try_from(max).unwrap_or(TimeDelta::MAX);
     if skew > allowed {
         Err(format!(
             "{} {}{}",
             vocabulary::CLOCK_SKEWED,
-            skew.num_milliseconds(),
+            skew.whole_milliseconds(),
             vocabulary::MILLIS
         ))
     } else {
@@ -100,14 +99,14 @@ mod tests {
 
     #[async_trait]
     impl DatabaseClock for Fixed {
-        async fn now(&self) -> Result<DateTime<Utc>, String> {
-            Ok(Utc::now() + self.0)
+        async fn now(&self) -> Result<Timestamp, String> {
+            Ok(Timestamp::now() + self.0)
         }
     }
 
     #[test]
     fn the_midpoint_of_the_local_readings_is_compared() {
-        let before = Utc::now();
+        let before = Timestamp::now();
         let after = before + TimeDelta::seconds(4);
         assert!(evaluate(before, after, before + TimeDelta::seconds(2), MAX).is_ok());
         assert!(evaluate(before, after, before + TimeDelta::seconds(4), MAX).is_ok());
@@ -123,7 +122,7 @@ mod tests {
         assert_eq!(skewed.status(), super::super::Status::Down);
         assert_eq!(skewed.gate(), Gate::Readiness);
         assert!(skewed.reason().is_some());
-        let close = ClockSkew::new(Arc::new(Fixed(TimeDelta::zero())), MAX)
+        let close = ClockSkew::new(Arc::new(Fixed(TimeDelta::ZERO)), MAX)
             .check()
             .await;
         assert_eq!(close.status(), super::super::Status::Up);

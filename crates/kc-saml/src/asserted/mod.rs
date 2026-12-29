@@ -1,10 +1,9 @@
 mod assertion;
 mod checks;
 
-use chrono::TimeDelta;
 use kc_crypto::x509::Certificate;
 use kc_crypto::{DecryptionKey, VerificationKey};
-use kc_model::{ProviderSignatures, StringMap, Timestamp};
+use kc_model::{ProviderSignatures, StringMap, TimeDelta, Timestamp};
 use kc_xmlsec::vocabulary::{DSIG_NAMESPACE, dsig};
 use kc_xmlsec::{Document, Element, verify_enveloped};
 

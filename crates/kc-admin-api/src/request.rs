@@ -6,7 +6,6 @@ use std::net::SocketAddr;
 use axum::extract::{ConnectInfo, FromRequestParts, Path};
 use axum::http::header::HOST;
 use axum::http::request::Parts;
-use chrono::Utc;
 use futures::{StreamExt, TryStreamExt, future, stream};
 use kc_core::{Dispatch, Reference, StoredFacts, security_log};
 use kc_model::validation::validated;
@@ -384,7 +383,7 @@ async fn authorized<P: Permission, S: Scope>(
     let token = bearer_token(&parts.headers)?;
     let issuing_realm =
         S::issuing_realm(&params, state.tenancy()).ok_or_else(AdminError::not_found)?;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let resolved = parts
         .extensions
         .get::<ResolvedTenant>()

@@ -3,7 +3,6 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 
-use chrono::{TimeDelta, Utc};
 use kc_authn::level::Standing;
 use kc_authn::vocabulary::field;
 use kc_authn::{
@@ -21,8 +20,8 @@ use kc_model::{
     AuthenticationFlow, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
     Client, ClientId, Credential, CredentialData, CredentialId, FlowStep, FlowStepId,
     OtpCredential, OtpMode, Prompt, ProviderId, Quotas, Realm, RealmContext, RealmId, Requirement,
-    Secret, SecretHash, SessionKind, StepAction, StringMap, SubFlow, Tenant, TenantId, Timestamp,
-    User, UserId, UserSession, UserSessionId,
+    Secret, SecretHash, SessionKind, StepAction, StringMap, SubFlow, Tenant, TenantId, TimeDelta,
+    Timestamp, User, UserId, UserSession, UserSessionId,
 };
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
@@ -106,7 +105,7 @@ pub(crate) struct Fixture {
 impl Fixture {
     pub(crate) async fn new(change: impl FnOnce(Realm) -> Realm) -> Self {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -161,7 +160,7 @@ impl Fixture {
     pub(crate) async fn user(&self, otp: bool) -> User {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let realm = self.realm.context();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let user = tx
             .users()
             .create(complete_profile(User::new(
@@ -202,7 +201,7 @@ impl Fixture {
     }
 
     pub(crate) fn session(&self, prompt: &[Prompt]) -> AuthenticationSession {
-        let now = Utc::now();
+        let now = Timestamp::now();
         AuthenticationSession {
             request: AuthorizationRequest {
                 prompt: prompt.iter().copied().collect(),
@@ -260,7 +259,7 @@ impl Fixture {
             .unwrap();
         let request = LoginRequest {
             compensations: kc_authn::Compensations::default(),
-            now: Utc::now(),
+            now: Timestamp::now(),
             ip_address: None,
             sso,
             issuer: Url::parse(ISSUER).unwrap(),
@@ -293,7 +292,7 @@ impl Fixture {
 
     /// A live single sign-on session of `user`.
     pub(crate) fn sso(&self, user: &User) -> UserSession {
-        let now = Utc::now();
+        let now = Timestamp::now();
         UserSession::new(
             UserSessionId::generate(),
             self.realm.context(),
@@ -324,7 +323,8 @@ impl Fixture {
         user: User,
         answer: Option<Form>,
     ) -> ActionsResult {
-        self.actions_at(session, user, answer, Utc::now()).await
+        self.actions_at(session, user, answer, Timestamp::now())
+            .await
     }
 
     /// Runs the pending required actions as of `now`.

@@ -41,7 +41,7 @@ Ignored advisories:
 | Advisory | Crate | Why |
 |---|---|---|
 | RUSTSEC-2026-0440 (unmaintained) | `astral-tokio-tar` | Reached only through `testcontainers` in tests; no release of it does without the crate. |
-| RUSTSEC-2026-0543 (unmaintained) | `chrono` | No vulnerability is known. Every instant of the server goes through it (`kc_model::Timestamp`), so replacing it is its own change, due by 2027-02-16 ([issue 701](https://github.com/Kikkuroku/Kikkuroku/issues/701)). |
+| RUSTSEC-2026-0543 (unmaintained) | `chrono` | Reached only through `goose` in the load tests (`load/`); the server and its tests do without it. |
 
 ### The documentation site
 

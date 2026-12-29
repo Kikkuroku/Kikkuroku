@@ -216,14 +216,13 @@ pub(crate) fn without(session: AuthenticationSession, key: &str) -> Authenticati
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-    use kc_model::{AuthorizationRequest, ClientId, RealmId, TenantContext, TenantId};
+    use kc_model::{AuthorizationRequest, ClientId, RealmId, TenantContext, TenantId, Timestamp};
     use url::Url;
 
     use super::*;
 
     fn session() -> AuthenticationSession {
-        let now = Utc::now();
+        let now = Timestamp::now();
         AuthenticationSession::new(
             AuthenticationSessionId::generate(),
             TenantContext::new(TenantId::generate()).realm(RealmId::generate()),

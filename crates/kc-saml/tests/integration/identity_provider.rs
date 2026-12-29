@@ -1,8 +1,8 @@
-use chrono::Utc;
 use kc_crypto::{KeyRing, SigningKey, base64, generate_key};
 use kc_model::vocabulary::saml::{binding, name_id};
 use kc_model::{
     KeyAlgorithm, KeyStatus, RealmContext, RealmId, RealmKey, RealmKeyId, TenantContext, TenantId,
+    Timestamp,
 };
 use kc_saml::IdentityProvider;
 use kc_saml::vocabulary::{METADATA_NAMESPACE, PROTOCOL_NAMESPACE};
@@ -14,7 +14,7 @@ const ENDPOINT: &str = "https://auth.example/realms/main/protocol/saml";
 const LOGOUT: &str = "https://auth.example/realms/main/protocol/saml/logout";
 
 fn key(realm: RealmContext, algorithm: KeyAlgorithm, status: KeyStatus) -> RealmKey {
-    generate_key(RealmKeyId::generate(), realm, algorithm, Utc::now())
+    generate_key(RealmKeyId::generate(), realm, algorithm, Timestamp::now())
         .unwrap()
         .with_status(status)
 }

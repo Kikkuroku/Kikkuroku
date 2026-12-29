@@ -2,12 +2,11 @@ use std::fmt;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::Utc;
 use kc_admin_api::AdminError;
 use kc_admin_api::user_mail::{MailTestFailure, UserMail, UserMailDelivery, UserMailNotice};
 use kc_email::{Mailbox, Notice};
 use kc_login::action::{ActionKind, ActionToken, VerifyEmailLink, execute_actions_link};
-use kc_model::{Email, Locale, Realm};
+use kc_model::{Email, Locale, Realm, Timestamp};
 use kc_oidc::Issuer;
 use kc_storage::TenantTransaction;
 use url::Url;
@@ -49,7 +48,7 @@ impl MailedUserNotices {
         let issuer = Issuer {
             url: &notice.issuer,
             keys: &keys,
-            now: Utc::now(),
+            now: Timestamp::now(),
         };
         let user = &notice.user;
         let letter = match &notice.mail {
@@ -125,7 +124,7 @@ impl UserMailDelivery for MailedUserNotices {
             tracing::error!(error = ?err, "an e-mail to a user could not be composed");
             AdminError::internal()
         })?;
-        Ok(mail::queue(tx, &notice.realm, emails, Utc::now()).await?)
+        Ok(mail::queue(tx, &notice.realm, emails, Timestamp::now()).await?)
     }
 
     fn flush(&self) {

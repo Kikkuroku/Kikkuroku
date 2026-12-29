@@ -9,7 +9,6 @@ use axum::http::header::{
     X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::{HeaderMap, Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, s256_challenge};
@@ -21,7 +20,7 @@ use kc_model::realm::{
 };
 use kc_model::{
     Client, ClientId, ClientIdentifier, Credential, CredentialData, CredentialId, EventKind,
-    GrantType, Locale, OidcSettings, Realm, RealmId, Tenant, TenantId, User, UserId,
+    GrantType, Locale, OidcSettings, Realm, RealmId, Tenant, TenantId, Timestamp, User, UserId,
 };
 use kc_model::{ImageDigest, ImageOwner, ImageSlot, ImageType, ThemeImage};
 use kc_oidc::vocabulary::{param, pkce, response_type};
@@ -67,7 +66,7 @@ async fn setup_with(change: impl FnOnce(Realm) -> Realm) -> Setup {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -1167,7 +1166,7 @@ const REQUEST_OBJECT_LIFETIME_SECONDS: i64 = 300;
 #[tokio::test]
 async fn authorization_requests_come_as_signed_request_objects() {
     let setup = setup_with(|realm| realm).await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let stored = kc_crypto::generate_key(
         kc_model::RealmKeyId::generate(),
         setup.realm.context(),
@@ -1205,7 +1204,7 @@ async fn authorization_requests_come_as_signed_request_objects() {
         "iss": SIGNER,
         "aud": ISSUER,
         "client_id": SIGNER,
-        "exp": now.timestamp() + REQUEST_OBJECT_LIFETIME_SECONDS,
+        "exp": now.unix_seconds() + REQUEST_OBJECT_LIFETIME_SECONDS,
         "response_type": response_type::CODE,
         "redirect_uri": REDIRECT_URI,
         "state": SIGNED_STATE,

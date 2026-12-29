@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use arc_swap::ArcSwap;
 use async_trait::async_trait;
-use chrono::Utc;
 use kc_model::{DomainName, EntityKind, Tenant, TenantId, TenantName, Timestamp};
 use kc_storage::vocabulary::field;
 use kc_storage::{
@@ -158,7 +157,7 @@ impl SystemTransaction for MemorySystemTransaction {
     }
 
     async fn clock(&self) -> StorageResult<Timestamp> {
-        Ok(Utc::now())
+        Ok(Timestamp::now())
     }
 
     async fn commit(self: Box<Self>) -> StorageResult<()> {

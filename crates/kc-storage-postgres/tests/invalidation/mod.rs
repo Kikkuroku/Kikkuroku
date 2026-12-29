@@ -4,7 +4,6 @@ use std::future::{self, Future};
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{TimeZone, Utc};
 use futures::stream::{self, StreamExt};
 use kc_cache::{CacheConfig, CachedStore};
 use kc_model::{Realm, RealmContext, RealmId, Tenant, TenantId, Timestamp};
@@ -31,8 +30,8 @@ const UNREADABLE: &str = "{\"scope\":\"user\"}";
 const RENAMED: &str = "Main";
 
 fn at() -> Timestamp {
-    Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
-        .single()
+    "2026-01-01T00:00:00Z"
+        .parse::<Timestamp>()
         .expect("valid timestamp")
 }
 

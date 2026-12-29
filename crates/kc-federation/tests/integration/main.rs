@@ -14,7 +14,6 @@ mod recheck;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use chrono::Utc;
 use kc_federation::testkit::{CREATED_PREFIX, FakeFederation, FakeWrite, settings};
 use kc_federation::{
     FederatedUser, FederationErrorKind, Federations, GrantChange, GrantRef, GroupRef, Locked,
@@ -25,7 +24,8 @@ use kc_model::vocabulary::{attribute, component, management, required_action};
 use kc_model::{
     AdminRoleMapping, Client, ClientId, Component, ComponentId, Email, FederationEditMode,
     FederationLink, GrantOwner, Group, GroupId, LdapFederation, NewUsers, Realm, RealmContext,
-    RealmId, Role, RoleId, Tenant, TenantId, User, UserEmail, UserId, UserOrigin, Username,
+    RealmId, Role, RoleId, Tenant, TenantId, Timestamp, User, UserEmail, UserId, UserOrigin,
+    Username,
 };
 use kc_storage::{Page, Store, TenantTransaction, UserQuery};
 use kc_storage_memory::MemoryStore;
@@ -41,7 +41,11 @@ struct Fixture {
 impl Fixture {
     async fn new() -> Self {
         let store = MemoryStore::new();
-        let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now());
+        let tenant = Tenant::new(
+            TenantId::generate(),
+            "acme".parse().unwrap(),
+            Timestamp::now(),
+        );
         let sys = store.begin_system().await.unwrap();
         let tenant = sys.tenants().create(tenant).await.unwrap();
         sys.commit().await.unwrap();
@@ -123,7 +127,7 @@ async fn users_found_at_a_provider_are_imported_once() {
             tx.as_ref(),
             &fixture.realm,
             &[Lookup::Username(&jane)],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()
@@ -140,7 +144,7 @@ async fn users_found_at_a_provider_are_imported_once() {
             tx.as_ref(),
             &fixture.realm,
             &[Lookup::Email(&email)],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()
@@ -160,7 +164,7 @@ async fn users_found_at_a_provider_are_imported_once() {
                 tx.as_ref(),
                 &fixture.realm,
                 &[Lookup::Username(&nobody)],
-                Utc::now()
+                Timestamp::now()
             )
             .await
             .unwrap()
@@ -208,7 +212,7 @@ async fn providers_are_asked_by_priority_passing_over_unavailable_and_disabled_o
             tx.as_ref(),
             &fixture.realm,
             &[Lookup::Username(&jane)],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()
@@ -235,7 +239,7 @@ async fn imported_users_are_refreshed_and_removed_with_their_entries() {
             tx.as_ref(),
             &fixture.realm,
             &[Lookup::Username(&jane)],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()
@@ -269,7 +273,7 @@ async fn imported_users_are_refreshed_and_removed_with_their_entries() {
             UserId::generate(),
             fixture.realm.context(),
             username("local"),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
@@ -309,7 +313,7 @@ async fn users_of_disabled_providers_stay_but_have_no_valid_password() {
             tx.as_ref(),
             &fixture.realm,
             &[Lookup::Username(&jane)],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()
@@ -423,7 +427,7 @@ async fn expired_passwords_are_changed_at_writable_providers_only() {
         let name = username(name);
         async move {
             federations
-                .import(tx, realm, &[Lookup::Username(&name)], Utc::now())
+                .import(tx, realm, &[Lookup::Username(&name)], Timestamp::now())
                 .await
                 .unwrap()
                 .unwrap()
@@ -478,7 +482,7 @@ async fn writable_providers_ask_their_users_for_new_passwords() {
             tx.as_ref(),
             &fixture.realm,
             &[Lookup::Username(&username("jane"))],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()
@@ -555,7 +559,7 @@ async fn writable_providers_take_the_grants_their_mappers_translate_back() {
             tx.as_ref(),
             &fixture.realm,
             &[Lookup::Username(&username("jane"))],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()
@@ -630,7 +634,7 @@ async fn users_clashing_with_local_ones_are_conflicts() {
             UserId::generate(),
             fixture.realm.context(),
             username("jane"),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
@@ -640,7 +644,7 @@ async fn users_clashing_with_local_ones_are_conflicts() {
             tx.as_ref(),
             &fixture.realm,
             &[Lookup::Username(&jane)],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await;
     assert_eq!(
@@ -685,7 +689,7 @@ async fn providers_set_attributes_and_own_the_grants_they_make() {
             tx.as_ref(),
             &fixture.realm,
             &[Lookup::Username(&name)],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()
@@ -811,7 +815,7 @@ async fn roles_and_groups_are_also_named_by_name_and_path() {
             tx.as_ref(),
             &fixture.realm,
             &[Lookup::Username(&name)],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()
@@ -938,7 +942,7 @@ async fn providers_grant_admin_roles_only_when_allowed() {
             tx.as_ref(),
             &fixture.realm,
             &[Lookup::Username(&name)],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()
@@ -1000,7 +1004,7 @@ async fn full_syncs_import_refresh_and_remove_users() {
             UserId::generate(),
             fixture.realm.context(),
             username("bob"),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
@@ -1014,7 +1018,7 @@ async fn full_syncs_import_refresh_and_remove_users() {
                     &fixture.realm,
                     provider.id,
                     mode,
-                    Utc::now(),
+                    Timestamp::now(),
                 )
                 .await
         }
@@ -1036,7 +1040,9 @@ async fn full_syncs_import_refresh_and_remove_users() {
         .with_user(person("3", "bob"), PASSWORD);
     let changed = sync(
         without_john.clone(),
-        SyncMode::Changed { since: Utc::now() },
+        SyncMode::Changed {
+            since: Timestamp::now(),
+        },
     )
     .await
     .unwrap();
@@ -1081,7 +1087,7 @@ async fn disabled_and_unknown_providers_are_not_synced() {
                 &fixture.realm,
                 provider,
                 SyncMode::Full,
-                Utc::now(),
+                Timestamp::now(),
             )
             .await;
         assert_eq!(
@@ -1107,7 +1113,7 @@ async fn read_only_providers_lock_what_they_set() {
             tx.as_ref(),
             &fixture.realm,
             &[Lookup::Username(&jane)],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()
@@ -1135,7 +1141,7 @@ async fn read_only_providers_lock_what_they_set() {
             UserId::generate(),
             fixture.realm.context(),
             username("local"),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
@@ -1167,7 +1173,7 @@ async fn unsynced_users_keep_their_own_profile() {
             tx.as_ref(),
             &unsynced.realm,
             &[Lookup::Username(&jane)],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()
@@ -1238,7 +1244,7 @@ async fn imported_users_are_removed_or_made_local() {
                 &fixture.realm,
                 provider,
                 SyncMode::Full,
-                Utc::now(),
+                Timestamp::now(),
             )
             .await
             .unwrap();
@@ -1286,7 +1292,7 @@ async fn imported_users_are_removed_or_made_local() {
             &fixture.realm,
             other.id,
             SyncMode::Full,
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap();
@@ -1324,7 +1330,7 @@ async fn writable_providers_take_profiles_and_passwords() {
             tx.as_ref(),
             &fixture.realm,
             &[Lookup::Username(&jane)],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()
@@ -1377,7 +1383,7 @@ async fn writable_providers_take_profiles_and_passwords() {
             UserId::generate(),
             fixture.realm.context(),
             username("local"),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
@@ -1415,7 +1421,7 @@ async fn addresses_users_write_to_trusted_providers_stay_unverified() {
             tx.as_ref(),
             &fixture.realm,
             &[Lookup::Username(&jane)],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()
@@ -1482,7 +1488,7 @@ async fn writable_providers_take_new_users_and_lose_deleted_ones() {
         UserId::generate(),
         fixture.realm.context(),
         username("newbie"),
-        Utc::now(),
+        Timestamp::now(),
     );
     let adoption = writing
         .adopt(tx.as_ref(), &fixture.realm, &new)
@@ -1557,7 +1563,7 @@ async fn unsynced_users_with_a_realm_password_still_answer_to_their_directory() 
             tx.as_ref(),
             &fixture.realm,
             &[Lookup::Username(&jane)],
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()

@@ -95,8 +95,7 @@ pub(super) async fn verify(
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-    use kc_model::{CredentialId, RealmId, TenantContext, TenantId, UserId};
+    use kc_model::{CredentialId, RealmId, TenantContext, TenantId, Timestamp, UserId};
 
     use super::*;
 
@@ -118,7 +117,7 @@ mod tests {
             realm,
             UserId::generate(),
             CredentialData::Password(decoy),
-            Utc::now(),
+            Timestamp::now(),
         );
         assert!(password_of(&credential).is_some());
         assert!(!outdated(&credential));

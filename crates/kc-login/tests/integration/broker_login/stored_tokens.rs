@@ -98,7 +98,7 @@ async fn a_reviewed_first_login_keeps_the_tokens_until_the_account_is_created() 
     let tx = f.store.begin(f.tenant.context()).await.unwrap();
     let waiting = tx
         .authentication_sessions()
-        .get(f.realm.context(), *session, chrono::Utc::now())
+        .get(f.realm.context(), *session, kc_model::Timestamp::now())
         .await
         .unwrap()
         .unwrap();

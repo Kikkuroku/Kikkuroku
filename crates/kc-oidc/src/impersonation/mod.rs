@@ -108,8 +108,9 @@ fn noting_target(session: &UserSession, target: UserId) -> UserSession {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeDelta, Utc};
-    use kc_model::{RealmId, SessionKind, TenantContext, TenantId, UserSessionId};
+    use kc_model::{
+        RealmId, SessionKind, TenantContext, TenantId, TimeDelta, Timestamp, UserSessionId,
+    };
 
     use super::*;
 
@@ -117,7 +118,7 @@ mod tests {
     fn the_target_is_noted_by_id_beside_the_sessions_own_notes() {
         const NOTE: &str = "acr";
         const VALUE: &str = "1";
-        let start = Utc::now();
+        let start = Timestamp::now();
         let session = UserSession::new(
             UserSessionId::generate(),
             TenantContext::new(TenantId::generate()).realm(RealmId::generate()),

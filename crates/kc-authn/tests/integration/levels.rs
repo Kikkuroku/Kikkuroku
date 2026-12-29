@@ -1,13 +1,12 @@
 use crate::common::{Fixture, PASSWORD, configured, credentials, otp_code, step, sub_flow};
-use chrono::{TimeDelta, Utc};
 use kc_authn::level::{Achievement, FlowLevels, LevelGuard};
 use kc_authn::{FlowResult, Page, Run};
 use kc_model::Requirement::{Alternative, Conditional, Disabled, Required};
 use kc_model::vocabulary::authenticator::{self as auth, config};
 use kc_model::{
     Assurance, AuthenticationFlow, AuthenticationLevel, AuthenticationMethod,
-    AuthenticationSession, CredentialKind, FlowStep, Prompt, RequestedLevel, SignIn, User,
-    UserSession,
+    AuthenticationSession, CredentialKind, FlowStep, Prompt, RequestedLevel, SignIn, TimeDelta,
+    Timestamp, User, UserSession,
 };
 
 const PASSWORD_LEVEL: AuthenticationLevel = AuthenticationLevel::new(1);
@@ -72,7 +71,7 @@ fn sso_at(f: &Fixture, user: &User, levels: &[(AuthenticationLevel, i64)]) -> Us
     let assurance = levels
         .iter()
         .fold(Assurance::default(), |assurance, (level, minutes)| {
-            assurance.with_level(*level, Utc::now() - TimeDelta::minutes(*minutes))
+            assurance.with_level(*level, Timestamp::now() - TimeDelta::minutes(*minutes))
         });
     UserSession {
         assurance,
@@ -120,12 +119,14 @@ async fn requested_levels_run_every_level_up_to_them() {
         .run(login.session, Some(credentials(PASSWORD)), None)
         .await;
     assert!(matches!(page(&otp), Page::Otp { .. }));
-    let done = f.run(otp.session, Some(otp_code(Utc::now())), None).await;
+    let done = f
+        .run(otp.session, Some(otp_code(Timestamp::now())), None)
+        .await;
     assert_eq!(done.result, FlowResult::Authenticated(user));
     assert_eq!(levels_of(&done), [PASSWORD_LEVEL, OTP_LEVEL]);
     assert_eq!(done.session.assurance.methods.len(), 2);
     let levels = FlowLevels::of(&f.flow, f.engine.registry()).unwrap();
-    let achieved = Achievement::of(&levels, None, &done.session, Utc::now());
+    let achieved = Achievement::of(&levels, None, &done.session, Timestamp::now());
     assert_eq!(achieved.level, OTP_LEVEL);
     assert!(matches!(achieved.sign_in, SignIn::Fresh(_)));
 }
@@ -140,12 +141,16 @@ async fn single_sign_on_steps_up_with_the_missing_levels_only() {
     assert!(matches!(page(&otp), Page::Otp { .. }), "no password again");
     assert_eq!(otp.session.user_id, Some(user.id));
     let done = f
-        .run(otp.session, Some(otp_code(Utc::now())), Some(sso.clone()))
+        .run(
+            otp.session,
+            Some(otp_code(Timestamp::now())),
+            Some(sso.clone()),
+        )
         .await;
     assert_eq!(done.result, FlowResult::Authenticated(user));
     assert_eq!(levels_of(&done), [OTP_LEVEL]);
     let levels = FlowLevels::of(&f.flow, f.engine.registry()).unwrap();
-    let achieved = Achievement::of(&levels, Some(&sso), &done.session, Utc::now());
+    let achieved = Achievement::of(&levels, Some(&sso), &done.session, Timestamp::now());
     assert_eq!(achieved.level, OTP_LEVEL);
     assert!(matches!(achieved.sign_in, SignIn::StepUp(_)));
 }
@@ -159,7 +164,7 @@ async fn sessions_holding_the_requested_level_are_reused() {
         .await;
     assert_eq!(reused.result, FlowResult::Authenticated(user));
     let levels = FlowLevels::of(&f.flow, f.engine.registry()).unwrap();
-    let achieved = Achievement::of(&levels, Some(&sso), &reused.session, Utc::now());
+    let achieved = Achievement::of(&levels, Some(&sso), &reused.session, Timestamp::now());
     assert_eq!(achieved.level, OTP_LEVEL);
     assert_eq!(achieved.sign_in, SignIn::SingleSignOn);
 }

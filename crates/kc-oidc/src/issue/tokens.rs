@@ -49,8 +49,8 @@ impl Issuer<'_> {
             iss: self.url.to_owned(),
             sub: subject.user.id,
             aud: BTreeSet::from([subject.client.client_id.to_string()]),
-            exp: self.access_token_expiry(issuance).timestamp(),
-            iat: self.now.timestamp(),
+            exp: self.access_token_expiry(issuance).unix_seconds(),
+            iat: self.now.unix_seconds(),
             jti: new_jti(),
             azp: subject.client.client_id.clone(),
             sid: subject.session.as_ref().map(|session| session.id),
@@ -80,8 +80,8 @@ impl Issuer<'_> {
         let claims = RefreshToken {
             iss: self.url.to_owned(),
             sub: issuance.subject.user.id,
-            exp: client_session.expires_at.timestamp(),
-            iat: self.now.timestamp(),
+            exp: client_session.expires_at.unix_seconds(),
+            iat: self.now.unix_seconds(),
             fam: family.map_or_else(|| jti.clone(), str::to_owned),
             jti,
             client_id: issuance.subject.client.client_id.clone(),
@@ -104,7 +104,7 @@ impl Issuer<'_> {
         refresh_token: Option<Signed<RefreshToken>>,
         id_token: Option<Signed<IdToken>>,
     ) -> TokenResponse {
-        let seconds_left = |exp: i64| exp.saturating_sub(self.now.timestamp()).max(0);
+        let seconds_left = |exp: i64| exp.saturating_sub(self.now.unix_seconds()).max(0);
         TokenResponse {
             expires_in: seconds_left(access_token.claims.exp),
             scope: access_token.claims.scope,

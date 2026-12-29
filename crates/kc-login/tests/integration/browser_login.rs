@@ -1,5 +1,4 @@
 use crate::common::{Fixture, ISSUER, Jar, PASSWORD, REDIRECT_URI, query_value};
-use chrono::Utc;
 use kc_authn::vocabulary::field;
 use kc_authn::{ConsentLasting, Form, Message, Page};
 use kc_crypto::base64url;
@@ -10,7 +9,7 @@ use kc_crypto::webauthn::{
 use kc_login::vocabulary::event_detail;
 use kc_login::{BrowserIdentity, Logout, LogoutOutcome, Outcome, SsoCookie};
 use kc_model::{
-    ClientIdentifier, Credential, CredentialData, CredentialId, EventKind, Realm, Secret,
+    ClientIdentifier, Credential, CredentialData, CredentialId, EventKind, Realm, Secret, Timestamp,
 };
 use kc_oidc::vocabulary::{param, prompt, response_type};
 use kc_oidc::{MapperRegistry, Params};
@@ -413,7 +412,7 @@ async fn pushed_requests_get_no_restart_cookie() {
         issuer: ISSUER,
         jwks: &kc_oidc::client_auth::NoRemoteJwks,
         decryption: &[],
-        now: Utc::now(),
+        now: Timestamp::now(),
     };
     let pushed = kc_oidc::authorize::push(tx.as_ref(), &realm, &spa, &params, None, &objects)
         .await
@@ -513,7 +512,7 @@ async fn passkeys_offered_on_the_login_page_lead_to_codes() {
             policy,
             relying_party: &rp,
             challenge: &challenge,
-            now: chrono::Utc::now(),
+            now: kc_model::Timestamp::now(),
         },
         &authenticator.register(&options, ORIGIN),
     )
@@ -527,7 +526,7 @@ async fn passkeys_offered_on_the_login_page_lead_to_codes() {
                 passkey: true,
                 ..passkey
             }),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();

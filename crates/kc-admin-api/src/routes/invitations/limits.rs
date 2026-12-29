@@ -1,8 +1,7 @@
 //! How many invitations go out: per invited address, and per organization.
 
-use chrono::TimeDelta;
 use kc_core::recipient_limit::mail;
-use kc_model::{Email, InvitationStatus, Organization};
+use kc_model::{Email, InvitationStatus, Organization, TimeDelta};
 use kc_storage::Page;
 
 use crate::error::AdminError;
@@ -47,7 +46,7 @@ pub(super) async fn within_organization<P>(
         .filter(|invitation| invitation.status(request.now) == InvitationStatus::Pending)
         .count();
     if u32::try_from(pending).unwrap_or(u32::MAX) >= limits.pending {
-        let wait = TimeDelta::from_std(limits.per).unwrap_or(TimeDelta::MAX);
+        let wait = TimeDelta::try_from(limits.per).unwrap_or(TimeDelta::MAX);
         return Err(AdminError::too_many_requests(
             &Refusal::TooManyPendingInvitations,
             wait,

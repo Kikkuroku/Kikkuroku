@@ -7,10 +7,9 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode};
-use chrono::Utc;
 use kc_core::{default_keys, provision_tenant};
 use kc_model::realm::TlsRequirement;
-use kc_model::{RealmId, Tenant, TenantId};
+use kc_model::{RealmId, Tenant, TenantId, Timestamp};
 use kc_server::config::{ForwardedHeader, HttpConfig, ProxyConfig};
 use kc_server::{AppState, ServerConfig, app};
 use kc_storage::Store;
@@ -31,9 +30,13 @@ async fn server() -> (Router, MemoryStore, Tenant) {
 /// A server whose trusted proxies name clients and schemes in `header`.
 async fn server_reading(header: ForwardedHeader) -> (Router, MemoryStore, Tenant) {
     let store = MemoryStore::new();
-    let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now());
+    let tenant = Tenant::new(
+        TenantId::generate(),
+        "acme".parse().unwrap(),
+        Timestamp::now(),
+    );
     let realm_id = RealmId::generate();
-    let keys = default_keys(tenant.context().realm(realm_id), Utc::now())
+    let keys = default_keys(tenant.context().realm(realm_id), Timestamp::now())
         .await
         .unwrap();
     let (tenant, _) = provision_tenant(&store, tenant, realm_id, "main".parse().unwrap(), keys)

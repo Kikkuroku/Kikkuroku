@@ -1,8 +1,7 @@
-use chrono::Duration;
 use kc_model::{
     ClientId, IdentityProviderId, IdentityProviderLink, InvitationStatus, InvitationTarget,
     MembershipType, Organization, OrganizationAdmin, OrganizationDomain, OrganizationId,
-    OrganizationInvitation, OrganizationInvitationId, OrganizationMember, UserId,
+    OrganizationInvitation, OrganizationInvitationId, OrganizationMember, TimeDelta, UserId,
 };
 
 use super::{Fixture, assert_kind, at, parse};
@@ -266,7 +265,7 @@ pub async fn organization_invitations(store: &dyn Store) {
             parse(email),
             target.clone(),
             at(),
-            at() + Duration::hours(12),
+            at() + TimeDelta::hours(12),
         )
     };
 
@@ -318,12 +317,12 @@ pub async fn organization_invitations(store: &dyn Store) {
     let renewed = invitations
         .update(
             bob.clone()
-                .renewed(at() + Duration::days(1), at() + Duration::days(2)),
+                .renewed(at() + TimeDelta::days(1), at() + TimeDelta::days(2)),
         )
         .await
         .unwrap();
     assert_eq!(
-        renewed.status(at() + Duration::days(1)),
+        renewed.status(at() + TimeDelta::days(1)),
         InvitationStatus::Pending
     );
     assert_kind(
@@ -353,19 +352,19 @@ pub async fn organization_invitations(store: &dyn Store) {
         .await
         .unwrap();
     let lasting = invitations
-        .create(invite(globex.id, "frank@example.com").renewed(at(), at() + Duration::days(2)))
+        .create(invite(globex.id, "frank@example.com").renewed(at(), at() + TimeDelta::days(2)))
         .await
         .unwrap();
     assert_eq!(
         invitations
-            .purge(at() + Duration::hours(11), u64::MAX)
+            .purge(at() + TimeDelta::hours(11), u64::MAX)
             .await
             .unwrap(),
         0
     );
     assert_eq!(
         invitations
-            .purge(at() + Duration::hours(12), u64::MAX)
+            .purge(at() + TimeDelta::hours(12), u64::MAX)
             .await
             .unwrap(),
         1

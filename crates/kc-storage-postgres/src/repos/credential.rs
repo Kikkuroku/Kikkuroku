@@ -8,11 +8,13 @@ use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
 use crate::error::OpResult;
-use crate::rows::{ensure, id, next_version, secret_json, signed, touched, unsigned, uuid, value};
+use crate::rows::{
+    ensure, id, instant, next_version, secret_json, signed, touched, unsigned, uuid, value,
+};
 use crate::schema::Credentials;
 use crate::sealing::{JsonColumn, RowKey, SecretColumn};
 use crate::sql::{
-    Fields, Run, among, by_id, col, insert, json as to_json, matching, scope_fields, scoped,
+    Fields, Run, among, at, by_id, col, insert, json as to_json, matching, scope_fields, scoped,
     secret_json as secret_to_json, select, update,
 };
 use crate::tx::PgTenantTransaction;
@@ -45,7 +47,7 @@ fn credential(row: &PgRow) -> OpResult<Credential> {
         user_id: id(row, Credentials::UserId)?,
         label: value(row, Credentials::Label)?,
         data: secret_json(row, Credentials::Data)?,
-        created_at: value(row, Credentials::CreatedAt)?,
+        created_at: instant(row, Credentials::CreatedAt)?,
         version: unsigned(row, Credentials::Version)?,
     })
 }
@@ -104,7 +106,7 @@ impl CredentialRepository for PgTenantTransaction {
                     vec![
                         (Credentials::Id, Expr::val(uuid(credential.id))),
                         (Credentials::UserId, Expr::val(uuid(credential.user_id))),
-                        (Credentials::CreatedAt, Expr::val(credential.created_at)),
+                        (Credentials::CreatedAt, at(credential.created_at)),
                         (Credentials::Version, Expr::val(signed(credential.version)?)),
                     ],
                     fields(&credential)?,

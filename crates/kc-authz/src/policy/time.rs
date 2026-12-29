@@ -1,4 +1,3 @@
-use chrono::{Datelike, Timelike};
 use kc_model::authz::{Interval, TimeWindow};
 
 use super::Policy;
@@ -22,15 +21,16 @@ fn within<T: PartialOrd>(interval: Option<&Interval<T>>, value: &T) -> bool {
 impl Policy for TimeRule {
     fn decide(&self, identity: &Identity) -> Decision {
         let at = identity.at();
+        let (date, time) = (at.date(), at.time());
         let window = &self.0;
         Decision::of(
             window.not_before.is_none_or(|start| start <= at)
                 && window.not_on_or_after.is_none_or(|end| at < end)
-                && within(window.years.as_ref(), &at.year())
-                && within(window.months.as_ref(), &at.month())
-                && within(window.days_of_month.as_ref(), &at.day())
-                && within(window.hours.as_ref(), &at.hour())
-                && within(window.minutes.as_ref(), &at.minute()),
+                && within(window.years.as_ref(), &date.year())
+                && within(window.months.as_ref(), &u32::from(u8::from(date.month())))
+                && within(window.days_of_month.as_ref(), &u32::from(date.day()))
+                && within(window.hours.as_ref(), &u32::from(time.hour()))
+                && within(window.minutes.as_ref(), &u32::from(time.minute())),
         )
     }
 }

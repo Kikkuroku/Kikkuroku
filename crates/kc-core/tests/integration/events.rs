@@ -3,7 +3,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{TimeZone, Utc};
 use kc_core::{
     EventListener, EventPublisher, EventSink, SinkError, default_keys, provision_tenant,
 };
@@ -23,8 +22,8 @@ const ALL: usize = 10;
 const WAKE_WITHIN: Duration = Duration::from_secs(5);
 
 fn at() -> Timestamp {
-    Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
-        .single()
+    "2026-01-01T00:00:00Z"
+        .parse::<Timestamp>()
         .expect("valid timestamp")
 }
 

@@ -69,8 +69,7 @@ impl std::fmt::Debug for StoredShares {
 mod tests {
     use std::num::NonZeroU64;
 
-    use chrono::Utc;
-    use kc_model::{Limit, Tenant};
+    use kc_model::{Limit, Tenant, Timestamp};
     use kc_storage_memory::MemoryStore;
 
     use super::*;
@@ -93,7 +92,11 @@ mod tests {
                 extension_cpu_millis: Some(Limit::Unlimited),
                 ..TenantLimits::default()
             },
-            ..Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now())
+            ..Tenant::new(
+                TenantId::generate(),
+                "acme".parse().unwrap(),
+                Timestamp::now(),
+            )
         };
         let sys = store.begin_system().await.unwrap();
         sys.tenants().create(tenant.clone()).await.unwrap();

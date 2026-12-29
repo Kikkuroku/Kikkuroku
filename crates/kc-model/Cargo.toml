@@ -12,13 +12,13 @@ publish.workspace = true
 openapi = ["dep:schemars"]
 
 [dependencies]
-chrono.workspace = true
 kc-media.workspace = true
 regex.workspace = true
 schemars = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 unicode-properties.workspace = true
+time.workspace = true
 url.workspace = true
 uuid.workspace = true
 

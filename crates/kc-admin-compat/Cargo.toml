@@ -10,7 +10,6 @@ publish.workspace = true
 [dependencies]
 kc-media.workspace = true
 axum.workspace = true
-chrono.workspace = true
 futures.workspace = true
 kc-admin-api.workspace = true
 kc-crypto.workspace = true

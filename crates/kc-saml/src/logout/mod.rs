@@ -1,7 +1,6 @@
 mod notice;
 
-use chrono::TimeDelta;
-use kc_model::{RequestSigning, SaturatingTime, Timestamp};
+use kc_model::{RequestSigning, TimeDelta, Timestamp};
 
 use crate::binding::Received;
 use crate::element::{child, children};

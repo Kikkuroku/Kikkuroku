@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 
-use chrono::Utc;
 use kc_authn::Form;
 use kc_authn::vocabulary::field;
 use kc_core::{default_keys, provision_tenant};
@@ -8,7 +7,8 @@ use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
 use kc_login::{Browser, Login, LoginService, Navigation, Outcome, Posted};
 use kc_model::{
     AuthenticationSessionId, Client, ClientId, Credential, CredentialData, CredentialId, GrantType,
-    Locale, OidcSettings, Quotas, Realm, RealmId, Secret, Tenant, TenantId, User, UserId,
+    Locale, OidcSettings, Quotas, Realm, RealmId, Secret, Tenant, TenantId, Timestamp, User,
+    UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::grant::{GrantContext, TokenEndpoint};
@@ -105,7 +105,7 @@ pub(crate) struct Tokens {
 impl Fixture {
     pub(crate) async fn new() -> Self {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -236,7 +236,7 @@ impl Fixture {
             issuer: Issuer {
                 url: ISSUER,
                 keys: &keys,
-                now: Utc::now(),
+                now: Timestamp::now(),
             },
             ip_address: None,
             user_agent: None,
@@ -365,7 +365,7 @@ impl Fixture {
                     issuer: Issuer {
                         url: ISSUER,
                         keys: &keys,
-                        now: Utc::now(),
+                        now: Timestamp::now(),
                     },
                     registry: &registry,
                     dpop: None,

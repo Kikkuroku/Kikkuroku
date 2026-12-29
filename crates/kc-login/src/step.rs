@@ -110,9 +110,8 @@ impl Posted {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use kc_crypto::hash_secret;
-    use kc_model::{AuthorizationRequest, ClientId, RealmId, TenantContext, TenantId};
+    use kc_model::{AuthorizationRequest, ClientId, RealmId, TenantContext, TenantId, Timestamp};
     use url::Url;
 
     use super::*;
@@ -123,7 +122,7 @@ mod tests {
     const NEXT_VERSION: u64 = 1;
 
     fn session(binding: &str) -> AuthenticationSession {
-        let now = Utc::now();
+        let now = Timestamp::now();
         AuthenticationSession::new(
             AuthenticationSessionId::generate(),
             TenantContext::new(TenantId::generate()).realm(RealmId::generate()),

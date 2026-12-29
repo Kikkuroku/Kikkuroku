@@ -5,10 +5,10 @@ use sea_query::{Condition, Expr, ExprTrait, LockBehavior, LockType, OnConflict, 
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
-use crate::rows::{affected, id, json, value};
+use crate::rows::{affected, id, instant, json, value};
 use crate::schema::SingleUseEntries as Entries;
 use crate::sql::{
-    Run, col, delete, delete_batch, insert, json as to_json, scope_fields, scoped, select,
+    Run, at, col, delete, delete_batch, insert, json as to_json, scope_fields, scoped, select,
     tenant_wide,
 };
 use crate::tx::{PgTenantTransaction, Scope};
@@ -29,14 +29,14 @@ fn entry(row: &PgRow) -> OpResult<SingleUseEntry> {
         realm_id: id(row, Entries::RealmId)?,
         key: value(row, Entries::Key)?,
         value: json(row, Entries::Value)?,
-        expires_at: value(row, Entries::ExpiresAt)?,
+        expires_at: instant(row, Entries::ExpiresAt)?,
     })
 }
 
 fn live_entry(scope: Scope, key: &str, now: Timestamp) -> Condition {
     scoped::<Entries>(scope)
         .add(col(Entries::Key).eq(key))
-        .add(col(Entries::ExpiresAt).gt(now))
+        .add(col(Entries::ExpiresAt).gt(at(now)))
 }
 
 #[async_trait]
@@ -50,7 +50,7 @@ impl SingleUseRepository for PgTenantTransaction {
                     vec![
                         (Entries::Key, Expr::val(entry.key.as_str())),
                         (Entries::Value, Expr::val(to_json(&entry.value)?)),
-                        (Entries::ExpiresAt, Expr::val(entry.expires_at)),
+                        (Entries::ExpiresAt, at(entry.expires_at)),
                     ],
                 ]
                 .concat(),
@@ -58,7 +58,7 @@ impl SingleUseRepository for PgTenantTransaction {
             .on_conflict(
                 OnConflict::columns([Entries::TenantId, Entries::RealmId, Entries::Key])
                     .update_columns([Entries::Value, Entries::ExpiresAt])
-                    .action_and_where(col(Entries::ExpiresAt).lte(now))
+                    .action_and_where(col(Entries::ExpiresAt).lte(at(now)))
                     .to_owned(),
             )
             .run(conn)
@@ -114,7 +114,8 @@ impl SingleUseRepository for PgTenantTransaction {
     async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
         self.remove(ENTRY, async |conn| {
             Ok(delete_batch::<Entries>(
-                tenant_wide::<Entries>(self.tenant_uuid()).add(col(Entries::ExpiresAt).lte(now)),
+                tenant_wide::<Entries>(self.tenant_uuid())
+                    .add(col(Entries::ExpiresAt).lte(at(now))),
                 limit,
             )
             .run(conn)

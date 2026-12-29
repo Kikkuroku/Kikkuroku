@@ -21,7 +21,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Method, Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
 use kc_crypto::hash_secret;
@@ -29,7 +28,7 @@ use kc_media::MediaType;
 use kc_model::vocabulary::{grant_type, management, scope};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm, RealmId,
-    ScopeBinding, StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
+    ScopeBinding, StoredSecret, Tenant, TenantId, Timestamp, User, UserId, UserOrigin,
 };
 use kc_oidc::vocabulary::param;
 use kc_server::components::{self, StoredShares};
@@ -98,7 +97,7 @@ fn realm_path(suffix: &str) -> String {
 /// The tenant `tenant` with the realm `main`, whose client [`OPERATOR`] has a service account
 /// administering it.
 async fn provision(store: &dyn Store, tenant: &str) -> Realm {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), tenant.parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)

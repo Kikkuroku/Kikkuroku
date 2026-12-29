@@ -2,11 +2,10 @@
 
 use std::time::Duration;
 
-use chrono::Utc;
 use kc_crypto::from_base32;
 use kc_crypto::otp::{hotp, totp_step};
 use kc_model::realm::{OtpAlgorithm, OtpDigits};
-use kc_model::{CredentialData, OtpCredential, OtpMode, Secret, User};
+use kc_model::{CredentialData, OtpCredential, OtpMode, Secret, Timestamp, User};
 use kc_server::config::OutboundConfig;
 
 /// The domain of the addresses [`complete_profile`] gives users.
@@ -66,7 +65,7 @@ pub(crate) fn otp() -> CredentialData {
 pub(crate) fn otp_code() -> String {
     hotp(
         &from_base32(OTP_SECRET).unwrap(),
-        totp_step(Utc::now(), OTP_PERIOD),
+        totp_step(Timestamp::now(), OTP_PERIOD),
         OtpDigits::Six,
         OtpAlgorithm::Sha1,
     )

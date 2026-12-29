@@ -7,12 +7,11 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::time::Duration;
 
-use chrono::TimeDelta;
 use kc_crypto::{KeyRing, SigningKey};
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::vocabulary::claim;
 use kc_model::{
-    Client, ClientIdentifier, ClientSession, ProtocolMapper, REDACTED, Realm, Timestamp,
+    Client, ClientIdentifier, ClientSession, ProtocolMapper, REDACTED, Realm, TimeDelta, Timestamp,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -183,9 +182,9 @@ impl Issuer<'_> {
 
     pub(super) fn access_token_expiry(&self, issuance: &Issuance<'_>) -> Timestamp {
         let lifespan = access_token_lifespan(issuance.realm, &issuance.subject.client);
-        let expiry = TimeDelta::from_std(lifespan)
+        let expiry = TimeDelta::try_from(lifespan)
             .ok()
-            .and_then(|lifespan| self.now.checked_add_signed(lifespan))
+            .and_then(|lifespan| self.now.checked_add(lifespan))
             .unwrap_or(self.now);
         issuance
             .client_session

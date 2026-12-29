@@ -125,13 +125,13 @@ impl SsoSecret {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeDelta, Utc};
+    use kc_model::{TimeDelta, Timestamp};
 
     use super::*;
 
     #[test]
     fn sessions_authenticated_before_a_revocation_sign_nobody_in() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let earlier = now - TimeDelta::minutes(1);
         assert!(authenticated_since(now, [None, None]));
         assert!(authenticated_since(now, [Some(now), Some(earlier)]));

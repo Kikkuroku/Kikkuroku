@@ -66,9 +66,8 @@ fn keeps_address(realm: &Realm, user: &User) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use kc_model::realm::{AttributeDefinition, LoginSettings, UserProfileConfig};
-    use kc_model::{RealmId, Tenant, TenantId, UserId};
+    use kc_model::{RealmId, Tenant, TenantId, Timestamp, UserId};
     use kc_storage::Store;
     use kc_storage_memory::MemoryStore;
 
@@ -120,7 +119,7 @@ mod tests {
         profile: fn(Realm) -> Realm,
     ) -> (Claimed, User) {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)

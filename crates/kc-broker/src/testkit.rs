@@ -25,7 +25,6 @@ use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, LOCATION};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use chrono::{TimeDelta, Utc};
 use http_body_util::BodyExt;
 use kc_crypto::{
     Jwk, JwkSet, JwsHeader, SigningKey, UnverifiedJws, from_base64, generate_key, random_token,
@@ -33,7 +32,9 @@ use kc_crypto::{
 };
 use kc_media::MediaType;
 use kc_model::vocabulary::{claim, grant_type};
-use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, Secret, TenantContext, TenantId};
+use kc_model::{
+    KeyAlgorithm, RealmId, RealmKeyId, Secret, TenantContext, TenantId, TimeDelta, Timestamp,
+};
 use kc_oidc::client_auth::JwksResolver;
 use kc_oidc::vocabulary::{
     JWT_BEARER_ASSERTION, logout_event, param, pkce, response_type, scheme, separator, token_type,
@@ -134,7 +135,7 @@ impl FakeIdp {
             RealmKeyId::generate(),
             realm,
             KeyAlgorithm::Rs256,
-            Utc::now(),
+            Timestamp::now(),
         )
         .and_then(|key| SigningKey::load(&key))
         .expect("an RS256 key can be generated");
@@ -273,14 +274,14 @@ impl FakeIdp {
     /// A logout token for `subject` and, when `session`, the session ID tokens name for them
     /// (`sid-{subject}`), as the provider sends it to back-channel logout endpoints.
     pub fn logout_token(&self, subject: &str, session: bool) -> String {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let claims: Claims = [
             (claim::ISSUER, json!(self.inner.issuer)),
             (claim::AUDIENCE, json!(self.inner.client_id)),
-            (claim::ISSUED_AT, json!(now.timestamp())),
+            (claim::ISSUED_AT, json!(now.unix_seconds())),
             (
                 claim::EXPIRES_AT,
-                json!((now + TimeDelta::seconds(TOKEN_LIFESPAN_SECS)).timestamp()),
+                json!((now + TimeDelta::seconds(TOKEN_LIFESPAN_SECS)).unix_seconds()),
             ),
             (
                 claim::JWT_ID,
@@ -308,13 +309,13 @@ impl FakeIdp {
     /// An assertion (RFC 7523) about `subject` for `audience`, issued now, valid for five
     /// minutes and carrying a fresh `jti`, as clients present it to the JWT bearer grant.
     pub fn assertion(&self, subject: &str, audience: &str) -> String {
-        let now = Utc::now();
+        let now = Timestamp::now();
         self.signed_claims(&json!({
             claim::ISSUER: self.inner.issuer,
             claim::SUBJECT: subject,
             claim::AUDIENCE: audience,
-            claim::ISSUED_AT: now.timestamp(),
-            claim::EXPIRES_AT: (now + TimeDelta::seconds(TOKEN_LIFESPAN_SECS)).timestamp(),
+            claim::ISSUED_AT: now.unix_seconds(),
+            claim::EXPIRES_AT: (now + TimeDelta::seconds(TOKEN_LIFESPAN_SECS)).unix_seconds(),
             claim::JWT_ID: random_token(ASSERTION_ID_BYTES).expect("randomness").expose(),
         }))
     }
@@ -481,7 +482,7 @@ async fn authorize(
             redirect_uri: redirect_uri.clone(),
             nonce: get(param::NONCE),
             challenge: get(param::CODE_CHALLENGE),
-            exp: (Utc::now() + TimeDelta::seconds(TOKEN_LIFESPAN_SECS)).timestamp(),
+            exp: (Timestamp::now() + TimeDelta::seconds(TOKEN_LIFESPAN_SECS)).unix_seconds(),
         };
         (param::CODE, signed(&idp.key, &code, Some(CODE_TYPE)))
     } else {
@@ -578,13 +579,13 @@ fn code_tokens(idp: &Inner, form: &BTreeMap<String, String>) -> Response {
     });
     if get(param::REDIRECT_URI) != Some(code.redirect_uri.as_str())
         || code.client_id != idp.client_id
-        || code.exp < Utc::now().timestamp()
+        || code.exp < Timestamp::now().unix_seconds()
         || !pkce_ok
     {
         return oauth_error(INVALID_GRANT);
     }
     let access_token = [ACCESS_TOKEN_PREFIX, &code.sub].concat();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let user = idp.users[&code.sub].clone();
     let id_token: Claims = user
         .into_iter()
@@ -592,10 +593,10 @@ fn code_tokens(idp: &Inner, form: &BTreeMap<String, String>) -> Response {
             (claim::ISSUER.to_owned(), json!(idp.issuer)),
             (claim::AUDIENCE.to_owned(), json!(idp.client_id)),
             (claim::AUTHORIZED_PARTY.to_owned(), json!(idp.client_id)),
-            (claim::ISSUED_AT.to_owned(), json!(now.timestamp())),
+            (claim::ISSUED_AT.to_owned(), json!(now.unix_seconds())),
             (
                 claim::EXPIRES_AT.to_owned(),
-                json!((now + TimeDelta::seconds(TOKEN_LIFESPAN_SECS)).timestamp()),
+                json!((now + TimeDelta::seconds(TOKEN_LIFESPAN_SECS)).unix_seconds()),
             ),
             (
                 claim::SESSION_ID.to_owned(),

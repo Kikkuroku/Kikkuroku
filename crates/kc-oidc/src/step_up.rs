@@ -4,8 +4,7 @@
 
 use std::time::Duration;
 
-use chrono::TimeDelta;
-use kc_model::{AcrLevels, AcrValue, SessionOrigin, Timestamp, UserSession};
+use kc_model::{AcrLevels, AcrValue, SessionOrigin, TimeDelta, Timestamp, UserSession};
 
 use crate::vocabulary::{challenge, param, scheme};
 
@@ -22,7 +21,7 @@ pub fn stepped_up(
     let Some(session) = session.filter(|session| session.origin == SessionOrigin::Login) else {
         return false;
     };
-    let recent = TimeDelta::from_std(max_age)
+    let recent = TimeDelta::try_from(max_age)
         .is_ok_and(|max_age| now.signed_duration_since(session.authenticated_at) <= max_age);
     let leveled = level.is_none_or(|acr| {
         levels
@@ -62,10 +61,9 @@ pub fn challenge(max_age: Duration, acr: Option<&AcrValue>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use kc_model::{
-        Assurance, AuthenticationLevel, RealmId, SessionKind, TenantContext, TenantId, UserId,
-        UserSessionId,
+        Assurance, AuthenticationLevel, RealmId, SessionKind, TenantContext, TenantId, Timestamp,
+        UserId, UserSessionId,
     };
 
     use super::*;
@@ -73,7 +71,7 @@ mod tests {
     const FIVE_MINUTES: Duration = Duration::from_secs(300);
 
     fn session(authenticated_minutes_ago: i64, origin: SessionOrigin) -> UserSession {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let started = now - TimeDelta::hours(1);
         let authenticated_at = now - TimeDelta::minutes(authenticated_minutes_ago);
         UserSession {
@@ -94,7 +92,7 @@ mod tests {
 
     #[test]
     fn only_recent_logins_reaching_the_level_are_stepped_up() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let levels = AcrLevels::default();
         let recent = session(1, SessionOrigin::Login);
         assert!(stepped_up(Some(&recent), FIVE_MINUTES, None, &levels, now));

@@ -1,9 +1,8 @@
 use axum::http::{Method, StatusCode};
-use chrono::Utc;
 use kc_crypto::{SigningKey, base64, generate_key};
 use kc_media::MediaType;
 use kc_model::vocabulary::management;
-use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, TenantContext, TenantId};
+use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, TenantContext, TenantId, Timestamp};
 use serde_json::json;
 
 use crate::common::{Harness, REALM, Response, TENANT, admin_path};
@@ -16,7 +15,7 @@ fn certificate() -> String {
         RealmKeyId::generate(),
         realm,
         KeyAlgorithm::Rs256,
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap();
     base64(SigningKey::load(&key).unwrap().certificate().unwrap().der())

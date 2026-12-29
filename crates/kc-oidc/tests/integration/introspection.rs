@@ -1,11 +1,11 @@
 //! What userinfo and introspection say about tokens of a session.
 
-use chrono::{TimeDelta, Utc};
 use kc_crypto::hash_secret;
 use kc_model::realm::{RefreshTokenPolicy, TokenSettings};
 use kc_model::vocabulary::{claim, scope};
 use kc_model::{
-    Client, ClientAuthentication, ClientSecret, GrantType, Realm, StoredSecret, Timestamp, User,
+    Client, ClientAuthentication, ClientSecret, GrantType, Realm, StoredSecret, TimeDelta,
+    Timestamp, User,
 };
 use kc_oidc::endpoint::{EndpointContext, Presented, introspect, userinfo};
 use kc_oidc::vocabulary::{param, token_type_hint};
@@ -72,7 +72,7 @@ async fn narrowed(
 #[tokio::test]
 async fn narrowed_tokens_answer_with_their_own_scopes_only() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (caller, _) = backend(&f, now).await;
     let login = login(&f, now, &[]).await;
     let code = issue_code(&f, &login, now).await;
@@ -152,7 +152,7 @@ async fn rotated_out_refresh_tokens_are_inactive() {
         ..realm
     })
     .await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (login, first) = confidential_login(&f, now).await;
     assert!(refresh_token_active(&f, &login.client, &first, now).await);
 
@@ -173,7 +173,7 @@ async fn rotated_out_refresh_tokens_are_inactive() {
 #[tokio::test]
 async fn refresh_tokens_of_disabled_or_revoked_users_are_inactive() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (login, token) = confidential_login(&f, now).await;
     let change = async |user: User| {
         f.create(async |tx| tx.users().update(user).await.unwrap())

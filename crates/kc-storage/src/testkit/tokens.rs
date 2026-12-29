@@ -1,8 +1,7 @@
 use std::num::NonZeroU32;
 
-use chrono::Duration;
 use kc_model::{
-    ClientInitialAccess, ClientInitialAccessId, Realm, RealmId, RevokedToken, SecretHash,
+    ClientInitialAccess, ClientInitialAccessId, Realm, RealmId, RevokedToken, SecretHash, TimeDelta,
 };
 
 use super::{Fixture, at, parse};
@@ -31,13 +30,13 @@ pub async fn client_initial_access(store: &dyn Store) {
     let expiring = accesses
         .create(access(
             5,
-            at() - Duration::minutes(1),
-            Some(at() + Duration::hours(1)),
+            at() - TimeDelta::minutes(1),
+            Some(at() + TimeDelta::hours(1)),
         ))
         .await
         .unwrap();
     let single_use = accesses
-        .create(access(1, at() + Duration::minutes(1), None))
+        .create(access(1, at() + TimeDelta::minutes(1), None))
         .await
         .unwrap();
     let listed: Vec<ClientInitialAccessId> = accesses
@@ -61,7 +60,7 @@ pub async fn client_initial_access(store: &dyn Store) {
 
     assert_eq!(
         accesses
-            .purge(at() + Duration::hours(2), u64::MAX)
+            .purge(at() + TimeDelta::hours(2), u64::MAX)
             .await
             .unwrap(),
         2
@@ -88,7 +87,7 @@ pub async fn revoked_tokens(store: &dyn Store) {
         .await
         .unwrap();
     let revoke = |token: &str, minutes: i64| {
-        RevokedToken::new(f.realm, token, at() + Duration::minutes(minutes))
+        RevokedToken::new(f.realm, token, at() + TimeDelta::minutes(minutes))
     };
 
     tokens.revoke(revoke("a", 5)).await.unwrap();
@@ -98,13 +97,13 @@ pub async fn revoked_tokens(store: &dyn Store) {
 
     assert!(
         tokens
-            .is_revoked(f.realm, "a", at() + Duration::minutes(7))
+            .is_revoked(f.realm, "a", at() + TimeDelta::minutes(7))
             .await
             .unwrap()
     );
     assert!(
         !tokens
-            .is_revoked(f.realm, "a", at() + Duration::minutes(10))
+            .is_revoked(f.realm, "a", at() + TimeDelta::minutes(10))
             .await
             .unwrap()
     );
@@ -113,14 +112,14 @@ pub async fn revoked_tokens(store: &dyn Store) {
 
     assert_eq!(
         tokens
-            .purge(at() + Duration::minutes(15), u64::MAX)
+            .purge(at() + TimeDelta::minutes(15), u64::MAX)
             .await
             .unwrap(),
         1
     );
     assert!(
         tokens
-            .is_revoked(f.realm, "b", at() + Duration::minutes(15))
+            .is_revoked(f.realm, "b", at() + TimeDelta::minutes(15))
             .await
             .unwrap()
     );

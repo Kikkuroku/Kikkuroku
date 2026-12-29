@@ -2,7 +2,6 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use crate::common::{Fixture, PASSWORD, credentials, login_message, otp_code};
-use chrono::{TimeDelta, Utc};
 use kc_authn::vocabulary::field;
 use kc_authn::{FlowResult, Form, Message, Page};
 use kc_crypto::{HashVerifier, HashVerifiers, PasswordHash, PasswordHashing};
@@ -10,7 +9,7 @@ use kc_model::realm::{BruteForcePolicy, BruteForceProtection, Lockout};
 use kc_model::vocabulary::required_action;
 use kc_model::{
     AuthenticationFlow, Credential, CredentialData, Prompt, Realm, SecretHash, SessionKind,
-    UserSession, UserSessionId,
+    TimeDelta, Timestamp, UserSession, UserSessionId,
 };
 use kc_storage::Store;
 
@@ -190,7 +189,7 @@ async fn expired_passwords_must_be_changed_after_the_login() {
         .unwrap();
     tx.credentials()
         .update(Credential {
-            created_at: Utc::now() - TimeDelta::days(2),
+            created_at: Timestamp::now() - TimeDelta::days(2),
             ..password
         })
         .await
@@ -251,7 +250,9 @@ async fn otp_users_need_a_second_factor() {
         "{:?}",
         wrong.result
     );
-    let done = f.run(wrong.session, Some(otp_code(Utc::now())), None).await;
+    let done = f
+        .run(wrong.session, Some(otp_code(Timestamp::now())), None)
+        .await;
     assert_eq!(done.result, FlowResult::Authenticated(user));
 }
 
@@ -259,7 +260,7 @@ async fn otp_users_need_a_second_factor() {
 async fn sso_sessions_skip_the_forms_unless_login_is_prompted() {
     let f = Fixture::new(|realm| realm).await;
     let user = f.user(false).await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let sso = UserSession::new(
         UserSessionId::generate(),
         f.realm.context(),

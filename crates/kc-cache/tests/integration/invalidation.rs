@@ -3,7 +3,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{TimeZone, Utc};
 use futures::stream::{self, BoxStream, StreamExt};
 use kc_cache::{
     BusError, BusNotice, CacheConfig, CachedStore, Invalidation, InvalidationBus, LocalBus,
@@ -18,8 +17,8 @@ const ATTEMPTS: u32 = 100;
 const PAUSE: Duration = Duration::from_millis(10);
 
 fn at() -> Timestamp {
-    Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
-        .single()
+    "2026-01-01T00:00:00Z"
+        .parse::<Timestamp>()
         .expect("valid timestamp")
 }
 

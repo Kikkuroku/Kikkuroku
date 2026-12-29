@@ -4,8 +4,7 @@ mod record;
 mod redeemed;
 
 use async_trait::async_trait;
-use chrono::TimeDelta;
-use kc_model::GrantType;
+use kc_model::{GrantType, TimeDelta};
 
 use self::offline::{offline_allowed, offline_session};
 use self::pkce::{check_pkce, pkce_required};
@@ -88,7 +87,7 @@ impl Grant for AuthorizationCodeGrant {
             (session, client_session)
         };
         let family = new_jti();
-        let lifespan = TimeDelta::from_std(ctx.realm.tokens.authorization_code_lifespan)
+        let lifespan = TimeDelta::try_from(ctx.realm.tokens.authorization_code_lifespan)
             .unwrap_or(TimeDelta::MAX);
         let redeemed = Redeemed {
             user_session_id: session.id,

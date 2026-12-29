@@ -148,7 +148,7 @@ pub async fn extensions(store: &dyn Store) {
     extensions
         .put_module(stored_at(
             module(&third, b"\0asm-3"),
-            at() - chrono::TimeDelta::hours(2),
+            at() - kc_model::TimeDelta::hours(2),
         ))
         .await
         .unwrap();
@@ -158,7 +158,7 @@ pub async fn extensions(store: &dyn Store) {
         .unwrap();
     assert_eq!(
         extensions
-            .delete_unused_modules(f.realm, at() - chrono::TimeDelta::hours(1))
+            .delete_unused_modules(f.realm, at() - kc_model::TimeDelta::hours(1))
             .await
             .unwrap(),
         1,
@@ -174,7 +174,7 @@ pub async fn extensions(store: &dyn Store) {
     );
     assert_eq!(
         extensions
-            .delete_unused_modules(f.realm, at() + chrono::TimeDelta::hours(1))
+            .delete_unused_modules(f.realm, at() + kc_model::TimeDelta::hours(1))
             .await
             .unwrap(),
         1,

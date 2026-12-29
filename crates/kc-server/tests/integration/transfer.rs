@@ -1,11 +1,10 @@
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
 use kc_admin_api::transfer::{
     DocumentFormat, ExportOptions, ImportStrategy, RealmDocument, Run, TenantDocument,
     USERS_PER_IMPORT,
 };
-use kc_model::{RealmName, RoleContainer, TenantId};
+use kc_model::{RealmName, RoleContainer, TenantId, Timestamp};
 use kc_server::ServerConfig;
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{ExistingRealms, ImportConfig};
@@ -53,7 +52,7 @@ impl Setup {
             &store,
             &config.tenancy.system_tenant,
             &config.bootstrap,
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap();
@@ -99,7 +98,7 @@ impl Setup {
             &self.store,
             &config,
             &ImportProviders::default(),
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap()
@@ -217,7 +216,7 @@ async fn exported_documents_import_as_equal_realms() {
         &renamed,
         mode,
         &ImportProviders::default(),
-        Utc::now(),
+        Timestamp::now(),
     )
     .await
     .unwrap();
@@ -238,7 +237,7 @@ async fn exported_documents_import_as_equal_realms() {
         &renamed,
         dry,
         &ImportProviders::default(),
-        Utc::now(),
+        Timestamp::now(),
     )
     .await;
     assert!(matches!(unknown, Err(TransferError::UnknownTenant(_))));
@@ -294,7 +293,7 @@ async fn tenant_documents_create_tenants_or_import_into_existing_ones() {
             &moved,
             dry,
             &ImportProviders::default(),
-            Utc::now()
+            Timestamp::now()
         )
         .await,
         Err(TransferError::DryRunOfNewTenant(_))
@@ -305,7 +304,7 @@ async fn tenant_documents_create_tenants_or_import_into_existing_ones() {
         &moved,
         mode,
         &ImportProviders::default(),
-        Utc::now(),
+        Timestamp::now(),
     )
     .await
     .unwrap();
@@ -322,7 +321,7 @@ async fn tenant_documents_create_tenants_or_import_into_existing_ones() {
         &moved,
         mode,
         &ImportProviders::default(),
-        Utc::now(),
+        Timestamp::now(),
     )
     .await
     .unwrap();
@@ -438,7 +437,7 @@ async fn large_documents_import_their_users_in_batches() {
         &populated(SHOP, count, None),
         mode,
         &ImportProviders::default(),
-        Utc::now(),
+        Timestamp::now(),
     )
     .await
     .unwrap();
@@ -476,7 +475,7 @@ async fn large_documents_import_their_users_in_batches() {
         &populated(OUTLET, count, Some(USERS_PER_IMPORT + 1)),
         mode,
         &ImportProviders::default(),
-        Utc::now(),
+        Timestamp::now(),
     )
     .await;
     assert!(matches!(failing, Err(TransferError::Refused(_))));

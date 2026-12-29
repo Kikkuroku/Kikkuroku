@@ -1,4 +1,3 @@
-use chrono::DateTime;
 use kc_crypto::VerificationKey;
 use kc_crypto::x509::Certificate;
 use kc_model::{RequestSigning, Timestamp};
@@ -54,8 +53,7 @@ pub(crate) fn header<'a>(received: &'a Received, local: &str) -> SamlResult<(&'a
 
 /// An `xs:dateTime` with its time zone.
 pub(crate) fn instant(text: &str) -> SamlResult<Timestamp> {
-    DateTime::parse_from_rfc3339(text)
-        .map(|at| at.to_utc())
+    text.parse()
         .map_err(|err| SamlError::malformed(format!("a time: {err}")))
 }
 

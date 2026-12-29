@@ -12,12 +12,11 @@ use axum::http::header::{
     CONTENT_TYPE, ORIGIN,
 };
 use axum::http::{HeaderMap, Method, Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_crypto::s256_challenge;
 use kc_media::MediaType;
 use kc_model::vocabulary::admin_ui;
-use kc_model::{Limit, RealmName, RequestRate, Secret, TenantLimits, User};
+use kc_model::{Limit, RealmName, RequestRate, Secret, TenantLimits, Timestamp, User};
 use kc_oidc::vocabulary::param;
 use kc_server::admin_ui::configure_admin_uis;
 use kc_server::bootstrap::{MASTER_REALM, bootstrap};
@@ -108,7 +107,7 @@ async fn stored_server(
         store.as_ref(),
         &config.tenancy.system_tenant,
         &config.bootstrap,
-        Utc::now(),
+        Timestamp::now(),
     )
     .await
     .unwrap();

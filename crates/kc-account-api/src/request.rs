@@ -8,7 +8,6 @@ use axum::extract::{ConnectInfo, FromRequestParts, Path};
 use axum::http::HeaderMap;
 use axum::http::header::{AUTHORIZATION, HOST};
 use axum::http::request::Parts;
-use chrono::Utc;
 use futures::{StreamExt, TryStreamExt, future, stream};
 use kc_core::{Dispatch, EventPublisher, effective_roles, security_log};
 use kc_crypto::KeyRing;
@@ -166,7 +165,7 @@ impl<P: Permission> FromRequestParts<AccountState> for AccountRequest<P> {
             .await?
             .filter(|client| client.enabled)
             .ok_or_else(AccountError::not_found)?;
-        let now = Utc::now();
+        let now = Timestamp::now();
         let issuer = state.realms().issuer(&tenant, &realm.name);
         let keys = state.keys().key_ring(tx.as_ref(), realm.context()).await?;
         let ctx = EndpointContext {

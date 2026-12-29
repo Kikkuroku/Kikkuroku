@@ -5,7 +5,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Request, StatusCode};
-use chrono::{TimeDelta, Utc};
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
 use kc_crypto::{UnverifiedJws, hash_secret};
@@ -16,7 +15,8 @@ use kc_model::realm::{SmtpEncryption, SmtpSettings};
 use kc_model::vocabulary::{management, scope};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm,
-    RealmContext, RealmId, ScopeBinding, StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
+    RealmContext, RealmId, ScopeBinding, StoredSecret, Tenant, TenantId, TimeDelta, Timestamp,
+    User, UserId, UserOrigin,
 };
 use kc_server::config::StorageConfig;
 use kc_server::jobs::OutboxJob;
@@ -63,7 +63,7 @@ fn automation_client(ctx: RealmContext) -> Client {
 
 async fn server() -> Server {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -189,7 +189,7 @@ impl Server {
             .unwrap();
         let expires_at = invitation.expires_at;
         invitations
-            .update(invitation.renewed(Utc::now() - TimeDelta::minutes(1), expires_at))
+            .update(invitation.renewed(Timestamp::now() - TimeDelta::minutes(1), expires_at))
             .await
             .unwrap();
         tx.commit().await.unwrap();

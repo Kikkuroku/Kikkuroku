@@ -1,4 +1,3 @@
-use chrono::{TimeZone, Utc};
 use kc_crypto::x509::CertificateChain;
 use kc_crypto::{
     CryptoErrorKind, JwsHeader, KeyRing, SigningKey, UnverifiedJws, VerificationKey, base64url,
@@ -6,7 +5,7 @@ use kc_crypto::{
 };
 use kc_model::{
     KeyAlgorithm, KeyStatus, RealmContext, RealmId, RealmKey, RealmKeyId, TenantContext, TenantId,
-    X509Certificate,
+    Timestamp, X509Certificate,
 };
 
 const ALL: [KeyAlgorithm; 13] = [
@@ -30,7 +29,7 @@ fn realm() -> RealmContext {
 }
 
 fn key(algorithm: KeyAlgorithm) -> RealmKey {
-    let created_at = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    let created_at = "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
     generate_key(RealmKeyId::generate(), realm(), algorithm, created_at).unwrap()
 }
 
@@ -193,8 +192,8 @@ fn key_ring_picks_signers_and_publishes_public_keys() {
 
 #[test]
 fn asymmetric_keys_carry_a_self_signed_certificate_of_their_key() {
-    let issued_at = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
-    let expiry = Utc.with_ymd_and_hms(2036, 1, 1, 0, 0, 0).unwrap();
+    let issued_at = "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
+    let expiry = "2036-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
     for algorithm in ALL {
         let stored = key(algorithm);
         let signer = SigningKey::load(&stored).unwrap();

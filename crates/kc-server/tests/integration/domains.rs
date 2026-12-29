@@ -5,12 +5,12 @@ use axum::body::Body;
 use axum::http::header::{HOST, LOCATION, SET_COOKIE};
 use axum::http::{Method, Request, StatusCode};
 use axum::routing::get as get_route;
-use chrono::Utc;
 use cookie::Cookie;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_model::{
     AliasMode, Client, ClientId, GrantType, OidcSettings, RealmId, Tenant, TenantDomains, TenantId,
+    Timestamp,
 };
 use kc_server::config::{CacheConfig, HttpConfig, PublicUrl, StorageConfig, TenancyConfig};
 use kc_server::tenancy::TenantResolution;
@@ -43,7 +43,7 @@ async fn server(resolution: TenantResolution) -> Router {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let domains = TenantDomains::new(
         Some(CANONICAL.parse().unwrap()),
         BTreeMap::from([
@@ -280,7 +280,7 @@ async fn tenants_with_domains() -> Router {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     for name in ["acme", "globex"] {
         let canonical = format!("login.{name}.test").parse().unwrap();
         let tenant = Tenant::new(TenantId::generate(), name.parse().unwrap(), now)

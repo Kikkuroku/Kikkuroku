@@ -1,7 +1,6 @@
 //! Requests to an AWS service at its endpoint, signed when keys are given.
 
-use chrono::{DateTime, Utc};
-use kc_model::Secret;
+use kc_model::{Secret, Timestamp};
 use reqwest::header::HeaderValue;
 use url::Url;
 
@@ -47,7 +46,7 @@ impl Service {
         headers: &[(&str, &str)],
         body: Vec<u8>,
         keys: Option<&Keys>,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<Answer, Failure> {
         let signature = keys.map(|keys| {
             let signer = Signer {

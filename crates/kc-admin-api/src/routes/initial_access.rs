@@ -1,10 +1,10 @@
 use axum::Json;
 use axum::http::StatusCode;
-use chrono::TimeDelta;
 use kc_crypto::generate_secret;
 use kc_model::validation::Refused;
 use kc_model::{
     AdminResource, ClientInitialAccess, ClientInitialAccessId, InitialAccessToken, Secret,
+    TimeDelta,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -76,8 +76,8 @@ async fn create(
         .map(|seconds| {
             i64::try_from(seconds.get())
                 .ok()
-                .and_then(TimeDelta::try_seconds)
-                .and_then(|lifespan| request.now.checked_add_signed(lifespan))
+                .map(TimeDelta::seconds)
+                .and_then(|lifespan| request.now.checked_add(lifespan))
                 .ok_or_else(|| {
                     AdminError::validation(vec![Refused::new(
                         field::EXPIRES_IN_SECONDS,

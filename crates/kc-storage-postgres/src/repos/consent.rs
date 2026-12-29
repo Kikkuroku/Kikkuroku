@@ -9,10 +9,10 @@ use sqlx::PgConnection;
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
-use crate::rows::{id, json, touched, uuid, value};
+use crate::rows::{id, instant, json, touched, uuid};
 use crate::schema::{UserConsentScopes, UserConsents};
 use crate::sql::{
-    Fields, Run, among, correlated, id_rows, insert, matching, replace_relation, scope_fields,
+    Fields, Run, among, at, correlated, id_rows, insert, matching, replace_relation, scope_fields,
     select, set_where, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
@@ -40,15 +40,15 @@ fn consent(row: &PgRow) -> OpResult<UserConsent> {
         user_id: id(row, UserConsents::UserId)?,
         client_id: id(row, UserConsents::ClientId)?,
         scopes: json(row, Computed::Scopes)?,
-        granted_at: value(row, UserConsents::GrantedAt)?,
-        updated_at: value(row, UserConsents::UpdatedAt)?,
+        granted_at: instant(row, UserConsents::GrantedAt)?,
+        updated_at: instant(row, UserConsents::UpdatedAt)?,
     })
 }
 
 fn fields(consent: &UserConsent) -> Fields<UserConsents> {
     vec![
-        (UserConsents::GrantedAt, Expr::val(consent.granted_at)),
-        (UserConsents::UpdatedAt, Expr::val(consent.updated_at)),
+        (UserConsents::GrantedAt, at(consent.granted_at)),
+        (UserConsents::UpdatedAt, at(consent.updated_at)),
     ]
 }
 

@@ -4,11 +4,10 @@ mod messages;
 pub use messages::RequestedLogout;
 
 use async_trait::async_trait;
-use chrono::TimeDelta;
 use kc_crypto::SigningKey;
 use kc_crypto::x509::Certificate;
 use kc_model::realm::SignatureAlgorithm;
-use kc_model::{IdentityProvider, Prompt, SamlProviderConfig, SignedRequests};
+use kc_model::{IdentityProvider, Prompt, SamlProviderConfig, SignedRequests, TimeDelta};
 use kc_oidc::Issuer;
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_saml::vocabulary::{ID_PREFIX, parameter};
@@ -158,7 +157,7 @@ impl IdentityProviderConnector for SamlConnector {
             certificates: &certificates,
             signatures: config.signatures,
             now: callback.realm.now,
-            clock_skew: TimeDelta::from_std(config.clock_skew).unwrap_or_default(),
+            clock_skew: TimeDelta::try_from(config.clock_skew).unwrap_or_default(),
             decryption: callback.realm.keys.decryption(),
             encrypted: config.encrypted_assertions,
         };

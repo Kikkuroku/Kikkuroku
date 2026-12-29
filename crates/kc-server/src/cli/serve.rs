@@ -4,10 +4,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use chrono::Utc;
 use futures::future::OptionFuture;
 use kc_email::TrustAnchors;
-use kc_model::{InstanceId, RealmName};
+use kc_model::{InstanceId, RealmName, Timestamp};
 use kc_storage::Store;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
@@ -57,10 +56,10 @@ async fn prepare(
         store,
         &config.tenancy.system_tenant,
         &config.bootstrap,
-        Utc::now(),
+        Timestamp::now(),
     )
     .await?;
-    transfer::import_directory(store, &config.import, providers, Utc::now()).await?;
+    transfer::import_directory(store, &config.import, providers, Timestamp::now()).await?;
     configure_admin_uis(
         store,
         &RealmName::from_builtin(MASTER_REALM),
@@ -97,7 +96,7 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     let storage = open_storage(&config.storage, config.cache).await?;
     let realm_components = realm_components(&config, &extensions, storage.store.clone())?;
     let instance = InstanceId::generate();
-    let started_at = Utc::now();
+    let started_at = Timestamp::now();
     let providers = super::import_providers(&config, &realm_components, &extensions);
     Box::pin(jobs::at_startup(
         storage.store.clone(),

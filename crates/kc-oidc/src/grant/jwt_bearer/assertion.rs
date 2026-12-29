@@ -1,7 +1,6 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use chrono::DateTime;
 use kc_crypto::UnverifiedJws;
 use kc_model::{AssertionReplay, AssertionTokenExpiry, AssertionTrust, Timestamp};
 use serde::Deserialize;
@@ -62,7 +61,7 @@ fn seconds(duration: Duration) -> i64 {
 }
 
 fn instant(seconds: i64) -> OAuthResult<Timestamp> {
-    DateTime::from_timestamp(seconds, 0).ok_or_else(|| refused(grant_assertion::CLAIMS))
+    Timestamp::from_unix_seconds(seconds).ok_or_else(|| refused(grant_assertion::CLAIMS))
 }
 
 impl AssertionClaims {
@@ -97,7 +96,7 @@ impl AssertionClaims {
         if !for_us {
             return Err(refused(AUDIENCE));
         }
-        let now = now.timestamp();
+        let now = now.unix_seconds();
         let skew = seconds(trust.clock_skew);
         let max_lifetime = seconds(trust.settings.max_lifetime);
         let expires = self.exp.saturating_add(skew);
@@ -137,8 +136,7 @@ impl AssertionClaims {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-    use kc_model::AssertionGrantSettings;
+    use kc_model::{AssertionGrantSettings, Timestamp};
     use serde_json::json;
 
     use super::*;
@@ -161,8 +159,8 @@ mod tests {
             iss: ISSUER.to_owned(),
             sub: SUBJECT.to_owned(),
             aud: BTreeSet::from([AUDIENCE.to_owned()]),
-            exp: now.timestamp() + MINUTE,
-            iat: Some(now.timestamp()),
+            exp: now.unix_seconds() + MINUTE,
+            iat: Some(now.unix_seconds()),
             nbf: None,
             jti: Some(JTI.to_owned()),
         })
@@ -193,21 +191,21 @@ mod tests {
 
     #[test]
     fn a_fresh_assertion_for_this_server_is_accepted_once() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let accepted = accepted(claims(now, |claims| claims), now).unwrap();
         assert_eq!(accepted.subject, SUBJECT);
         assert_eq!(accepted.single_use.as_deref(), Some(JTI));
         assert_eq!(accepted.tokens_until, None);
         assert_eq!(
-            accepted.usable_until.timestamp(),
-            now.timestamp() + MINUTE + seconds(SKEW)
+            accepted.usable_until.unix_seconds(),
+            now.unix_seconds() + MINUTE + seconds(SKEW)
         );
     }
 
     #[test]
     fn issuer_and_audience_must_match() {
         use grant_assertion::{AUDIENCE as WRONG_AUDIENCE, UNKNOWN_ISSUER};
-        let now = Utc::now();
+        let now = Timestamp::now();
         let other_issuer = claims(now, |claims| AssertionClaims {
             iss: OTHER_AUDIENCE.to_owned(),
             ..claims
@@ -228,8 +226,8 @@ mod tests {
     #[test]
     fn times_are_checked_within_the_clock_skew() {
         use grant_assertion::{EXPIRED, ISSUED_IN_FUTURE, LIFETIME, NOT_YET_VALID, TOO_OLD};
-        let now = Utc::now();
-        let at = |offset: i64| now.timestamp() + offset;
+        let now = Timestamp::now();
+        let at = |offset: i64| now.unix_seconds() + offset;
         let skew = seconds(SKEW);
         let within_skew = claims(now, |claims| AssertionClaims {
             exp: at(-skew + 1),
@@ -268,21 +266,24 @@ mod tests {
 
     #[test]
     fn a_long_lived_assertion_is_usable_up_to_the_maximum_lifetime() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let max_lifetime = seconds(AssertionGrantSettings::default().max_lifetime);
         let long_lived = claims(now, |claims| AssertionClaims {
-            exp: now.timestamp() + LONG_LIFETIME_SECS,
+            exp: now.unix_seconds() + LONG_LIFETIME_SECS,
             ..claims
         });
         assert_eq!(
-            accepted(long_lived, now).unwrap().usable_until.timestamp(),
-            now.timestamp() + max_lifetime
+            accepted(long_lived, now)
+                .unwrap()
+                .usable_until
+                .unix_seconds(),
+            now.unix_seconds() + max_lifetime
         );
     }
 
     #[test]
     fn replays_and_token_expiry_follow_the_settings() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let anonymous = claims(now, |claims| AssertionClaims {
             jti: None,
             ..claims
@@ -299,7 +300,7 @@ mod tests {
         let replayable = accepted_with(anonymous.clone(), &settings, now).unwrap();
         assert_eq!(replayable.single_use, None);
         assert_eq!(
-            replayable.tokens_until.map(|until| until.timestamp()),
+            replayable.tokens_until.map(Timestamp::unix_seconds),
             Some(anonymous.exp)
         );
     }

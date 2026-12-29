@@ -5,14 +5,13 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE};
 use axum::http::{Method, Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::generate_secret;
 use kc_media::MediaType;
 use kc_model::{
     ClientInitialAccess, ClientInitialAccessId, InitialAccessToken, Limit, RealmContext, RealmId,
-    Tenant, TenantId, TenantLimits,
+    Tenant, TenantId, TenantLimits, Timestamp,
 };
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
@@ -72,7 +71,7 @@ async fn provisioned(store: Arc<dyn Store>, config: ServerConfig) -> (Router, St
 
 /// The tenant `acme` with its realm `main`, provisioned on `store`.
 async fn realm_on(store: &dyn Store) -> RealmContext {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -92,7 +91,7 @@ async fn issued(store: &dyn Store, realm: RealmContext) -> String {
         realm,
         hash,
         NonZeroU32::MIN,
-        Utc::now(),
+        Timestamp::now(),
         None,
     );
     let token = InitialAccessToken {

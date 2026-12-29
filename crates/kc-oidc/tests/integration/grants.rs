@@ -1,7 +1,6 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use chrono::{TimeDelta, Utc};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::x509::CertificateThumbprint;
 use kc_crypto::{KeyRing, hash_secret, s256_challenge};
@@ -11,8 +10,8 @@ use kc_model::vocabulary::{claim, scope};
 use kc_model::{
     AccessTokenProfile, Client, ClientAuthentication, ClientId, ClientSecret, ClientSession,
     GrantType, Impersonation, OidcSettings, Realm, RealmId, RedirectUriSource, Role, RoleId,
-    ScopeBinding, SessionKind, StoredSecret, Tenant, TenantId, Timestamp, User, UserId, UserOrigin,
-    UserSession, UserSessionId,
+    ScopeBinding, SessionKind, StoredSecret, Tenant, TenantId, TimeDelta, Timestamp, User, UserId,
+    UserOrigin, UserSession, UserSessionId,
 };
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, NoRemoteJwks, authenticate_client};
 use kc_oidc::dpop::DpopKey;
@@ -43,7 +42,7 @@ pub(super) struct Fixture {
 impl Fixture {
     pub(super) async fn new() -> Self {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -343,7 +342,7 @@ async fn authenticate(f: &Fixture, secret: &str, now: Timestamp) -> OAuthResult<
 #[tokio::test]
 async fn client_secrets_are_verified() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (client, _) = backend(&f, now).await;
     assert_eq!(authenticate(&f, SECRET, now).await.unwrap().id, client.id);
     assert_eq!(
@@ -355,7 +354,7 @@ async fn client_secrets_are_verified() {
 #[tokio::test]
 async fn client_credentials_issue_an_access_token_for_the_service_account() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (client, account) = backend(&f, now).await;
     let response = f
         .token(
@@ -415,7 +414,7 @@ async fn client_credentials_issue_an_access_token_for_the_service_account() {
 #[tokio::test]
 async fn client_credentials_reject_unknown_scopes_and_foreign_grants() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (client, _) = backend(&f, now).await;
     let request = |grant: GrantType, scope: &'static str| {
         [(param::GRANT_TYPE, grant.as_str()), (param::SCOPE, scope)]
@@ -449,7 +448,7 @@ async fn client_credentials_reject_unknown_scopes_and_foreign_grants() {
 #[tokio::test]
 async fn unknown_grants_are_unsupported() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (client, _) = backend(&f, now).await;
     for grant in ["password", "token", "urn:example:made-up"] {
         let request = [
@@ -583,7 +582,7 @@ pub(super) fn code_params<'a>(code: &'a str, verifier: &'a str) -> [(&'static st
 #[tokio::test]
 async fn authorization_code_is_exchanged_once_with_pkce() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     let code = issue_code(&f, &login, now).await;
 
@@ -656,7 +655,7 @@ async fn authorization_code_is_exchanged_once_with_pkce() {
     assert_eq!(id.claims[claim::NAME], json!("Jane Doe"));
     assert!(!id.claims.contains_key("realm_access"));
     assert_eq!(refresh.sid, login.session.id);
-    assert!(access.exp <= (now + TimeDelta::minutes(30)).timestamp());
+    assert!(access.exp <= (now + TimeDelta::minutes(30)).unix_seconds());
     assert!(verify::<AccessToken>(response.id_token.as_deref().unwrap(), &keys).is_err());
 }
 
@@ -671,7 +670,7 @@ async fn rotated_refresh_tokens_are_single_use() {
         ..realm
     })
     .await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     let code = issue_code(&f, &login, now).await;
     let first = f
@@ -704,7 +703,7 @@ async fn rotated_refresh_tokens_are_single_use() {
 #[tokio::test]
 async fn offline_access_binds_refresh_tokens_to_an_offline_session() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[scope::OFFLINE_ACCESS]).await;
     let code = issue_code(&f, &login, now).await;
     let response = f
@@ -741,7 +740,7 @@ async fn token_exchange_issues_a_token_to_a_client_in_the_subject_tokens_audienc
     use kc_oidc::vocabulary::exchanged_token_type;
 
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (backend, _) = backend(&f, now).await;
     let backend = f
         .create(async |tx| {
@@ -856,7 +855,7 @@ async fn exchanges_keep_to_available_audiences_and_issue_the_requested_token_typ
     use kc_oidc::vocabulary::{NOT_APPLICABLE, exchanged_token_type};
 
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (orders, _) = f
         .create(async |tx| {
             let orders = tx
@@ -1043,7 +1042,7 @@ async fn devices_poll_until_the_user_approves() {
     use kc_oidc::grant::{authorize_device, decide_device, pending_device};
 
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     let tv = f
         .create(async |tx| {
@@ -1123,7 +1122,7 @@ pub(super) fn dpop_key(jkt: &str) -> DpopKey {
 #[tokio::test]
 async fn dpop_binds_tokens_of_public_clients_to_the_proven_key() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let key = dpop_key(DPOP_KEY);
     let other = dpop_key(OTHER_DPOP_KEY);
     let login = login(&f, now, &[]).await;
@@ -1166,7 +1165,7 @@ async fn dpop_binds_tokens_of_public_clients_to_the_proven_key() {
 #[tokio::test]
 async fn codes_with_dpop_jkt_need_a_proof_of_that_key() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     for proven in [None, Some(dpop_key(OTHER_DPOP_KEY))] {
         let code = issue_bound_code(&f, &login, Some(DPOP_KEY), now).await;
@@ -1199,7 +1198,7 @@ async fn codes_with_dpop_jkt_need_a_proof_of_that_key() {
 #[tokio::test]
 async fn clients_requiring_dpop_get_no_bearer_tokens() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (client, _) = backend(&f, now).await;
     let client = f
         .create(async |tx| {
@@ -1254,7 +1253,7 @@ async fn certificate_bound(f: &Fixture, client: Client) -> Client {
 #[tokio::test]
 async fn certificate_bound_clients_get_tokens_bound_to_their_certificate() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (client, _) = backend(&f, now).await;
     let client = certificate_bound(&f, client).await;
     let params = [(param::GRANT_TYPE, GrantType::ClientCredentials.as_str())];
@@ -1279,7 +1278,7 @@ async fn certificate_bound_clients_get_tokens_bound_to_their_certificate() {
 #[tokio::test]
 async fn public_clients_refresh_only_with_the_bound_certificate() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     let client = certificate_bound(&f, login.client.clone()).await;
     let login = Login { client, ..login };
@@ -1393,7 +1392,7 @@ async fn backchannel_requests_poll_until_the_device_decides() {
     use kc_oidc::grant::ciba::{ChannelStatus, Consent, Verdict};
 
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     let bank = bank(&f).await;
     let started = start_backchannel(
@@ -1464,7 +1463,7 @@ async fn backchannel_requests_expire_and_can_be_turned_down() {
     use kc_oidc::grant::ciba::{ChannelStatus, Verdict};
 
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     let bank = bank(&f).await;
     let hinted = [(param::SCOPE, OPENID), (param::LOGIN_HINT, JANE)];
@@ -1570,7 +1569,7 @@ async fn a_client_has_one_backchannel_request_pending_per_user() {
     use kc_oidc::grant::ciba::ChannelStatus;
 
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     login(&f, now, &[]).await;
     let bank = bank(&f).await;
     let hinted = [(param::SCOPE, OPENID), (param::LOGIN_HINT, JANE)];
@@ -1638,7 +1637,7 @@ async fn ping_clients_send_notification_tokens_and_get_pinged() {
     use kc_oidc::grant::ciba::{ChannelStatus, NotificationToken, Ping, start_authentication};
 
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     login(&f, now, &[]).await;
     let bank = bank(&f).await;
     let hinted = [(param::SCOPE, OPENID), (param::LOGIN_HINT, JANE)];
@@ -1725,7 +1724,7 @@ async fn backchannel_requests_refuse_users_with_required_actions_pending() {
     use kc_oidc::grant::ciba::ChannelStatus;
 
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     login(&f, now, &[]).await;
     let bank = bank(&f).await;
     let hinted = [(param::SCOPE, OPENID), (param::LOGIN_HINT, JANE)];
@@ -1767,7 +1766,7 @@ async fn holder_of_key_policies_need_a_certificate_for_every_token_request() {
     use kc_oidc::vocabulary::client_policy as refusal;
 
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (client, _) = backend(&f, now).await;
     let policies = Realm {
         client_policies: ClientPolicies {
@@ -1813,7 +1812,7 @@ async fn bound_refresh_tokens_end_their_session_only_with_their_key() {
     use kc_oidc::vocabulary::client_policy as refusal;
 
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let key = dpop_key(DPOP_KEY);
     let other = dpop_key(OTHER_DPOP_KEY);
     let login = login(&f, now, &[]).await;
@@ -1883,7 +1882,7 @@ async fn bound_refresh_tokens_end_their_session_only_with_their_key() {
 #[tokio::test]
 async fn introspection_adds_what_lightweight_access_tokens_leave_out() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (client, account) = backend(&f, now).await;
     let lightweight = client.clone().with_oidc(OidcSettings {
         access_token_format: kc_model::AccessTokenFormat::Lightweight,
@@ -1943,7 +1942,7 @@ impl AccountStatus for Withdrawn {
 #[tokio::test]
 async fn users_whose_account_no_longer_stands_get_no_tokens() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[scope::OFFLINE_ACCESS]).await;
     let code = issue_code(&f, &login, now).await;
     let tokens = f

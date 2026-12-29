@@ -22,7 +22,6 @@ tracing.workspace = true
 webpki-roots.workspace = true
 
 [dev-dependencies]
-chrono.workspace = true
 rcgen.workspace = true
 testcontainers-modules = { workspace = true, features = ["ring"] }
 

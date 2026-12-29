@@ -2,10 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
 use kc_model::{
-    Client, ClientId, ClientIdentifier, RealmId, StringMap, TenantContext, TenantId, User, UserId,
-    Username,
+    Client, ClientId, ClientIdentifier, RealmId, StringMap, TenantContext, TenantId, Timestamp,
+    User, UserId, Username,
 };
 use kc_oidc::{CustomMapper, MappedToken, TokenSubject};
 use kc_wasm::{Component, ComponentMapper, Limits, Runtime, WasmErrorKind};
@@ -20,7 +19,7 @@ pub(crate) fn subject() -> TokenSubject {
             UserId::generate(),
             realm,
             Username::parse("alice").unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         )
         .with_attribute("team", ["red".to_owned()]),
         session: None,

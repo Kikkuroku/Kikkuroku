@@ -3,7 +3,6 @@
 use std::net::{IpAddr, Ipv4Addr};
 
 use aws_lc_rs::digest::{SHA1_OUTPUT_LEN, SHA256, digest};
-use chrono::{NaiveDate, NaiveTime};
 use kc_crypto::x509::{
     BasicConstraints, Certificate, CertificateChain, CertificateThumbprint, DistinguishedName,
     KeyPurpose, SubjectAltName, TrustAnchors, X509ErrorKind,
@@ -130,10 +129,9 @@ fn ec_key() -> KeyPair {
 }
 
 fn day((year, month, day): Day) -> Timestamp {
-    NaiveDate::from_ymd_opt(year, month.into(), day.into())
+    format!("{year:04}-{month:02}-{day:02}T00:00:00Z")
+        .parse()
         .unwrap()
-        .and_time(NaiveTime::MIN)
-        .and_utc()
 }
 
 fn params(common_name: &str, is_ca: IsCa) -> CertificateParams {

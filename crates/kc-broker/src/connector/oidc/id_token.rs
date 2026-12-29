@@ -1,9 +1,8 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta};
 use kc_crypto::token_hash;
-use kc_model::{KeyAlgorithm, SaturatingTime, Secret, Timestamp};
+use kc_model::{KeyAlgorithm, Secret, TimeDelta, Timestamp};
 use kc_oidc::Claims;
 use kc_oidc::client_auth::JwksResolver;
 use serde::Deserialize;
@@ -64,8 +63,8 @@ fn check(
     algorithm: KeyAlgorithm,
 ) -> BrokerResult<()> {
     let invalid = |reason: &str| Err(BrokerError::invalid_response(reason.to_owned()));
-    let skew = TimeDelta::from_std(expected.clock_skew).unwrap_or_default();
-    let at = |seconds: i64| DateTime::from_timestamp(seconds, 0);
+    let skew = TimeDelta::try_from(expected.clock_skew).unwrap_or_default();
+    let at = |seconds: i64| Timestamp::from_unix_seconds(seconds);
     if claims.iss != expected.issuer {
         return invalid("the ID token comes from another issuer");
     }
@@ -106,7 +105,7 @@ fn check(
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
+    use kc_model::Timestamp;
 
     use super::*;
 
@@ -119,7 +118,7 @@ mod tests {
             iss: ISSUER.to_owned(),
             sub: "u-1".to_owned(),
             aud: BTreeSet::from([CLIENT.to_owned()]),
-            exp: (Utc::now() + TimeDelta::minutes(5)).timestamp(),
+            exp: (Timestamp::now() + TimeDelta::minutes(5)).unix_seconds(),
             nbf: None,
             azp: None,
             nonce: Some(NONCE.to_owned()),
@@ -136,7 +135,7 @@ mod tests {
                 client_id: CLIENT,
                 nonce: NONCE,
                 access_token: &access_token,
-                now: Utc::now(),
+                now: Timestamp::now(),
                 clock_skew: Duration::ZERO,
             },
             KeyAlgorithm::Rs256,
@@ -173,11 +172,11 @@ mod tests {
                 ..c
             }),
             claims(|c| IdTokenClaims {
-                exp: (Utc::now() - TimeDelta::seconds(1)).timestamp(),
+                exp: (Timestamp::now() - TimeDelta::seconds(1)).unix_seconds(),
                 ..c
             }),
             claims(|c| IdTokenClaims {
-                nbf: Some((Utc::now() + TimeDelta::minutes(1)).timestamp()),
+                nbf: Some((Timestamp::now() + TimeDelta::minutes(1)).unix_seconds()),
                 ..c
             }),
             claims(|c| IdTokenClaims { nonce: None, ..c }),

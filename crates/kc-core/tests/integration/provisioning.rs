@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 
-use chrono::{TimeZone, Utc};
 use kc_core::{
     Administration, FirstAdmin, RealmBlueprint, TenantProvisioning, built_in_client_role,
     create_realm, default_keys, effective_roles, expand_roles, provision, provision_tenant, redeem,
@@ -17,8 +16,8 @@ use kc_storage::{GroupParent, Page, Store};
 use kc_storage_memory::MemoryStore;
 
 fn at() -> Timestamp {
-    Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
-        .single()
+    "2026-01-01T00:00:00Z"
+        .parse::<Timestamp>()
         .expect("valid timestamp")
 }
 

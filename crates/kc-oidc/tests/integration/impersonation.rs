@@ -1,4 +1,3 @@
-use chrono::Utc;
 use kc_model::vocabulary::{claim, management};
 use kc_model::{
     Audience, AudienceClaim, Claim, ClaimPath, ClaimType, Client, ClientProtocol, GrantType,
@@ -32,7 +31,7 @@ struct Scene {
 impl Scene {
     async fn new() -> Self {
         let f = Fixture::new().await;
-        let now = Utc::now();
+        let now = Timestamp::now();
         let (backend, _) = backend(&f, now).await;
         let backend = f
             .create(async |tx| {

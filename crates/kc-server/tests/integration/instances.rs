@@ -10,7 +10,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{Request, StatusCode};
-use chrono::Utc;
 use futures::stream::{self, StreamExt};
 use http_body_util::BodyExt;
 use kc_cache::{CacheConfig, CachedStore, InvalidationBus, LocalBus};
@@ -19,8 +18,8 @@ use kc_crypto::{UnverifiedJws, hash_secret};
 use kc_media::MediaType;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, InstanceId, JobName,
-    KeyAlgorithm, OidcSettings, RealmContext, RealmId, StoredSecret, Tenant, TenantId, User,
-    UserId, UserOrigin,
+    KeyAlgorithm, OidcSettings, RealmContext, RealmId, StoredSecret, Tenant, TenantId, Timestamp,
+    User, UserId, UserOrigin,
 };
 use kc_server::jobs::{self, job};
 use kc_server::{AppState, ServerConfig, app};
@@ -57,7 +56,7 @@ async fn instances(
     for store in stores.iter().filter(|_| following == Following::Bus) {
         tokio::spawn(store.apply_invalidations());
     }
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -183,7 +182,7 @@ async fn eventually<F: Future<Output = bool>>(probe: impl Fn() -> F) -> bool {
 async fn rotate(store: &CachedStore<MemoryStore>, realm: RealmContext) -> String {
     let tx = store.begin(realm.tenant()).await.unwrap();
     let keys = tx.keys().list(realm).await.unwrap();
-    let fresh = new_key(realm, KeyAlgorithm::Rs256.into(), Utc::now())
+    let fresh = new_key(realm, KeyAlgorithm::Rs256.into(), Timestamp::now())
         .await
         .unwrap();
     let rotated = rotation(&keys, fresh);

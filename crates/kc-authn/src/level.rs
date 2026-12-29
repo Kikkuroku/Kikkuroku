@@ -4,11 +4,10 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use chrono::TimeDelta;
 use kc_model::{
     AuthenticationFlow, AuthenticationLevel, AuthenticationLevels, AuthenticationSession,
     AuthorizationRequest, CredentialKind, FlowStep, Prompt, RequestedLevel, SignIn, StepAction,
-    Timestamp, UserSession,
+    TimeDelta, Timestamp, UserSession,
 };
 
 use crate::config::ConfigError;
@@ -243,7 +242,7 @@ pub fn requires_reauthentication(
     now: Timestamp,
 ) -> bool {
     let older_than = |max_age: Duration| {
-        TimeDelta::from_std(max_age)
+        TimeDelta::try_from(max_age)
             .is_ok_and(|max_age| now.signed_duration_since(sso.authenticated_at) > max_age)
     };
     request.prompt.contains(&Prompt::Login)
@@ -305,10 +304,9 @@ impl Achievement {
 mod tests {
     use std::collections::BTreeSet;
 
-    use chrono::Utc;
     use kc_model::{
         Assurance, AuthenticationMethod, AuthenticationSessionId, ClientId, RealmId, SecretHash,
-        SessionKind, TenantContext, TenantId, UserId, UserSessionId,
+        SessionKind, TenantContext, TenantId, Timestamp, UserId, UserSessionId,
     };
     use url::Url;
 
@@ -332,7 +330,7 @@ mod tests {
     }
 
     fn ago(minutes: i64) -> Timestamp {
-        Utc::now() - TimeDelta::minutes(minutes)
+        Timestamp::now() - TimeDelta::minutes(minutes)
     }
 
     fn sso(user: UserId, reached: &[(AuthenticationLevel, i64)]) -> UserSession {
@@ -357,7 +355,7 @@ mod tests {
     }
 
     fn login(user: Option<UserId>, prompt: &[Prompt]) -> AuthenticationSession {
-        let now = Utc::now();
+        let now = Timestamp::now();
         AuthenticationSession {
             user_id: user,
             request: AuthorizationRequest {
@@ -380,7 +378,7 @@ mod tests {
 
     #[test]
     fn levels_count_while_every_lower_level_holds() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let previous = AuthenticationLevels::default()
             .with(ONE, ago(30))
             .with(TWO, ago(30));
@@ -407,7 +405,7 @@ mod tests {
             id_token_subject: Some(subject),
             ..login(Some(user), &[]).request
         };
-        let now = Utc::now();
+        let now = Timestamp::now();
         assert!(!requires_reauthentication(&hinted(user), &session, now));
         assert!(requires_reauthentication(
             &hinted(UserId::generate()),
@@ -422,7 +420,7 @@ mod tests {
         let request = login(Some(user), &[]).request;
         let session = sso(user, &[(ONE, 30)]);
         let decide =
-            |requested| SsoDecision::of(&request, requested, &session, &levels(), Utc::now());
+            |requested| SsoDecision::of(&request, requested, &session, &levels(), Timestamp::now());
         assert_eq!(decide(None), SsoDecision::Reuse);
         assert_eq!(
             decide(Some(RequestedLevel::Voluntary(ONE))),
@@ -439,7 +437,7 @@ mod tests {
                 beyond_the_flow,
                 &sso(user, &[(ONE, 30), (TWO, 0)]),
                 &levels(),
-                Utc::now()
+                Timestamp::now()
             ),
             SsoDecision::Reuse
         );
@@ -457,14 +455,14 @@ mod tests {
                 Some(RequestedLevel::Voluntary(ONE)),
                 &session,
                 &none,
-                Utc::now()
+                Timestamp::now()
             ),
             SsoDecision::StepUp {
                 held: AuthenticationLevel::SINGLE_SIGN_ON
             }
         );
         assert_eq!(
-            SsoDecision::of(&request, None, &session, &none, Utc::now()),
+            SsoDecision::of(&request, None, &session, &none, Timestamp::now()),
             SsoDecision::Reuse
         );
     }
@@ -475,25 +473,33 @@ mod tests {
         let session = sso(user, &[(ONE, 5)]);
         let prompted = login(Some(user), &[Prompt::Login]).request;
         assert_eq!(
-            SsoDecision::of(&prompted, None, &session, &levels(), Utc::now()),
+            SsoDecision::of(&prompted, None, &session, &levels(), Timestamp::now()),
             SsoDecision::Reauthenticate
         );
         let recent = AuthorizationRequest {
             max_age: Some(Duration::from_secs(300)),
             ..prompted.clone()
         };
-        assert!(requires_reauthentication(&recent, &session, Utc::now()));
+        assert!(requires_reauthentication(
+            &recent,
+            &session,
+            Timestamp::now()
+        ));
         let lenient = AuthorizationRequest {
             prompt: BTreeSet::new(),
             max_age: Some(HOUR),
             ..prompted
         };
-        assert!(!requires_reauthentication(&lenient, &session, Utc::now()));
+        assert!(!requires_reauthentication(
+            &lenient,
+            &session,
+            Timestamp::now()
+        ));
     }
 
     #[test]
     fn guarded_levels_run_until_reached_or_held() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let two = LevelGuard {
             level: TWO,
             max_age: MINUTE,
@@ -516,7 +522,7 @@ mod tests {
     fn achievements_tell_reuse_step_up_and_fresh_logins_apart() {
         let user = UserId::generate();
         let session = sso(user, &[(ONE, 30)]);
-        let now = Utc::now();
+        let now = Timestamp::now();
         let reused = Achievement::of(&levels(), Some(&session), &login(Some(user), &[]), now);
         assert_eq!(reused.level, ONE);
         assert_eq!(reused.sign_in, SignIn::SingleSignOn);

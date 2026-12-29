@@ -1,9 +1,8 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{DateTime, TimeDelta};
 use kc_model::duration::seconds;
-use kc_model::{SecretMap, StringMap, Timestamp, User, UserEmail};
+use kc_model::{SecretMap, StringMap, TimeDelta, Timestamp, User, UserEmail};
 
 use super::{ActionContext, ActionOutcome, RequiredActionProvider};
 use crate::error::AuthResult;
@@ -47,7 +46,7 @@ impl RequiredActionProvider for VerifyEmail {
     async fn process(&self, ctx: &ActionContext<'_>, _: &Form) -> AuthResult<ActionOutcome> {
         let now = ctx.flow.request.now;
         let cooled_down = |sent: Timestamp| {
-            TimeDelta::from_std(RESEND_COOLDOWN)
+            TimeDelta::try_from(RESEND_COOLDOWN)
                 .is_ok_and(|cooldown| now.signed_duration_since(sent) >= cooldown)
         };
         Ok(match pending(ctx.user) {
@@ -83,7 +82,7 @@ fn sent_at(ctx: &ActionContext<'_>) -> Option<Timestamp> {
         .notes
         .get(note::VERIFY_EMAIL_SENT_AT)
         .and_then(|sent| sent.parse().ok())
-        .and_then(|sent| DateTime::from_timestamp(sent, 0))
+        .and_then(Timestamp::from_unix_seconds)
 }
 
 fn page(email: &UserEmail, message: Option<Message>) -> Page {
@@ -98,7 +97,7 @@ fn send(ctx: &ActionContext<'_>, email: &UserEmail, message: Option<Message>) ->
         page: page(email, message),
         notes: StringMap::from([(
             note::VERIFY_EMAIL_SENT_AT.to_owned(),
-            ctx.flow.request.now.timestamp().to_string(),
+            ctx.flow.request.now.unix_seconds().to_string(),
         )]),
         secret_notes: SecretMap::new(),
         notifications: vec![Notification::VerifyEmail {

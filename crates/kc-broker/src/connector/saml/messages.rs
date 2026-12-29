@@ -1,7 +1,8 @@
-use chrono::TimeDelta;
 use kc_crypto::KeyRing;
 use kc_model::realm::SignatureAlgorithm;
-use kc_model::{IdentityProvider, ProviderSignatures, RequestSigning, SignedRequests, Timestamp};
+use kc_model::{
+    IdentityProvider, ProviderSignatures, RequestSigning, SignedRequests, TimeDelta, Timestamp,
+};
 use kc_oidc::Issuer;
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_saml::{LogoutRequest, RealmServiceProvider, Received, Response, Status};
@@ -57,7 +58,7 @@ impl SamlConnector {
         let signing = RequestSigning::Required {
             certificates: config.certificates.clone(),
         };
-        let clock_skew = TimeDelta::from_std(config.clock_skew).unwrap_or_default();
+        let clock_skew = TimeDelta::try_from(config.clock_skew).unwrap_or_default();
         let request = LogoutRequest::read(received)
             .and_then(|request| request.validate(received, &signing, endpoint, now))
             .map_err(BrokerError::invalid_request)?;

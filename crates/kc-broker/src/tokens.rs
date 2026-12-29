@@ -1,7 +1,6 @@
 //! A provider's tokens as the realm keeps them for a user.
 
-use chrono::TimeDelta;
-use kc_model::{SaturatingTime, Secret, Timestamp};
+use kc_model::{Secret, TimeDelta, Timestamp};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -55,7 +54,7 @@ impl IssuedTokens {
         ProviderTokens {
             access_token: self.access_token.clone(),
             token_type: self.token_type.clone(),
-            expires_at: lifetime.map(|seconds| now.timestamp().saturating_add(seconds)),
+            expires_at: lifetime.map(|seconds| now.unix_seconds().saturating_add(seconds)),
             refresh_token: self.refresh_token.clone(),
             id_token: self.id_token.clone().map(Secret::new),
             scope: self.scope.clone(),
@@ -80,13 +79,13 @@ impl ProviderTokens {
     /// expiry is.
     pub(crate) fn valid_after(&self, now: Timestamp, margin: TimeDelta) -> bool {
         self.expires_at
-            .is_none_or(|expires_at| expires_at > now.saturating_add(margin).timestamp())
+            .is_none_or(|expires_at| expires_at > now.saturating_add(margin).unix_seconds())
     }
 
     /// The seconds from `now` until the access token expires.
     pub fn expires_in(&self, now: Timestamp) -> Option<i64> {
         self.expires_at
-            .map(|expires_at| expires_at.saturating_sub(now.timestamp()).max(0))
+            .map(|expires_at| expires_at.saturating_sub(now.unix_seconds()).max(0))
     }
 
     /// These tokens as `refreshed` replaces them: the token type, refresh token and scope stay
@@ -105,14 +104,14 @@ impl ProviderTokens {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeZone, Utc};
+    use kc_model::Timestamp;
     use serde_json::json;
 
     use super::*;
 
     #[test]
     fn issued_tokens_are_kept_with_their_expiry() {
-        let now = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).single().unwrap();
+        let now = "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
         for expires_in in [json!(300), json!("300")] {
             let issued: IssuedTokens = serde_json::from_value(json!({
                 "access_token": "at",
@@ -123,7 +122,7 @@ mod tests {
             }))
             .unwrap();
             let kept = issued.kept(now);
-            assert_eq!(kept.expires_at, Some(now.timestamp() + 300));
+            assert_eq!(kept.expires_at, Some(now.unix_seconds() + 300));
             assert_eq!(kept.refresh_token, Some(Secret::new("rt")));
             assert_eq!(
                 ProviderTokens::from_stored(&kept.stored().unwrap()).unwrap(),
@@ -139,11 +138,11 @@ mod tests {
 
     #[test]
     fn refreshed_tokens_keep_what_the_provider_left_out() {
-        let now = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).single().unwrap();
+        let now = "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
         let login = ProviderTokens {
             access_token: Secret::new("at-1"),
             token_type: Some("Bearer".to_owned()),
-            expires_at: Some(now.timestamp() + 5),
+            expires_at: Some(now.unix_seconds() + 5),
             refresh_token: Some(Secret::new("rt-1")),
             id_token: Some(Secret::new("id-1")),
             scope: Some("openid email".to_owned()),
@@ -154,7 +153,7 @@ mod tests {
         let refreshed = ProviderTokens {
             access_token: Secret::new("at-2"),
             token_type: None,
-            expires_at: Some(now.timestamp() + 300),
+            expires_at: Some(now.unix_seconds() + 300),
             refresh_token: None,
             id_token: Some(Secret::new("unverified")),
             scope: None,
@@ -163,7 +162,7 @@ mod tests {
             login.clone().refreshed_by(refreshed.clone()),
             ProviderTokens {
                 access_token: Secret::new("at-2"),
-                expires_at: Some(now.timestamp() + 300),
+                expires_at: Some(now.unix_seconds() + 300),
                 ..login.clone()
             }
         );

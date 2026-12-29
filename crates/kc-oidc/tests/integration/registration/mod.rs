@@ -5,7 +5,6 @@ use std::net::IpAddr;
 use std::num::NonZeroU32;
 
 use async_trait::async_trait;
-use chrono::{TimeDelta, Utc};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{generate_secret, verify_secret};
 use kc_model::duration::days;
@@ -17,7 +16,7 @@ use kc_model::vocabulary::scope;
 use kc_model::{
     ClientAuthentication, ClientInitialAccess, ClientInitialAccessId, ClientScope, ClientScopeId,
     DomainName, GrantType, InitialAccessToken, Quotas, Realm, RealmId, RegistrationAuth,
-    ScopeBinding, Tenant, TenantId, Timestamp,
+    ScopeBinding, Tenant, TenantId, TimeDelta, Timestamp,
 };
 use kc_oidc::registration::{
     ClientInformation, ClientMetadata, HostResolver, Registered, Registrar,
@@ -73,7 +72,7 @@ struct Fixture {
 impl Fixture {
     async fn new() -> Self {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -163,7 +162,7 @@ impl Fixture {
             self.realm.context(),
             hash,
             NonZeroU32::new(count).unwrap(),
-            Utc::now(),
+            Timestamp::now(),
             None,
         );
         let id = access.id;
@@ -178,7 +177,7 @@ impl Fixture {
         token: Option<&str>,
         metadata: ClientMetadata,
     ) -> OAuthResult<Registered> {
-        let now = Utc::now();
+        let now = Timestamp::now();
         self.within(async |tx| {
             let registrar = self.registrar(tx);
             let auth = registrar.admitted(token, now).await?;
@@ -216,7 +215,7 @@ impl Fixture {
         registered: &Registered,
         metadata: ClientMetadata,
     ) -> OAuthResult<Registered> {
-        self.update_at(registered, metadata, Utc::now()).await
+        self.update_at(registered, metadata, Timestamp::now()).await
     }
 
     async fn update_at(
@@ -769,12 +768,12 @@ async fn rotating_secrets_are_renewed_by_updates_near_their_expiry() {
         grace_period: days(2),
         renewal_window: days(10),
     });
-    let before = Utc::now();
+    let before = Timestamp::now();
     let registered = f.registered(web_app()).await;
     let issued = registered.secret.clone().unwrap();
     let information = f.information(&registered).await;
-    let lifespan = TimeDelta::from_std(lifespan).unwrap();
-    assert!(information.client_secret_expires_at >= Some((before + lifespan).timestamp()));
+    let lifespan = TimeDelta::try_from(lifespan).unwrap();
+    assert!(information.client_secret_expires_at >= Some((before + lifespan).unix_seconds()));
 
     let metadata = ClientMetadata {
         client_id: Some(registered.client.client_id.to_string()),
@@ -784,14 +783,14 @@ async fn rotating_secrets_are_renewed_by_updates_near_their_expiry() {
     assert!(kept.secret.is_none());
     assert_eq!(kept.client.authentication, registered.client.authentication);
 
-    let later = Utc::now() + TimeDelta::days(25);
+    let later = Timestamp::now() + TimeDelta::days(25);
     let renewed = f.update_at(&kept, metadata, later).await.unwrap();
     let secret = renewed.secret.clone().unwrap();
     let information = f.information(&renewed).await;
     assert_eq!(information.client_secret.as_deref(), Some(secret.expose()));
     assert_eq!(
         information.client_secret_expires_at,
-        Some((later + lifespan).timestamp())
+        Some((later + lifespan).unix_seconds())
     );
     let ClientAuthentication::ClientSecret(stored) = &renewed.client.authentication else {
         panic!("expected secret authentication");

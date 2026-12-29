@@ -231,7 +231,7 @@ impl HealthMonitor {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use chrono::{DateTime, Utc};
+    use kc_model::Timestamp;
     use kc_storage_memory::MemoryStore;
 
     use super::super::clock::DatabaseClock;
@@ -249,7 +249,7 @@ mod tests {
 
     #[async_trait]
     impl DatabaseClock for Hanging {
-        async fn now(&self) -> Result<DateTime<Utc>, String> {
+        async fn now(&self) -> Result<Timestamp, String> {
             std::future::pending().await
         }
     }

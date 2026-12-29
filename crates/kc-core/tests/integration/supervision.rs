@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::Utc;
 use kc_core::{AuthorizationFacts, StoredFacts, default_keys, provision_tenant, supervised_roles};
-use kc_model::{Group, GroupId, Realm, RealmId, Role, RoleId, Tenant, TenantId, User, UserId};
+use kc_model::{
+    Group, GroupId, Realm, RealmId, Role, RoleId, Tenant, TenantId, Timestamp, User, UserId,
+};
 use kc_storage::{Store, TenantTransaction};
 use kc_storage_memory::MemoryStore;
 
@@ -19,9 +20,13 @@ const BOB: &str = "bob";
 
 async fn setup() -> (MemoryStore, Tenant, Realm) {
     let store = MemoryStore::new();
-    let tenant = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), Utc::now());
+    let tenant = Tenant::new(
+        TenantId::generate(),
+        TENANT.parse().unwrap(),
+        Timestamp::now(),
+    );
     let realm_id = RealmId::generate();
-    let keys = default_keys(tenant.context().realm(realm_id), Utc::now())
+    let keys = default_keys(tenant.context().realm(realm_id), Timestamp::now())
         .await
         .unwrap();
     let (tenant, realm) = provision_tenant(&store, tenant, realm_id, REALM.parse().unwrap(), keys)
@@ -52,7 +57,7 @@ async fn user(tx: &dyn TenantTransaction, realm: &Realm, name: &str) -> UserId {
             UserId::generate(),
             realm.context(),
             name.parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap()

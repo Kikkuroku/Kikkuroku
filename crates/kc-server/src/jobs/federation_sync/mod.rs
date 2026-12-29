@@ -6,7 +6,6 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
 use futures::{StreamExt, stream};
 use kc_federation::Federations;
 use kc_model::{Tenant, Timestamp};
@@ -118,7 +117,7 @@ impl FederationSyncJob {
                 .then(move |_| {
                     let job = job.clone();
                     async move {
-                        job.start(Utc::now()).await.unwrap_or_else(|err| {
+                        job.start(Timestamp::now()).await.unwrap_or_else(|err| {
                             tracing::warn!(error = %err, "user federation sync round failed");
                             Vec::new()
                         })

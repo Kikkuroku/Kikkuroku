@@ -8,12 +8,11 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-testkit = ["dep:chrono", "dep:serde_json", "dep:tokio", "dep:url"]
+testkit = ["dep:serde_json", "dep:tokio", "dep:url"]
 
 [dependencies]
 async-trait.workspace = true
 kc-model.workspace = true
-chrono = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 url = { workspace = true, optional = true }

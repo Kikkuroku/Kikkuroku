@@ -83,8 +83,7 @@ pub fn check_password(
 mod tests {
     use std::num::NonZeroU32;
 
-    use chrono::Utc;
-    use kc_model::{RealmId, TenantContext, TenantId, UserId};
+    use kc_model::{RealmId, TenantContext, TenantId, Timestamp, UserId};
 
     use super::*;
 
@@ -103,7 +102,7 @@ mod tests {
             UserId::generate(),
             TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
             "jane".parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         );
         match email {
             Some(email) => user.with_email(email.parse().unwrap(), true),

@@ -1,5 +1,4 @@
 use crate::common::{Fixture, ORIGIN, PASSWORD, credentials, step};
-use chrono::Utc;
 use kc_authn::vocabulary::{TRANSPORTS_SEPARATOR, field};
 use kc_authn::{ActionsResult, FlowResult, Form, Message, Page, Run};
 use kc_crypto::base64url;
@@ -9,8 +8,8 @@ use kc_model::Requirement::Required;
 use kc_model::realm::{CredentialPolicies, SignCountRegression, WebAuthnPolicy};
 use kc_model::vocabulary::{authenticator as auth, required_action};
 use kc_model::{
-    Alias, AuthenticationSession, BackupState, CredentialData, CredentialKind, Realm, User, UserId,
-    Username, WebAuthnCredential,
+    Alias, AuthenticationSession, BackupState, CredentialData, CredentialKind, Realm, Timestamp,
+    User, UserId, Username, WebAuthnCredential,
 };
 use kc_storage::Store;
 use serde_json::Value;
@@ -477,7 +476,7 @@ async fn a_key_another_user_registered_is_refused() {
             UserId::generate(),
             f.realm.context(),
             Username::parse(MAX).unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();

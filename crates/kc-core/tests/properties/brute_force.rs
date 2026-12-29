@@ -2,10 +2,9 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta};
 use kc_core::{Factor, Verdict, record_failure};
 use kc_model::realm::{Backoff, BruteForcePolicy, Lockout};
-use kc_model::{LoginFailures, RealmId, TenantContext, TenantId, Timestamp, UserId};
+use kc_model::{LoginFailures, RealmId, TenantContext, TenantId, TimeDelta, Timestamp, UserId};
 use proptest::collection::vec;
 use proptest::option;
 use proptest::prelude::*;
@@ -14,7 +13,7 @@ use proptest::prelude::*;
 const START: i64 = 1_767_225_600;
 
 fn at(seconds: i64) -> Timestamp {
-    DateTime::from_timestamp(START + seconds, 0).unwrap()
+    Timestamp::from_unix_seconds(START + seconds).unwrap()
 }
 
 fn non_zero(max: u32) -> impl Strategy<Value = NonZeroU32> {
@@ -109,7 +108,7 @@ fn previous_and_now() -> impl Strategy<Value = (LoginFailures, Timestamp)> {
 fn resets(previous: &LoginFailures, policy: &BruteForcePolicy, now: Timestamp) -> bool {
     policy.lockout != Lockout::Permanent
         && previous.last_failure.is_some_and(|last| {
-            TimeDelta::from_std(policy.failure_reset).is_ok_and(|reset| now - last > reset)
+            TimeDelta::try_from(policy.failure_reset).is_ok_and(|reset| now - last > reset)
         })
 }
 

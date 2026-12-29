@@ -1,10 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use chrono::Utc;
 use kc_crypto::fingerprint;
 use kc_model::validation::Refusals;
-use kc_model::{RealmExtensionId, RealmId, Secret, StringMap, TenantContext, TenantId};
+use kc_model::{RealmExtensionId, RealmId, Secret, StringMap, TenantContext, TenantId, Timestamp};
 use serde_json::{Map, Value, json};
 
 use super::*;
@@ -71,7 +70,7 @@ fn installed(realm: RealmContext, id: RealmExtensionId, name: &str) -> RealmExte
             values: Map::from_iter([(ENDPOINT.to_owned(), json!("https://old.example.com"))]),
             secrets: BTreeMap::from([(API_KEY.to_owned(), Secret::new("kept".to_owned()))]),
         },
-        ..RealmExtension::new(id, realm, name.parse().unwrap(), hash(), Utc::now())
+        ..RealmExtension::new(id, realm, name.parse().unwrap(), hash(), Timestamp::now())
     }
 }
 
@@ -117,7 +116,7 @@ impl Known {
             documents,
             &installations,
             ImportPolicy { strategy, pruning },
-            Utc::now(),
+            Timestamp::now(),
         )
     }
 }

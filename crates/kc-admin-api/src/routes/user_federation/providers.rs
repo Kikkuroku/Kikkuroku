@@ -74,7 +74,7 @@ pub(super) async fn create(
     let representation = representation(&provider)?;
     let created = Change::create(AdminResource::Component, &provider_path(&provider))
         .with_representation(&representation);
-    request.commit([created].into_iter().chain(changes)).await?;
+    Box::pin(request.commit([created].into_iter().chain(changes))).await?;
     Ok((StatusCode::CREATED, Json(representation)))
 }
 

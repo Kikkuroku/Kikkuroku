@@ -124,7 +124,7 @@ impl IdTokenHint {
                 subject: claims.sub,
                 session: claims.sid,
                 client: claims.azp,
-                age: if claims.exp > issuer.now.timestamp() {
+                age: if claims.exp > issuer.now.unix_seconds() {
                     HintAge::Current
                 } else {
                     HintAge::Expired

@@ -299,7 +299,7 @@ mod tests {
             UserId::generate(),
             realm.context(),
             USERNAME.parse().unwrap(),
-            chrono::Utc::now(),
+            kc_model::Timestamp::now(),
         );
         let account = AccountRepresentation::of(
             &UserProfile::for_realm(&realm, ProfileContext::Account),
@@ -361,7 +361,7 @@ mod tests {
             UserId::generate(),
             enabled.context(),
             USERNAME.parse().unwrap(),
-            chrono::Utc::now(),
+            kc_model::Timestamp::now(),
         )
         .with_attribute(NICKNAME, [NICK.to_owned()]);
         let profile = UserProfile::for_realm(&enabled, ProfileContext::Account);

@@ -2,7 +2,6 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_core::{EventPublisher, EventSink, SinkError};
 use kc_model::{OutgoingEvent, ProviderId, RealmScoped, Tenant, Timestamp};
@@ -75,7 +74,7 @@ impl EventOutboxJob {
     /// Delivers the due events of every tenant, several tenants at a time; a tenant whose
     /// storage fails is skipped until the next round.
     pub async fn round(&self) -> StorageResult<DeliveryRound> {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let sys = self.store.begin_system().await?;
         let tenants = sys.tenants().list(Page::ALL).await?;
         sys.rollback().await?;
@@ -260,7 +259,7 @@ impl DeliveryRound {
     #[must_use]
     pub fn lag(&self, now: Timestamp) -> Duration {
         self.oldest
-            .and_then(|oldest| now.signed_duration_since(oldest).to_std().ok())
+            .and_then(|oldest| Duration::try_from(now.signed_duration_since(oldest)).ok())
             .unwrap_or(Duration::ZERO)
     }
 }

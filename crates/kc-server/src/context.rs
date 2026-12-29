@@ -6,10 +6,9 @@ use axum::extract::{ConnectInfo, FromRequestParts, Path};
 use axum::http::HeaderMap;
 use axum::http::header::{HOST, USER_AGENT};
 use axum::http::request::Parts;
-use chrono::Utc;
 use kc_crypto::x509::CertificateChain;
 use kc_login::Navigation;
-use kc_model::{ClientAddress, Realm, RealmName, ResolvedTenant, Tenant, UserAgent};
+use kc_model::{ClientAddress, Realm, RealmName, ResolvedTenant, Tenant, Timestamp, UserAgent};
 use kc_oidc::Issuer;
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use kc_storage::{StorageResult, TenantTransaction};
@@ -184,7 +183,7 @@ pub(crate) async fn active_token(
         issuer: Issuer {
             url: &issuer,
             keys: &keys,
-            now: Utc::now(),
+            now: Timestamp::now(),
         },
         registry: &state.oidc().mappers,
     };

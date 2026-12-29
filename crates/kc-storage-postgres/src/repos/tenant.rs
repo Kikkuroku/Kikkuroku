@@ -9,10 +9,11 @@ use sqlx::PgConnection;
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
-use crate::rows::{affected, decode_error, id, json, parsed, touched, uuid, value};
+use crate::rows::{affected, decode_error, id, instant, json, parsed, touched, uuid, value};
 use crate::schema::{TenantDomains as Domains, Tenants as Table};
 use crate::sql::{
-    Fields, Paged, Run, byte_order, col, delete, insert, json as to_json, map_where, select, update,
+    Fields, Paged, Run, at, byte_order, col, delete, insert, json as to_json, map_where, select,
+    update,
 };
 use crate::tx::PgSystemTransaction;
 
@@ -74,7 +75,7 @@ fn tenant(row: &PgRow) -> OpResult<Tenant> {
         enabled: value(row, Table::Enabled)?,
         domains: domains(json(row, Computed::Domains)?)?,
         limits: json(row, Table::Limits)?,
-        created_at: value(row, Table::CreatedAt)?,
+        created_at: instant(row, Table::CreatedAt)?,
     })
 }
 
@@ -161,7 +162,7 @@ impl TenantRepository for PgSystemTransaction {
                     [
                         vec![
                             (Table::Id, Expr::val(uuid(tenant.id))),
-                            (Table::CreatedAt, Expr::val(tenant.created_at)),
+                            (Table::CreatedAt, at(tenant.created_at)),
                         ],
                         fields(&tenant)?,
                     ]

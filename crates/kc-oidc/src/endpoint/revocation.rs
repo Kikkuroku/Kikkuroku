@@ -1,5 +1,4 @@
-use chrono::DateTime;
-use kc_model::RevokedToken;
+use kc_model::{RevokedToken, Timestamp};
 
 use super::bearer::unless_invalid;
 use crate::client_policy::enforce;
@@ -31,7 +30,7 @@ pub async fn revoke(ctx: &GrantContext<'_>, token: &str) -> OAuthResult<()> {
     let Some(access) = unless_invalid(verify::<AccessToken>(token, ctx.issuer.keys))? else {
         return Ok(());
     };
-    let expires_at = DateTime::from_timestamp(access.exp, 0).filter(|exp| *exp > ctx.issuer.now);
+    let expires_at = Timestamp::from_unix_seconds(access.exp).filter(|exp| *exp > ctx.issuer.now);
     match expires_at {
         Some(expires_at) if ours(&access.iss) => {
             if access.client_id != caller.client_id {

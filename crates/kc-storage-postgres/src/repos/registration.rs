@@ -7,10 +7,12 @@ use sea_query::{Condition, Expr, ExprTrait, Order};
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
-use crate::rows::{decode_error, id, positive, touched, unsigned, uuid, value};
+use crate::rows::{
+    decode_error, id, instant, optional_instant, positive, touched, unsigned, uuid, value,
+};
 use crate::schema::ClientInitialAccess as Table;
 use crate::sql::{
-    Fields, Run, by_id, col, delete_batch, insert, scope_fields, scoped, select, tenant_wide,
+    Fields, Run, at, by_id, col, delete_batch, insert, scope_fields, scoped, select, tenant_wide,
     update,
 };
 use crate::tx::PgTenantTransaction;
@@ -38,8 +40,8 @@ fn access(row: &PgRow) -> OpResult<ClientInitialAccess> {
         realm_id: id(row, Table::RealmId)?,
         secret: SecretHash::from_phc(value::<String>(row, Table::Secret)?)
             .map_err(|error| decode_error(Table::Secret, error))?,
-        created_at: value(row, Table::CreatedAt)?,
-        expires_at: value(row, Table::ExpiresAt)?,
+        created_at: instant(row, Table::CreatedAt)?,
+        expires_at: optional_instant(row, Table::ExpiresAt)?,
         count: positive(row, Table::Count)?,
         remaining: unsigned(row, Table::Remaining)?,
     })
@@ -48,8 +50,8 @@ fn access(row: &PgRow) -> OpResult<ClientInitialAccess> {
 fn fields(access: &ClientInitialAccess) -> Fields<Table> {
     vec![
         (Table::Secret, Expr::val(access.secret.as_phc())),
-        (Table::CreatedAt, Expr::val(access.created_at)),
-        (Table::ExpiresAt, Expr::val(access.expires_at)),
+        (Table::CreatedAt, at(access.created_at)),
+        (Table::ExpiresAt, at(access.expires_at)),
         (Table::Count, Expr::val(i64::from(access.count.get()))),
         (Table::Remaining, Expr::val(i64::from(access.remaining))),
     ]
@@ -123,7 +125,7 @@ impl ClientInitialAccessRepository for PgTenantTransaction {
     async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
         self.remove(KIND, async |conn| {
             let spent = Condition::any()
-                .add(col(Table::ExpiresAt).lte(now))
+                .add(col(Table::ExpiresAt).lte(at(now)))
                 .add(col(Table::Remaining).eq(EXHAUSTED));
             Ok(
                 delete_batch::<Table>(tenant_wide::<Table>(self.tenant_uuid()).add(spent), limit)

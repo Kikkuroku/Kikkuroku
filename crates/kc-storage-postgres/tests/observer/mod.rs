@@ -3,7 +3,6 @@ use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use chrono::{TimeZone, Utc};
 use kc_model::{EntityKind, Realm, RealmId, SingleUseEntry, Tenant, TenantId, Timestamp};
 use kc_storage::{Access, StorageError, StorageObserver, Store, Work};
 use tracing::field::{Field, Visit};
@@ -20,8 +19,8 @@ const CODE: &str = "code";
 const SPANS: [&str; 3] = ["begin", "read realm", "commit"];
 
 fn at() -> Timestamp {
-    Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
-        .single()
+    "2026-01-01T00:00:00Z"
+        .parse::<Timestamp>()
         .expect("valid timestamp")
 }
 
@@ -101,7 +100,7 @@ async fn conflicts_reach_the_observer() {
         .context();
     tx.single_use()
         .put_if_absent(
-            SingleUseEntry::new(realm, CODE, at() + chrono::Duration::hours(1)),
+            SingleUseEntry::new(realm, CODE, at() + kc_model::TimeDelta::hours(1)),
             at(),
         )
         .await

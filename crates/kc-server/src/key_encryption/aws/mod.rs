@@ -12,8 +12,8 @@ use std::fmt;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::Utc;
 use kc_crypto::{Zeroizing, base64, base64url, from_base64};
+use kc_model::Timestamp;
 use kc_storage::{KeyEncryptionKey, StorageResult};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -108,10 +108,18 @@ impl AwsKmsKey {
             serde_json::to_vec(body)
                 .map_err(|error| failed(Failure::Rejected(error.to_string())))?,
         );
-        let keys = self.credentials.keys(Utc::now()).await.map_err(failed)?;
+        let keys = self
+            .credentials
+            .keys(Timestamp::now())
+            .await
+            .map_err(failed)?;
         match self.answer(target, &payload, &keys).await {
             Err(Failure::Keys(_)) if self.credentials.refused(&keys).await => {
-                let keys = self.credentials.keys(Utc::now()).await.map_err(failed)?;
+                let keys = self
+                    .credentials
+                    .keys(Timestamp::now())
+                    .await
+                    .map_err(failed)?;
                 self.answer(target, &payload, &keys).await.map_err(failed)
             }
             answer => answer.map_err(failed),
@@ -130,7 +138,7 @@ impl AwsKmsKey {
         ];
         let answer = self
             .kms
-            .post(&headers, payload.to_vec(), Some(keys), Utc::now())
+            .post(&headers, payload.to_vec(), Some(keys), Timestamp::now())
             .await?;
         if answer.status.is_success() {
             serde_json::from_slice(&answer.body)

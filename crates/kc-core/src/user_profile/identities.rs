@@ -107,9 +107,8 @@ pub async fn named(
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use kc_model::realm::LoginSettings;
-    use kc_model::{RealmId, Tenant, TenantId, UserId};
+    use kc_model::{RealmId, Tenant, TenantId, Timestamp, UserId};
     use kc_storage::Store;
     use kc_storage_memory::MemoryStore;
 
@@ -130,7 +129,7 @@ mod tests {
     /// A realm using e-mail addresses as `email` says, with the user jane.
     async fn fixture(email: EmailUsage) -> Fixture {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -163,7 +162,7 @@ mod tests {
             UserId::generate(),
             realm.context(),
             username.parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         );
         match address {
             Some(address) => user.with_email(address.parse().unwrap(), false),

@@ -8,7 +8,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{HeaderMap, Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{UnverifiedJws, s256_challenge};
@@ -16,7 +15,7 @@ use kc_media::MediaType;
 use kc_model::vocabulary::scope;
 use kc_model::{
     Client, ClientId, GrantType, ImpersonationExchange, OidcSettings, Realm, RealmId, Tenant,
-    TenantId, User, UserId,
+    TenantId, Timestamp, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_storage::Store;
@@ -53,7 +52,7 @@ struct Answer {
 impl Scene {
     async fn new() -> Self {
         let (app, store) = Box::pin(settled_server()).await;
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -283,7 +282,7 @@ async fn a_new_link_ends_the_impersonation_before_it() {
     let tx = s.store.begin(s.realm.context().tenant()).await.unwrap();
     let left = tx
         .user_sessions()
-        .list_for_user(s.realm.context(), s.bob, Utc::now())
+        .list_for_user(s.realm.context(), s.bob, Timestamp::now())
         .await
         .unwrap();
     assert_eq!(left, []);

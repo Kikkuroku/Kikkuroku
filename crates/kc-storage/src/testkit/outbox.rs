@@ -1,8 +1,7 @@
-use chrono::Duration;
 use kc_model::{
     AdminActor, AdminEvent, AdminOperation, AdminResource, Email, Event, EventId, EventKind,
     LoginEvent, OutgoingEmail, OutgoingEmailId, OutgoingEvent, OutgoingEventId, ProviderId, Realm,
-    RealmContext, RealmId, Secret, Timestamp,
+    RealmContext, RealmId, Secret, TimeDelta, Timestamp,
 };
 
 use super::{Fixture, assert_kind, at, parse};
@@ -44,11 +43,11 @@ pub async fn outgoing_emails(store: &dyn Store) {
     let outbox = tx.outgoing_emails();
     let first = outbox.enqueue(email(f.realm, at())).await.unwrap();
     let second = outbox
-        .enqueue(email(f.realm, at() + Duration::minutes(1)))
+        .enqueue(email(f.realm, at() + TimeDelta::minutes(1)))
         .await
         .unwrap();
     let later = outbox
-        .enqueue(email(f.realm, at() + Duration::minutes(10)))
+        .enqueue(email(f.realm, at() + TimeDelta::minutes(10)))
         .await
         .unwrap();
     assert_kind(
@@ -62,7 +61,7 @@ pub async fn outgoing_emails(store: &dyn Store) {
         Some(first.clone())
     );
 
-    let now = at() + Duration::minutes(5);
+    let now = at() + TimeDelta::minutes(5);
     assert_eq!(
         ids(&outbox.due(now, ALL).await.unwrap()),
         [first.id, second.id],
@@ -73,7 +72,7 @@ pub async fn outgoing_emails(store: &dyn Store) {
     let claimed = outbox
         .update(OutgoingEmail {
             subject: Secret::new(OTHER_SUBJECT),
-            ..first.clone().attempting(at() + Duration::minutes(30))
+            ..first.clone().attempting(at() + TimeDelta::minutes(30))
         })
         .await
         .unwrap();
@@ -103,7 +102,7 @@ pub async fn outgoing_emails(store: &dyn Store) {
     assert!(outbox.delete(f.realm, second.id).await.unwrap());
     assert!(!outbox.delete(f.realm, second.id).await.unwrap());
     assert_eq!(
-        ids(&outbox.due(at() + Duration::hours(1), ALL).await.unwrap()),
+        ids(&outbox.due(at() + TimeDelta::hours(1), ALL).await.unwrap()),
         [later.id, first.id]
     );
 
@@ -175,12 +174,12 @@ pub async fn outgoing_events(store: &dyn Store) {
     let second = outbox
         .enqueue(queued(
             OTHER_SINK,
-            admin(f.realm, at() + Duration::minutes(1)),
+            admin(f.realm, at() + TimeDelta::minutes(1)),
         ))
         .await
         .unwrap();
     let later = outbox
-        .enqueue(queued(SINK, login(f.realm, at() + Duration::minutes(10))))
+        .enqueue(queued(SINK, login(f.realm, at() + TimeDelta::minutes(10))))
         .await
         .unwrap();
     assert_kind(
@@ -204,7 +203,7 @@ pub async fn outgoing_events(store: &dyn Store) {
     );
     assert_eq!(outbox.oldest().await.unwrap(), Some(at()));
 
-    let now = at() + Duration::minutes(5);
+    let now = at() + TimeDelta::minutes(5);
     assert_eq!(
         event_ids(&outbox.due(now, ALL).await.unwrap()),
         [first.id, second.id],
@@ -215,7 +214,7 @@ pub async fn outgoing_events(store: &dyn Store) {
     let claimed = outbox
         .update(OutgoingEvent {
             sink: parse(OTHER_SINK),
-            ..first.clone().attempting(at() + Duration::minutes(30))
+            ..first.clone().attempting(at() + TimeDelta::minutes(30))
         })
         .await
         .unwrap();
@@ -245,7 +244,7 @@ pub async fn outgoing_events(store: &dyn Store) {
     assert!(outbox.delete(f.realm, second.id).await.unwrap());
     assert!(!outbox.delete(f.realm, second.id).await.unwrap());
     assert_eq!(
-        event_ids(&outbox.due(at() + Duration::hours(1), ALL).await.unwrap()),
+        event_ids(&outbox.due(at() + TimeDelta::hours(1), ALL).await.unwrap()),
         [later.id, first.id]
     );
     assert!(outbox.delete(f.realm, first.id).await.unwrap());

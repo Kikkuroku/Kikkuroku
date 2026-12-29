@@ -1,8 +1,7 @@
 use axum::Json;
-use chrono::TimeDelta;
 use kc_crypto::generate_secret;
 use kc_model::validation::Refused;
-use kc_model::{AdminResource, ClientAuthentication, ClientSecret, SaturatingTime, StoredSecret};
+use kc_model::{AdminResource, ClientAuthentication, ClientSecret, StoredSecret, TimeDelta};
 
 use crate::error::AdminError;
 use crate::extract::{Ids, Params};
@@ -33,7 +32,7 @@ pub(super) async fn rotate_secret(
         .map(std::time::Duration::from_secs)
         .map(|grace| {
             (grace <= MAX_SECRET_GRACE)
-                .then(|| TimeDelta::from_std(grace).ok())
+                .then(|| TimeDelta::try_from(grace).ok())
                 .flatten()
                 .ok_or_else(|| {
                     AdminError::validation(vec![Refused::new(

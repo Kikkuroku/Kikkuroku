@@ -214,7 +214,7 @@ mod tests {
         const VALUE: &str = "identity-cookie-value";
         let identity = Identity {
             value: VALUE.to_owned(),
-            expires_at: chrono::Utc::now(),
+            expires_at: kc_model::Timestamp::now(),
             persistent: false,
         };
         let shown = format!("{identity:?}");

@@ -326,7 +326,7 @@ impl_realm_scoped!(ClientSession => ClientSession);
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeDelta, Utc};
+    use crate::{TimeDelta, Timestamp};
 
     use super::*;
     use crate::assurance::{AuthenticationLevel, AuthenticationMethod};
@@ -351,7 +351,7 @@ mod tests {
 
     #[test]
     fn notes_are_added_and_replace_those_of_the_same_name() {
-        let noted = session(Utc::now())
+        let noted = session(Timestamp::now())
             .with_notes([(NOTE.to_owned(), AGENT.to_owned())])
             .with_notes([
                 (NOTE.to_owned(), FILLER.to_owned()),
@@ -368,7 +368,7 @@ mod tests {
 
     #[test]
     fn sessions_someone_else_acts_in_are_never_prolonged() {
-        let start = Utc::now();
+        let start = Timestamp::now();
         let own = session(start);
         let later = own.expires_at + TimeDelta::hours(1);
         let sooner = own.expires_at - TimeDelta::minutes(30);
@@ -387,7 +387,7 @@ mod tests {
 
     #[test]
     fn the_session_a_user_acts_in_is_named_with_its_realm() {
-        let actor = session(Utc::now());
+        let actor = session(Timestamp::now());
         let own = actor.realm_context();
         let elsewhere = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
         let acting = UserSessionId::generate();
@@ -425,7 +425,7 @@ mod tests {
 
     #[test]
     fn sessions_count_as_logins_once_a_login_authenticated_the_user_in_them() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let started = session(now);
         assert_eq!(started.origin, SessionOrigin::Grant);
         assert_eq!(
@@ -445,7 +445,7 @@ mod tests {
 
     #[test]
     fn step_up_adds_to_what_the_session_proved_and_fresh_logins_replace_it() {
-        let start = Utc::now();
+        let start = Timestamp::now();
         let later = start + TimeDelta::minutes(5);
         let password = Assurance::default()
             .with_level(AuthenticationLevel::new(1), start)

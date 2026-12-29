@@ -122,7 +122,7 @@ impl Exchange<'_> {
             expires_in: id
                 .claims
                 .exp
-                .saturating_sub(ctx.issuer.now.timestamp())
+                .saturating_sub(ctx.issuer.now.unix_seconds())
                 .max(0),
             access_token: id.token,
             token_type: NOT_APPLICABLE,

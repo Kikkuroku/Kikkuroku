@@ -15,7 +15,6 @@ use axum::extract::RawForm;
 use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, PRAGMA};
 use axum::http::{HeaderMap, HeaderValue, Method};
 use axum::response::{IntoResponse, Response};
-use chrono::Utc;
 use kc_crypto::KeyRing;
 use kc_model::{Client, EventKind, TenantContext, Timestamp};
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, authenticated};
@@ -70,7 +69,7 @@ impl Protocol {
         Ok(Self {
             issuer: state.issuer(&request.tenant, &request.realm),
             keys,
-            now: Utc::now(),
+            now: Timestamp::now(),
             used: Used::default(),
         })
     }

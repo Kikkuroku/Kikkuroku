@@ -256,10 +256,9 @@ pub fn profile_error(error: &kc_core::user_profile::FieldError) -> Refused {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use kc_core::user_profile::NewUser;
     use kc_model::realm::{EmailUsage, LoginSettings, UnmanagedAttributes, UserProfileConfig};
-    use kc_model::{RealmId, TenantContext, TenantId};
+    use kc_model::{RealmId, TenantContext, TenantId, Timestamp};
     use serde_json::json;
 
     use super::*;
@@ -283,7 +282,7 @@ mod tests {
         ProfileTarget::New(NewUser {
             id: UserId::generate(),
             realm: realm.context(),
-            created_at: Utc::now(),
+            created_at: Timestamp::now(),
         })
     }
 
@@ -425,7 +424,7 @@ mod tests {
             UserId::generate(),
             realm.context(),
             "jane".parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         )
         .with_email("jane@example.com".parse().unwrap(), true)
         .with_name("Jane", "Doe");

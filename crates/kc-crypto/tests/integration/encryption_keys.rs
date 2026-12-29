@@ -1,11 +1,10 @@
 use aws_lc_rs::rsa::{OAEP_SHA256_MGF1SHA256, OaepPublicEncryptingKey, PublicEncryptingKey};
-use chrono::{TimeZone, Utc};
 use kc_crypto::{
     DecryptionKey, JwkParams, KeyRing, OaepHash, SigningKey, from_base64url, generate_key,
 };
 use kc_model::{
     EncryptionAlgorithm, KeyAlgorithm, KeyStatus, RealmContext, RealmId, RealmKey,
-    RealmKeyAlgorithm, RealmKeyId, TenantContext, TenantId,
+    RealmKeyAlgorithm, RealmKeyId, TenantContext, TenantId, Timestamp,
 };
 
 const SECRET: &[u8] = b"a data key of 32 bytes, for AES";
@@ -15,7 +14,7 @@ fn realm() -> RealmContext {
 }
 
 fn key(algorithm: impl Into<RealmKeyAlgorithm>) -> RealmKey {
-    let created_at = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    let created_at = "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
     generate_key(RealmKeyId::generate(), realm(), algorithm, created_at).unwrap()
 }
 

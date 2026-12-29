@@ -8,13 +8,12 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{CONTENT_TYPE, LOCATION};
 use axum::http::{Request, StatusCode};
-use chrono::Utc;
 use kc_cache::{CacheConfig, CachedStore, InvalidationBus, LocalBus};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, s256_challenge};
 use kc_model::{
     Client, ClientId, Credential, CredentialData, CredentialId, GrantType, OidcSettings, RealmId,
-    Tenant, TenantId, User, UserId,
+    Tenant, TenantId, Timestamp, User, UserId,
 };
 use kc_oidc::OAuthErrorKind;
 use kc_oidc::vocabulary::{param, pkce, response_type};
@@ -54,7 +53,7 @@ impl Cluster {
     /// The realm `acme/main` with the public client [`CLIENT`] and the user [`USERNAME`].
     async fn new() -> Self {
         let storage = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)

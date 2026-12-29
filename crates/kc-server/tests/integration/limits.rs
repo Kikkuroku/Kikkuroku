@@ -13,7 +13,6 @@ use axum::http::header::{
     ACCESS_CONTROL_REQUEST_METHOD, AUTHORIZATION, CONTENT_TYPE, ORIGIN, RETRY_AFTER,
 };
 use axum::http::{Request, StatusCode};
-use chrono::Utc;
 use kc_cache::{CacheConfig, CachedStore, InvalidationBus, LocalBus};
 use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
 use kc_crypto::hash_secret;
@@ -21,8 +20,8 @@ use kc_media::MediaType;
 use kc_model::vocabulary::{management, scope};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, Limit, OidcSettings, RealmId,
-    RequestRate, ScopeBinding, StoredSecret, Tenant, TenantId, TenantLimits, User, UserId,
-    UserOrigin,
+    RequestRate, ScopeBinding, StoredSecret, Tenant, TenantId, TenantLimits, Timestamp, User,
+    UserId, UserOrigin,
 };
 use kc_server::{AppState, ServerConfig, app};
 use kc_storage::Store;
@@ -57,9 +56,13 @@ impl Cluster {
     async fn new(limits: TenantLimits) -> Self {
         let storage = MemoryStore::new();
         for name in ["acme", "globex"] {
-            let tenant = Tenant::new(TenantId::generate(), name.parse().unwrap(), Utc::now());
+            let tenant = Tenant::new(
+                TenantId::generate(),
+                name.parse().unwrap(),
+                Timestamp::now(),
+            );
             let realm_id = RealmId::generate();
-            let keys = default_keys(tenant.context().realm(realm_id), Utc::now())
+            let keys = default_keys(tenant.context().realm(realm_id), Timestamp::now())
                 .await
                 .unwrap();
             provision_tenant(&storage, tenant, realm_id, "main".parse().unwrap(), keys)
@@ -242,7 +245,7 @@ async fn admin_token(store: &dyn Store, router: &Router) -> String {
                 UserId::generate(),
                 ctx,
                 format!("service-account-{AUTOMATION}").parse().unwrap(),
-                Utc::now(),
+                Timestamp::now(),
             )
             .with_origin(UserOrigin::ServiceAccount(client.id)),
         )

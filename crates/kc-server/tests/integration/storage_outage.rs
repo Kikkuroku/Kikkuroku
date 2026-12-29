@@ -13,11 +13,10 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, RETRY_AFTER};
 use axum::http::{Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_crypto::base64;
 use kc_media::MediaType;
-use kc_model::{ProvidedSecret, Secret};
+use kc_model::{ProvidedSecret, Secret, Timestamp};
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{
     AdminClientConfig, BootstrapConfig, CacheConfig, EncryptionConfig, KeyConfig, KeyId, KeySource,
@@ -127,7 +126,7 @@ async fn server(
         storage.store.as_ref(),
         &config.tenancy.system_tenant,
         &config.bootstrap,
-        Utc::now(),
+        Timestamp::now(),
     )
     .await
     .unwrap();

@@ -1,7 +1,6 @@
-use chrono::Duration;
 use kc_model::{
     Client, ClientId, ClientSession, Realm, RealmContext, RealmId, SessionKind, Tenant, TenantId,
-    User, UserId, UserSession, UserSessionId,
+    TimeDelta, User, UserId, UserSession, UserSessionId,
 };
 use kc_storage::{ErrorKind, Store, TenantTransaction};
 
@@ -59,7 +58,7 @@ async fn session(store: &dyn Store) -> (Tenant, RealmContext, UserSessionId, Cli
             user.id,
             SessionKind::Online,
             at(),
-            at() + Duration::hours(1),
+            at() + TimeDelta::hours(1),
         ))
         .await
         .unwrap();
@@ -68,7 +67,7 @@ async fn session(store: &dyn Store) -> (Tenant, RealmContext, UserSessionId, Cli
             &user_session,
             client.id,
             at(),
-            at() + Duration::hours(1),
+            at() + TimeDelta::hours(1),
         ))
         .await
         .unwrap();

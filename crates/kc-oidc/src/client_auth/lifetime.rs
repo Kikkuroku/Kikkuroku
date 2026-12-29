@@ -1,7 +1,6 @@
 //! How long a client assertion is usable: within a clock skew of its `exp` and `nbf`, and up to
 //! a minute after its `iat`; without `iat`, only if it expires within a minute.
 
-use chrono::DateTime;
 use kc_model::Timestamp;
 
 use crate::error::Reason;
@@ -22,7 +21,7 @@ pub(super) struct Stated {
 impl Stated {
     /// The last moment the assertion is usable, judged at `now`.
     pub(super) fn usable_until(self, now: Timestamp) -> Result<Timestamp, Reason> {
-        let now = now.timestamp();
+        let now = now.unix_seconds();
         let expires = self.exp.saturating_add(CLOCK_SKEW_SECS);
         if expires <= now {
             return Err(Reason::AssertionExpired);
@@ -46,7 +45,7 @@ impl Stated {
             }
             None => expires,
         };
-        DateTime::from_timestamp(last, 0).ok_or(Reason::MalformedAssertion)
+        Timestamp::from_unix_seconds(last).ok_or(Reason::MalformedAssertion)
     }
 }
 
@@ -57,10 +56,10 @@ mod tests {
     const NOW: i64 = 1_800_000_000;
 
     fn usable(exp: i64, iat: Option<i64>, nbf: Option<i64>) -> Result<i64, Reason> {
-        let now = DateTime::from_timestamp(NOW, 0).unwrap();
+        let now = Timestamp::from_unix_seconds(NOW).unwrap();
         Stated { exp, iat, nbf }
             .usable_until(now)
-            .map(|until| until.timestamp())
+            .map(Timestamp::unix_seconds)
     }
 
     #[test]

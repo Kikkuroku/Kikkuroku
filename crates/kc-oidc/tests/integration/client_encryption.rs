@@ -1,11 +1,10 @@
 //! ID tokens and user info encrypted for clients, for the keys they publish.
 
-use chrono::Utc;
 use kc_crypto::{DecryptionKey, EncryptedJwe, JwkSet, generate_key};
 use kc_model::{
     Client, ClientAuthentication, ClientEncryption, ClientId, ContentEncryptionAlgorithm,
     EncryptionAlgorithm, JweAlgorithms, JwksSource, KeyManagementAlgorithm, OidcSettings, RealmId,
-    RealmKeyId, TenantContext, TenantId,
+    RealmKeyId, TenantContext, TenantId, Timestamp,
 };
 use kc_oidc::client_auth::NoRemoteJwks;
 use kc_oidc::vocabulary::exchanged_token_type;
@@ -26,7 +25,7 @@ fn client_key() -> (DecryptionKey, String) {
         RealmKeyId::generate(),
         realm,
         EncryptionAlgorithm::RsaOaep,
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap();
     let private = DecryptionKey::load(&key).unwrap();

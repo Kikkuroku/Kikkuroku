@@ -97,7 +97,7 @@ mod tests {
             UserId::generate(),
             realm,
             "alice".parse().unwrap(),
-            chrono::Utc::now(),
+            kc_model::Timestamp::now(),
         );
         let client: ClientIdentifier = "app".parse().unwrap();
         let locales = [Locale::parse("pl").unwrap()];

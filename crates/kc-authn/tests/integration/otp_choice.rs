@@ -1,11 +1,13 @@
 use crate::common::{Fixture, OTP_PERIOD, PASSWORD, credentials};
-use chrono::{Duration, Utc};
 use kc_authn::vocabulary::field;
 use kc_authn::{CredentialChoice, FlowResult, Form, Page, Run};
 use kc_crypto::otp::{hotp, totp_step};
 use kc_crypto::{base32, from_base32};
 use kc_model::realm::{OtpAlgorithm, OtpDigits};
-use kc_model::{Credential, CredentialData, CredentialId, OtpCredential, OtpMode, Secret, User};
+use kc_model::{
+    Credential, CredentialData, CredentialId, OtpCredential, OtpMode, Secret, TimeDelta, Timestamp,
+    User,
+};
 use kc_storage::Store;
 
 /// The second OTP credential's secret; the fixture's first uses `crate::common::OTP_SECRET`.
@@ -33,7 +35,7 @@ async fn two_authenticators(f: &Fixture) -> (User, CredentialId) {
                         last_used_step: None,
                     },
                 }),
-                Utc::now() + Duration::seconds(1),
+                Timestamp::now() + TimeDelta::seconds(1),
             )
         })
         .await
@@ -46,7 +48,7 @@ fn phone_code() -> String {
     let secret = from_base32(&base32(PHONE_SECRET)).unwrap();
     hotp(
         &secret,
-        totp_step(Utc::now(), OTP_PERIOD),
+        totp_step(Timestamp::now(), OTP_PERIOD),
         OtpDigits::Six,
         OtpAlgorithm::Sha1,
     )

@@ -41,8 +41,7 @@ fn others(sessions: &[UserSession], current: Option<&UserSession>) -> Vec<UserSe
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeDelta, Utc};
-    use kc_model::{RealmId, TenantContext, TenantId, UserId};
+    use kc_model::{RealmId, TenantContext, TenantId, TimeDelta, Timestamp, UserId};
 
     use super::*;
 
@@ -50,7 +49,7 @@ mod tests {
     fn the_browser_s_session_and_offline_ones_stay() {
         let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
         let user = UserId::generate();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let session = |kind| {
             UserSession::new(
                 UserSessionId::generate(),

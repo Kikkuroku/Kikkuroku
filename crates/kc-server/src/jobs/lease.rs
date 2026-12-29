@@ -6,10 +6,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::TimeDelta;
 use futures::future::{self, Either};
 use futures::{StreamExt, TryStreamExt};
-use kc_model::{InstanceId, JobLease, JobName, Timestamp};
+use kc_model::{InstanceId, JobLease, JobName, TimeDelta, Timestamp};
 use kc_storage::{ErrorKind, StorageResult, Store, SystemTransaction};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -36,7 +35,7 @@ impl Leased {
             store,
             job,
             holder,
-            hold: TimeDelta::from_std(hold).unwrap_or(TimeDelta::MAX),
+            hold: TimeDelta::try_from(hold).unwrap_or(TimeDelta::MAX),
             holding: Arc::default(),
         }
     }
@@ -60,7 +59,7 @@ impl Leased {
         let lease = JobLease::new(
             self.job.clone(),
             self.holder,
-            now.checked_add_signed(self.hold).unwrap_or(now),
+            now.checked_add(self.hold).unwrap_or(now),
         );
         let held = match sys.job_leases().acquire(lease, now).await {
             Ok(true) => sys.commit().await.map(|()| true),
@@ -136,7 +135,7 @@ impl Leased {
     /// Renews the lease every `every` and ends once it is lost: another instance holds it, or
     /// no renewal succeeded for as long as a lease lasts, so another instance may hold it.
     async fn lost(&self, every: Duration) {
-        let lasts = self.hold.to_std().unwrap_or(Duration::MAX);
+        let lasts = Duration::try_from(self.hold).unwrap_or(Duration::MAX);
         IntervalStream::new(tokio::time::interval(every))
             .skip(1)
             .map(Ok::<_, ()>)
@@ -236,7 +235,7 @@ impl fmt::Debug for Leased {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
+    use kc_model::Timestamp;
     use kc_storage_memory::MemoryStore;
     use tokio::sync::oneshot;
 
@@ -257,7 +256,7 @@ mod tests {
     async fn one_instance_holds_a_job_until_it_lets_go_or_stops_renewing() {
         let store = MemoryStore::new();
         let (first, second) = (leased(&store), leased(&store));
-        let now = Utc::now();
+        let now = Timestamp::now();
         assert!(first.hold(now).await.unwrap());
         assert!(!second.hold(now).await.unwrap());
         assert!(
@@ -308,7 +307,7 @@ mod tests {
 
         tokio::time::sleep(SHORT_HOLD * 3).await;
         assert!(
-            !second.hold(Utc::now()).await.unwrap(),
+            !second.hold(Timestamp::now()).await.unwrap(),
             "the lease is renewed while the round runs"
         );
         job.abort();
@@ -351,7 +350,7 @@ mod tests {
         let sys = store.begin_system().await.unwrap();
         assert!(sys.job_leases().release(&job, holder).await.unwrap());
         sys.commit().await.unwrap();
-        assert!(second.hold(Utc::now()).await.unwrap(), "taken over");
+        assert!(second.hold(Timestamp::now()).await.unwrap(), "taken over");
 
         tokio::time::timeout(EVERY * 25, round_ended)
             .await
@@ -455,6 +454,9 @@ mod tests {
         finish.send(()).unwrap();
         holding.await.unwrap().unwrap();
         assert_eq!(waiting.await.unwrap().unwrap(), "ran");
-        assert!(first.hold(Utc::now()).await.unwrap(), "released once done");
+        assert!(
+            first.hold(Timestamp::now()).await.unwrap(),
+            "released once done"
+        );
     }
 }

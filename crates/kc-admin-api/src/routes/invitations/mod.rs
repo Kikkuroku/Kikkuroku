@@ -3,8 +3,7 @@ mod entries;
 mod limits;
 mod sending;
 
-use chrono::TimeDelta;
-use kc_model::{Organization, OrganizationInvitation, OrganizationInvitationId, Realm};
+use kc_model::{Organization, OrganizationInvitation, OrganizationInvitationId, Realm, TimeDelta};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -101,7 +100,7 @@ pub(super) fn deliverable(
 
 /// How long invitations of `realm` last: as long as action links an administrator sends.
 pub(super) fn lifespan(realm: &Realm) -> Result<TimeDelta, AdminError> {
-    TimeDelta::from_std(realm.tokens.action_tokens.admin_issued).map_err(|_| AdminError::internal())
+    TimeDelta::try_from(realm.tokens.action_tokens.admin_issued).map_err(|_| AdminError::internal())
 }
 
 pub(super) async fn find<P>(

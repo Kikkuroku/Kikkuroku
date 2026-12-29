@@ -178,7 +178,7 @@ fn made_elsewhere() -> (String, String, String) {
         kc_model::TenantContext::new(kc_model::TenantId::generate())
             .realm(kc_model::RealmId::generate()),
         kc_model::KeyAlgorithm::Es256,
-        chrono::Utc::now(),
+        kc_model::Timestamp::now(),
     )
     .unwrap();
     let kc_model::KeyMaterial::Pkcs8(der) = &key.material else {

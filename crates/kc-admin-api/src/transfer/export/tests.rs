@@ -315,7 +315,7 @@ fn organizations_name_their_providers_by_alias_and_users_carry_their_memberships
         UserId::generate(),
         ctx,
         "jane".parse().unwrap(),
-        chrono::Utc::now(),
+        kc_model::Timestamp::now(),
     );
     let member = OrganizationMember::new(acme.id, jane.id, MembershipType::Managed)
         .with_admin(Some(OrganizationAdmin::View));

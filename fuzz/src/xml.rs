@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use chrono::DateTime;
 use kc_crypto::{DecryptionKey, Jwk, from_base64url, generate_key};
+use kc_model::Timestamp;
 use kc_model::{KeyAlgorithm, KeyMaterial, RealmId, RealmKeyId, TenantContext, TenantId};
 use kc_xmlsec::{Limits, canonicalize, decrypt_element, parse, verify_enveloped};
 
@@ -12,7 +12,7 @@ pub(crate) static KEY: LazyLock<Jwk> = LazyLock::new(|| {
         RealmKeyId::generate(),
         realm,
         KeyAlgorithm::Es256,
-        DateTime::UNIX_EPOCH,
+        Timestamp::UNIX_EPOCH,
     )
     .and_then(|key| kc_crypto::SigningKey::load(&key))
     .ok()
@@ -26,7 +26,7 @@ pub(crate) static DECRYPTION_KEY: LazyLock<DecryptionKey> = LazyLock::new(|| {
         RealmKeyId::generate(),
         realm,
         KeyAlgorithm::Rs256,
-        DateTime::UNIX_EPOCH,
+        Timestamp::UNIX_EPOCH,
     )
     .expect("an RSA key can be generated");
     let KeyMaterial::Pkcs8(der) = key.material else {

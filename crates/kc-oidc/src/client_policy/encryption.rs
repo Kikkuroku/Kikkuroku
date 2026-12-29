@@ -65,11 +65,11 @@ impl PolicyExecutor for EncryptionAlgorithms<'_> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use kc_crypto::hash_secret;
     use kc_model::realm::UpdaterContext;
     use kc_model::{
         ClientEncryption, ClientId, OidcSettings, RealmId, RequestObjects, TenantContext, TenantId,
+        Timestamp,
     };
 
     use super::*;
@@ -131,7 +131,7 @@ mod tests {
         let fresh_secret = hash_secret("fresh");
         let setup = Setup {
             context: UpdaterContext::Administrator,
-            now: Utc::now(),
+            now: Timestamp::now(),
             fresh_secret: &fresh_secret,
         };
         let configured = executor(true).configured(client(None, None), &setup);

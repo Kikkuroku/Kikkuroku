@@ -7,11 +7,11 @@ use sea_query::{Condition, Expr, ExprTrait, Order, SelectStatement};
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
-use crate::rows::{ensure, id, json, secret_json, uuid, value};
+use crate::rows::{ensure, id, instant, json, secret_json, uuid, value};
 use crate::schema::RealmKeys as Table;
 use crate::sealing::{JsonColumn, RowKey, SecretColumn};
 use crate::sql::{
-    Fields, Run, by_id, col, insert, json as to_json, scope_fields, scoped,
+    Fields, Run, at, by_id, col, insert, json as to_json, scope_fields, scoped,
     secret_json as secret_to_json, select, update,
 };
 use crate::tx::PgTenantTransaction;
@@ -47,7 +47,7 @@ fn key(row: &PgRow) -> OpResult<RealmKey> {
         priority: value(row, Table::Priority)?,
         material: secret_json(row, Table::Material)?,
         certificate: value::<Option<String>>(row, Table::Certificate)?.map(X509Certificate::new),
-        created_at: value(row, Table::CreatedAt)?,
+        created_at: instant(row, Table::CreatedAt)?,
     })
 }
 
@@ -56,7 +56,7 @@ fn mutable_fields(key: &RealmKey) -> OpResult<Fields<Table>> {
     Ok(vec![
         (Table::Status, Expr::val(to_json(&key.status)?)),
         (Table::Priority, Expr::val(key.priority)),
-        (Table::CreatedAt, Expr::val(key.created_at)),
+        (Table::CreatedAt, at(key.created_at)),
     ])
 }
 

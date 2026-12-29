@@ -5,6 +5,7 @@
 
 mod binding;
 mod error;
+mod instant;
 mod invalidation;
 mod isolation;
 mod migrations;

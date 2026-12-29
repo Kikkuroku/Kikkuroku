@@ -1,5 +1,4 @@
 use crate::common::{Fixture, step};
-use chrono::Utc;
 use kc_authn::vocabulary::field;
 use kc_authn::{ActionsResult, FlowResult, Form, Message, Page, Run};
 use kc_crypto::hash_recovery_code;
@@ -7,7 +6,7 @@ use kc_model::Requirement::Required;
 use kc_model::vocabulary::{authenticator as auth, required_action};
 use kc_model::{
     Alias, AuthenticationSession, Credential, CredentialData, CredentialId, CredentialKind, Secret,
-    User,
+    Timestamp, User,
 };
 use kc_storage::Store;
 
@@ -128,7 +127,7 @@ async fn the_last_code_asks_for_new_codes() {
             f.realm.context(),
             user.id,
             CredentialData::RecoveryCodes(vec![hash_recovery_code(LAST_CODE)]),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
@@ -169,7 +168,7 @@ async fn locked_out_users_are_refused_even_a_right_code() {
             f.realm.context(),
             user.id,
             CredentialData::RecoveryCodes(vec![hash_recovery_code(LAST_CODE)]),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
@@ -177,7 +176,7 @@ async fn locked_out_users_are_refused_even_a_right_code() {
     let asked = f.sign_in(f.session(&[])).await;
     let tx = f.store.begin(f.tenant.context()).await.unwrap();
     let locked = kc_model::LoginFailures {
-        locked_until: Some(Utc::now() + chrono::TimeDelta::minutes(5)),
+        locked_until: Some(Timestamp::now() + kc_model::TimeDelta::minutes(5)),
         ..kc_model::LoginFailures::none(f.realm.context(), user.id)
     };
     tx.login_failures().put(locked).await.unwrap();

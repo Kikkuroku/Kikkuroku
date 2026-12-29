@@ -7,7 +7,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, UnverifiedJws, hash_secret, s256_challenge};
@@ -17,7 +16,8 @@ use kc_model::{
     Audience, AudienceClaim, Claim, ClaimPath, ClaimType, Client, ClientAuthentication, ClientId,
     ClientSecret, Credential, CredentialData, CredentialId, GrantType, HeadlessLogin,
     ImpersonationExchange, MapperContainer, Mapping, OidcSettings, ProtocolMapper, Realm, RealmId,
-    Role, RoleId, SessionNoteClaim, StoredSecret, Tenant, TenantId, TokenTarget, User, UserId,
+    Role, RoleId, SessionNoteClaim, StoredSecret, Tenant, TenantId, Timestamp, TokenTarget, User,
+    UserId,
 };
 use kc_oidc::vocabulary::{exchanged_token_type, impersonation_note, param, pkce, response_type};
 use kc_server::config::{ImpersonationConfig, StorageConfig};
@@ -70,7 +70,7 @@ struct People {
 /// name `backend`, which may impersonate. Both show the impersonation notes.
 async fn server(endpoint: bool) -> (Router, People) {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -201,7 +201,7 @@ async fn user(
     username: &str,
     roles: &[RoleId],
 ) -> UserId {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let ctx = realm.context();
     let user = tx
         .users()

@@ -1,9 +1,8 @@
-use chrono::Duration;
 use kc_model::{
     Assurance, AuthenticationLevel, AuthenticationMethod, AuthenticationSession,
     AuthenticationSessionId, AuthnContextComparison, AuthorizationRequest, ClientId, FlowStepId,
     NameIdFormat, RequestedAcr, RequestedAuthnContext, RequestedLevel, SamlAuthnRequest,
-    SamlBinding, Secret, SecretHash, StepStatus, UserId,
+    SamlBinding, Secret, SecretHash, StepStatus, TimeDelta, UserId,
 };
 use url::Url;
 
@@ -24,7 +23,7 @@ fn session(f: &Fixture, client: ClientId, ttl_minutes: i64) -> AuthenticationSes
         client,
         AuthorizationRequest::openid_connect(Url::parse(REDIRECT_URI).unwrap()),
         at(),
-        at() + Duration::minutes(ttl_minutes),
+        at() + TimeDelta::minutes(ttl_minutes),
     )
 }
 
@@ -63,7 +62,7 @@ pub async fn authentication_sessions(store: &dyn Store) {
             .await,
         ErrorKind::InvalidReference,
     );
-    let now = at() + Duration::minutes(10);
+    let now = at() + TimeDelta::minutes(10);
     assert_eq!(
         sessions.get(f.realm, created.id, now).await.unwrap(),
         Some(created.clone())

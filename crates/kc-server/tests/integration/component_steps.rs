@@ -6,7 +6,6 @@ use std::path::PathBuf;
 use axum::Router;
 use axum::http::StatusCode;
 use axum::http::header::LOCATION;
-use chrono::Utc;
 use kc_admin_api::representation::ExtensionPoint;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, s256_challenge};
@@ -14,7 +13,8 @@ use kc_model::Requirement::Required;
 use kc_model::vocabulary::authenticator as auth;
 use kc_model::{
     Client, ClientId, Credential, CredentialData, CredentialId, FlowStep, FlowStepId, GrantType,
-    OidcSettings, ProviderId, RealmId, StepAction, StringMap, Tenant, TenantId, User, UserId,
+    OidcSettings, ProviderId, RealmId, StepAction, StringMap, Tenant, TenantId, Timestamp, User,
+    UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::components::{self, ComponentCalls};
@@ -98,7 +98,7 @@ async fn server(directory: &Directory) -> (Router, AppState) {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)

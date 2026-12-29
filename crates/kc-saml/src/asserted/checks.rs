@@ -1,4 +1,3 @@
-use kc_model::SaturatingTime;
 use kc_xmlsec::Element;
 
 use crate::element::{child, children};

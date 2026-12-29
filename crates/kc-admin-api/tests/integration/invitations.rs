@@ -4,11 +4,12 @@ use crate::common::{Harness, REALM, TENANT, admin_path};
 use async_trait::async_trait;
 use axum::http::StatusCode;
 use axum::http::header::RETRY_AFTER;
-use chrono::{TimeDelta, Utc};
 use kc_admin_api::AdminError;
 use kc_admin_api::invitation::{InvitationDelivery, InvitationNotice};
 use kc_core::InvitationLimits;
-use kc_model::{OrganizationInvitation, OrganizationInvitationId, Realm, UserId};
+use kc_model::{
+    OrganizationInvitation, OrganizationInvitationId, Realm, TimeDelta, Timestamp, UserId,
+};
 use kc_storage::TenantTransaction;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
@@ -156,7 +157,7 @@ impl Invitations {
         let invitation = invitations.get(realm.context(), id).await.unwrap().unwrap();
         let expires_at = invitation.expires_at;
         invitations
-            .update(invitation.renewed(Utc::now() - ago, expires_at))
+            .update(invitation.renewed(Timestamp::now() - ago, expires_at))
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -256,7 +257,7 @@ async fn an_address_gets_at_most_the_limit_of_invitation_mails_per_period() {
         .parse()
         .unwrap();
     assert!(
-        (1..=TimeDelta::hours(1).num_seconds()).contains(&wait),
+        (1..=TimeDelta::hours(1).whole_seconds()).contains(&wait),
         "{wait}"
     );
 
@@ -291,7 +292,7 @@ fn limited(refused: &crate::common::Response) -> bool {
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<i64>().ok());
     refused.status == StatusCode::TOO_MANY_REQUESTS
-        && wait.is_some_and(|wait| (1..=TimeDelta::hours(1).num_seconds()).contains(&wait))
+        && wait.is_some_and(|wait| (1..=TimeDelta::hours(1).whole_seconds()).contains(&wait))
 }
 
 #[tokio::test]
@@ -484,7 +485,7 @@ async fn expired_invitations_are_listed_apart_and_replaced() {
     let tx = i.harness.store.begin(tenant.context()).await.unwrap();
     let invitations = tx.organization_invitations();
     let stored = invitations.get(realm.context(), id).await.unwrap().unwrap();
-    let past = Utc::now() - TimeDelta::days(2);
+    let past = Timestamp::now() - TimeDelta::days(2);
     invitations
         .update(OrganizationInvitation {
             created_at: past,

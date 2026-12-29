@@ -167,8 +167,7 @@ pub struct UrlTemplate(String);
 mod tests {
     use std::collections::BTreeMap;
 
-    use chrono::Utc;
-    use kc_model::{TenantDomains, TenantId};
+    use kc_model::{TenantDomains, TenantId, Timestamp};
 
     use super::*;
 
@@ -215,7 +214,11 @@ mod tests {
 
     #[test]
     fn issuers_use_the_canonical_domain_when_there_is_one() {
-        let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now());
+        let tenant = Tenant::new(
+            TenantId::generate(),
+            "acme".parse().unwrap(),
+            Timestamp::now(),
+        );
         let realm = RealmName::parse("main").unwrap();
         let public = PublicUrl::parse("https://auth.example.com:8443/").unwrap();
         assert_eq!(

@@ -31,9 +31,9 @@ to Keycloak per stage: `docs/migration/` (update it with every stage).
 - Types over flags and sentinels; validated newtypes; opaque error types with `kind()`.
 - No panics outside tests: fallible steps return errors. The workspace lints deny `unwrap`,
   `expect`, `panic!`, `unreachable!`, indexing, string slicing and arithmetic that can overflow;
-  names spelled out in the code use `from_builtin`, instants move with `SaturatingTime` and
-  differ by `signed_duration_since`, counters saturate, parsed numbers use `checked_*`, slices
-  split with `split_at_checked`, blocking work that panicked becomes an error.
+  names spelled out in the code use `from_builtin`, instants (`kc_model::Timestamp`) move with
+  `saturating_add` and differ by `signed_duration_since`, counters saturate, parsed numbers use
+  `checked_*`, slices split with `split_at_checked`, blocking work that panicked becomes an error.
 - Non-blocking I/O only: everything that touches the network, disk or database is async on
   tokio; CPU-heavy work (Argon2, key generation) runs in `spawn_blocking`; logs go through a
   non-blocking writer. No `std::sync::Mutex` held across work, no blocking calls in async code.

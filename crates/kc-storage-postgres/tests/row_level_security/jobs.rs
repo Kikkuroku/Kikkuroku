@@ -1,13 +1,13 @@
 //! Job leases and instance reports are system data: tenants' transactions neither see nor
 //! write them.
 
-use chrono::{TimeDelta, Utc};
-use kc_model::{InstanceId, InstanceReport, JobLease, JobName};
+use kc_model::{InstanceId, InstanceReport, JobLease, JobName, TimeDelta, Timestamp};
 use kc_storage::Store;
 use sea_query::{Alias, PostgresQueryBuilder, Query};
 use sea_query_sqlx::SqlxBinder;
 use sqlx::AssertSqlSafe;
 use sqlx::error::DatabaseError;
+use sqlx::types::time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{
@@ -24,7 +24,7 @@ const EXPIRES_AT: &str = "expires_at";
 async fn job_leases_are_seen_and_written_by_system_transactions_only() {
     let store = fresh_store().await;
     let tenant = seed(&store, "tenant-a").await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let sys = store.begin_system().await.unwrap();
     assert!(
         sys.job_leases()
@@ -47,7 +47,11 @@ async fn job_leases_are_seen_and_written_by_system_transactions_only() {
     let (sql, values) = Query::insert()
         .into_table(Alias::new(JOB_LEASES_TABLE))
         .columns([Alias::new(JOB), Alias::new(HOLDER), Alias::new(EXPIRES_AT)])
-        .values_panic(["sync".into(), Uuid::now_v7().into(), now.into()])
+        .values_panic([
+            "sync".into(),
+            Uuid::now_v7().into(),
+            OffsetDateTime::from(now).into(),
+        ])
         .build_sqlx(PostgresQueryBuilder);
     let refused = sqlx::query_with(AssertSqlSafe(sql), values)
         .execute(&mut *tx)
@@ -71,7 +75,7 @@ async fn job_leases_are_seen_and_written_by_system_transactions_only() {
 async fn instance_reports_are_seen_by_system_transactions_only() {
     let store = fresh_store().await;
     let tenant = seed(&store, "tenant-a").await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let sys = store.begin_system().await.unwrap();
     sys.instance_reports()
         .put(InstanceReport {

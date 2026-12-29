@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
 use kc_crypto::{hex, hmac_sha256, sha256_hex};
+use kc_model::Timestamp;
 use url::Url;
 
 use super::vocabulary::{
@@ -52,10 +52,10 @@ pub(super) fn signature_headers(
     request: Signed<'_>,
     signer: Signer<'_>,
     scope: Scope<'_>,
-    at: DateTime<Utc>,
+    at: Timestamp,
 ) -> Vec<(&'static str, String)> {
-    let stamp = at.format(STAMP_FORMAT).to_string();
-    let date = at.format(DATE_FORMAT).to_string();
+    let stamp = at.written_as(STAMP_FORMAT);
+    let date = at.written_as(DATE_FORMAT);
     let added: Vec<(&'static str, String)> = [(DATE_HEADER, stamp.clone())]
         .into_iter()
         .chain(
@@ -192,7 +192,7 @@ fn encoded(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
+    use kc_model::Timestamp;
 
     use super::*;
 
@@ -206,8 +206,8 @@ mod tests {
         }
     }
 
-    fn at() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2015, 8, 30, 12, 36, 0).unwrap()
+    fn at() -> Timestamp {
+        "2015-08-30T12:36:00Z".parse::<Timestamp>().unwrap()
     }
 
     fn authorization(method: &str, url: &str, headers: &[(&str, &str)], service: &str) -> String {

@@ -4,8 +4,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use async_trait::async_trait;
-use chrono::{TimeDelta, Utc};
-use kc_model::{Realm, RealmId, SingleUseEntry, Tenant, TenantContext, TenantId};
+use kc_model::{
+    Realm, RealmId, SingleUseEntry, Tenant, TenantContext, TenantId, TimeDelta, Timestamp,
+};
 use kc_server::jobs::{self, Permit, PurgeRound};
 use kc_storage::{StorageError, StorageResult, Store, SystemTransaction, TenantTransaction};
 use kc_storage_memory::MemoryStore;
@@ -33,7 +34,7 @@ impl Permit for HoldsFor {
 /// `acme` with `BACKLOG` single-use entries that expired a minute ago.
 async fn tenant_with_a_backlog(store: &MemoryStore) -> Tenant {
     let tenant = tenant_with_an_expired_entry(store, "acme").await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tx = store.begin(tenant.context()).await.unwrap();
     let realm = tx.realms().list().await.unwrap().remove(0);
     for n in 1..BACKLOG {
@@ -98,7 +99,7 @@ impl Store for DownFor {
 
 /// A tenant called `name` whose realm holds a single-use entry that expired a minute ago.
 async fn tenant_with_an_expired_entry(store: &MemoryStore, name: &str) -> Tenant {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let sys = store.begin_system().await.unwrap();
     let tenant = sys
         .tenants()
@@ -136,7 +137,11 @@ async fn tenant_with_an_expired_entry(store: &MemoryStore, name: &str) -> Tenant
 
 async fn expired_entries_left(store: &MemoryStore, tenant: &Tenant) -> u64 {
     let tx = store.begin(tenant.context()).await.unwrap();
-    let left = tx.single_use().purge(Utc::now(), u64::MAX).await.unwrap();
+    let left = tx
+        .single_use()
+        .purge(Timestamp::now(), u64::MAX)
+        .await
+        .unwrap();
     tx.rollback().await.unwrap();
     left
 }

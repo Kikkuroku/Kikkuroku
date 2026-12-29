@@ -4,8 +4,7 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
-use kc_model::Secret;
+use kc_model::{Secret, Timestamp};
 use reqwest::StatusCode;
 use reqwest::header::HeaderValue;
 use serde::{Deserialize, Deserializer};
@@ -22,7 +21,7 @@ const RENEWED_AFTER: (u32, u32) = (2, 3);
 #[async_trait]
 pub(super) trait TokenSource: Send + Sync {
     /// A new access token, as of `now`.
-    async fn fetch(&self, now: DateTime<Utc>) -> Result<Token, Failure>;
+    async fn fetch(&self, now: Timestamp) -> Result<Token, Failure>;
 }
 
 /// An access token, and the seconds it lives.
@@ -92,7 +91,7 @@ impl Tokens {
     }
 
     /// The token for the next request, as of `now`.
-    pub(super) async fn token(&self, now: DateTime<Utc>) -> Result<Secret, Failure> {
+    pub(super) async fn token(&self, now: Timestamp) -> Result<Secret, Failure> {
         let mut session = self.session.lock().await;
         let current = session
             .as_ref()
@@ -147,7 +146,7 @@ mod tests {
 
     #[async_trait]
     impl TokenSource for Counting {
-        async fn fetch(&self, _: DateTime<Utc>) -> Result<Token, Failure> {
+        async fn fetch(&self, _: Timestamp) -> Result<Token, Failure> {
             let fetched = self.0.fetch_add(1, Ordering::SeqCst);
             Ok(Token {
                 access_token: Secret::new(format!("token-{fetched}")),
@@ -192,14 +191,20 @@ mod tests {
     #[tokio::test]
     async fn tokens_are_kept_until_refused() {
         let tokens = Tokens::new(Box::new(Counting(AtomicU32::new(0))));
-        let first = tokens.token(Utc::now()).await.ok().unwrap();
-        assert_eq!(tokens.token(Utc::now()).await.ok(), Some(first.clone()));
+        let first = tokens.token(Timestamp::now()).await.ok().unwrap();
+        assert_eq!(
+            tokens.token(Timestamp::now()).await.ok(),
+            Some(first.clone())
+        );
         tokens.refused(&Secret::new("another")).await;
-        assert_eq!(tokens.token(Utc::now()).await.ok(), Some(first.clone()));
+        assert_eq!(
+            tokens.token(Timestamp::now()).await.ok(),
+            Some(first.clone())
+        );
         tokens.refused(&first).await;
         assert_eq!(
             tokens
-                .token(Utc::now())
+                .token(Timestamp::now())
                 .await
                 .ok()
                 .map(|token| token.expose().to_owned()),

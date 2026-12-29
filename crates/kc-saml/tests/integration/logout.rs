@@ -1,6 +1,7 @@
-use chrono::{DateTime, TimeDelta, Utc};
 use kc_crypto::{VerificationKey, base64};
-use kc_model::{NameIdFormat, RequestSigning, SamlBinding, SamlSettings, X509Certificate};
+use kc_model::{
+    NameIdFormat, RequestSigning, SamlBinding, SamlSettings, TimeDelta, Timestamp, X509Certificate,
+};
 use kc_saml::{
     AssertedName, LogoutNotice, LogoutRequest, NameId, Outgoing, Received, Response, SamlErrorKind,
     Status,
@@ -15,8 +16,8 @@ const ASSERTION: &str = "urn:oasis:names:tc:SAML:2.0:assertion";
 const ENDPOINT: &str = "https://idp.example/realms/main/protocol/saml";
 const SLO: &str = "https://sp.example/slo";
 
-fn at(text: &str) -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339(text).unwrap().to_utc()
+fn at(text: &str) -> Timestamp {
+    text.parse().unwrap()
 }
 
 fn request(attributes: &str, content: &str) -> String {
@@ -145,7 +146,7 @@ fn notices_to_identity_providers_give_back_their_name() {
         id: "ID_notice",
         issuer: ENDPOINT,
         destination: &destination,
-        issued_at: Utc::now(),
+        issued_at: Timestamp::now(),
         name_id: &name_id,
         session_index: None,
     };
@@ -191,7 +192,7 @@ fn notices_and_responses_are_signed_for_the_provider() {
         id: "ID_notice",
         issuer: ENDPOINT,
         destination: &destination,
-        issued_at: Utc::now(),
+        issued_at: Timestamp::now(),
         name_id: &AssertedName::from(&name_id),
         session_index: Some("session-1"),
     };
@@ -243,7 +244,7 @@ fn notices_and_responses_are_signed_for_the_provider() {
         issuer: ENDPOINT,
         destination: &destination,
         in_response_to: Some("_logout"),
-        issued_at: Utc::now() + TimeDelta::seconds(1),
+        issued_at: Timestamp::now() + TimeDelta::seconds(1),
         status: &Status::Success,
     };
     let Outgoing::Redirect { location } = response

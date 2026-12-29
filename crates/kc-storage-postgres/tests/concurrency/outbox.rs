@@ -2,7 +2,6 @@
 
 use std::time::Duration;
 
-use chrono::{TimeZone, Utc};
 use kc_model::{
     Email, Event, EventId, EventKind, LoginEvent, OutgoingEmail, OutgoingEmailId, OutgoingEvent,
     OutgoingEventId, Realm, RealmContext, RealmId, Tenant, TenantId, Timestamp,
@@ -17,13 +16,13 @@ const ALL: usize = 10;
 const WITHOUT_WAITING: Duration = Duration::from_secs(5);
 
 fn at() -> Timestamp {
-    Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
-        .single()
+    "2026-01-01T00:00:00Z"
+        .parse::<Timestamp>()
         .expect("valid timestamp")
 }
 
 fn later() -> Timestamp {
-    at() + chrono::Duration::hours(1)
+    at() + kc_model::TimeDelta::hours(1)
 }
 
 /// The tenant `acme` with the realm `main`.

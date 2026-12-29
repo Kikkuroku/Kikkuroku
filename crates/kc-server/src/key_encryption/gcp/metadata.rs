@@ -1,7 +1,7 @@
 //! Access tokens of the metadata server of an instance or pod.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use kc_model::Timestamp;
 use url::Url;
 
 use super::failure::{self, Failure};
@@ -27,7 +27,7 @@ impl Metadata {
 
 #[async_trait]
 impl TokenSource for Metadata {
-    async fn fetch(&self, _: DateTime<Utc>) -> Result<Token, Failure> {
+    async fn fetch(&self, _: Timestamp) -> Result<Token, Failure> {
         let request = self
             .client
             .get(self.token.clone())

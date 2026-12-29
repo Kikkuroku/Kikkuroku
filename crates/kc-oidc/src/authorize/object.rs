@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use chrono::{DateTime, TimeDelta};
 use kc_crypto::{DecryptionKey, EncryptedJwe, UnverifiedJws, is_jwe};
 use kc_model::{
-    Client, ClientAuthentication, KeyAlgorithm, RequestObjectRequirement, RequestObjects, Timestamp,
+    Client, ClientAuthentication, KeyAlgorithm, RequestObjectRequirement, RequestObjects,
+    TimeDelta, Timestamp,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -174,7 +174,7 @@ fn checked(
         return Err(refused(AUDIENCE));
     }
     let instant =
-        |seconds: i64| DateTime::from_timestamp(seconds, 0).ok_or_else(|| refused(CLAIMS));
+        |seconds: i64| Timestamp::from_unix_seconds(seconds).ok_or_else(|| refused(CLAIMS));
     let expires_at = instant(claims.exp)?;
     if expires_at <= ctx.now {
         return Err(refused(EXPIRED));

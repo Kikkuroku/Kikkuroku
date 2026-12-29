@@ -9,7 +9,6 @@ publish.workspace = true
 
 [dependencies]
 async-trait.workspace = true
-chrono.workspace = true
 futures.workspace = true
 kc-authz.workspace = true
 kc-crypto.workspace = true

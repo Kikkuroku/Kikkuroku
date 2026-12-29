@@ -1,8 +1,7 @@
 use std::net::IpAddr;
 
-use chrono::TimeDelta;
 use kc_model::realm::{Backoff, BruteForcePolicy, BruteForceProtection, Lockout};
-use kc_model::{LoginFailures, SaturatingTime, Timestamp};
+use kc_model::{LoginFailures, TimeDelta, Timestamp};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -57,7 +56,7 @@ pub fn record_failure(
 
     let increment = to_delta(policy.wait_increment);
     let backoff_wait = if permanent_only {
-        TimeDelta::zero()
+        TimeDelta::ZERO
     } else {
         match policy.backoff {
             Backoff::Multiplicative => times(
@@ -70,7 +69,7 @@ pub fn record_failure(
             ),
         }
     };
-    let quick = backoff_wait <= TimeDelta::zero()
+    let quick = backoff_wait <= TimeDelta::ZERO
         && since_last.is_some_and(|delta| delta < to_delta(policy.quick_login_check));
     let wait = if quick {
         to_delta(policy.min_quick_login_wait)
@@ -85,9 +84,9 @@ pub fn record_failure(
 
     let temporary_lockouts = base
         .temporary_lockouts
-        .saturating_add(u32::from(wait > TimeDelta::zero() && !quick));
+        .saturating_add(u32::from(wait > TimeDelta::ZERO && !quick));
     let locks_temporarily =
-        wait > TimeDelta::zero() && (quick || !permanent || temporary_lockouts <= max_temporary);
+        wait > TimeDelta::ZERO && (quick || !permanent || temporary_lockouts <= max_temporary);
     let second_factor_failures = base
         .second_factor_failures
         .saturating_add(u32::from(factor == Factor::Second));
@@ -107,7 +106,7 @@ pub fn record_failure(
         last_failure: Some(now),
         last_ip: ip.or(base.last_ip),
         locked_until: if locks_temporarily {
-            Some(now.checked_add_signed(wait).unwrap_or(Timestamp::MAX_UTC))
+            Some(now.checked_add(wait).unwrap_or(Timestamp::MAX))
         } else {
             base.locked_until
         },
@@ -149,7 +148,7 @@ pub fn counted_since(protection: &BruteForceProtection, now: Timestamp) -> Optio
 }
 
 fn to_delta(duration: std::time::Duration) -> TimeDelta {
-    TimeDelta::from_std(duration).unwrap_or(TimeDelta::MAX)
+    TimeDelta::try_from(duration).unwrap_or(TimeDelta::MAX)
 }
 
 fn times(delta: TimeDelta, factor: u32) -> TimeDelta {
@@ -163,13 +162,12 @@ mod tests {
     use std::num::NonZeroU32;
     use std::time::Duration;
 
-    use chrono::{TimeZone, Utc};
-    use kc_model::{RealmId, TenantContext, TenantId, UserId};
+    use kc_model::{RealmId, TenantContext, TenantId, Timestamp, UserId};
 
     use super::*;
 
     fn t(seconds: i64) -> Timestamp {
-        Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap() + TimeDelta::seconds(seconds)
+        "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap() + TimeDelta::seconds(seconds)
     }
 
     fn fresh() -> LoginFailures {
@@ -266,13 +264,13 @@ mod tests {
             ..policy(Lockout::Temporary)
         };
         let (_, verdict) = fail_every(&backoff, &[0, 10, 20, 30, 40, 50]);
-        assert_eq!(verdict, Verdict::LockedUntil(Timestamp::MAX_UTC));
+        assert_eq!(verdict, Verdict::LockedUntil(Timestamp::MAX));
         let quick = BruteForcePolicy {
             min_quick_login_wait: huge,
             ..policy(Lockout::Permanent)
         };
         let (_, verdict) = fail_every(&quick, &[0, 0]);
-        assert_eq!(verdict, Verdict::LockedUntil(Timestamp::MAX_UTC));
+        assert_eq!(verdict, Verdict::LockedUntil(Timestamp::MAX));
     }
 
     #[test]

@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use crate::common::{Fixture, Jar, PASSWORD, query_value};
-use chrono::{TimeDelta, Utc};
 use kc_authn::vocabulary::{event_detail, field};
 use kc_authn::{CurrentPassword, Form, Message, Page};
 use kc_core::built_in_client_role;
@@ -10,7 +9,7 @@ use kc_model::realm::{OtpAlgorithm, OtpDigits};
 use kc_model::vocabulary::{account, action_status, attribute, required_action, separator};
 use kc_model::{
     Credential, CredentialData, CredentialId, CredentialKind, EventKind, OtpCredential, OtpMode,
-    RequiredAction, Secret, UserSession,
+    RequiredAction, Secret, TimeDelta, Timestamp, UserSession,
 };
 use kc_oidc::vocabulary::param;
 use kc_storage::Store;
@@ -53,7 +52,7 @@ async fn add_otp(f: &Fixture) -> CredentialId {
                     last_used_step: None,
                 },
             }),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
@@ -176,13 +175,13 @@ async fn actions_need_a_recent_authentication() {
     let realm = f.realm.context();
     for session in tx
         .user_sessions()
-        .list_for_user(realm, f.user.id, Utc::now())
+        .list_for_user(realm, f.user.id, Timestamp::now())
         .await
         .unwrap()
     {
         tx.user_sessions()
             .update(UserSession {
-                authenticated_at: Utc::now() - TimeDelta::minutes(STALE_MINUTES),
+                authenticated_at: Timestamp::now() - TimeDelta::minutes(STALE_MINUTES),
                 ..session
             })
             .await
@@ -301,7 +300,7 @@ async fn deleting_the_account_ends_the_login_without_a_code() {
     assert!(tx.users().get(realm, f.user.id).await.unwrap().is_none());
     assert_eq!(
         tx.user_sessions()
-            .list_for_user(realm, f.user.id, Utc::now())
+            .list_for_user(realm, f.user.id, Timestamp::now())
             .await
             .unwrap(),
         Vec::new()

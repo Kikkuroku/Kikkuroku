@@ -5,11 +5,10 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use chrono::Utc;
 use kc_crypto::fingerprint;
 use kc_model::{
     CustomMapping, ExtensionModule, ExtensionSettings, IdentityProviderMapper,
-    IdentityProviderMapperId, IdpMapping, RealmExtension, RealmExtensionId, StringMap,
+    IdentityProviderMapperId, IdpMapping, RealmExtension, RealmExtensionId, StringMap, Timestamp,
 };
 use kc_oidc::vocabulary::param;
 use kc_server::components::{ComponentCalls, DefaultShares};
@@ -132,7 +131,7 @@ async fn a_realm_s_component_shapes_the_accounts_its_providers_bring() {
         &idp,
         async |tx, realm| {
             let hash = fingerprint(&bytes).parse().unwrap();
-            let now = Utc::now();
+            let now = Timestamp::now();
             tx.extensions()
                 .put_module(ExtensionModule::new(
                     realm.context(),

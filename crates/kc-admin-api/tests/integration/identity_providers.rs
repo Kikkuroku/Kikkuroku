@@ -745,7 +745,7 @@ fn apple_key() -> String {
         kc_model::RealmKeyId::generate(),
         realm,
         kc_model::KeyAlgorithm::Es256,
-        chrono::Utc::now(),
+        kc_model::Timestamp::now(),
     )
     .unwrap();
     let kc_model::KeyMaterial::Pkcs8(der) = &key.material else {

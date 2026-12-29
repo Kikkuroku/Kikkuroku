@@ -177,13 +177,17 @@ pub struct TenantAdmin {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
+    use kc_model::Timestamp;
 
     use super::*;
 
     #[test]
     fn tenants_keep_their_name() {
-        let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now());
+        let tenant = Tenant::new(
+            TenantId::generate(),
+            "acme".parse().unwrap(),
+            Timestamp::now(),
+        );
         let suspended = TenantRepresentation {
             enabled: false,
             display_name: Some("Acme".to_owned()),

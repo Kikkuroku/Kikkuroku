@@ -67,8 +67,7 @@ async fn owner(state: &AppState, domain: &DomainName) -> StorageResult<Option<Te
 
 #[cfg(test)]
 mod tests {
-    use chrono::DateTime;
-    use kc_model::TenantId;
+    use kc_model::{TenantId, Timestamp};
 
     use super::*;
 
@@ -89,7 +88,7 @@ mod tests {
         let acme = Tenant::new(
             TenantId::generate(),
             "acme".parse().unwrap(),
-            DateTime::UNIX_EPOCH,
+            Timestamp::UNIX_EPOCH,
         );
         assert!(serves(Some(&acme), Some("acme")));
         assert!(!serves(Some(&acme), Some("other")));

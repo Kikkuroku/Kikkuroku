@@ -1,7 +1,6 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use chrono::DateTime;
 use kc_crypto::base32;
 use kc_crypto::otp::{hotp, totp_step, verify};
 use kc_model::realm::{OtpAlgorithm, OtpDigits};
@@ -59,7 +58,7 @@ fn setup() -> impl Strategy<Value = Setup> {
 }
 
 fn instant() -> impl Strategy<Value = Timestamp> {
-    (0_i64..4_102_444_800).prop_map(|seconds| DateTime::from_timestamp(seconds, 0).unwrap())
+    (0_i64..4_102_444_800).prop_map(|seconds| Timestamp::from_unix_seconds(seconds).unwrap())
 }
 
 fn period() -> impl Strategy<Value = Duration> {
@@ -141,7 +140,7 @@ proptest! {
         let Some(target) = counter.checked_add(drift.unsigned_abs()) else { return Ok(()) };
         let code = setup.code(target);
         let credential = setup.credential(OtpMode::Hotp { counter });
-        let accepted = verify(&credential, &code, DateTime::UNIX_EPOCH, setup.look_ahead, false).unwrap();
+        let accepted = verify(&credential, &code, Timestamp::UNIX_EPOCH, setup.look_ahead, false).unwrap();
         match accepted.map(|credential| credential.mode) {
             Some(OtpMode::Hotp { counter: next }) => {
                 prop_assert!(next > counter && next - 1 <= target);
@@ -162,7 +161,7 @@ proptest! {
             .map(|candidate| setup.code(candidate))
             .collect();
         let credential = setup.credential(OtpMode::Hotp { counter });
-        let accepted = verify(&credential, &code, DateTime::UNIX_EPOCH, setup.look_ahead, false).unwrap();
+        let accepted = verify(&credential, &code, Timestamp::UNIX_EPOCH, setup.look_ahead, false).unwrap();
         prop_assert_eq!(accepted.is_some(), expected.contains(&code));
     }
 }
