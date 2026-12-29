@@ -154,6 +154,7 @@ pub use self::saml_provider::{
 };
 pub use self::server_info::{ExtensionPoint, ProviderCatalog, ServerInfoRepresentation};
 pub use self::session::{
+    ImpersonationLinkRepresentation, ImpersonationLinkRequest, ImpersonatorRepresentation,
     SessionKindRepresentation, UserConsentRepresentation, UserSessionRepresentation,
 };
 pub use self::tenant::{

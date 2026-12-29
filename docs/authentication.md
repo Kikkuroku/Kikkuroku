@@ -61,7 +61,7 @@ Refusals answer 429 with `Retry-After` ([m21](migration/m21-ha.md)).
 | CIBA | An external authentication channel | Confidential clients; single-use callback | No `acr` |
 | JWT bearer (RFC 7523) | A trusted provider's assertion | Single-use unless the provider allows replays; linked, enabled users only | No `acr` |
 | Token exchange | An internal token of the realm | Confidential clients | The subject token's `acr` |
-| Impersonation | An admin with `impersonation` | Off unless the client and the endpoint allow it | No assurance |
+| Impersonation | An admin with `impersonation` | Off unless the client allows it; the impersonation endpoint is off too | No assurance |
 | UMA ticket | A permission ticket and the caller's token | - | The caller's |
 
 Not implemented, so not a way in:

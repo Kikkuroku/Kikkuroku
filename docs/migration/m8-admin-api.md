@@ -159,7 +159,7 @@ A realm may ask its administrators for a recent authentication before they chang
 `settings/admin` holds `{"stepUp": {"reauthenticationSeconds", "level"?}}`, changed by realm
 admins only (`Administer`), and nothing by default. The realm that issued the token decides, so
 a tenant's admin realm sets it for the tenant's administrators. A request whose actions change
-something (`Manage`, `MapRoles`, `ManageMembership`, `Administer`) needs the token's session to
+something (`Manage`, `MapRoles`, `ManageMembership`, `Impersonate`, `Administer`) needs the token's session to
 be a login of this server authenticated at most that long ago and, with `level`, to have reached
 it within that time (`kc_oidc::step_up`, shared with the account API). Otherwise it answers 401
 with `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age="…"` and
@@ -188,6 +188,7 @@ addressed tenant's facts through a port (`kc_core::AuthorizationFacts`) and the 
 | `view-identity-providers` / `manage-identity-providers` | identity providers (m14-brokering.md) |
 | `view-realms` / `manage-realms` | only in admin realms: listing, creating, importing and deleting the tenant's realms (the system tenant's: every tenant's) |
 | `view-tenants` / `manage-tenants` | only in the system tenant's admin realm: the installation's tenants |
+| `impersonation` | links that open a client signed in as a user (`Impersonate`, m18-grants.md), and the impersonation token exchange |
 | `realm-admin` | everything (composite of all of the above the realm holds) |
 
 The blueprint gives a realm the roles of what its admins administer
@@ -211,7 +212,7 @@ or more actions, all required (`ManageOrganizationUsers`: organizations and user
 addressed realm or on the organization the path names.
 
 `view-events` reads admin events (`manage-events` implies it); `impersonation` allows the
-impersonation token exchange (m18-grants.md) for users whose roles the holder all supervises
+impersonation links and token exchange (m18-grants.md) for users whose roles the holder all supervises
 (role supervision, below). `query-users` allows user queries
 (`POST /users/query` and `/count`), which then show only the users fine-grained permissions let
 the admin view (as in Keycloak, where `query-users` alone lists nobody); `view-users` and
@@ -320,7 +321,7 @@ than they hold (`kc_admin_api` module `escalation`, checked after authorization)
   removing it from a composite, joining or leaving a group that carries it (its own mappings
   and its ancestors'), moving a group below or away from such a parent and making such a group a
   default group all answer 403 `error-admin-role-not-held` otherwise. `realm-management` roles
-  without an `AdminRole` (`impersonation`, `query-clients`, …) only realm admins hand out.
+  without an `AdminRole` (`query-clients`, `query-realms`) only realm admins hand out.
 - Managing a user (every operation of the `ManageUser` kind: changing, deleting, passwords,
   credentials, login failures, sessions, consents) needs every admin role the user effectively
   holds: 403 `error-superior` otherwise, so a `manage-users` admin cannot take over a realm

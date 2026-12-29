@@ -1,7 +1,9 @@
 use async_trait::async_trait;
 use kc_federation::{FederationErrorKind, FederationResult};
-use kc_model::{Realm, Timestamp, User, UserOrigin};
+use kc_model::{Impersonation, Realm, Timestamp, User, UserOrigin, UserSessionId};
 use kc_oidc::grant::AccountStatus;
+use kc_oidc::impersonation::acts;
+use kc_storage::StorageResult;
 
 use super::AppState;
 
@@ -24,6 +26,35 @@ impl AccountStatus for AppState {
             }
         }
     }
+
+    async fn acts(
+        &self,
+        impersonation: &Impersonation,
+        acting: UserSessionId,
+        now: Timestamp,
+    ) -> bool {
+        still_acts(self, impersonation, acting, now)
+            .await
+            .unwrap_or_else(|err| {
+                tracing::warn!(error = %err, "checking whether an impersonator still acts failed");
+                false
+            })
+    }
+}
+
+async fn still_acts(
+    state: &AppState,
+    impersonation: &Impersonation,
+    acting: UserSessionId,
+    now: Timestamp,
+) -> StorageResult<bool> {
+    let Some(home) = &impersonation.home else {
+        return Ok(false);
+    };
+    let tx = state.store().begin(home.context.tenant()).await?;
+    let acts = acts(tx.as_ref(), home.context, impersonation, acting, now).await?;
+    tx.rollback().await?;
+    Ok(acts)
 }
 
 async fn rechecked(

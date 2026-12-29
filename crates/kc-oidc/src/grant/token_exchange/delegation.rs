@@ -53,6 +53,7 @@ pub(super) async fn delegated_actor(
         return Err(Reason::ActorNotAllowed.into());
     }
     Ok(Actor {
+        iss: None,
         sub: may_act.sub,
         client_id: may_act.client_id.clone(),
         act: actor.claims.act.map(Box::new),

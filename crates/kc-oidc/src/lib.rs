@@ -4,6 +4,7 @@
 )]
 
 mod access;
+mod action_link;
 pub mod authorize;
 pub mod binding;
 mod claims;
@@ -15,7 +16,7 @@ pub mod dpop;
 pub mod endpoint;
 mod error;
 pub mod grant;
-mod impersonation;
+pub mod impersonation;
 mod issue;
 pub mod logout;
 pub mod organization;
@@ -31,6 +32,7 @@ mod token;
 pub mod vocabulary;
 
 pub use access::{granted_roles, mapped_roles};
+pub use action_link::{link_url, signed_for_realm};
 pub use claims::{
     ClaimMapper, Claims, CustomMapper, GrantedRole, MappedToken, MapperError, MapperRegistry,
     RealmMappers, RoleGrant, RoleMapper, RoleOwner, SubjectData, SubjectOrganization,

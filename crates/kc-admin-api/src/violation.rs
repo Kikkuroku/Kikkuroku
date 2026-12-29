@@ -99,6 +99,14 @@ kc_model::violations! {
         /// A user holding roles the actor, acting through fine-grained permissions, does not
         /// supervise.
         Unsupervised = UNSUPERVISED,
+        /// Impersonating a disabled user or a service account.
+        NotImpersonable = NOT_IMPERSONABLE,
+        /// A client that does not allow impersonation.
+        ImpersonationDisabled = IMPERSONATION_DISABLED,
+        /// A client without a home URL, when no redirect URI is asked for.
+        NoHomeUrl = NO_HOME_URL,
+        /// Impersonating with a token of no login: a service account's or an impersonator's.
+        NoOwnSession = NO_OWN_SESSION,
         /// An interval of a time window whose first value comes after its last.
         ReversedInterval = REVERSED_INTERVAL,
         MissingPassword = MISSING_PASSWORD,

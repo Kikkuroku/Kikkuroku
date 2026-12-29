@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use kc_core::{AuthorizationFacts, StoredFacts, built_in_client_role, effective_roles};
 use kc_model::vocabulary::management;
-use kc_model::{ImpersonationExchange, RoleId, User, UserId, UserSession, Username};
+use kc_model::{RoleId, User, UserId, UserSession, Username};
 
 use super::acr;
 use super::acting::{start, stop};
@@ -26,11 +26,7 @@ pub(super) async fn impersonate(
     restriction: &AudienceRestriction,
     requested: &str,
 ) -> OAuthResult<TokenResponse> {
-    let allowed = ctx
-        .client
-        .oidc()
-        .is_some_and(|settings| settings.impersonation == ImpersonationExchange::Enabled);
-    if !allowed {
+    if !ctx.client.allows_impersonation() {
         return Err(Reason::ImpersonationDisabled.into());
     }
     let actor = &subject.user;

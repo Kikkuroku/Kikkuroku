@@ -7,7 +7,7 @@ use kc_core::effective_roles;
 use kc_crypto::UnverifiedJws;
 use kc_model::vocabulary::{audience, management};
 use kc_model::{
-    ClientIdentifier, OrganizationAdmin, OrganizationId, Realm, RealmContext, RealmName,
+    ActorHome, ClientIdentifier, OrganizationAdmin, OrganizationId, Realm, RealmContext, RealmName,
     RoleContainer, Tenant, TenantAddress, Timestamp, UserId,
 };
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
@@ -17,7 +17,7 @@ use kc_storage::TenantTransaction;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::{AdminActor, AdminRole, Reach, step_up};
+use super::{ActorSession, AdminActor, AdminRole, Reach, step_up};
 use crate::admin_scope::admin_api_scope;
 use crate::error::AdminError;
 use crate::state::{AdminState, Tenancy};
@@ -177,6 +177,18 @@ async fn verify(
             .session
             .as_ref()
             .map(|(session, _)| session.authenticated_at),
+        session: active.session.as_ref().map(|(session, _)| ActorSession {
+            id: session.id,
+            expires_at: session.expires_at,
+            username: active.user.username.clone(),
+            home: ActorHome {
+                context: realm.context(),
+                tenant: candidate.tenant.name.clone(),
+                realm: candidate.realm.clone(),
+                issuer: issuer.to_owned(),
+            },
+            impersonated: session.impersonated_by.is_some(),
+        }),
     })
 }
 

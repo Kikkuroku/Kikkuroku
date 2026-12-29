@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::assurance::Assurance;
-use crate::context::{RealmContext, impl_realm_scoped};
+use crate::context::{RealmContext, TenantContext, impl_realm_scoped};
 use crate::ids::{ClientId, ClientScopeId, RealmId, TenantId, UserId, UserSessionId};
-use crate::names::Alias;
+use crate::names::{Alias, RealmName, TenantName};
 use crate::refresh_tokens::RefreshTokenState;
 use crate::secret::SecretHash;
 use crate::{StringMap, Timestamp};
@@ -41,6 +41,8 @@ pub struct UserSession {
     pub impersonated_by: Option<Impersonation>,
     /// Set on an actor's session while it impersonates: the session it acts in.
     pub impersonating: Option<UserSessionId>,
+    /// The realm of the session `impersonating` names, unless it is the session's own.
+    pub impersonating_in: Option<RealmContext>,
     /// Hash of the secret in the browser's single sign-on cookie; without it no browser signs
     /// in with the session.
     pub browser: Option<SecretHash>,
@@ -67,10 +69,30 @@ impl UserAgent {
 }
 
 /// The user acting in a session that belongs to someone else, and the session they act from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Impersonation {
     pub actor: UserId,
     pub actor_session: UserSessionId,
+    /// Where the actor signed in; the impersonated user's own realm when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<ActorHome>,
+}
+
+/// The realm an actor signed in to.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ActorHome {
+    pub context: RealmContext,
+    pub tenant: TenantName,
+    pub realm: RealmName,
+    /// The realm's issuer identifier.
+    pub issuer: String,
+}
+
+impl Impersonation {
+    /// The realm of the actor and their session, for a session of the realm `own`.
+    pub fn realm_within(&self, own: RealmContext) -> RealmContext {
+        self.home.as_ref().map_or(own, |home| home.context)
+    }
 }
 
 impl UserSession {
@@ -101,6 +123,7 @@ impl UserSession {
             notes: StringMap::new(),
             impersonated_by: None,
             impersonating: None,
+            impersonating_in: None,
             browser: None,
             origin: SessionOrigin::Grant,
         }
@@ -132,8 +155,29 @@ impl UserSession {
     pub fn with_impersonating(self, session: Option<UserSessionId>) -> Self {
         Self {
             impersonating: session,
+            impersonating_in: None,
             ..self
         }
+    }
+
+    /// The session, its user acting in `session` of `realm`.
+    #[must_use]
+    pub fn with_impersonating_in(self, realm: RealmContext, session: UserSessionId) -> Self {
+        let own = self.realm_context() == realm;
+        Self {
+            impersonating_in: (!own).then_some(realm),
+            ..self.with_impersonating(Some(session))
+        }
+    }
+
+    /// The session its user acts in, and that session's realm.
+    pub fn acting_in(&self) -> Option<(RealmContext, UserSessionId)> {
+        self.impersonating.map(|session| {
+            let realm = self
+                .impersonating_in
+                .unwrap_or_else(|| self.realm_context());
+            (realm, session)
+        })
     }
 
     /// The session with `notes` added, replacing notes of the same names.
@@ -145,8 +189,14 @@ impl UserSession {
         }
     }
 
+    /// The session used at `now`, to expire at `expires_at`; a session someone else acts in is
+    /// never prolonged.
     #[must_use]
     pub fn refreshed(self, now: Timestamp, expires_at: Timestamp) -> Self {
+        let expires_at = match self.impersonated_by {
+            Some(_) => expires_at.min(self.expires_at),
+            None => expires_at,
+        };
         Self {
             last_refresh: now,
             expires_at,
@@ -176,6 +226,10 @@ impl UserSession {
 
     pub fn is_expired(&self, now: Timestamp) -> bool {
         now >= self.expires_at
+    }
+
+    fn realm_context(&self) -> RealmContext {
+        TenantContext::new(self.tenant_id).realm(self.realm_id)
     }
 }
 
@@ -310,6 +364,47 @@ mod tests {
                 (OTHER_NOTE.to_owned(), AGENT.to_owned()),
             ])
         );
+    }
+
+    #[test]
+    fn sessions_someone_else_acts_in_are_never_prolonged() {
+        let start = Utc::now();
+        let own = session(start);
+        let later = own.expires_at + TimeDelta::hours(1);
+        let sooner = own.expires_at - TimeDelta::minutes(30);
+        let acted_in = own.clone().with_impersonated_by(Impersonation {
+            actor: UserId::generate(),
+            actor_session: UserSessionId::generate(),
+            home: None,
+        });
+        assert_eq!(own.clone().refreshed(start, later).expires_at, later);
+        assert_eq!(
+            acted_in.clone().refreshed(start, later).expires_at,
+            own.expires_at
+        );
+        assert_eq!(acted_in.refreshed(start, sooner).expires_at, sooner);
+    }
+
+    #[test]
+    fn the_session_a_user_acts_in_is_named_with_its_realm() {
+        let actor = session(Utc::now());
+        let own = actor.realm_context();
+        let elsewhere = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
+        let acting = UserSessionId::generate();
+        assert_eq!(actor.acting_in(), None);
+        for realm in [own, elsewhere] {
+            assert_eq!(
+                actor
+                    .clone()
+                    .with_impersonating_in(realm, acting)
+                    .acting_in(),
+                Some((realm, acting))
+            );
+        }
+        let within = actor
+            .with_impersonating_in(elsewhere, acting)
+            .with_impersonating(Some(acting));
+        assert_eq!(within.acting_in(), Some((own, acting)));
     }
 
     #[test]

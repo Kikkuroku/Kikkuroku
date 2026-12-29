@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
+use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
@@ -22,6 +23,7 @@ use kc_server::admin_ui::configure_admin_uis;
 use kc_server::bootstrap::{MASTER_REALM, bootstrap};
 use kc_server::config::{AdminConfig, AdminUiConfig, BootstrapConfig, StorageConfig};
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
+use kc_storage::Store;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -34,7 +36,7 @@ const FOREIGN: &str = "https://evil.example";
 const PROTOCOL: &str = "/t/system/realms/master/protocol/openid-connect";
 const ADMIN: &str = "/t/system/admin/v1/realms/master";
 const VERIFIER: &str = "admin-ui-verifier-with-at-least-43-characters-in-it";
-const PASSWORD: &str = "admin-password";
+pub(crate) const PASSWORD: &str = "admin-password";
 
 struct Answer {
     status: StatusCode,
@@ -72,6 +74,21 @@ async fn server_with(profile: impl FnOnce(User) -> User) -> Router {
 }
 
 async fn limited_server(limits: TenantLimits, profile: impl FnOnce(User) -> User) -> Router {
+    Box::pin(stored_server(limits, profile)).await.0
+}
+
+/// The server, whose first administrator is settled, and its store.
+pub(crate) async fn settled_server() -> (Router, Arc<dyn Store>) {
+    Box::pin(stored_server(TenantLimits::default(), |admin| {
+        complete_profile(settled(admin))
+    }))
+    .await
+}
+
+async fn stored_server(
+    limits: TenantLimits,
+    profile: impl FnOnce(User) -> User,
+) -> (Router, Arc<dyn Store>) {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
     let config = ServerConfig {
         bootstrap: BootstrapConfig {
@@ -112,7 +129,8 @@ async fn limited_server(limits: TenantLimits, profile: impl FnOnce(User) -> User
     .await
     .unwrap();
     let oidc = OidcServices::for_config(&config).unwrap();
-    app(AppState::new(store, config).with_oidc(oidc))
+    let app = app(AppState::new(store.clone(), config).with_oidc(oidc));
+    (app, store)
 }
 
 fn from(origin: &str, request: axum::http::request::Builder) -> axum::http::request::Builder {
@@ -145,7 +163,7 @@ fn granted(answer: &Answer) -> Option<&str> {
 }
 
 /// Signs `admin` in through the admin UI's own form, from its origin.
-async fn sign_in(app: &Router) -> String {
+pub(crate) async fn sign_in(app: &Router) -> String {
     let start = format!("{PROTOCOL}/headless/start");
     let asked = send(app, preflight(UI_ORIGIN, &start, &Method::POST)).await;
     assert_eq!(granted(&asked), Some(UI_ORIGIN));

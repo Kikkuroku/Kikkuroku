@@ -5,8 +5,8 @@ use kc_model::{
 
 use crate::error::OAuthResult;
 use crate::grant::GrantContext;
+use crate::impersonation::acted_in;
 use crate::scope::GrantedScopes;
-use crate::vocabulary::impersonation_note;
 
 /// Starts `actor`'s impersonation of `target` in a new session with the client's part in it,
 /// ending the previous one.
@@ -59,15 +59,15 @@ pub(super) async fn stop(
         .await?)
 }
 
-/// Deletes the session the actor acts in; whether there was one.
+/// Deletes the session the actor acts in; whether there was one. One in another tenant ends as
+/// the actor's session no longer names it.
 async fn end_previous(ctx: &GrantContext<'_>, actor_session: &UserSession) -> OAuthResult<bool> {
-    let Some(previous) = actor_session.impersonating else {
+    let Some((realm, previous)) = actor_session.acting_in() else {
         return Ok(false);
     };
-    ctx.tx
-        .user_sessions()
-        .delete(ctx.realm.context(), previous)
-        .await?;
+    if realm.tenant() == ctx.realm.context().tenant() {
+        ctx.tx.user_sessions().delete(realm, previous).await?;
+    }
     Ok(true)
 }
 
@@ -79,28 +79,20 @@ fn acting_session(
     target: &User,
     now: Timestamp,
 ) -> UserSession {
-    UserSession::new(
+    let session = UserSession::new(
         id,
         realm,
         target.id,
         SessionKind::Online,
         now,
         actor_session.expires_at,
-    )
-    .with_impersonated_by(Impersonation {
+    );
+    let impersonation = Impersonation {
         actor: actor.id,
         actor_session: actor_session.id,
-    })
-    .with_notes([
-        (
-            impersonation_note::IMPERSONATOR_ID.to_owned(),
-            actor.id.to_string(),
-        ),
-        (
-            impersonation_note::IMPERSONATOR_USERNAME.to_owned(),
-            actor.username.to_string(),
-        ),
-    ])
+        home: None,
+    };
+    acted_in(session, impersonation, &actor.username)
 }
 
 #[cfg(test)]
@@ -109,6 +101,7 @@ mod tests {
     use kc_model::{RealmId, StringMap, TenantContext, TenantId, UserId};
 
     use super::*;
+    use crate::vocabulary::impersonation_note;
 
     const JANE: &str = "jane";
     const BOB: &str = "bob";
@@ -143,6 +136,7 @@ mod tests {
             Some(Impersonation {
                 actor: jane.id,
                 actor_session: actor_session.id,
+                home: None,
             })
         );
         assert_eq!(

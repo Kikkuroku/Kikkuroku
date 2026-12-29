@@ -1,8 +1,8 @@
 use chrono::Duration;
 use kc_model::{
-    Alias, Assurance, AuthenticationLevel, AuthenticationMethod, BrokerSession, ClientId,
-    ClientSession, Impersonation, PresentedToken, RefreshTokenState, SecretHash, SessionKind,
-    SignIn, UserAgent, UserId, UserSession, UserSessionId,
+    ActorHome, Alias, Assurance, AuthenticationLevel, AuthenticationMethod, BrokerSession,
+    ClientId, ClientSession, Impersonation, PresentedToken, RealmId, RefreshTokenState, SecretHash,
+    SessionKind, SignIn, TenantContext, TenantId, UserAgent, UserId, UserSession, UserSessionId,
 };
 
 use super::{Fixture, assert_kind, at, pages};
@@ -108,14 +108,25 @@ pub async fn user_sessions(store: &dyn Store) {
         Some(refreshed.clone())
     );
     assert_eq!(refreshed.assurance.methods.len(), 2);
+    let elsewhere = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
     let impersonating = sessions
-        .update(refreshed.clone().with_impersonating(Some(second.id)))
+        .update(
+            refreshed
+                .clone()
+                .with_impersonating_in(elsewhere, second.id),
+        )
         .await
         .unwrap();
     let impersonated = sessions
         .update(second.clone().with_impersonated_by(Impersonation {
             actor: alice.id,
             actor_session: first.id,
+            home: Some(ActorHome {
+                context: elsewhere,
+                tenant: "acme".parse().unwrap(),
+                realm: "staff".parse().unwrap(),
+                issuer: "https://id.example.com/t/acme/realms/staff".to_owned(),
+            }),
         }))
         .await
         .unwrap();

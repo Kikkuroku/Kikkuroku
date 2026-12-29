@@ -63,6 +63,10 @@ pub mod key {
     pub const REALM_ADMIN_ONLY: &str = "error-realm-admin-only";
     pub const ROLE_NOT_SUPERVISED: &str = "error-role-not-supervised";
     pub const UNSUPERVISED: &str = "error-unsupervised";
+    pub const NOT_IMPERSONABLE: &str = "error-not-impersonable";
+    pub const IMPERSONATION_DISABLED: &str = "error-impersonation-disabled";
+    pub const NO_HOME_URL: &str = "error-no-home-url";
+    pub const NO_OWN_SESSION: &str = "error-no-own-session";
     pub const REVERSED_INTERVAL: &str = "error-reversed-interval";
     pub const MISSING_PASSWORD: &str = "missingPasswordMessage";
     pub const UNSUPPORTED_PASSWORD_HASH: &str = "unsupportedPasswordHashMessage";
@@ -150,6 +154,11 @@ pub mod template {
     pub const ROLE_NOT_SUPERVISED: &str =
         "admins acting through permissions hand out only roles they supervise";
     pub const UNSUPERVISED: &str = "the user holds roles the actor does not supervise";
+    pub const NOT_IMPERSONABLE: &str = "disabled users and service accounts are not impersonated";
+    pub const IMPERSONATION_DISABLED: &str = "the client does not allow impersonation";
+    pub const NO_HOME_URL: &str = "the client has no home URL to open";
+    pub const NO_OWN_SESSION: &str =
+        "impersonating takes a session the actor signed in to themselves";
     pub const REVERSED_INTERVAL: &str = "the first value must not come after the last";
     pub const MISSING_PASSWORD: &str = "a password is required";
     pub const UNSUPPORTED_PASSWORD_HASH: &str = "no verifier takes this password hash";

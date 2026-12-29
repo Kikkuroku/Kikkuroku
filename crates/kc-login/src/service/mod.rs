@@ -8,6 +8,7 @@ mod device;
 mod events;
 mod finish;
 mod identify;
+mod impersonated;
 mod login;
 mod proceed;
 mod rejection;
@@ -33,6 +34,7 @@ use crate::action::ActionTokens;
 
 pub(crate) use self::authorize::refusal_of;
 pub use self::browser::{Browser, Cookies, Identity, Navigation};
+pub(crate) use self::events::end_sessions;
 pub(crate) use self::finish::{with_note, with_value};
 pub use self::login::{Login, Outcome};
 pub(crate) use self::rejection::failure_code;

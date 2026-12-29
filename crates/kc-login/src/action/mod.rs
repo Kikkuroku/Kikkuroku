@@ -1,6 +1,7 @@
 //! Action links: e-mailed URLs whose signed, single-use token lets the user do one thing, e.g.
 //! verify their address or reset their credentials.
 
+mod impersonation;
 mod invitation;
 mod kind;
 mod kinds;

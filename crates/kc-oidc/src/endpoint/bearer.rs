@@ -6,6 +6,7 @@ use kc_crypto::x509::CertificateThumbprint;
 
 use crate::dpop::{DpopKey, ProofTarget, proven};
 use crate::error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};
+use crate::impersonation::still_open;
 use crate::organization::OrganizationSelection;
 use crate::single_use::UsedUp;
 use crate::token::{AccessToken, verify};
@@ -196,16 +197,8 @@ async fn sessions(
     let Some(session) = ctx.tx.user_sessions().get(realm, sid, now).await? else {
         return Ok(None);
     };
-    if let Some(impersonation) = session.impersonated_by {
-        let actor_still_acting = ctx
-            .tx
-            .user_sessions()
-            .get(realm, impersonation.actor_session, now)
-            .await?
-            .is_some_and(|actor| actor.impersonating == Some(session.id));
-        if !actor_still_acting {
-            return Ok(None);
-        }
+    if !still_open(ctx.tx, realm, &session, now).await? {
+        return Ok(None);
     }
     Ok(ctx
         .tx

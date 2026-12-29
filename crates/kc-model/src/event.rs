@@ -109,6 +109,8 @@ pub enum EventKind {
     IntrospectToken,
     RevokeToken,
     TokenExchange,
+    /// An impersonation link started a browser session of the user for someone else.
+    Impersonate,
     /// A client exchanged an identity provider's assertion for tokens (RFC 7523).
     JwtAuthorizationGrant,
     /// A client obtained a resource server's permissions (`uma-ticket`).

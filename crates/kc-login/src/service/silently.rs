@@ -29,7 +29,8 @@ impl LoginService {
     ) -> LoginResult<Login> {
         let request = session.request.clone();
         let refuse = |reason: Reason| Login::shown(refusal_of(browser, client, &request, reason));
-        let Some((sso, signed_in)) = sso else {
+        let usable = self.usable_sso(browser, client, &session, sso).await?;
+        let Some((sso, signed_in)) = usable else {
             return Ok(refuse(Reason::LoginRequired));
         };
         let flow = self.flow(browser, client, LoginFlow::Browser).await?;

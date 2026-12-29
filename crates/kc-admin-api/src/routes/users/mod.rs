@@ -1,6 +1,7 @@
 mod changes;
 mod federation;
 mod filter;
+mod impersonation;
 mod queries;
 mod role_mappings;
 
@@ -9,12 +10,12 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::realm_route;
-use crate::api::{Api, Doc, get, put};
+use crate::api::{Api, Doc, get, post, put};
 use crate::error::AdminError;
 use crate::paging::{PageParams, Paged};
 use crate::representation::{
-    Count, HeldRoleRepresentation, ProfileMetadataRepresentation, RoleRepresentation,
-    UserRepresentation,
+    Count, HeldRoleRepresentation, ImpersonationLinkRepresentation, ImpersonationLinkRequest,
+    ProfileMetadataRepresentation, RoleRepresentation, UserRepresentation,
 };
 use crate::request::AdminRequest;
 use crate::vocabulary::{capture, segment, tag};
@@ -24,6 +25,7 @@ pub(super) use self::federation::{
     detail as federation_detail, federation_error, locked, provider_grant,
 };
 use self::filter::UserFilter;
+use self::impersonation::impersonate;
 use self::queries::{count, list, profile, read};
 use self::role_mappings::{
     effective_role_mappings, effective_role_origins, grant_role, revoke_role, role_mappings,
@@ -81,6 +83,17 @@ pub(super) fn routes() -> Api {
                     .versioned(),
             )
             .delete(remove, Doc::new("Delete a user").no_content()),
+        )
+        .route(
+            &user(&[segment::IMPERSONATION]),
+            post(
+                impersonate,
+                Doc::new(
+                    "Impersonate the user: a single-use link that opens a client signed in as them",
+                )
+                .body::<ImpersonationLinkRequest>()
+                .ok::<ImpersonationLinkRepresentation>(),
+            ),
         )
         .route(
             &user(&[segment::PROFILE]),

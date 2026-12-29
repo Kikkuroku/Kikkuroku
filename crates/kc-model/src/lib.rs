@@ -160,8 +160,8 @@ pub use secret::{
     SecretSealing, with_sealing,
 };
 pub use session::{
-    BrokerSession, ClientSession, Impersonation, MAX_USER_AGENT_CHARS, SessionKind, SessionOrigin,
-    SignIn, UserAgent, UserSession,
+    ActorHome, BrokerSession, ClientSession, Impersonation, MAX_USER_AGENT_CHARS, SessionKind,
+    SessionOrigin, SignIn, UserAgent, UserSession,
 };
 pub use state::{LoginFailures, SingleUseEntry};
 pub use tenant::{AliasMode, Tenant, TenantAddress, TenantDomains};

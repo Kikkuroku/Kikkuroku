@@ -97,6 +97,12 @@ impl Client {
         }
     }
 
+    /// Whether someone else may sign in to the client, or hold its tokens, as one of its users.
+    pub fn allows_impersonation(&self) -> bool {
+        self.oidc()
+            .is_some_and(|settings| settings.impersonation == ImpersonationExchange::Enabled)
+    }
+
     /// The client with full scope: every role of the user reaches its tokens.
     #[must_use]
     pub fn with_full_scope(self) -> Self {

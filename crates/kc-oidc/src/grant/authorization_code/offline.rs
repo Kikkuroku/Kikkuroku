@@ -8,13 +8,14 @@ use crate::grant::GrantContext;
 use crate::scope::GrantedScopes;
 use crate::vocabulary::OFFLINE_SESSION_DERIVATION;
 
-/// `offline_access` was granted and the user may hold offline tokens.
+/// `offline_access` was granted and the user may hold offline tokens. Nobody else gets them
+/// for the user: they would outlive the impersonation.
 pub(super) async fn offline_allowed(
     ctx: &GrantContext<'_>,
     session: &UserSession,
     scopes: &GrantedScopes,
 ) -> OAuthResult<bool> {
-    if !scopes.contains(scope::OFFLINE_ACCESS) {
+    if session.impersonated_by.is_some() || !scopes.contains(scope::OFFLINE_ACCESS) {
         return Ok(false);
     }
     let realm = ctx.realm.context();

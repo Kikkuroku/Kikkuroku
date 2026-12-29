@@ -15,6 +15,7 @@ use crate::claims::{RoleGrant, SubjectRequest, TokenSubject};
 use crate::endpoint::ActiveToken;
 use crate::error::{OAuthResult, Reason};
 use crate::impersonation::as_mapped;
+use crate::impersonation::still_open;
 use crate::issue::{Issuance, TokenResponse};
 use crate::organization::OrganizationSelection;
 use crate::params::Params;
@@ -101,6 +102,35 @@ pub(super) async fn consented(
         .iter()
         .filter(|scope| scope.consent_screen != ConsentScreen::Hidden)
         .all(|scope| given.contains(&scope.id)))
+}
+
+/// The live user session `id`; one someone else acts in only while they still do.
+pub(super) async fn live_session(
+    ctx: &GrantContext<'_>,
+    id: UserSessionId,
+) -> OAuthResult<UserSession> {
+    let now = ctx.issuer.now;
+    let realm = ctx.realm.context();
+    let session = ctx
+        .tx
+        .user_sessions()
+        .get(realm, id, now)
+        .await?
+        .ok_or(Reason::SessionExpired)?;
+    let open = still_open(ctx.tx, realm, &session, now).await?;
+    let foreign = session
+        .impersonated_by
+        .as_ref()
+        .filter(|impersonation| impersonation.realm_within(realm).tenant() != realm.tenant());
+    let acting = match foreign {
+        Some(impersonation) => ctx.accounts.acts(impersonation, session.id, now).await,
+        None => open,
+    };
+    if acting {
+        Ok(session)
+    } else {
+        Err(Reason::SessionExpired.into())
+    }
 }
 
 /// The enabled user `id` whose account still stands, unless tokens issued at `issued_at` were
@@ -229,12 +259,7 @@ pub(super) async fn approved_tokens(
     let restriction = granted.narrowed(requested_resources(params)?, ctx.client)?;
     let now = ctx.issuer.now;
     let context = ctx.realm.context();
-    let session = ctx
-        .tx
-        .user_sessions()
-        .get(context, id, now)
-        .await?
-        .ok_or(Reason::SessionExpired)?;
+    let session = live_session(ctx, id).await?;
     let user = active_user(ctx, session.user_id, None).await?;
     let client_session = ctx
         .tx

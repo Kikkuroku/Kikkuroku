@@ -9,7 +9,7 @@ use super::super::users::{self, UserPath};
 use crate::error::AdminError;
 use crate::extract::{Ids, Params};
 use crate::paging::{CursorPage, CursorParams, Keyset, LISTING};
-use crate::representation::UserSessionRepresentation;
+use crate::representation::{ImpersonatorRepresentation, UserSessionRepresentation};
 use crate::request::{AdminRequest, ViewUser, ViewUsers};
 
 use super::{SessionCursor, SessionFilter};
@@ -85,5 +85,6 @@ async fn represented<P>(
     Ok(UserSessionRepresentation::of(
         session,
         client_ids.into_iter().collect(),
+        ImpersonatorRepresentation::of(session, &request.tenant.name, &request.realm.name),
     ))
 }

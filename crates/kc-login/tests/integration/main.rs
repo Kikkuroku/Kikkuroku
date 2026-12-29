@@ -17,6 +17,7 @@ mod common;
 mod disabled_users;
 mod headless_transport;
 mod id_token_hint;
+mod impersonation_links;
 mod invitations;
 mod locales;
 mod login_actions;
