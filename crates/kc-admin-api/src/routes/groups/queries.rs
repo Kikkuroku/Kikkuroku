@@ -10,14 +10,24 @@ use crate::version::Versioned;
 
 use super::{GroupFilter, GroupPath, find};
 
+/// Admins whose roles do not let them view users get the topmost groups their permissions let
+/// them view, with their paths.
 pub(super) async fn list<O: GroupOwner>(
-    request: AdminRequest<O::View>,
+    request: AdminRequest<O::List>,
     Ids(owner): Ids<O::Path>,
     Params(filter): Params<GroupFilter>,
     Params(page): Params<PageParams>,
 ) -> Result<Json<Paged<GroupRepresentation>>, AdminError> {
     let paging = page.paging()?;
     let owner = O::load(&request, owner).await?;
+    if let Some(shown) = owner.delegated(&request).await? {
+        request.close().await?;
+        let search = filter.search.unwrap_or_default();
+        return Ok(Json(paging.of(
+            shown.into_iter().filter(|shown| shown.matches(&search)),
+            |shown| GroupRepresentation::from(&shown.group).with_path(Some(shown.path)),
+        )));
+    }
     let groups = request
         .tx
         .groups()

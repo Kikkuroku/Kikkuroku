@@ -106,20 +106,25 @@ impl Fixture {
 
     /// Stores permissions granting `grants` to the auditor, each with its effect.
     async fn permit(&self, grants: Vec<(Grant, Effect)>) {
+        for (index, (grant, effect)) in grants.into_iter().enumerate() {
+            let name = format!("{PERMISSION}-{index}");
+            self.permit_as(&name, grant, effect).await;
+        }
+    }
+
+    async fn permit_as(&self, name: &str, grant: Grant, effect: Effect) {
         let realm = self.harness.realm(TENANT, REALM).await.context();
         let tenant = self.harness.find_tenant(TENANT).await;
         let tx = self.harness.store.begin(tenant.context()).await.unwrap();
-        for (index, (grant, effect)) in grants.into_iter().enumerate() {
-            let permission = AdminPermission::new(
-                AdminPermissionId::generate(),
-                realm,
-                format!("{PERMISSION}-{index}").parse().unwrap(),
-                grant,
-                [self.policy],
-            )
-            .with_effect(effect);
-            tx.admin_permissions().create(permission).await.unwrap();
-        }
+        let permission = AdminPermission::new(
+            AdminPermissionId::generate(),
+            realm,
+            name.parse().unwrap(),
+            grant,
+            [self.policy],
+        )
+        .with_effect(effect);
+        tx.admin_permissions().create(permission).await.unwrap();
         tx.commit().await.unwrap();
     }
 
@@ -530,4 +535,108 @@ async fn evaluations_explain_which_permission_and_policy_decided() {
         )
         .await;
     assert_eq!(without_users.status, StatusCode::FORBIDDEN);
+}
+
+fn groups(targets: GroupTargets) -> Grant {
+    Grant::Groups {
+        targets,
+        access: BTreeSet::from([GroupAccess::View]),
+    }
+}
+
+/// The paths the group listing answers the auditor, `query` added to its address.
+async fn listed_paths(fixture: &Fixture, query: &str) -> Vec<String> {
+    let page = fixture
+        .harness
+        .get(&admin_path(&format!("/groups{query}")), &fixture.auditor)
+        .await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.body);
+    page.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|group| group["path"].as_str().unwrap_or("-").to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn group_listings_show_query_only_admins_the_topmost_groups_they_may_view() {
+    let fixture = Fixture::new().await;
+    let group = |name: &'static str, parent: Option<GroupId>| {
+        let (harness, admin) = (&fixture.harness, &fixture.admin);
+        async move {
+            let body = json!({"name": name, "parentId": parent});
+            let id = created_id(harness, admin, "/groups", body).await;
+            id.parse::<GroupId>().unwrap()
+        }
+    };
+    let customers = group("customers", None).await;
+    let eu = group("eu", Some(customers)).await;
+    let poland = group("poland", Some(eu)).await;
+    let krakow = group("krakow", Some(poland)).await;
+    group("us", Some(customers)).await;
+    group("internal", None).await;
+
+    assert_eq!(
+        fixture.status("/groups").await,
+        StatusCode::FORBIDDEN,
+        "listing needs query-groups"
+    );
+    fixture.grant(management::role::QUERY_GROUPS).await;
+    assert_eq!(listed_paths(&fixture, "").await, Vec::<String>::new());
+
+    let only = |id: GroupId| BTreeSet::from([id]);
+    fixture
+        .permit(vec![
+            (groups(GroupTargets::Subtrees(only(eu))), Effect::Permit),
+            (groups(GroupTargets::Only(only(poland))), Effect::Deny),
+        ])
+        .await;
+    assert_eq!(
+        listed_paths(&fixture, "").await,
+        ["/customers/eu", "/customers/eu/poland/krakow"],
+        "below a hidden group, the groups the subtree still covers"
+    );
+    assert_eq!(
+        listed_paths(&fixture, "?search=KRA").await,
+        ["/customers/eu/poland/krakow"]
+    );
+    assert_eq!(listed_paths(&fixture, "?max=1").await, ["/customers/eu"]);
+    for (id, expected) in [
+        (eu, StatusCode::OK),
+        (krakow, StatusCode::OK),
+        (poland, StatusCode::FORBIDDEN),
+        (customers, StatusCode::FORBIDDEN),
+    ] {
+        assert_eq!(fixture.status(&format!("/groups/{id}")).await, expected);
+    }
+
+    fixture.grant(management::role::VIEW_USERS).await;
+    assert_eq!(
+        listed_paths(&fixture, "").await,
+        ["-", "-"],
+        "every top-level group, as before"
+    );
+}
+
+#[tokio::test]
+async fn group_listings_follow_permissions_on_every_group() {
+    let fixture = Fixture::new().await;
+    let create = |body: serde_json::Value| {
+        let (harness, admin) = (&fixture.harness, &fixture.admin);
+        async move { created_id(harness, admin, "/groups", body).await }
+    };
+    let hidden = create(json!({"name": "hidden"})).await;
+    create(json!({"name": "below", "parentId": hidden})).await;
+    create(json!({"name": "open"})).await;
+    fixture.grant(management::role::QUERY_GROUPS).await;
+    let named = BTreeSet::from([hidden.parse().unwrap()]);
+    fixture
+        .permit_as("all", groups(GroupTargets::All), Effect::Permit)
+        .await;
+    assert_eq!(listed_paths(&fixture, "").await, ["/hidden", "/open"]);
+    fixture
+        .permit_as("only", groups(GroupTargets::Only(named)), Effect::Deny)
+        .await;
+    assert_eq!(listed_paths(&fixture, "").await, ["/hidden/below", "/open"]);
 }

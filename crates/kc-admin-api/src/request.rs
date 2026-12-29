@@ -138,6 +138,7 @@ permissions! {
     ViewClients => [AdminAction::View(AdminArea::Clients)];
     ManageClients => [AdminAction::Manage(AdminArea::Clients)];
     QueryUsers => [AdminAction::Query(AdminArea::Users)];
+    QueryGroups => [AdminAction::QueryGroups];
     ViewUsers => [AdminAction::View(AdminArea::Users)];
     ManageUsers => [AdminAction::Manage(AdminArea::Users)];
     ViewEvents => [AdminAction::View(AdminArea::Events)];

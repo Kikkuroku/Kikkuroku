@@ -10,8 +10,10 @@ use crate::auth::AdminTarget;
 use crate::error::AdminError;
 use crate::request::{
     AdminRequest, ManageGroup, ManageMembership, ManageOrganization, ManageOrganizationUsers,
-    ManageUsers, MapGroupRoles, Permission, ViewGroup, ViewOrganization, ViewUser, ViewUsers,
+    ManageUsers, MapGroupRoles, Permission, QueryGroups, ViewGroup, ViewOrganization, ViewUser,
+    ViewUsers,
 };
+use crate::visibility::{self, ShownGroup};
 use crate::vocabulary::{capture, segment, tag};
 
 /// What groups belong to, as the admin API reaches it: the realm, or one of its organizations.
@@ -20,6 +22,8 @@ use crate::vocabulary::{capture, segment, tag};
 pub(super) trait GroupOwner: Send + Sync + Sized + 'static {
     /// The path parameters naming an owner.
     type Path: DeserializeOwned + Send + 'static;
+    /// Listing the owner's top-level groups, or those of its groups the admin may view.
+    type List: Permission;
     /// Reading the owner's groups, their members and role mappings.
     type View: Permission;
     /// Reading one group of the owner, which a fine-grained permission may allow.
@@ -56,6 +60,13 @@ pub(super) trait GroupOwner: Send + Sync + Sized + 'static {
 
     fn owns(&self, group: &Group) -> bool;
 
+    /// The groups the listing shows an admin acting through fine-grained permissions; `None`
+    /// when it shows every top-level group.
+    async fn delegated<P: Send + Sync>(
+        &self,
+        request: &AdminRequest<P>,
+    ) -> Result<Option<Vec<ShownGroup>>, AdminError>;
+
     /// What the permissions of one group of the owner are checked on: the group, or for `None`
     /// the owner's top level.
     fn guard(&self, realm: RealmContext, group: Option<GroupId>) -> AdminTarget;
@@ -78,6 +89,7 @@ pub(super) struct RealmOwnerPath {}
 #[async_trait]
 impl GroupOwner for Realm {
     type Path = RealmOwnerPath;
+    type List = QueryGroups;
     type View = ViewUsers;
     type ViewOne = ViewGroup;
     type Manage = ManageUsers;
@@ -109,6 +121,13 @@ impl GroupOwner for Realm {
         group.organization_id.is_none()
     }
 
+    async fn delegated<P: Send + Sync>(
+        &self,
+        request: &AdminRequest<P>,
+    ) -> Result<Option<Vec<ShownGroup>>, AdminError> {
+        visibility::shown_groups(request).await
+    }
+
     fn guard(&self, realm: RealmContext, group: Option<GroupId>) -> AdminTarget {
         group.map_or(AdminTarget::Realm(realm), |group| AdminTarget::Group {
             realm,
@@ -132,6 +151,7 @@ impl GroupOwner for Realm {
 #[async_trait]
 impl GroupOwner for Organization {
     type Path = OrganizationPath;
+    type List = ViewOrganization;
     type View = ViewOrganization;
     type ViewOne = ViewOrganization;
     type Manage = ManageOrganization;
@@ -161,6 +181,13 @@ impl GroupOwner for Organization {
 
     fn owns(&self, group: &Group) -> bool {
         group.organization_id == Some(self.id)
+    }
+
+    async fn delegated<P: Send + Sync>(
+        &self,
+        _: &AdminRequest<P>,
+    ) -> Result<Option<Vec<ShownGroup>>, AdminError> {
+        Ok(None)
     }
 
     fn guard(&self, realm: RealmContext, _: Option<GroupId>) -> AdminTarget {

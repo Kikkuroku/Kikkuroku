@@ -53,7 +53,7 @@ pub(super) fn routes<O: GroupOwner>() -> Api {
             &owner_route::<O>(&[segment::GROUPS]),
             get(
                 list::<O>,
-                Doc::new("List or search top-level groups")
+                Doc::new("List or search top-level groups, or the topmost groups one may view")
                     .query::<GroupFilter>()
                     .query::<PageParams>()
                     .ok::<Paged<GroupRepresentation>>(),

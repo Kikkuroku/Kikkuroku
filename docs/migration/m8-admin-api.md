@@ -215,7 +215,9 @@ impersonation token exchange (m18-grants.md) for users whose roles the holder al
 (role supervision, below). `query-users` allows user queries
 (`POST /users/query` and `/count`), which then show only the users fine-grained permissions let
 the admin view (as in Keycloak, where `query-users` alone lists nobody); `view-users` and
-`manage-users` include it and show everyone. `query-groups`/`-clients`/`-realms` exist and are
+`manage-users` include it and show everyone. `query-groups` does the same for
+`GET /groups`, which then lists the topmost groups the admin may view (see Fine-grained
+permissions). `query-clients` and `query-realms` exist and are
 part of `realm-admin`, so applications can reference them in composites, but they grant nothing
 yet. `view-identity-providers`/`manage-identity-providers` guard the identity providers
 (m14-brokering.md); `view-authorization` and `create-client` come with the endpoints that need
@@ -316,7 +318,7 @@ than they hold (`kc_admin_api` module `escalation`, checked after authorization)
   removing it from a composite, joining or leaving a group that carries it (its own mappings
   and its ancestors'), moving a group below or away from such a parent and making such a group a
   default group all answer 403 `error-admin-role-not-held` otherwise. `realm-management` roles
-  without an `AdminRole` (`impersonation`, `query-groups`, …) only realm admins hand out.
+  without an `AdminRole` (`impersonation`, `query-clients`, …) only realm admins hand out.
 - Managing a user (every operation of the `ManageUser` kind: changing, deleting, passwords,
   credentials, login failures, sessions, consents) needs every admin role the user effectively
   holds: 403 `error-superior` otherwise, so a `manage-users` admin cannot take over a realm
@@ -494,11 +496,15 @@ deleting a group, its subgroups (`POST /groups/{group}/children` creates one) an
 `manage_group_membership` on the user, both needed, as in Keycloak); reading, updating and
 deleting a client, rotating its secret and reading its service account; the organization
 endpoints. On users and on what groups confer, permissions only take effect within role
-supervision (below). Still decided by roles only: the offset listings (`GET /users`, `/groups`,
+supervision (below). Still decided by roles only: the offset listings (`GET /users`,
 a group's members, clients), creating top-level groups, client roles, protocol mappers and
 scope mappings. A group's subgroups are listed to admins acting through permissions when they
 may view the group, and each page keeps the subgroups they may view (so it may hold fewer than
-`max`). Keycloak's `impersonate` and `reset-password` accesses and the `Roles` grants are stored
+`max`). `GET /groups` shows an admin holding `query-groups` but not `view-users` the topmost
+groups of what they may view: every group they may view whose parent they may not, at any depth,
+by name, each with its `path`, so the names of the ancestors they may not view place it in the
+tree. `search` narrows this list by name, and `GET /groups/{group}/children` leads further down.
+The list is worked out from the groups the permissions name, not by reading the realm's groups. Keycloak's `impersonate` and `reset-password` accesses and the `Roles` grants are stored
 but not yet consulted.
 
 Two endpoints answer questions before anyone clicks (neither exists in Keycloak):
