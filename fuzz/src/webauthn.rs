@@ -1,3 +1,4 @@
+use kc_model::Timestamp;
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
@@ -43,6 +44,7 @@ static FIXTURE: LazyLock<Fixture> = LazyLock::new(|| {
         policy: &policy,
         relying_party: &relying_party,
         challenge: &challenge,
+        now: Timestamp::now(),
     };
     let credential =
         register(ceremony, &attestation).expect("the software authenticator registers");
@@ -70,6 +72,7 @@ pub fn webauthn(data: &[u8]) {
         policy: &f.policy,
         relying_party: &f.relying_party,
         challenge: &f.challenge,
+        now: Timestamp::now(),
     };
     let attestation = AttestationResponse {
         client_data_json: f.created.clone(),

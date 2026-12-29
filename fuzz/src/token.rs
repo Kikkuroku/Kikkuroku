@@ -3,11 +3,10 @@ use std::sync::{Arc, LazyLock};
 
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::KeyRing;
-use kc_model::Timestamp;
 use kc_model::{
     Client, ClientId, GrantType, OidcSettings, Realm, RealmId, Tenant, TenantId, Timestamp,
 };
-use kc_oidc::grant::{GrantContext, TokenEndpoint};
+use kc_oidc::grant::{GrantContext, TokenEndpoint, UNCHECKED};
 use kc_oidc::vocabulary::param;
 use kc_oidc::{
     AccessToken, IdToken, Issuer, KeySource, MapperRegistry, OAuthResult, Params, RefreshToken,
@@ -103,6 +102,7 @@ impl Fixture {
             registry: &registry,
             dpop: None,
             certificate: None,
+            accounts: &UNCHECKED,
         };
         let params = Params::parse(
             pairs
