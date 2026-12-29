@@ -13,8 +13,8 @@ own, from the repository root:
 ```sh
 docker buildx build --file deploy/docker/Dockerfile \
   --platform linux/amd64,linux/arm64 --sbom=true --provenance=mode=max \
-  --build-arg VERSION=0.1.0 --build-arg REVISION="$(git rev-parse HEAD)" \
-  --tag registry.example.com/kikkuroku:0.1.0 --push .
+  --build-arg VERSION=0.1.1 --build-arg REVISION="$(git rev-parse HEAD)" \
+  --tag registry.example.com/kikkuroku:0.1.1 --push .
 ```
 
 Attestations (`--sbom`, `--provenance`) need a BuildKit builder that supports them, e.g.
@@ -26,7 +26,7 @@ WebAssembly components (`docs/migration/m24-wasm-extensions.md`) go into an imag
 this one, or a mounted volume (a ConfigMap holds at most 1 MiB):
 
 ```dockerfile
-FROM ghcr.io/kikkuroku/kikkuroku:0.1.0
+FROM ghcr.io/kikkuroku/kikkuroku:0.1.1
 COPY --chown=65532:65532 components/*.wasm /components/
 ENV KC_COMPONENTS__DIRECTORY=/components
 ```
@@ -131,7 +131,7 @@ unknown keys and wrong types.
    ```
    The image is `ghcr.io/kikkuroku/kikkuroku` at the chart's `appVersion`; `image.repository`,
    `image.tag` or `image.digest` point elsewhere, e.g. at a mirror.
-3. `helm upgrade --install kikkuroku oci://ghcr.io/kikkuroku/charts/kikkuroku --version 0.1.0
+3. `helm upgrade --install kikkuroku oci://ghcr.io/kikkuroku/charts/kikkuroku --version 0.1.1
    -n identity -f values.yaml` (or `deploy/helm/kikkuroku` from a checkout), the same for every
    release. The release's migrate Job (named after its contents, so Argo CD and Flux
    apply it as they render it) migrates the database while the new pods wait for it; the
@@ -142,7 +142,7 @@ unknown keys and wrong types.
 
 1. Install `kc-server` to `/usr/local/bin`: the binary is static and runs on any Linux of its
    architecture, from the release's `kc-server-VERSION-linux-ARCH.tar.gz` (checked against its
-   `SHA256SUMS`) or from the image (`docker create --name kc ghcr.io/kikkuroku/kikkuroku:0.1.0 &&
+   `SHA256SUMS`) or from the image (`docker create --name kc ghcr.io/kikkuroku/kikkuroku:0.1.1 &&
    docker cp kc:/usr/local/bin/kc-server . && docker rm kc`); then `systemd/kikkuroku.toml` to
    `/etc/kikkuroku/` (with your `public_url` and load balancers), and the units to
    `/etc/systemd/system/`.

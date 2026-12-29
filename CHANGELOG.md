@@ -4,7 +4,14 @@ What changed in each release of Kikkuroku, newest first. Before 1.0, a minor rel
 a surface; each such change is listed under **Breaking** with what to do about it. What counts
 as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 
-## Unreleased
+## 0.1.1 - 2026-12-29
+
+### Breaking
+
+- The headless `continue` endpoint requires the `step` and `step_token` of the current challenge
+  and answers a request naming an `Origin` only for the client's web origins (#773). An
+  application with its own login form sends back both values from the challenge it answers, and
+  is registered with its web origins. This closes a vulnerability, so it comes in a patch release.
 
 ### Added
 
@@ -49,7 +56,6 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   a client signed in as the user, for administrators of the realm, the tenant and the
   installation. Sessions name who acts in them (`impersonatedBy`), and tokens carry `act` with
   `iss` ([m18](docs/migration/m18-grants.md#impersonation-links)).
-
 - **Token preview:** `GET …/clients/{id}/token-preview?user=…&scope=…` shows the access token, ID
   token, userinfo and introspection claims a client would get for a user, and which mapper wrote
   each, without issuing anything ([m8](docs/migration/m8-admin-api.md#token-preview)).
@@ -268,7 +274,6 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - The WebAuthn AAGUID allow-list is enforced only on attested AAGUIDs: a policy with an allow-list needs attestation roots (`attestationRoots`), and registrations with no attestation, self attestation or a chain that does not reach a root are refused. Realms using `acceptable_aaguids` register no new credentials until roots are added (#728).
 - Fine-grained admin permissions and their policies can be created, changed and deleted by realm admins only; `manage-realm` alone no longer suffices (#733).
 - Component steps that check a short code count toward the limit of 5 wrong codes per 15 minutes; a right password no longer clears second-factor failures; new brute-force policies allow 5 second-factor failures (#725).
-- Breaking: the headless `continue` endpoint requires the `step` and `step_token` of the current challenge and answers a request naming an `Origin` only for the client's web origins (#773).
 - An organization holds at most 200 pending invitations and invites at most 50 new addresses per hour; these and the per-recipient limit are configurable under `mail_limits` (#777).
 - The confirmation page of an e-mailed link names the account and the address it acts on (#776).
 - Password recovery for unverified addresses resets only the password of the account holding the address and is recorded in the threat model as an accepted risk (#731).

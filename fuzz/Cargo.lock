@@ -1524,7 +1524,7 @@ dependencies = [
 
 [[package]]
 name = "kc-admin-api"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -1556,7 +1556,7 @@ dependencies = [
 
 [[package]]
 name = "kc-authn"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -1574,7 +1574,7 @@ dependencies = [
 
 [[package]]
 name = "kc-authz"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kc-model",
  "serde_json",
@@ -1582,7 +1582,7 @@ dependencies = [
 
 [[package]]
 name = "kc-broker"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "data-encoding",
@@ -1607,7 +1607,7 @@ dependencies = [
 
 [[package]]
 name = "kc-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -1625,7 +1625,7 @@ dependencies = [
 
 [[package]]
 name = "kc-crypto"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "argon2",
  "aws-lc-rs",
@@ -1645,7 +1645,7 @@ dependencies = [
 
 [[package]]
 name = "kc-email"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "kc-i18n",
@@ -1661,7 +1661,7 @@ dependencies = [
 
 [[package]]
 name = "kc-federation"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "kc-core",
@@ -1697,7 +1697,7 @@ dependencies = [
 
 [[package]]
 name = "kc-i18n"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kc-model",
  "minijinja",
@@ -1706,7 +1706,7 @@ dependencies = [
 
 [[package]]
 name = "kc-login"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -1727,11 +1727,11 @@ dependencies = [
 
 [[package]]
 name = "kc-media"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "kc-model"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kc-media",
  "regex",
@@ -1746,7 +1746,7 @@ dependencies = [
 
 [[package]]
 name = "kc-net"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ipnet",
  "reqwest",
@@ -1756,7 +1756,7 @@ dependencies = [
 
 [[package]]
 name = "kc-oidc"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -1775,7 +1775,7 @@ dependencies = [
 
 [[package]]
 name = "kc-openapi"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum",
  "kc-media",
@@ -1786,7 +1786,7 @@ dependencies = [
 
 [[package]]
 name = "kc-saml"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kc-crypto",
  "kc-model",
@@ -1799,7 +1799,7 @@ dependencies = [
 
 [[package]]
 name = "kc-storage"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "kc-model",
@@ -1808,7 +1808,7 @@ dependencies = [
 
 [[package]]
 name = "kc-storage-memory"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -1819,7 +1819,7 @@ dependencies = [
 
 [[package]]
 name = "kc-wasm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "jsonschema",
@@ -1841,7 +1841,7 @@ dependencies = [
 
 [[package]]
 name = "kc-xmlsec"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aws-lc-rs",
  "kc-crypto",

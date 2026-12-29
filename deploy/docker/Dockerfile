@@ -5,8 +5,8 @@
 #
 #   docker buildx build --file deploy/docker/Dockerfile \
 #     --platform linux/amd64,linux/arm64 --sbom=true --provenance=mode=max \
-#     --build-arg VERSION=0.1.0 --build-arg REVISION="$(git rev-parse HEAD)" \
-#     --tag registry.example.com/kikkuroku:0.1.0 --push .
+#     --build-arg VERSION=0.1.1 --build-arg REVISION="$(git rev-parse HEAD)" \
+#     --tag registry.example.com/kikkuroku:0.1.1 --push .
 #
 # Every architecture is cross-compiled for musl on the build platform, with zig as the C
 # compiler and linker. FEATURES selects the server's features: postgres and wasm (the default),
@@ -67,7 +67,7 @@ FROM scratch AS binary
 COPY --from=build /out/kc-server /kc-server
 
 FROM ${RUNTIME_IMAGE}
-ARG VERSION=0.1.0
+ARG VERSION=0.1.1
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="kikkuroku" \
       org.opencontainers.image.description="Identity and access management server" \
