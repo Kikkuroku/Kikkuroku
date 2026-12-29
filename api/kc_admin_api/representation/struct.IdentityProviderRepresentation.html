@@ -24,12 +24,12 @@
     self,
     id: <a class="struct" href="../../kc_model/ids/struct.IdentityProviderId.html" title="struct kc_model::ids::IdentityProviderId">IdentityProviderId</a>,
     realm: <a class="struct" href="../../kc_model/context/struct.RealmContext.html" title="struct kc_model::context::RealmContext">RealmContext</a>,
-    presets: &amp;Presets,
+    presets: &amp;<a class="struct" href="../../kc_broker/preset/struct.Presets.html" title="struct kc_broker::preset::Presets">Presets</a>,
 ) -&gt; <a class="type" href="../../kc_model/validation/refused/type.Validated.html" title="type kc_model::validation::refused::Validated">Validated</a>&lt;<a class="struct" href="../../kc_model/identity_provider/struct.IdentityProvider.html" title="struct kc_model::identity_provider::IdentityProvider">IdentityProvider</a>&gt;</h4></section></summary><div class="docblock"><p>A new provider <code>id</code> of <code>realm</code>; a preset configuration is made by <code>presets</code>.</p>
 </div></details><details class="toggle method-toggle" open><summary><section id="method.apply" class="method"><a class="src rightside" href="../../src/kc_admin_api/representation/identity_provider/mod.rs.html#74-85">Source</a><h4 class="code-header">pub fn <a href="#method.apply" class="fn">apply</a>(
     self,
     base: <a class="struct" href="../../kc_model/identity_provider/struct.IdentityProvider.html" title="struct kc_model::identity_provider::IdentityProvider">IdentityProvider</a>,
-    presets: &amp;Presets,
+    presets: &amp;<a class="struct" href="../../kc_broker/preset/struct.Presets.html" title="struct kc_broker::preset::Presets">Presets</a>,
 ) -&gt; <a class="type" href="../../kc_model/validation/refused/type.Validated.html" title="type kc_model::validation::refused::Validated">Validated</a>&lt;<a class="struct" href="../../kc_model/identity_provider/struct.IdentityProvider.html" title="struct kc_model::identity_provider::IdentityProvider">IdentityProvider</a>&gt;</h4></section></summary><div class="docblock"><p><code>base</code> with this representation applied; a secret method without a secret keeps the
 secret <code>base</code> holds while the provider stays where it was (its issuer and endpoints), so
 a kept secret goes nowhere else. Whether the flows exist is left to the caller.</p>

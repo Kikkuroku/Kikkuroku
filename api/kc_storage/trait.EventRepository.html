@@ -6,46 +6,46 @@
     // Required methods
     fn <a href="#tymethod.store_login" class="fn">store_login</a>&lt;'life0, 'async_trait&gt;(
         &amp;'life0 self,
-        event: <a class="struct" href="../kc_model/event/struct.LoginEvent.html" title="struct kc_model::event::LoginEvent">LoginEvent</a>,
+        event: LoginEvent,
     ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.unit.html">()</a>&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;
        <span class="where">where Self: 'async_trait,
              'life0: 'async_trait</span>;
 <span class="item-spacer"></span>    fn <a href="#tymethod.store_admin" class="fn">store_admin</a>&lt;'life0, 'async_trait&gt;(
         &amp;'life0 self,
-        event: <a class="struct" href="../kc_model/event/struct.AdminEvent.html" title="struct kc_model::event::AdminEvent">AdminEvent</a>,
+        event: AdminEvent,
     ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.unit.html">()</a>&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;
        <span class="where">where Self: 'async_trait,
              'life0: 'async_trait</span>;
 <span class="item-spacer"></span>    fn <a href="#tymethod.login_events" class="fn">login_events</a>&lt;'life0, 'life1, 'async_trait&gt;(
         &amp;'life0 self,
-        realm: <a class="struct" href="../kc_model/context/struct.RealmContext.html" title="struct kc_model::context::RealmContext">RealmContext</a>,
+        realm: RealmContext,
         query: &amp;'life1 <a class="struct" href="struct.LoginEventQuery.html" title="struct kc_storage::LoginEventQuery">LoginEventQuery</a>,
         page: <a class="struct" href="struct.Page.html" title="struct kc_storage::Page">Page</a>,
-    ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/vec/struct.Vec.html" title="struct alloc::vec::Vec">Vec</a>&lt;<a class="struct" href="../kc_model/event/struct.LoginEvent.html" title="struct kc_model::event::LoginEvent">LoginEvent</a>&gt;&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;
+    ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/vec/struct.Vec.html" title="struct alloc::vec::Vec">Vec</a>&lt;LoginEvent&gt;&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;
        <span class="where">where Self: 'async_trait,
              'life0: 'async_trait,
              'life1: 'async_trait</span>;
 <span class="item-spacer"></span>    fn <a href="#tymethod.admin_events" class="fn">admin_events</a>&lt;'life0, 'life1, 'async_trait&gt;(
         &amp;'life0 self,
-        realm: <a class="struct" href="../kc_model/context/struct.RealmContext.html" title="struct kc_model::context::RealmContext">RealmContext</a>,
+        realm: RealmContext,
         query: &amp;'life1 <a class="struct" href="struct.AdminEventQuery.html" title="struct kc_storage::AdminEventQuery">AdminEventQuery</a>,
         page: <a class="struct" href="struct.Page.html" title="struct kc_storage::Page">Page</a>,
-    ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/vec/struct.Vec.html" title="struct alloc::vec::Vec">Vec</a>&lt;<a class="struct" href="../kc_model/event/struct.AdminEvent.html" title="struct kc_model::event::AdminEvent">AdminEvent</a>&gt;&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;
+    ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/vec/struct.Vec.html" title="struct alloc::vec::Vec">Vec</a>&lt;AdminEvent&gt;&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;
        <span class="where">where Self: 'async_trait,
              'life0: 'async_trait,
              'life1: 'async_trait</span>;
 <span class="item-spacer"></span>    fn <a href="#tymethod.purge_login" class="fn">purge_login</a>&lt;'life0, 'async_trait&gt;(
         &amp;'life0 self,
-        realm: <a class="struct" href="../kc_model/context/struct.RealmContext.html" title="struct kc_model::context::RealmContext">RealmContext</a>,
-        before: <a class="struct" href="../kc_model/time/struct.Timestamp.html" title="struct kc_model::time::Timestamp">Timestamp</a>,
+        realm: RealmContext,
+        before: Timestamp,
         limit: <a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.u64.html">u64</a>,
     ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.u64.html">u64</a>&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;
        <span class="where">where Self: 'async_trait,
              'life0: 'async_trait</span>;
 <span class="item-spacer"></span>    fn <a href="#tymethod.purge_admin" class="fn">purge_admin</a>&lt;'life0, 'async_trait&gt;(
         &amp;'life0 self,
-        realm: <a class="struct" href="../kc_model/context/struct.RealmContext.html" title="struct kc_model::context::RealmContext">RealmContext</a>,
-        before: <a class="struct" href="../kc_model/time/struct.Timestamp.html" title="struct kc_model::time::Timestamp">Timestamp</a>,
+        realm: RealmContext,
+        before: Timestamp,
         limit: <a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.u64.html">u64</a>,
     ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.u64.html">u64</a>&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;
        <span class="where">where Self: 'async_trait,
@@ -53,36 +53,36 @@
 }</code></pre><details class="toggle top-doc" open><summary class="hideme"><span>Expand description</span></summary><div class="docblock"><p>Events reference users, clients and sessions without constraints and survive their deletion.</p>
 </div></details><h2 id="required-methods" class="section-header">Required Methods<a href="#required-methods" class="anchor">§</a></h2><div class="methods"><section id="tymethod.store_login" class="method"><a class="src rightside" href="../src/kc_storage/repository/event.rs.html#10">Source</a><h4 class="code-header">fn <a href="#tymethod.store_login" class="fn">store_login</a>&lt;'life0, 'async_trait&gt;(
     &amp;'life0 self,
-    event: <a class="struct" href="../kc_model/event/struct.LoginEvent.html" title="struct kc_model::event::LoginEvent">LoginEvent</a>,
+    event: LoginEvent,
 ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.unit.html">()</a>&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;<div class="where">where
     Self: 'async_trait,
     'life0: 'async_trait,</div></h4></section><section id="tymethod.store_admin" class="method"><a class="src rightside" href="../src/kc_storage/repository/event.rs.html#11">Source</a><h4 class="code-header">fn <a href="#tymethod.store_admin" class="fn">store_admin</a>&lt;'life0, 'async_trait&gt;(
     &amp;'life0 self,
-    event: <a class="struct" href="../kc_model/event/struct.AdminEvent.html" title="struct kc_model::event::AdminEvent">AdminEvent</a>,
+    event: AdminEvent,
 ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.unit.html">()</a>&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;<div class="where">where
     Self: 'async_trait,
     'life0: 'async_trait,</div></h4></section><details class="toggle method-toggle" open><summary><section id="tymethod.login_events" class="method"><a class="src rightside" href="../src/kc_storage/repository/event.rs.html#13-18">Source</a><h4 class="code-header">fn <a href="#tymethod.login_events" class="fn">login_events</a>&lt;'life0, 'life1, 'async_trait&gt;(
     &amp;'life0 self,
-    realm: <a class="struct" href="../kc_model/context/struct.RealmContext.html" title="struct kc_model::context::RealmContext">RealmContext</a>,
+    realm: RealmContext,
     query: &amp;'life1 <a class="struct" href="struct.LoginEventQuery.html" title="struct kc_storage::LoginEventQuery">LoginEventQuery</a>,
     page: <a class="struct" href="struct.Page.html" title="struct kc_storage::Page">Page</a>,
-) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/vec/struct.Vec.html" title="struct alloc::vec::Vec">Vec</a>&lt;<a class="struct" href="../kc_model/event/struct.LoginEvent.html" title="struct kc_model::event::LoginEvent">LoginEvent</a>&gt;&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;<div class="where">where
+) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/vec/struct.Vec.html" title="struct alloc::vec::Vec">Vec</a>&lt;LoginEvent&gt;&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;<div class="where">where
     Self: 'async_trait,
     'life0: 'async_trait,
     'life1: 'async_trait,</div></h4></section></summary><div class="docblock"><p>Newest first.</p>
 </div></details><details class="toggle method-toggle" open><summary><section id="tymethod.admin_events" class="method"><a class="src rightside" href="../src/kc_storage/repository/event.rs.html#20-25">Source</a><h4 class="code-header">fn <a href="#tymethod.admin_events" class="fn">admin_events</a>&lt;'life0, 'life1, 'async_trait&gt;(
     &amp;'life0 self,
-    realm: <a class="struct" href="../kc_model/context/struct.RealmContext.html" title="struct kc_model::context::RealmContext">RealmContext</a>,
+    realm: RealmContext,
     query: &amp;'life1 <a class="struct" href="struct.AdminEventQuery.html" title="struct kc_storage::AdminEventQuery">AdminEventQuery</a>,
     page: <a class="struct" href="struct.Page.html" title="struct kc_storage::Page">Page</a>,
-) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/vec/struct.Vec.html" title="struct alloc::vec::Vec">Vec</a>&lt;<a class="struct" href="../kc_model/event/struct.AdminEvent.html" title="struct kc_model::event::AdminEvent">AdminEvent</a>&gt;&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;<div class="where">where
+) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/vec/struct.Vec.html" title="struct alloc::vec::Vec">Vec</a>&lt;AdminEvent&gt;&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;<div class="where">where
     Self: 'async_trait,
     'life0: 'async_trait,
     'life1: 'async_trait,</div></h4></section></summary><div class="docblock"><p>Newest first.</p>
 </div></details><details class="toggle method-toggle" open><summary><section id="tymethod.purge_login" class="method"><a class="src rightside" href="../src/kc_storage/repository/event.rs.html#29-34">Source</a><h4 class="code-header">fn <a href="#tymethod.purge_login" class="fn">purge_login</a>&lt;'life0, 'async_trait&gt;(
     &amp;'life0 self,
-    realm: <a class="struct" href="../kc_model/context/struct.RealmContext.html" title="struct kc_model::context::RealmContext">RealmContext</a>,
-    before: <a class="struct" href="../kc_model/time/struct.Timestamp.html" title="struct kc_model::time::Timestamp">Timestamp</a>,
+    realm: RealmContext,
+    before: Timestamp,
     limit: <a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.u64.html">u64</a>,
 ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.u64.html">u64</a>&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;<div class="where">where
     Self: 'async_trait,
@@ -91,8 +91,8 @@ them go, in no order: a caller repeats the call, each in a transaction of its ow
 it returns <code>limit</code> or more.</p>
 </div></details><details class="toggle method-toggle" open><summary><section id="tymethod.purge_admin" class="method"><a class="src rightside" href="../src/kc_storage/repository/event.rs.html#37-42">Source</a><h4 class="code-header">fn <a href="#tymethod.purge_admin" class="fn">purge_admin</a>&lt;'life0, 'async_trait&gt;(
     &amp;'life0 self,
-    realm: <a class="struct" href="../kc_model/context/struct.RealmContext.html" title="struct kc_model::context::RealmContext">RealmContext</a>,
-    before: <a class="struct" href="../kc_model/time/struct.Timestamp.html" title="struct kc_model::time::Timestamp">Timestamp</a>,
+    realm: RealmContext,
+    before: Timestamp,
     limit: <a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.u64.html">u64</a>,
 ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.u64.html">u64</a>&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;<div class="where">where
     Self: 'async_trait,

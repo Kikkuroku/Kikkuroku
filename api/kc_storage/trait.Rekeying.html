@@ -9,7 +9,7 @@
     // Required method
     fn <a href="#tymethod.rekey" class="fn">rekey</a>&lt;'life0, 'async_trait&gt;(
         &amp;'life0 self,
-        tenant: <a class="struct" href="../kc_model/ids/struct.TenantId.html" title="struct kc_model::ids::TenantId">TenantId</a>,
+        tenant: TenantId,
         rotation: <a class="enum" href="enum.DataKeyRotation.html" title="enum kc_storage::DataKeyRotation">DataKeyRotation</a>,
     ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="struct" href="struct.Rekeyed.html" title="struct kc_storage::Rekeyed">Rekeyed</a>&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;
        <span class="where">where Self: 'async_trait,
@@ -19,7 +19,7 @@ next to the tenant’s other transactions; one writing a row it reseals at the s
 fail with a retryable <code>Conflict</code>.</p>
 </div></details><h2 id="required-methods" class="section-header">Required Methods<a href="#required-methods" class="anchor">§</a></h2><div class="methods"><details class="toggle method-toggle" open><summary><section id="tymethod.rekey" class="method"><a class="src rightside" href="../src/kc_storage/rekeying.rs.html#19">Source</a><h4 class="code-header">fn <a href="#tymethod.rekey" class="fn">rekey</a>&lt;'life0, 'async_trait&gt;(
     &amp;'life0 self,
-    tenant: <a class="struct" href="../kc_model/ids/struct.TenantId.html" title="struct kc_model::ids::TenantId">TenantId</a>,
+    tenant: TenantId,
     rotation: <a class="enum" href="enum.DataKeyRotation.html" title="enum kc_storage::DataKeyRotation">DataKeyRotation</a>,
 ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="struct" href="struct.Rekeyed.html" title="struct kc_storage::Rekeyed">Rekeyed</a>&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;<div class="where">where
     Self: 'async_trait,

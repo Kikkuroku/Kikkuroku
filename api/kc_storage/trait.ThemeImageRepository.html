@@ -6,24 +6,24 @@
     // Required methods
     fn <a href="#tymethod.put" class="fn">put</a>&lt;'life0, 'async_trait&gt;(
         &amp;'life0 self,
-        image: <a class="struct" href="../kc_model/theme_image/struct.ThemeImage.html" title="struct kc_model::theme_image::ThemeImage">ThemeImage</a>,
+        image: ThemeImage,
     ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.unit.html">()</a>&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;
        <span class="where">where Self: 'async_trait,
              'life0: 'async_trait</span>;
 <span class="item-spacer"></span>    fn <a href="#tymethod.get" class="fn">get</a>&lt;'life0, 'life1, 'async_trait&gt;(
         &amp;'life0 self,
-        realm: <a class="struct" href="../kc_model/context/struct.RealmContext.html" title="struct kc_model::context::RealmContext">RealmContext</a>,
-        owner: <a class="enum" href="../kc_model/theme_image/enum.ImageOwner.html" title="enum kc_model::theme_image::ImageOwner">ImageOwner</a>,
-        digest: &amp;'life1 <a class="struct" href="../kc_model/theme_image/digest/struct.ImageDigest.html" title="struct kc_model::theme_image::digest::ImageDigest">ImageDigest</a>,
-    ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="enum" href="https://doc.rust-lang.org/1.99.1/core/option/enum.Option.html" title="enum core::option::Option">Option</a>&lt;<a class="struct" href="../kc_model/theme_image/struct.ThemeImage.html" title="struct kc_model::theme_image::ThemeImage">ThemeImage</a>&gt;&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;
+        realm: RealmContext,
+        owner: ImageOwner,
+        digest: &amp;'life1 ImageDigest,
+    ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="enum" href="https://doc.rust-lang.org/1.99.1/core/option/enum.Option.html" title="enum core::option::Option">Option</a>&lt;ThemeImage&gt;&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;
        <span class="where">where Self: 'async_trait,
              'life0: 'async_trait,
              'life1: 'async_trait</span>;
 <span class="item-spacer"></span>    fn <a href="#tymethod.retain" class="fn">retain</a>&lt;'life0, 'life1, 'async_trait&gt;(
         &amp;'life0 self,
-        realm: <a class="struct" href="../kc_model/context/struct.RealmContext.html" title="struct kc_model::context::RealmContext">RealmContext</a>,
-        owner: <a class="enum" href="../kc_model/theme_image/enum.ImageOwner.html" title="enum kc_model::theme_image::ImageOwner">ImageOwner</a>,
-        kept: &amp;'life1 <a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/collections/btree/set/struct.BTreeSet.html" title="struct alloc::collections::btree::set::BTreeSet">BTreeSet</a>&lt;<a class="struct" href="../kc_model/theme_image/digest/struct.ImageDigest.html" title="struct kc_model::theme_image::digest::ImageDigest">ImageDigest</a>&gt;,
+        realm: RealmContext,
+        owner: ImageOwner,
+        kept: &amp;'life1 <a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/collections/btree/set/struct.BTreeSet.html" title="struct alloc::collections::btree::set::BTreeSet">BTreeSet</a>&lt;ImageDigest&gt;,
     ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.u64.html">u64</a>&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;
        <span class="where">where Self: 'async_trait,
              'life0: 'async_trait,
@@ -32,24 +32,24 @@
 under their digest and deleted with their owner.</p>
 </div></details><h2 id="required-methods" class="section-header">Required Methods<a href="#required-methods" class="anchor">§</a></h2><div class="methods"><details class="toggle method-toggle" open><summary><section id="tymethod.put" class="method"><a class="src rightside" href="../src/kc_storage/repository/theme_image.rs.html#14">Source</a><h4 class="code-header">fn <a href="#tymethod.put" class="fn">put</a>&lt;'life0, 'async_trait&gt;(
     &amp;'life0 self,
-    image: <a class="struct" href="../kc_model/theme_image/struct.ThemeImage.html" title="struct kc_model::theme_image::ThemeImage">ThemeImage</a>,
+    image: ThemeImage,
 ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.unit.html">()</a>&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;<div class="where">where
     Self: 'async_trait,
     'life0: 'async_trait,</div></h4></section></summary><div class="docblock"><p>Stores <code>image</code> unless its owner holds an image of that digest already, which is kept.
 <code>InvalidReference</code> for an organization the realm does not hold.</p>
 </div></details><section id="tymethod.get" class="method"><a class="src rightside" href="../src/kc_storage/repository/theme_image.rs.html#15-20">Source</a><h4 class="code-header">fn <a href="#tymethod.get" class="fn">get</a>&lt;'life0, 'life1, 'async_trait&gt;(
     &amp;'life0 self,
-    realm: <a class="struct" href="../kc_model/context/struct.RealmContext.html" title="struct kc_model::context::RealmContext">RealmContext</a>,
-    owner: <a class="enum" href="../kc_model/theme_image/enum.ImageOwner.html" title="enum kc_model::theme_image::ImageOwner">ImageOwner</a>,
-    digest: &amp;'life1 <a class="struct" href="../kc_model/theme_image/digest/struct.ImageDigest.html" title="struct kc_model::theme_image::digest::ImageDigest">ImageDigest</a>,
-) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="enum" href="https://doc.rust-lang.org/1.99.1/core/option/enum.Option.html" title="enum core::option::Option">Option</a>&lt;<a class="struct" href="../kc_model/theme_image/struct.ThemeImage.html" title="struct kc_model::theme_image::ThemeImage">ThemeImage</a>&gt;&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;<div class="where">where
+    realm: RealmContext,
+    owner: ImageOwner,
+    digest: &amp;'life1 ImageDigest,
+) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="enum" href="https://doc.rust-lang.org/1.99.1/core/option/enum.Option.html" title="enum core::option::Option">Option</a>&lt;ThemeImage&gt;&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;<div class="where">where
     Self: 'async_trait,
     'life0: 'async_trait,
     'life1: 'async_trait,</div></h4></section><details class="toggle method-toggle" open><summary><section id="tymethod.retain" class="method"><a class="src rightside" href="../src/kc_storage/repository/theme_image.rs.html#22-27">Source</a><h4 class="code-header">fn <a href="#tymethod.retain" class="fn">retain</a>&lt;'life0, 'life1, 'async_trait&gt;(
     &amp;'life0 self,
-    realm: <a class="struct" href="../kc_model/context/struct.RealmContext.html" title="struct kc_model::context::RealmContext">RealmContext</a>,
-    owner: <a class="enum" href="../kc_model/theme_image/enum.ImageOwner.html" title="enum kc_model::theme_image::ImageOwner">ImageOwner</a>,
-    kept: &amp;'life1 <a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/collections/btree/set/struct.BTreeSet.html" title="struct alloc::collections::btree::set::BTreeSet">BTreeSet</a>&lt;<a class="struct" href="../kc_model/theme_image/digest/struct.ImageDigest.html" title="struct kc_model::theme_image::digest::ImageDigest">ImageDigest</a>&gt;,
+    realm: RealmContext,
+    owner: ImageOwner,
+    kept: &amp;'life1 <a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/collections/btree/set/struct.BTreeSet.html" title="struct alloc::collections::btree::set::BTreeSet">BTreeSet</a>&lt;ImageDigest&gt;,
 ) -&gt; <a class="struct" href="https://doc.rust-lang.org/1.99.1/core/pin/struct.Pin.html" title="struct core::pin::Pin">Pin</a>&lt;<a class="struct" href="https://doc.rust-lang.org/1.99.1/alloc/boxed/struct.Box.html" title="struct alloc::boxed::Box">Box</a>&lt;dyn <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/future/future/trait.Future.html" title="trait core::future::future::Future">Future</a>&lt;Output = <a class="type" href="type.StorageResult.html" title="type kc_storage::StorageResult">StorageResult</a>&lt;<a class="primitive" href="https://doc.rust-lang.org/1.99.1/std/primitive.u64.html">u64</a>&gt;&gt; + <a class="trait" href="https://doc.rust-lang.org/1.99.1/core/marker/trait.Send.html" title="trait core::marker::Send">Send</a> + 'async_trait&gt;&gt;<div class="where">where
     Self: 'async_trait,
     'life0: 'async_trait,
