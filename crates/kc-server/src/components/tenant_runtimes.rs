@@ -3,9 +3,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kc_model::{ComponentShare, TenantId};
-use kc_wasm::{Runtime, Share};
+use kc_wasm::{Runtime, Share, Slots};
 use moka::sync::Cache;
-use tokio::sync::Semaphore;
 
 use super::MIB;
 use super::shares::TenantShares;
@@ -16,12 +15,12 @@ const MAX_TENANTS: u64 = 100_000;
 const IDLE: Duration = Duration::from_secs(600);
 
 /// The realms' runtime as each tenant's share allows it on this instance: its calls also hold
-/// one of the tenant's own slots, as many as its limit, and run with its CPU and memory. Slots
+/// one of the tenant's own slots, as many as its limit, with as many waiting for one, and run with its CPU and memory. Slots
 /// are kept per tenant and limit, so a changed limit takes new ones.
 pub(super) struct TenantRuntimes {
     runtime: Arc<Runtime>,
     shares: Arc<dyn TenantShares>,
-    slots: Cache<(TenantId, NonZeroU64), Arc<Semaphore>>,
+    slots: Cache<(TenantId, NonZeroU64), Arc<Slots>>,
 }
 
 impl TenantRuntimes {
@@ -46,9 +45,8 @@ impl TenantRuntimes {
         Share {
             slots: share.concurrency.map(|count| {
                 self.slots.get_with((tenant, count), || {
-                    Arc::new(Semaphore::new(
-                        usize::try_from(count.get()).unwrap_or(usize::MAX),
-                    ))
+                    let running = usize::try_from(count.get()).unwrap_or(usize::MAX);
+                    Arc::new(Slots::new(running, running))
                 })
             }),
             cpu: share
@@ -88,13 +86,13 @@ mod tests {
         let slots = |tenant, share| runtimes.share(tenant, share).slots.unwrap();
         assert!(Arc::ptr_eq(&slots(acme, two), &slots(acme, two)));
         assert!(!Arc::ptr_eq(&slots(acme, two), &slots(globex, two)));
-        assert_eq!(slots(acme, two).available_permits(), 2);
+        assert_eq!(slots(acme, two).free(), 2);
         let three = ComponentShare {
             concurrency: NonZeroU64::new(3),
             ..two
         };
         assert_eq!(
-            slots(acme, three).available_permits(),
+            slots(acme, three).free(),
             3,
             "a changed limit takes new slots"
         );

@@ -302,9 +302,18 @@ that time fails as unavailable (`503` from a route, a retry for an event sink, a
 for a login or token request). The wait is short because logins and token requests wait with
 their database transaction open: a realm whose components hold every slot (waiting on HTTP or
 on a clock costs no CPU budget) would otherwise keep one pooled connection per queued request
-for the whole wall time and empty the pool for every tenant. With the bound, at most
-`concurrency` calls hold a connection for long. Keep the storage pool larger than
-`components.realms.concurrency`, and raise `queue_millis` only together with the pool.
+for the whole wall time and empty the pool for every tenant. The line is bounded too: at most
+`components.realms.waiting` (16) calls wait on an instance, of a tenant with a share at most as
+many as its share, and a call beyond them fails at once. So calls of realms' components hold at
+most `concurrency` + `waiting` connections (24 of the pool's 40), however many requests reach a
+hostile realm; the server warns at startup when the pool is not larger than that. Protocol
+mappers, IdP mappers and validators have no HTTP to wait for, so they end after
+`components.realms.mapping_wall_millis` (500 ms) once they hold a slot. Event sinks and routes
+run with no transaction open. Flow steps and required actions still run within the login's
+transaction, for up to the wall time; the bound above is what keeps them from emptying the pool.
+A tenant's share is read through the store before a call; with the cache off (or the tenant not
+in it) that read takes a second connection while the request holds its own, which the bound does
+not count: keep the cache on where realms install components.
 Keycloak has no counterpart.
 
 The engine also runs components compiled to Wasm GC, as scala-wasm compiles Scala: the GC,
@@ -325,6 +334,8 @@ with "GC heap out of memory", and the next call runs (tested with
 | CPU per call: mappers and validators | 10 ms | 50 ms |
 | CPU per call: IdP mappers, event sinks, routes | 100 ms | 1 s |
 | Wall time per call, including outbound HTTP | 5 s | 30 s |
+| Wall time of a mapper or validator once it holds its slot | 500 ms (`components.realms.mapping_wall_millis`) | the wall time |
+| Calls waiting for a slot at once, per instance | 16 (`components.realms.waiting`) | unlimited |
 | Wait for a free slot, within the wall time | 250 ms (`components.realms.queue_millis`) | the wall time |
 | Memory per call, all its memories and its garbage-collected heap together | 16 MiB | 64 MiB |
 | Size of a component | 8 MiB | 64 MiB |
