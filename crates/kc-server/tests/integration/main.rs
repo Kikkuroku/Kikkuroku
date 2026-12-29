@@ -57,6 +57,7 @@ mod saml;
 mod saml_brokering;
 mod saml_interop;
 mod storage;
+#[cfg(feature = "postgres")]
 mod storage_outage;
 mod tls_requirement;
 mod transfer;
