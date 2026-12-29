@@ -22,7 +22,8 @@ pub struct GroupRepresentation {
     pub organization_id: Option<OrganizationId>,
     #[serde(default)]
     pub attributes: Attributes,
-    /// Read-only: names from the root, e.g. `/engineering/backend`; only on single groups.
+    /// Read-only: names from the root, e.g. `/engineering/backend`; only on single
+    /// groups and in the listing of an admin acting through fine-grained permissions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
 }

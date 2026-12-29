@@ -10,15 +10,18 @@ pub enum AdminRole {
     RealmAdmin,
     /// Searching users; listings show the users fine-grained permissions let the actor view.
     QueryUsers,
+    /// Listing groups; listings show the groups fine-grained permissions let the actor view.
+    QueryGroups,
     View(AdminArea),
     /// Includes viewing the area.
     Manage(AdminArea),
 }
 
 impl AdminRole {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::RealmAdmin,
         Self::QueryUsers,
+        Self::QueryGroups,
         Self::View(AdminArea::Realm),
         Self::Manage(AdminArea::Realm),
         Self::View(AdminArea::Clients),
@@ -42,6 +45,7 @@ impl AdminRole {
         match self {
             Self::RealmAdmin => role::REALM_ADMIN,
             Self::QueryUsers => role::QUERY_USERS,
+            Self::QueryGroups => role::QUERY_GROUPS,
             Self::View(AdminArea::Realm) => role::VIEW_REALM,
             Self::Manage(AdminArea::Realm) => role::MANAGE_REALM,
             Self::View(AdminArea::Clients) => role::VIEW_CLIENTS,
@@ -66,6 +70,7 @@ impl AdminRole {
         match action {
             AdminAction::Administer => Self::RealmAdmin,
             AdminAction::Query(AdminArea::Users) => Self::QueryUsers,
+            AdminAction::QueryGroups => Self::QueryGroups,
             AdminAction::Query(area) | AdminAction::View(area) => Self::View(area),
             AdminAction::Manage(area) => Self::Manage(area),
             AdminAction::MapRoles | AdminAction::ManageMembership => Self::Manage(AdminArea::Users),
@@ -78,9 +83,9 @@ impl AdminRole {
 
     pub fn grants(self, action: AdminAction) -> bool {
         match (self, action) {
-            (Self::RealmAdmin, _) | (Self::QueryUsers, AdminAction::Query(AdminArea::Users)) => {
-                true
-            }
+            (Self::RealmAdmin, _)
+            | (Self::QueryUsers, AdminAction::Query(AdminArea::Users))
+            | (Self::QueryGroups, AdminAction::QueryGroups) => true,
             (Self::View(held), AdminAction::Query(wanted) | AdminAction::View(wanted))
             | (
                 Self::Manage(held),
@@ -88,10 +93,11 @@ impl AdminRole {
                 | AdminAction::View(wanted)
                 | AdminAction::Manage(wanted),
             ) => held == wanted,
-            (Self::Manage(held), AdminAction::MapRoles | AdminAction::ManageMembership) => {
+            (Self::View(held) | Self::Manage(held), AdminAction::QueryGroups)
+            | (Self::Manage(held), AdminAction::MapRoles | AdminAction::ManageMembership) => {
                 held == AdminArea::Users
             }
-            (Self::QueryUsers, _)
+            (Self::QueryUsers | Self::QueryGroups, _)
             | (
                 Self::View(_),
                 AdminAction::Manage(_) | AdminAction::MapRoles | AdminAction::ManageMembership,
@@ -165,5 +171,18 @@ mod tests {
             AdminRole::least_granting(query_users),
             AdminRole::QueryUsers
         );
+    }
+
+    #[test]
+    fn listing_groups_is_part_of_viewing_users() {
+        let action = AdminAction::QueryGroups;
+        assert!(AdminRole::QueryGroups.grants(action));
+        assert!(AdminRole::View(AdminArea::Users).grants(action));
+        assert!(AdminRole::Manage(AdminArea::Users).grants(action));
+        assert!(!AdminRole::QueryUsers.grants(action));
+        assert!(!AdminRole::View(AdminArea::Clients).grants(action));
+        assert!(!AdminRole::QueryGroups.grants(AdminAction::View(AdminArea::Users)));
+        assert!(!AdminRole::QueryGroups.grants(AdminAction::Query(AdminArea::Users)));
+        assert_eq!(AdminRole::least_granting(action), AdminRole::QueryGroups);
     }
 }

@@ -1,6 +1,8 @@
-//! Which users an admin's listings show: everyone to those whose roles let them view users,
-//! otherwise the users fine-grained permissions let them view and whose roles they supervise.
+//! Which users and groups an admin's listings show: all of them to those whose roles let them
+//! view users, otherwise the users fine-grained permissions let them view and whose roles they
+//! supervise, and the groups they let them view.
 
+mod groups;
 mod reading;
 
 use std::collections::BTreeSet;
@@ -15,7 +17,54 @@ use crate::error::AdminError;
 use crate::request::AdminRequest;
 use crate::supervision::Supervised;
 
+pub(crate) use self::groups::{ShownGroup, shown_groups};
 pub(crate) use self::reading::{count, scan};
+
+/// The fine-grained permissions of the addressed realm and whom they are decided for.
+struct Granted {
+    permissions: AdminPermissions,
+    identity: Identity,
+}
+
+impl Granted {
+    /// `None` when the actor's roles let it view every user and group of the realm.
+    async fn of<P: Sync>(request: &AdminRequest<P>) -> Result<Option<Self>, AdminError> {
+        let realm = request.context();
+        let viewer = AdminAction::View(AdminArea::Users);
+        if RoleAuthorizer::decide(&request.actor, viewer, &AdminTarget::Realm(realm)).is_ok() {
+            return Ok(None);
+        }
+        if request.actor.realm != realm {
+            return Ok(Some(Self {
+                permissions: AdminPermissions::default(),
+                identity: Identity::new(request.now),
+            }));
+        }
+        let facts = StoredFacts(request.tx.as_ref());
+        let (policies, permissions) = facts.admin_permissions(realm).await?;
+        let permissions = AdminPermissions::compile(&policies, permissions).unwrap_or_else(|_| {
+            tracing::warn!(realm = %realm.realm_id(), "admin permissions do not compile");
+            AdminPermissions::default()
+        });
+        let identity = facts
+            .identity(
+                realm,
+                request.actor.user_id,
+                Some(request.actor.client_id),
+                request.now,
+            )
+            .await?;
+        Ok(Some(Self {
+            permissions,
+            identity,
+        }))
+    }
+
+    /// The permissions that apply to the actor, evaluated once.
+    fn applicable(&self) -> Applicable<'_> {
+        self.permissions.applying_to(&self.identity)
+    }
+}
 
 /// Which users a listing shows its admin.
 pub(crate) enum Visibility {
@@ -25,8 +74,7 @@ pub(crate) enum Visibility {
 
 /// Users the admin's permissions let them view and whose roles they all supervise.
 pub(crate) struct Permitted {
-    permissions: AdminPermissions,
-    identity: Identity,
+    granted: Granted,
     supervised: Supervised,
 }
 
@@ -34,7 +82,7 @@ impl Permitted {
     /// What decides which users to show, the applicable permissions evaluated once.
     pub(crate) fn admission(&self) -> Admission<'_> {
         Admission {
-            applicable: self.permissions.applying_to(&self.identity),
+            applicable: self.granted.applicable(),
             supervised: &self.supervised,
         }
     }
@@ -64,37 +112,17 @@ impl Admission<'_> {
 
 impl Visibility {
     pub(crate) async fn of<P: Sync>(request: &AdminRequest<P>) -> Result<Self, AdminError> {
-        let realm = request.context();
-        let viewer = AdminAction::View(AdminArea::Users);
-        if RoleAuthorizer::decide(&request.actor, viewer, &AdminTarget::Realm(realm)).is_ok() {
+        let Some(granted) = Granted::of(request).await? else {
             return Ok(Self::Everyone);
-        }
-        let identity = Identity::new(request.now);
-        if request.actor.realm != realm {
-            return Ok(Self::Permitted(Box::new(Permitted {
-                permissions: AdminPermissions::default(),
-                identity,
-                supervised: Supervised::default(),
-            })));
-        }
-        let facts = StoredFacts(request.tx.as_ref());
-        let (policies, permissions) = facts.admin_permissions(realm).await?;
-        let permissions = AdminPermissions::compile(&policies, permissions).unwrap_or_else(|_| {
-            tracing::warn!(realm = %realm.realm_id(), "admin permissions do not compile");
-            AdminPermissions::default()
-        });
-        let identity = facts
-            .identity(
-                realm,
-                request.actor.user_id,
-                Some(request.actor.client_id),
-                request.now,
-            )
-            .await?;
-        let supervised = Supervised::of(&facts, &request.actor, realm).await?;
+        };
+        let realm = request.context();
+        let supervised = if request.actor.realm == realm {
+            Supervised::of(&StoredFacts(request.tx.as_ref()), &request.actor, realm).await?
+        } else {
+            Supervised::default()
+        };
         Ok(Self::Permitted(Box::new(Permitted {
-            permissions,
-            identity,
+            granted,
             supervised,
         })))
     }

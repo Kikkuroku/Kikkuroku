@@ -50,6 +50,8 @@ pub enum AdminAction {
     Administer,
     /// Searching the area; listings show what the actor may view.
     Query(AdminArea),
+    /// Listing groups; listings show those the actor may view. Part of viewing users.
+    QueryGroups,
     View(AdminArea),
     Manage(AdminArea),
     /// Granting users and groups roles and revoking them; part of managing users.
@@ -62,7 +64,7 @@ impl AdminAction {
     /// Whether the action changes something, as opposed to reading.
     pub const fn changes(self) -> bool {
         match self {
-            Self::Query(_) | Self::View(_) => false,
+            Self::Query(_) | Self::QueryGroups | Self::View(_) => false,
             Self::Administer | Self::Manage(_) | Self::MapRoles | Self::ManageMembership => true,
         }
     }

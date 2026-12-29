@@ -30,6 +30,10 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   each effective role with the ways the user holds it: directly, through a group, or through
   the default role, and the composites in between
   ([m8](docs/migration/m8-admin-api.md#user-queries)).
+- **Delegated administrators list their groups:** `query-groups` lets `GET …/groups` show the
+  topmost groups fine-grained permissions let the caller view, with their paths, as
+  `query-users` does for users; before, it granted nothing
+  ([m8](docs/migration/m8-admin-api.md#authorization)).
 - **Entity history:** admin events filter by `resourcePath`, the events of one entity and of
   what lies below it, e.g. `resourcePath=clients/{id}`
   ([m8](docs/migration/m8-admin-api.md#admin-events)).
