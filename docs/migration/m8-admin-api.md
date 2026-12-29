@@ -705,8 +705,14 @@ the grant asks (Keycloak checks only `manage-clients`):
   Other custom audiences (resource URLs) are stored as before.
 
 The check runs when a mapper is created or replaced, on clients and client scopes. Mappers
-stored earlier stay as they are and keep working: tokens do not re-check them. Realm imports are
-for realm admins, and dynamic client registration stores no mappers.
+stored earlier stay as they are: tokens do not re-check who stored them. Realm imports, those of
+the Keycloak compatibility API included, are for realm admins, and dynamic client registration
+and that API's client routes store no mappers.
+
+A role a `hardcoded_role` mapper adds still has to lie within the client's role scope, as the
+user's own roles do: tokens of a client without full scope name it only when it is mapped to the
+client or to a granted client scope, which asks the same rights as storing the mapper. That
+holds for stored mappers too. Keycloak adds the role whatever the scope.
 
 Tokens name roles only through the mappings of roles (`realm_roles`, `client_roles`). The
 claims roles are read from are `realm_access`, `resource_access` and the top-level claim of
