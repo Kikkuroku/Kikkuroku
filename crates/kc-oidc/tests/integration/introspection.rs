@@ -14,7 +14,12 @@ use serde_json::Value;
 
 use super::grants::{Fixture, Login, SECRET, VERIFIER, backend, code_params, issue_code, login};
 
-async fn user_claims(f: &Fixture, client: &Client, access_token: &str, now: Timestamp) -> Claims {
+pub(super) async fn user_claims(
+    f: &Fixture,
+    client: &Client,
+    access_token: &str,
+    now: Timestamp,
+) -> Claims {
     f.requesting(client, None, now, async |ctx| {
         let endpoint = EndpointContext {
             tx: ctx.tx,

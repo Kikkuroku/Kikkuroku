@@ -16,7 +16,10 @@ pub use self::bearer::{
 };
 pub use self::discovery::{Endpoints, ProviderMetadata};
 pub use self::introspection::{Introspection, introspect};
+pub(crate) use self::introspection::{to_claims, token_claims};
 pub use self::revocation::revoke;
+pub(crate) use self::subject::token_scopes;
+pub(crate) use self::userinfo::user_claims;
 pub use self::userinfo::{UserInfo, userinfo};
 use crate::claims::MapperRegistry;
 use crate::grant::{GrantContext, UNCHECKED};

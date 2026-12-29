@@ -2,7 +2,7 @@ use kc_crypto::x509::CertificateThumbprint;
 use kc_model::vocabulary::claim;
 use kc_model::vocabulary::scope::OPENID;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
-use kc_model::{Client, TokenTarget};
+use kc_model::{Client, TokenTarget, UserId};
 use serde_json::Value;
 
 use super::EndpointContext;
@@ -37,15 +37,16 @@ pub async fn userinfo(
     }
     let scopes = granted_scopes(ctx, &active, &ScopeRequest::parse(Some(OPENID))).await?;
     let claims = mapped_claims(ctx, &active, &scopes, TokenTarget::UserInfo).await?;
-    let claims = unreserved(claims, &[claim::SUBJECT])
-        .into_iter()
-        .chain([(
-            claim::SUBJECT.to_owned(),
-            Value::String(active.user.id.to_string()),
-        )])
-        .collect();
     Ok(UserInfo {
         client: active.client,
-        claims,
+        claims: user_claims(claims, active.user.id),
     })
+}
+
+/// What userinfo says about `user` when mappers contributed `mapped`.
+pub(crate) fn user_claims(mapped: Claims, user: UserId) -> Claims {
+    unreserved(mapped, &[claim::SUBJECT])
+        .into_iter()
+        .chain([(claim::SUBJECT.to_owned(), Value::String(user.to_string()))])
+        .collect()
 }

@@ -56,6 +56,7 @@ pub const VERIFICATION_EMAILS: &str = "verification-emails";
 /// Test e-mails through the realm's mail settings.
 pub const EMAIL_TESTS: &str = "email-tests";
 pub const PROFILE: &str = "profile";
+pub const TOKEN_PREVIEW: &str = "token-preview";
 pub const SERVICE_ACCOUNT_USER: &str = "service-account-user";
 pub const GROUP_BY_PATH: &str = "group-by-path";
 pub const ADMIN_EVENTS: &str = "admin-events";

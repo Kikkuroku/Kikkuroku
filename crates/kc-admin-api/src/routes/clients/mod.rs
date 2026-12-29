@@ -1,5 +1,6 @@
 mod checks;
 mod entries;
+mod preview;
 mod secrets;
 
 use axum::Json;
@@ -17,12 +18,14 @@ use crate::error::AdminError;
 use crate::extract::{Ids, Xml};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{
-    ClientRepresentation, ClientResponse, ClientSecretResponse, UserRepresentation,
+    ClientRepresentation, ClientResponse, ClientSecretResponse, TokenPreviewRepresentation,
+    UserRepresentation,
 };
 use crate::request::{AdminRequest, ManageClients, ViewClient};
 use crate::vocabulary::{capture, segment, tag};
 
 use self::entries::{create, list, read, remove, update};
+use self::preview::{Previewed, token_preview};
 use self::secrets::rotate_secret;
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -68,6 +71,10 @@ pub(super) fn routes() -> Api {
         .route(
             &realm_route(&[segment::CLIENTS, capture::CLIENT, segment::SERVICE_ACCOUNT_USER]),
             get(service_account_user, Doc::new("Read the client's service account").ok::<UserRepresentation>()),
+        )
+        .route(
+            &realm_route(&[segment::CLIENTS, capture::CLIENT, segment::TOKEN_PREVIEW]),
+            get(token_preview, Doc::new("The tokens and userinfo the client would get for a user, without issuing any").query::<Previewed>().ok::<TokenPreviewRepresentation>()),
         )
 }
 

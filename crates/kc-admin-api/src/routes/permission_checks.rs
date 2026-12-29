@@ -90,25 +90,7 @@ async fn decide(
     check: &PermissionCheck,
     requirement: Requirement,
 ) -> Result<PermissionCheckResult, AdminError> {
-    let targets: Result<Vec<AdminTarget>, AdminError> = requirement
-        .targets
-        .iter()
-        .map(|target| target.resolve(scope, &check.target))
-        .collect();
-    let checked = match targets {
-        Ok(targets) => allowed(
-            &request.state,
-            request.tx.as_ref(),
-            &request.actor,
-            requirement.actions,
-            &targets,
-            request.now,
-        )
-        .await
-        .and_then(|_| step_up::check(&request.actor, requirement.actions)),
-        Err(missing) => Err(missing),
-    };
-    match checked {
+    match admitted(request, scope, check, requirement).await {
         Err(failure)
             if matches!(
                 failure.kind(),
@@ -119,4 +101,35 @@ async fn decide(
         }
         decided => Ok(PermissionCheckResult::of(decided)),
     }
+}
+
+async fn admitted(
+    request: &AdminRequest<Caller>,
+    scope: AdminTarget,
+    check: &PermissionCheck,
+    requirement: Requirement,
+) -> Result<(), AdminError> {
+    let targets = requirement
+        .targets
+        .iter()
+        .map(|target| target.resolve(scope, &check.target))
+        .collect::<Result<Vec<_>, _>>()?;
+    let also = requirement
+        .also
+        .iter()
+        .map(|(action, target)| Ok((*action, target.resolve(scope, &check.target)?)))
+        .collect::<Result<Vec<_>, AdminError>>()?;
+    allowed(
+        &request.state,
+        request.tx.as_ref(),
+        &request.actor,
+        requirement.actions,
+        &targets,
+        request.now,
+    )
+    .await?;
+    step_up::check(&request.actor, requirement.actions)?;
+    stream::iter(also.into_iter().map(Ok))
+        .try_for_each(|(action, target)| async move { request.require(&[action], target).await })
+        .await
 }

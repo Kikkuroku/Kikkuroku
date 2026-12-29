@@ -39,6 +39,7 @@ mod server_info;
 mod session;
 pub mod settings;
 mod tenant;
+mod token_preview;
 mod usage;
 mod user;
 mod user_federation;
@@ -157,6 +158,10 @@ pub use self::session::{
 };
 pub use self::tenant::{
     AliasModeRepresentation, DomainsRepresentation, NewTenant, TenantAdmin, TenantRepresentation,
+};
+pub use self::token_preview::{
+    PreviewedTokenRepresentation, TokenPreviewMapperRepresentation, TokenPreviewRepresentation,
+    TokenPreviewScopeRepresentation,
 };
 pub use self::usage::{QuotaUsageRepresentation, TenantUsageRepresentation};
 pub use self::user::{

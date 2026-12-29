@@ -35,6 +35,8 @@ pub(crate) trait Permission: Send + Sync + 'static {
     const ACTIONS: &'static [AdminAction];
     /// What the actions are authorized on: each action on each target.
     const TARGETS: &'static [Target] = &[Target::Scope];
+    /// What the handler requires besides, of entities the path does not name.
+    const ALSO: &'static [(AdminAction, Target)] = &[];
 }
 
 /// How a request is addressed and authorized, as the API documents it.
@@ -60,6 +62,7 @@ impl<P: Permission> Guard for AdminRequest<P> {
             _ => Addressing::Realm,
         },
         targets: P::TARGETS,
+        also: P::ALSO,
     };
 }
 
@@ -69,6 +72,7 @@ impl<P: Permission> Guard for TenantRequest<P, Tenant> {
         actions: P::ACTIONS,
         addressing: Addressing::Tenant,
         targets: P::TARGETS,
+        also: P::ALSO,
     };
 }
 
@@ -78,6 +82,7 @@ impl<P: Permission> Guard for TenantRequest<P, Installation> {
         actions: P::ACTIONS,
         addressing: Addressing::Installation,
         targets: P::TARGETS,
+        also: P::ALSO,
     };
 }
 
@@ -122,12 +127,16 @@ fn named<T: std::str::FromStr>(params: &BTreeMap<String, String>, name: &str) ->
 }
 
 macro_rules! permissions {
-    ($($name:ident => [$($action:expr),+] $(on $($target:ident),+)?;)*) => {$(
+    ($(
+        $name:ident => [$($action:expr),+] $(on $($target:ident),+)?
+            $(and $also:expr => $entity:ident)?;
+    )*) => {$(
         pub(crate) enum $name {}
 
         impl Permission for $name {
             const ACTIONS: &'static [AdminAction] = &[$($action),+];
             $(const TARGETS: &'static [Target] = &[$(Target::$target),+];)?
+            $(const ALSO: &'static [(AdminAction, Target)] = &[($also, Target::$entity)];)?
         }
     )*};
 }
@@ -163,6 +172,8 @@ permissions! {
     ManageMembership => [AdminAction::ManageMembership] on Group, User;
     ViewClient => [AdminAction::View(AdminArea::Clients)] on Client;
     ManageClient => [AdminAction::Manage(AdminArea::Clients)] on Client;
+    PreviewTokens => [AdminAction::View(AdminArea::Clients)] on Client
+        and AdminAction::View(AdminArea::Users) => User;
     ViewOrganization => [AdminAction::View(AdminArea::Organizations)] on Organization;
     ManageOrganization => [AdminAction::Manage(AdminArea::Organizations)] on Organization;
     ViewTenants => [AdminAction::View(AdminArea::Tenants)];
@@ -571,6 +582,16 @@ impl<P> AdminRequest<P> {
             Err(error) if error.kind() == AdminErrorKind::Forbidden => Ok(false),
             Err(error) => Err(error),
         }
+    }
+
+    /// Fails unless the actor may also view the user `user`, whom the path does not name.
+    pub(crate) async fn may_view(&self, user: UserId) -> Result<(), AdminError> {
+        let target = AdminTarget::User {
+            realm: self.context(),
+            user,
+        };
+        self.require(&[AdminAction::View(AdminArea::Users)], target)
+            .await
     }
 
     async fn permitted(

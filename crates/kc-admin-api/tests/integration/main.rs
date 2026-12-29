@@ -59,6 +59,7 @@ mod takeovers;
 mod tenant_transfers;
 mod tenants;
 mod theme_settings;
+mod token_preview;
 mod transfers;
 mod user_federation;
 mod user_federation_creation;

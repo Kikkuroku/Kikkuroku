@@ -20,6 +20,7 @@ mod issue;
 pub mod logout;
 pub mod organization;
 mod params;
+pub mod preview;
 pub mod registration;
 pub mod resource_set;
 mod restriction;

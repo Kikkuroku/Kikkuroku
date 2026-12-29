@@ -152,6 +152,7 @@ pub const ANONYMOUS: &str = "anonymous";
 pub const AUTHENTICATED: &str = "authenticated";
 pub const HOSTS: &str = "hosts";
 pub const LIMIT: &str = "limit";
+pub const SCOPE: &str = "scope";
 pub const SCOPES: &str = "scopes";
 pub const SEED: &str = "seed";
 pub const PROFILES: &str = "profiles";

@@ -56,6 +56,8 @@ pub mod key {
     pub const POLICY_TOO_LARGE: &str = "error-policy-too-large";
     pub const POLICY_IN_USE: &str = "error-policy-in-use";
     pub const NOT_OPENID_CONNECT: &str = "error-not-openid-connect";
+    pub const UNKNOWN_SCOPES: &str = "error-unknown-scopes";
+    pub const FOREIGN_ORGANIZATION: &str = "error-foreign-organization";
     pub const ADMIN_ROLE_NOT_HELD: &str = "error-admin-role-not-held";
     pub const SUPERIOR: &str = "error-superior";
     pub const REALM_ADMIN_ONLY: &str = "error-realm-admin-only";
@@ -136,7 +138,11 @@ pub mod template {
     pub const POLICY_TOO_DEEP: &str = "aggregates nest at most {0} deep";
     pub const POLICY_TOO_LARGE: &str = "an aggregate decides at most {0} policies";
     pub const POLICY_IN_USE: &str = "an aggregate or a permission names the policy";
-    pub const NOT_OPENID_CONNECT: &str = "only OpenID Connect clients act as resource servers";
+    pub const NOT_OPENID_CONNECT: &str =
+        "only OpenID Connect clients get tokens and act as resource servers";
+    pub const UNKNOWN_SCOPES: &str = "the client has no scopes {0}";
+    pub const FOREIGN_ORGANIZATION: &str =
+        "the user is a member of none or not all of the organizations the scope names";
     pub const ADMIN_ROLE_NOT_HELD: &str =
         "only realm admins and admins holding them may hand out admin roles";
     pub const SUPERIOR: &str = "the user holds admin roles the actor does not hold";

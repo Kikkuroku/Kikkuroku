@@ -1,32 +1,42 @@
-use kc_model::{AccessTokenFormat, AccessTokenProfile, TokenTarget};
+use kc_model::{AccessTokenFormat, AccessTokenProfile, Client, TokenTarget};
 
+use crate::claims::MappedToken;
 use crate::delegation::Delegate;
 use crate::error::OAuthResult;
 use crate::token::{AccessToken, Actor, TokenUse, unreserved};
 
 use super::{Issuance, Issuer, delegate, new_jti, restricted};
 
+/// What mappers contribute to for the access tokens of `client`.
+pub(crate) fn access_token_target(client: &Client) -> TokenTarget {
+    match client.oidc().map(|settings| settings.access_token_format) {
+        Some(AccessTokenFormat::Lightweight) => TokenTarget::LightweightAccessToken,
+        Some(AccessTokenFormat::Full) | None => TokenTarget::AccessToken,
+    }
+}
+
 impl Issuer<'_> {
     pub(super) async fn access_claims(&self, issuance: &Issuance<'_>) -> OAuthResult<AccessToken> {
-        let subject = issuance.subject;
-        let target = match subject
-            .client
-            .oidc()
-            .map(|settings| settings.access_token_format)
-        {
-            Some(AccessTokenFormat::Lightweight) => TokenTarget::LightweightAccessToken,
-            Some(AccessTokenFormat::Full) | None => TokenTarget::AccessToken,
-        };
-        let (claims, audiences) = issuance
+        let mapped = issuance
             .registry
             .map_claims(
                 issuance.tx,
                 issuance.mappers.iter().copied(),
-                target,
-                subject,
+                access_token_target(&issuance.subject.client),
+                issuance.subject,
             )
-            .await?
-            .into_parts();
+            .await?;
+        Ok(self.access_token_of(issuance, mapped))
+    }
+
+    /// The access token's claims around what mappers contributed.
+    pub(crate) fn access_token_of(
+        &self,
+        issuance: &Issuance<'_>,
+        mapped: MappedToken,
+    ) -> AccessToken {
+        let subject = issuance.subject;
+        let (claims, audiences) = mapped.into_parts();
         let delegate = delegate(issuance);
         let audiences = audiences
             .into_iter()
@@ -46,7 +56,7 @@ impl Issuer<'_> {
         let compatible = subject.client.oidc().is_some_and(|settings| {
             settings.access_token_profile == AccessTokenProfile::KeycloakCompatible
         });
-        Ok(AccessToken {
+        AccessToken {
             iss: self.url.to_owned(),
             aud: audiences,
             exp: self.access_token_expiry(issuance).timestamp(),
@@ -72,6 +82,6 @@ impl Issuer<'_> {
             cnf: issuance.confirmation.cloned(),
             authorization: None,
             claims: unreserved(claims, &[]),
-        })
+        }
     }
 }

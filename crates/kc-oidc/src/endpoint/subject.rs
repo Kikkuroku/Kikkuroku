@@ -1,4 +1,6 @@
-use kc_model::TokenTarget;
+use std::collections::BTreeSet;
+
+use kc_model::{Client, ClientScope, ClientScopeId, TokenTarget};
 
 use super::{ActiveToken, EndpointContext};
 use crate::claims::Claims;
@@ -16,15 +18,33 @@ pub(super) async fn granted_scopes(
     request: &ScopeRequest,
 ) -> OAuthResult<GrantedScopes> {
     let realm_scopes = realm_scopes(&ctx.for_client(&active.client)).await?;
-    match &active.session {
-        Some((_, client_session)) => {
-            let carried = ScopeRequest::parse(Some(&active.claims.scope));
-            Ok(
-                GrantedScopes::restore(request.openid(), &client_session.scopes, realm_scopes)
-                    .carried_by(&carried),
-            )
-        }
-        None => GrantedScopes::grant(&active.client, realm_scopes, request),
+    let held = active
+        .session
+        .as_ref()
+        .map(|(_, client_session)| &client_session.scopes);
+    token_scopes(
+        &active.client,
+        realm_scopes,
+        held,
+        &active.claims.scope,
+        request,
+    )
+}
+
+/// The scopes behind a token whose `scope` claim is `carried`: those its client session
+/// `held` that the claim carries, with `openid` as `request` asks; for a token without a
+/// session, those `request` grants the client.
+pub(crate) fn token_scopes(
+    client: &Client,
+    realm_scopes: Vec<ClientScope>,
+    held: Option<&BTreeSet<ClientScopeId>>,
+    carried: &str,
+    request: &ScopeRequest,
+) -> OAuthResult<GrantedScopes> {
+    match held {
+        Some(ids) => Ok(GrantedScopes::restore(request.openid(), ids, realm_scopes)
+            .carried_by(&ScopeRequest::parse(Some(carried)))),
+        None => GrantedScopes::grant(client, realm_scopes, request),
     }
 }
 

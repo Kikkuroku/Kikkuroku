@@ -46,6 +46,9 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   browser can tell a server lacking an operation from one that is away
   ([m8](docs/migration/m8-admin-api.md#errors)).
 
+- **Token preview:** `GET …/clients/{id}/token-preview?user=…&scope=…` shows the access token, ID
+  token, userinfo and introspection claims a client would get for a user, and which mapper wrote
+  each, without issuing anything ([m8](docs/migration/m8-admin-api.md#token-preview)).
 - **Cluster status for operators:** every instance stores its health report after each round,
   and `GET /t/system/admin/v1/cluster` lists the instances that reported recently with their
   version, checks and the jobs they hold
