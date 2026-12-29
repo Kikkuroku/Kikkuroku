@@ -2,7 +2,6 @@ use crate::common::complete_profile;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use chrono::{TimeDelta, Utc};
 use kc_authn::vocabulary::field;
 use kc_authn::{Form, Message, Page};
 use kc_core::{default_keys, provision_tenant};
@@ -16,7 +15,7 @@ use kc_model::{
     Client, ClientId, Credential, CredentialData, CredentialId, Email, EventKind, GrantType,
     InvitationTarget, LoginEvent, OidcSettings, Organization, OrganizationId,
     OrganizationInvitation, OrganizationInvitationId, Quotas, Realm, RealmId, Secret, Tenant,
-    TenantId, User, UserId,
+    TenantId, TimeDelta, Timestamp, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_oidc::{Issuer, KeySource, Params, StoredKeys};
@@ -69,7 +68,7 @@ impl Fixture {
     /// with [`PASSWORD`].
     async fn new() -> Self {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -157,7 +156,7 @@ impl Fixture {
 
     /// An invitation of `email` into Acme that lasts `lifespan`, and its link.
     async fn invite(&self, email: &str, lifespan: TimeDelta) -> (OrganizationInvitation, Url) {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let invitation = tx
             .organization_invitations()
@@ -203,7 +202,7 @@ impl Fixture {
             issuer: Issuer {
                 url: ISSUER,
                 keys: &keys,
-                now: Utc::now(),
+                now: Timestamp::now(),
             },
             ip_address: None,
             user_agent: None,

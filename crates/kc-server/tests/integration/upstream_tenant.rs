@@ -10,7 +10,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, ORIGIN, SET_COOKIE};
 use axum::http::{HeaderMap, Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, UnverifiedJws, hash_secret, s256_challenge};
@@ -22,7 +21,7 @@ use kc_model::{
     Email, GrantType, IdentityProvider, IdentityProviderId, IdentityProviderLink, MembershipType,
     OidcProviderConfig, OidcSettings, Organization, OrganizationDomain, OrganizationId,
     ProviderClientAuthentication, ProviderLogout, Realm, RealmId, Secret, StoredSecret, Tenant,
-    TenantId, User, UserId,
+    TenantId, Timestamp, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{BrokeringConfig, CacheConfig, HttpConfig, PublicUrl, StorageConfig};
@@ -105,7 +104,7 @@ struct Server {
 }
 
 async fn tenant(store: &dyn Store, name: &str, realm: &str) -> (Tenant, Realm) {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), name.parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -134,7 +133,7 @@ async fn user_with_password(
     email: &str,
 ) {
     let tx = store.begin(tenant.context()).await.unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let user = tx
         .users()
         .create(User {

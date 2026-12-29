@@ -1,9 +1,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta};
-use kc_model::SaturatingTime;
-use kc_model::Timestamp;
+use kc_model::{TimeDelta, Timestamp};
 use kc_oidc::LogoutEvents;
 use kc_oidc::client_auth::JwksResolver;
 use kc_oidc::vocabulary::token_type;
@@ -70,9 +68,9 @@ const LOGOUT_TOKEN: &str = "logout token";
 
 fn check(claims: LogoutTokenClaims, expected: &Expected<'_>) -> BrokerResult<VerifiedLogout> {
     let invalid = |reason: &str| Err(BrokerError::invalid_response(reason.to_owned()));
-    let skew = TimeDelta::from_std(expected.clock_skew).unwrap_or_default();
+    let skew = TimeDelta::try_from(expected.clock_skew).unwrap_or_default();
     let max_age = TimeDelta::seconds(LOGOUT_TOKEN_MAX_AGE_SECS);
-    let at = |seconds: i64| DateTime::from_timestamp(seconds, 0);
+    let at = |seconds: i64| Timestamp::from_unix_seconds(seconds);
     if claims.iss != expected.issuer {
         return invalid("the logout token comes from another issuer");
     }
@@ -114,7 +112,7 @@ fn check(claims: LogoutTokenClaims, expected: &Expected<'_>) -> BrokerResult<Ver
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
+    use kc_model::Timestamp;
     use kc_model::vocabulary::claim;
     use serde_json::json;
 
@@ -131,7 +129,7 @@ mod tests {
         let mut claims = json!({
             "iss": ISSUER,
             "aud": CLIENT,
-            "iat": Utc::now().timestamp(),
+            "iat": Timestamp::now().unix_seconds(),
             "jti": JTI,
             "sub": SUBJECT,
             "sid": SID,
@@ -147,7 +145,7 @@ mod tests {
             &Expected {
                 issuer: ISSUER,
                 client_id: CLIENT,
-                now: Utc::now(),
+                now: Timestamp::now(),
                 clock_skew: Duration::ZERO,
             },
         )
@@ -170,18 +168,18 @@ mod tests {
 
     #[test]
     fn tokens_are_single_use_until_they_are_too_old_or_expire() {
-        let now = Utc::now().timestamp();
+        let now = Timestamp::now().unix_seconds();
         let until = |change: fn(&mut Value)| checked(claims(change)).unwrap();
         let recent = until(|_| {});
         assert_eq!(recent.token_id, JTI);
         assert_eq!(
-            recent.usable_until.timestamp(),
+            recent.usable_until.unix_seconds(),
             now + LOGOUT_TOKEN_MAX_AGE_SECS
         );
         let expiring = until(|claims| {
-            claims[claim::EXPIRES_AT] = json!(Utc::now().timestamp() + 10);
+            claims[claim::EXPIRES_AT] = json!(Timestamp::now().unix_seconds() + 10);
         });
-        assert_eq!(expiring.usable_until.timestamp(), now + 10);
+        assert_eq!(expiring.usable_until.unix_seconds(), now + 10);
     }
 
     #[test]

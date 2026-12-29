@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 
-use chrono::{TimeZone, Utc};
 use kc_core::user_profile::{
     AttributeChanges, FieldErrorKind, NewUser, ProfileContext, ProfileTarget, ProfileUpdate,
     UserProfile,
@@ -9,7 +8,7 @@ use kc_model::realm::{
     AttributeDefinition, EmailUsage, LoginSettings, UserProfileConfig, Validation,
 };
 use kc_model::vocabulary::attribute::{EMAIL, FIRST_NAME, LAST_NAME, LOCALE, USERNAME};
-use kc_model::{User, UserId};
+use kc_model::{Timestamp, User, UserId};
 use proptest::prelude::*;
 
 use super::{attribute, changes, config_with, error, errors_of, jane, realm, validate};
@@ -88,7 +87,7 @@ fn user(login: &LoginSettings, username: &str, email: &str, first: &str, last: &
         UserId::generate(),
         realm(),
         username.parse().unwrap(),
-        Utc.with_ymd_and_hms(2025, 1, 1, 0, 0, 0).unwrap(),
+        "2025-01-01T00:00:00Z".parse::<Timestamp>().unwrap(),
     )
     .with_email(email.parse().unwrap(), true)
     .with_name(first, last)
@@ -241,7 +240,7 @@ proptest! {
         let target = ProfileTarget::New(NewUser {
             id: UserId::generate(),
             realm: realm(),
-            created_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+            created_at: "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap(),
         });
         let register = |username: &str, email: &str| {
             validate(

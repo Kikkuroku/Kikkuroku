@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use std::str::FromStr;
 
-use kc_model::ValidationError;
+use kc_model::{Timestamp, ValidationError};
 use kc_storage::StorageError;
 use sea_query::Iden;
 use serde::de::DeserializeOwned;
@@ -13,6 +13,7 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::error::{Failure, OpResult};
+use crate::instant::StoredInstant;
 use crate::schema::{Derived, SecretTable};
 use crate::sealing::{Purpose, RowKey, sealed_serde, sealed_serde_for};
 use crate::vocabulary::VERSION_INCREMENT;
@@ -22,6 +23,17 @@ where
     T: for<'r> Decode<'r, Postgres> + Type<Postgres>,
 {
     Ok(row.try_get(column.to_string().as_str())?)
+}
+
+pub(crate) fn instant(row: &PgRow, column: impl Iden + Copy) -> OpResult<Timestamp> {
+    value::<StoredInstant>(row, column).map(Timestamp::from)
+}
+
+pub(crate) fn optional_instant(
+    row: &PgRow,
+    column: impl Iden + Copy,
+) -> OpResult<Option<Timestamp>> {
+    value::<Option<StoredInstant>>(row, column).map(|stored| stored.map(Timestamp::from))
 }
 
 pub(crate) fn id<T: From<Uuid>>(row: &PgRow, column: impl Iden + Copy) -> OpResult<T> {

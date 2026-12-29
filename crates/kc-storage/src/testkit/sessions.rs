@@ -1,8 +1,8 @@
-use chrono::Duration;
 use kc_model::{
     ActorHome, Alias, Assurance, AuthenticationLevel, AuthenticationMethod, BrokerSession,
     ClientId, ClientSession, Impersonation, PresentedToken, RealmId, RefreshTokenState, SecretHash,
-    SessionKind, SignIn, TenantContext, TenantId, UserAgent, UserId, UserSession, UserSessionId,
+    SessionKind, SignIn, TenantContext, TenantId, TimeDelta, UserAgent, UserId, UserSession,
+    UserSessionId,
 };
 
 use super::{Fixture, assert_kind, at, pages};
@@ -24,8 +24,8 @@ fn session(
         f.realm,
         user,
         kind,
-        at() + Duration::minutes(started_minutes),
-        at() + Duration::minutes(started_minutes + ttl_minutes),
+        at() + TimeDelta::minutes(started_minutes),
+        at() + TimeDelta::minutes(started_minutes + ttl_minutes),
     )
 }
 
@@ -42,7 +42,7 @@ pub async fn user_sessions(store: &dyn Store) {
     let first = sessions
         .create(
             session(&f, alice.id, SessionKind::Online, 0, 30)
-                .signed_in(SignIn::Fresh(password), at() + Duration::minutes(1))
+                .signed_in(SignIn::Fresh(password), at() + TimeDelta::minutes(1))
                 .with_browser(SecretHash::from_phc(BROWSER_HASH).unwrap())
                 .with_user_agent(UserAgent::from_header(USER_AGENT)),
         )
@@ -67,7 +67,7 @@ pub async fn user_sessions(store: &dyn Store) {
         ErrorKind::InvalidReference,
     );
 
-    let now = at() + Duration::minutes(15);
+    let now = at() + TimeDelta::minutes(15);
     assert_eq!(
         sessions.get(f.realm, first.id, now).await.unwrap(),
         Some(first.clone())
@@ -95,14 +95,14 @@ pub async fn user_sessions(store: &dyn Store) {
         .update(
             first
                 .clone()
-                .refreshed(now, now + Duration::minutes(30))
+                .refreshed(now, now + TimeDelta::minutes(30))
                 .signed_in(SignIn::StepUp(otp), now),
         )
         .await
         .unwrap();
     assert_eq!(
         sessions
-            .get(f.realm, first.id, at() + Duration::minutes(40))
+            .get(f.realm, first.id, at() + TimeDelta::minutes(40))
             .await
             .unwrap(),
         Some(refreshed.clone())
@@ -196,7 +196,7 @@ pub async fn client_sessions(store: &dyn Store) {
         .unwrap();
     let clients = tx.client_sessions();
     let part = |client: ClientId, ttl: i64| {
-        ClientSession::new(&user_session, client, at(), at() + Duration::minutes(ttl))
+        ClientSession::new(&user_session, client, at(), at() + TimeDelta::minutes(ttl))
     };
 
     clients.put(part(web.id, 30)).await.unwrap();
@@ -227,7 +227,7 @@ pub async fn client_sessions(store: &dyn Store) {
     };
     assert_kind(clients.put(orphan).await, ErrorKind::InvalidReference);
 
-    let now = at() + Duration::minutes(10);
+    let now = at() + TimeDelta::minutes(10);
     assert_eq!(
         clients
             .get(f.realm, user_session.id, web.id, now)
@@ -329,7 +329,7 @@ pub async fn session_listings(store: &dyn Store) {
             in_web,
             web.id,
             at(),
-            at() + Duration::minutes(60),
+            at() + TimeDelta::minutes(60),
         ))
         .await
         .unwrap();
@@ -338,12 +338,12 @@ pub async fn session_listings(store: &dyn Store) {
             &created[4],
             web.id,
             at(),
-            at() + Duration::minutes(1),
+            at() + TimeDelta::minutes(1),
         ))
         .await
         .unwrap();
 
-    let now = at() + Duration::minutes(15);
+    let now = at() + TimeDelta::minutes(15);
     let list = async |query: &SessionQuery, page| sessions.list(f.realm, query, page, now).await;
     let ids = |found: &[UserSession]| found.iter().map(|s| s.id).collect::<Vec<_>>();
     let all = list(&SessionQuery::default(), Page::ALL).await.unwrap();

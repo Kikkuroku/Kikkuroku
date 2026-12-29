@@ -1,8 +1,7 @@
 //! DPoP (RFC 9449): proofs that a client holds a key, and the binding of tokens to that key.
 
-use chrono::{DateTime, TimeDelta};
 use kc_crypto::{UnverifiedJws, fingerprint};
-use kc_model::{RealmContext, SaturatingTime, SingleUseEntry, Timestamp};
+use kc_model::{RealmContext, SingleUseEntry, TimeDelta, Timestamp};
 use kc_storage::TenantTransaction;
 use serde::{Deserialize, Serialize};
 use url::{Position, Url};
@@ -117,7 +116,7 @@ fn checked(
     if !same_resource(&claims.htu, target.url) {
         return Err(refused(URL));
     }
-    let issued_at = DateTime::from_timestamp(claims.iat, 0)
+    let issued_at = Timestamp::from_unix_seconds(claims.iat)
         .filter(|issued_at| {
             *issued_at <= now.saturating_add(CLOCK_SKEW)
                 && *issued_at

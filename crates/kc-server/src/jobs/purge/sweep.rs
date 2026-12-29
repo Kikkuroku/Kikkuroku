@@ -1,9 +1,8 @@
 use std::time::Duration;
 
-use chrono::TimeDelta;
 use futures::{FutureExt, StreamExt, TryStreamExt, stream};
 use kc_core::counted_since;
-use kc_model::{Realm, SaturatingTime, Tenant, Timestamp};
+use kc_model::{Realm, Tenant, TimeDelta, Timestamp};
 use kc_storage::{StorageResult, Store, TenantTransaction};
 
 use super::Permit;
@@ -166,7 +165,7 @@ async fn purge_realm(
 ) -> StorageResult<Batch> {
     let cutoff = |retention: Option<Duration>| {
         retention
-            .and_then(|retention| TimeDelta::from_std(retention).ok())
+            .and_then(|retention| TimeDelta::try_from(retention).ok())
             .map(|retention| now.saturating_sub(retention))
     };
     let settings = &realm.events;

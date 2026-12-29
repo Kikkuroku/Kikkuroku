@@ -11,7 +11,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{HeaderMap, Request};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{RealmBlueprint, create_realm, default_keys, provision_tenant};
 use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
@@ -23,7 +22,8 @@ use kc_model::{
     KeyAlgorithm, MapperContainer, Mapping, OidcSettings, ProtocolMapper, ProviderSignatures,
     Realm, RealmId, RequestSigning, SamlAttribute, SamlAttributeMapping, SamlBinding,
     SamlEndpoints, SamlPrincipal, SamlProviderConfig, SamlService, SamlSettings, SamlValue,
-    SignedRequests, Tenant, TenantId, TokenTarget, User, UserField, UserId, X509Certificate,
+    SignedRequests, Tenant, TenantId, Timestamp, TokenTarget, User, UserField, UserId,
+    X509Certificate,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{BrokeringConfig, CacheConfig, StorageConfig};
@@ -160,7 +160,7 @@ async fn store() -> (Arc<dyn Store>, Realm, Realm, KeyRing) {
     let store: Arc<dyn Store> = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let main_id = RealmId::generate();
     let main_keys = default_keys(tenant.context().realm(main_id), now)

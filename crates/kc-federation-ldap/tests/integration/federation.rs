@@ -495,7 +495,7 @@ async fn users_are_listed_whole_or_changed_since() {
         component: &directory,
         mappers: &mappers,
     };
-    let listed = |since: Option<chrono::DateTime<chrono::Utc>>| {
+    let listed = |since: Option<kc_model::Timestamp>| {
         let federation = &federation;
         async move {
             let mut names: Vec<String> = federation
@@ -511,10 +511,13 @@ async fn users_are_listed_whole_or_changed_since() {
     };
     let everyone: Vec<String> = (0..USERS).map(|index| person(index).0).collect();
     assert_eq!(listed(None).await, everyone);
-    let day = chrono::TimeDelta::days(1);
-    assert_eq!(listed(Some(chrono::Utc::now() - day)).await, everyone);
+    let day = kc_model::TimeDelta::days(1);
     assert_eq!(
-        listed(Some(chrono::Utc::now() + day)).await,
+        listed(Some(kc_model::Timestamp::now() - day)).await,
+        everyone
+    );
+    assert_eq!(
+        listed(Some(kc_model::Timestamp::now() + day)).await,
         Vec::<String>::new()
     );
 }
@@ -644,7 +647,7 @@ async fn writable_providers_write_profiles_and_passwords_to_the_directory() {
         UserId::generate(),
         realm(),
         username.clone(),
-        chrono::Utc::now(),
+        kc_model::Timestamp::now(),
     )
     .with_email("moved@example.org".parse().unwrap(), true)
     .with_name("Given 1", "Renamed");
@@ -723,7 +726,7 @@ async fn writable_providers_create_and_delete_entries() {
         UserId::generate(),
         realm(),
         "newbie".parse().unwrap(),
-        chrono::Utc::now(),
+        kc_model::Timestamp::now(),
     )
     .with_email("newbie@example.org".parse().unwrap(), true)
     .with_name("New", "Bie");
@@ -986,7 +989,7 @@ async fn refused_creations_leave_no_entry() {
             UserId::generate(),
             realm(),
             username.parse().unwrap(),
-            chrono::Utc::now(),
+            kc_model::Timestamp::now(),
         )
         .with_name("New", last_name)
     };

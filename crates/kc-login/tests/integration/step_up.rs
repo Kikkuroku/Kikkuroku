@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use crate::common::{Fixture, Jar, PASSWORD, query_value};
-use chrono::Utc;
 use kc_authn::vocabulary::field;
 use kc_authn::{Form, Page};
 use kc_crypto::from_base32;
@@ -13,7 +12,7 @@ use kc_model::vocabulary::{action_status, required_action, separator};
 use kc_model::{
     AcrLevels, Alias, AuthenticationFlow, AuthenticationFlowId, AuthenticationLevel, Credential,
     CredentialData, CredentialId, CredentialKind, FlowKind, FlowStep, FlowStepId, OtpCredential,
-    OtpMode, ProviderId, Realm, Requirement, Secret, StepAction, StringMap, SubFlow,
+    OtpMode, ProviderId, Realm, Requirement, Secret, StepAction, StringMap, SubFlow, Timestamp,
 };
 use kc_oidc::vocabulary::{param, prompt};
 use kc_storage::Store;
@@ -119,7 +118,7 @@ async fn step_up_realm(mapping: &[(&str, u32)]) -> Fixture {
                     last_used_step: None,
                 },
             }),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
@@ -132,7 +131,7 @@ const SILVER_GOLD: [(&str, u32); 2] = [("silver", 1), ("gold", 2)];
 fn otp_code() -> Form {
     let code = hotp(
         &from_base32(OTP_SECRET).unwrap(),
-        totp_step(Utc::now(), OTP_PERIOD),
+        totp_step(Timestamp::now(), OTP_PERIOD),
         OtpDigits::Six,
         OtpAlgorithm::Sha1,
     )
@@ -216,7 +215,7 @@ async fn passwords_alone_are_reported_as_such() {
     let id_token = f.tokens("spa", &code).await.id.unwrap();
     assert_eq!(id_token.claims["amr"], json!(["pwd"]));
     let auth_time = id_token.claims["auth_time"].as_i64().unwrap();
-    assert!((Utc::now().timestamp() - auth_time).abs() <= 5);
+    assert!((Timestamp::now().unix_seconds() - auth_time).abs() <= 5);
 }
 
 #[tokio::test]

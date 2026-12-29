@@ -1,9 +1,8 @@
-use chrono::TimeDelta;
 use kc_core::user_session_expiry;
 use kc_crypto::random_token;
 use kc_model::{
-    ActorHome, ClientIdentifier, Impersonation, Realm, SaturatingTime, SessionKind, Timestamp,
-    UserId, UserSession, UserSessionId, Username,
+    ActorHome, ClientIdentifier, Impersonation, Realm, SessionKind, TimeDelta, Timestamp, UserId,
+    UserSession, UserSessionId, Username,
 };
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -60,8 +59,12 @@ impl ImpersonationToken {
             iss: issuer.url.to_owned(),
             sub,
             azp,
-            iat: issuer.now.timestamp(),
-            exp: issuer.now.saturating_add(lifespan).min(until).timestamp(),
+            iat: issuer.now.unix_seconds(),
+            exp: issuer
+                .now
+                .saturating_add(lifespan)
+                .min(until)
+                .unix_seconds(),
             jti: random_token(impersonation_link::ID_BYTES)?
                 .expose()
                 .to_owned(),
@@ -73,12 +76,12 @@ impl ImpersonationToken {
     }
 
     pub fn expires_at(&self) -> Option<Timestamp> {
-        chrono::DateTime::from_timestamp(self.exp, 0)
+        kc_model::Timestamp::from_unix_seconds(self.exp)
     }
 
     /// Whether the token is this realm's (`issuer`) and has not expired.
     pub fn valid_for(&self, issuer: &Issuer<'_>) -> bool {
-        self.iss == issuer.url && self.exp > issuer.now.timestamp()
+        self.iss == issuer.url && self.exp > issuer.now.unix_seconds()
     }
 
     /// The link that opens the session.

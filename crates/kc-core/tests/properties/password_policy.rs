@@ -1,10 +1,9 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use chrono::DateTime;
 use kc_core::{PolicyViolation, password_violations};
 use kc_model::realm::PasswordPolicy;
-use kc_model::{RealmId, TenantContext, TenantId, User, UserId};
+use kc_model::{RealmId, TenantContext, TenantId, Timestamp, User, UserId};
 use proptest::prelude::*;
 use proptest::{collection, option};
 
@@ -52,7 +51,7 @@ fn jane() -> User {
         UserId::generate(),
         TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
         "jane".parse().unwrap(),
-        DateTime::UNIX_EPOCH,
+        Timestamp::UNIX_EPOCH,
     )
     .with_email("jane.doe@example.com".parse().unwrap(), true)
 }

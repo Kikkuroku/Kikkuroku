@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::{TimeZone, Utc};
 use kc_cache::{CacheConfig, CachedStore};
 use kc_model::{
     Client, ClientId, Realm, RealmContext, RealmId, Tenant, TenantContext, TenantId, Timestamp,
@@ -11,8 +10,8 @@ use kc_storage_memory::MemoryStore;
 use tokio::sync::{Mutex, oneshot};
 
 fn at() -> Timestamp {
-    Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
-        .single()
+    "2026-01-01T00:00:00Z"
+        .parse::<Timestamp>()
         .expect("valid timestamp")
 }
 

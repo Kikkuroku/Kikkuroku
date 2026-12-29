@@ -2,11 +2,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
-use chrono::Utc;
 use kc_core::user_profile::{CustomValidator, ValidatorRegistry};
 use kc_core::{EventListener, EventPublisher};
 use kc_model::{
     AdminEvent, EventId, EventKind, LoginEvent, ProviderId, Realm, RealmId, Tenant, TenantId,
+    Timestamp,
 };
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
@@ -41,7 +41,7 @@ async fn realms_send_their_events_to_the_listeners_they_name() {
         .create(Tenant::new(
             TenantId::generate(),
             TENANT.parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap()
@@ -61,7 +61,7 @@ async fn realms_send_their_events_to_the_listeners_they_name() {
             EventId::generate(),
             realm.context(),
             EventKind::Login,
-            Utc::now(),
+            Timestamp::now(),
         );
         extensions
             .events(EventPublisher::default())

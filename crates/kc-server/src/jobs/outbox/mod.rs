@@ -5,7 +5,6 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_core::EventPublisher;
 use kc_email::SenderSource;
@@ -127,7 +126,7 @@ impl OutboxJob {
         sys.rollback().await?;
         Ok(stream::iter(tenants)
             .map(|tenant| async move {
-                self.tenant_round(&tenant, Utc::now())
+                self.tenant_round(&tenant, Timestamp::now())
                     .await
                     .unwrap_or_else(|err| {
                         tracing::warn!(tenant = %tenant.name, error = %err, "sending queued e-mails failed");

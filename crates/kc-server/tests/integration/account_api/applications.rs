@@ -1,11 +1,10 @@
 //! Listing applications and revoking their access.
 
 use axum::http::{Method, StatusCode};
-use chrono::{TimeDelta, Utc};
 use kc_model::vocabulary::scope;
 use kc_model::{
-    ClientIdentifier, ClientScopeId, ClientSession, EventKind, ScopeName, SessionKind, UserConsent,
-    UserSession, UserSessionId, Username,
+    ClientIdentifier, ClientScopeId, ClientSession, EventKind, ScopeName, SessionKind, TimeDelta,
+    Timestamp, UserConsent, UserSession, UserSessionId, Username,
 };
 use serde_json::{Value, json};
 
@@ -79,7 +78,7 @@ impl Server {
                 .unwrap();
             ids.push(found.id);
         }
-        let now = Utc::now();
+        let now = Timestamp::now();
         tx.user_consents()
             .create(UserConsent::new(ctx, jane.id, client.id, now).granting(ids.clone(), now))
             .await
@@ -104,7 +103,7 @@ impl Server {
             .await
             .unwrap()
             .unwrap();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let expires = now + TimeDelta::days(1);
         let session = tx
             .user_sessions()
@@ -130,7 +129,7 @@ impl Server {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let session = tx
             .user_sessions()
-            .get(self.realm.context(), id, Utc::now())
+            .get(self.realm.context(), id, Timestamp::now())
             .await
             .unwrap();
         tx.rollback().await.unwrap();

@@ -1,12 +1,11 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use chrono::TimeDelta;
 use kc_core::effective_roles;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::{
     Client, ClientScope, ClientScopeId, ClientSession, ConsentScreen, ProtocolMapper, ScopeBinding,
-    Timestamp, User, UserId, UserSession, UserSessionId,
+    TimeDelta, Timestamp, User, UserId, UserSession, UserSessionId,
 };
 
 use super::GrantContext;
@@ -296,7 +295,7 @@ pub(super) fn pending_answer(
     interval: Duration,
     now: Timestamp,
 ) -> OAuthResult<Reason> {
-    let interval = TimeDelta::from_std(interval).map_err(|_| Reason::Internal)?;
+    let interval = TimeDelta::try_from(interval).map_err(|_| Reason::Internal)?;
     let early = polled_at.is_some_and(|polled_at| now.signed_duration_since(polled_at) < interval);
     Ok(if early {
         Reason::SlowDown

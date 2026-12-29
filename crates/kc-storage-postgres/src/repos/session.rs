@@ -17,10 +17,10 @@ use sqlx::postgres::PgRow;
 use url::Url;
 
 use crate::error::OpResult;
-use crate::rows::{affected, id, json, optional_parsed, uuid, value};
+use crate::rows::{affected, id, instant, json, optional_parsed, uuid, value};
 use crate::schema::{ClientSessions, UserSessions};
 use crate::sql::{
-    Fields, Paged, Run, by_id, col, delete, delete_batch, insert, json as to_json, matching,
+    Fields, Paged, Run, at, by_id, col, delete, delete_batch, insert, json as to_json, matching,
     position, position_of, scope_fields, scoped, select, tenant_wide, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
@@ -123,11 +123,11 @@ fn user_session(row: &PgRow) -> OpResult<UserSession> {
         user_id: id(row, UserSessions::UserId)?,
         kind: json(row, UserSessions::Kind)?,
         remember_me: state.remember_me,
-        started_at: value(row, UserSessions::StartedAt)?,
-        authenticated_at: value(row, UserSessions::AuthenticatedAt)?,
+        started_at: instant(row, UserSessions::StartedAt)?,
+        authenticated_at: instant(row, UserSessions::AuthenticatedAt)?,
         assurance: state.assurance,
         last_refresh: state.last_refresh,
-        expires_at: value(row, UserSessions::ExpiresAt)?,
+        expires_at: instant(row, UserSessions::ExpiresAt)?,
         ip_address: state.ip_address,
         user_agent: state.user_agent,
         broker: broker_session(row)?,
@@ -143,12 +143,9 @@ fn user_session(row: &PgRow) -> OpResult<UserSession> {
 fn user_session_fields(session: &UserSession) -> OpResult<Fields<UserSessions>> {
     Ok(vec![
         (UserSessions::Kind, Expr::val(to_json(&session.kind)?)),
-        (UserSessions::StartedAt, Expr::val(session.started_at)),
-        (
-            UserSessions::AuthenticatedAt,
-            Expr::val(session.authenticated_at),
-        ),
-        (UserSessions::ExpiresAt, Expr::val(session.expires_at)),
+        (UserSessions::StartedAt, at(session.started_at)),
+        (UserSessions::AuthenticatedAt, at(session.authenticated_at)),
+        (UserSessions::ExpiresAt, at(session.expires_at)),
         (
             UserSessions::State,
             Expr::val(to_json(&UserSessionState::from(session))?),
@@ -209,7 +206,7 @@ fn taking_part(scope: Scope, client: ClientId, now: Timestamp) -> Expr {
             .cond_where(
                 scoped::<ClientSessions>(scope)
                     .add(col(ClientSessions::ClientId).eq(uuid(client)))
-                    .add(col(ClientSessions::ExpiresAt).gt(now)),
+                    .add(col(ClientSessions::ExpiresAt).gt(at(now))),
             )
             .to_owned(),
     )
@@ -234,7 +231,7 @@ fn session_filter(scope: Scope, query: &SessionQuery, now: Timestamp) -> OpResul
 
 fn live_user_sessions(condition: Condition, now: Timestamp) -> SelectStatement {
     select(&USER_SESSION_COLUMNS)
-        .cond_where(condition.add(col(UserSessions::ExpiresAt).gt(now)))
+        .cond_where(condition.add(col(UserSessions::ExpiresAt).gt(at(now))))
         .to_owned()
 }
 
@@ -245,9 +242,9 @@ fn client_session(row: &PgRow) -> OpResult<ClientSession> {
         realm_id: id(row, ClientSessions::RealmId)?,
         user_session_id: id(row, ClientSessions::UserSessionId)?,
         client_id: id(row, ClientSessions::ClientId)?,
-        started_at: value(row, ClientSessions::StartedAt)?,
+        started_at: instant(row, ClientSessions::StartedAt)?,
         last_refresh: state.last_refresh,
-        expires_at: value(row, ClientSessions::ExpiresAt)?,
+        expires_at: instant(row, ClientSessions::ExpiresAt)?,
         redirect_uri: state.redirect_uri,
         scopes: state.scopes,
         refresh_tokens: state.refresh_tokens,
@@ -263,7 +260,7 @@ fn live_client_sessions(
     select(&CLIENT_SESSION_COLUMNS)
         .cond_where(
             matching(scope, [(ClientSessions::UserSessionId, uuid(user_session))])
-                .add(col(ClientSessions::ExpiresAt).gt(now)),
+                .add(col(ClientSessions::ExpiresAt).gt(at(now))),
         )
         .to_owned()
 }
@@ -347,7 +344,7 @@ impl UserSessionRepository for PgTenantTransaction {
         };
         self.read(USER_SESSION, async |conn| {
             let condition =
-                session_filter(scope, &query, now)?.add(col(UserSessions::ExpiresAt).gt(now));
+                session_filter(scope, &query, now)?.add(col(UserSessions::ExpiresAt).gt(at(now)));
             crate::rows::count(
                 &crate::sql::count::<UserSessions>(condition)
                     .fetch_one(conn)
@@ -436,7 +433,7 @@ impl UserSessionRepository for PgTenantTransaction {
         self.remove(USER_SESSION, async |conn| {
             let of_clients = delete_batch::<ClientSessions>(
                 tenant_wide::<ClientSessions>(self.tenant_uuid())
-                    .add(col(ClientSessions::ExpiresAt).lte(now)),
+                    .add(col(ClientSessions::ExpiresAt).lte(at(now))),
                 limit,
             )
             .run(&mut *conn)
@@ -444,7 +441,7 @@ impl UserSessionRepository for PgTenantTransaction {
             .rows_affected();
             let of_users = delete_batch::<UserSessions>(
                 tenant_wide::<UserSessions>(self.tenant_uuid())
-                    .add(col(UserSessions::ExpiresAt).lte(now)),
+                    .add(col(UserSessions::ExpiresAt).lte(at(now))),
                 limit,
             )
             .run(conn)
@@ -470,8 +467,8 @@ impl ClientSessionRepository for PgTenantTransaction {
                             Expr::val(uuid(session.user_session_id)),
                         ),
                         (ClientSessions::ClientId, Expr::val(uuid(session.client_id))),
-                        (ClientSessions::StartedAt, Expr::val(session.started_at)),
-                        (ClientSessions::ExpiresAt, Expr::val(session.expires_at)),
+                        (ClientSessions::StartedAt, at(session.started_at)),
+                        (ClientSessions::ExpiresAt, at(session.expires_at)),
                         (
                             ClientSessions::State,
                             Expr::val(to_json(&ClientSessionState::from(&session))?),

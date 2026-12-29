@@ -1,5 +1,4 @@
-use chrono::{DateTime, TimeDelta};
-use kc_model::{KeyAlgorithm, SaturatingTime, Timestamp};
+use kc_model::{KeyAlgorithm, TimeDelta, Timestamp};
 use kc_oidc::{Issuer, OAuthResult, Params, Reason, TokenClaims, sign, verify};
 use serde::{Deserialize, Serialize};
 
@@ -32,7 +31,7 @@ pub(crate) fn restart_cookie(
     sign(
         &RestartToken {
             iss: issuer.url.to_owned(),
-            exp: expires_at.timestamp(),
+            exp: expires_at.unix_seconds(),
             params: params.clone(),
         },
         key,
@@ -43,6 +42,6 @@ pub(crate) fn restart_cookie(
 /// The parameters a valid restart cookie carries.
 pub(crate) fn restart_params(issuer: &Issuer<'_>, cookie: Option<&str>) -> Option<Params> {
     let token = verify::<RestartToken>(cookie?, issuer.keys).ok()?;
-    let unexpired = DateTime::from_timestamp(token.exp, 0).is_some_and(|exp| exp > issuer.now);
+    let unexpired = Timestamp::from_unix_seconds(token.exp).is_some_and(|exp| exp > issuer.now);
     (token.iss == issuer.url && unexpired).then_some(token.params)
 }

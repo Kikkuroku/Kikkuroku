@@ -110,8 +110,7 @@ impl std::error::Error for UnknownTenant {}
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-    use kc_model::TenantId;
+    use kc_model::{TenantId, Timestamp};
     use kc_storage_memory::MemoryStore;
 
     use super::*;
@@ -137,7 +136,7 @@ mod tests {
             .create(Tenant::new(
                 TenantId::generate(),
                 TenantName::parse(ACME).unwrap(),
-                Utc::now(),
+                Timestamp::now(),
             ))
             .await
             .unwrap();

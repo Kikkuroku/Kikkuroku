@@ -3,14 +3,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::TimeDelta;
 use kc_authn::vocabulary::event_detail;
 use kc_core::recipient_limit::mail as counted;
 use kc_core::{EventListener, RecipientLimit};
 use kc_email::{EmailRenderer, EventNotice, Notice};
 use kc_model::duration::minutes;
 use kc_model::{
-    AdminEvent, Email, EventKind, Locale, LoginEvent, Realm, SaturatingTime, SingleUseEntry, User,
+    AdminEvent, Email, EventKind, Locale, LoginEvent, Realm, SingleUseEntry, TimeDelta, User,
     UserId,
 };
 use kc_storage::{StorageResult, TenantTransaction};
@@ -84,7 +83,7 @@ impl EventListener for EmailEventListener {
             to,
             locale: mail::chosen_locale(&user),
             notice,
-            at: event.time.format(TIME_FORMAT).to_string(),
+            at: event.time.written_as(TIME_FORMAT),
             from: event.ip_address.map(|address| address.to_string()),
         };
         let emails = mail::compose(
@@ -125,7 +124,7 @@ async fn due(
     if !matches!(notice, EventNotice::LoginError) {
         return Ok(true);
     }
-    let every = TimeDelta::from_std(LOGIN_ERROR_NOTICE_EVERY).unwrap_or(TimeDelta::MAX);
+    let every = TimeDelta::try_from(LOGIN_ERROR_NOTICE_EVERY).unwrap_or(TimeDelta::MAX);
     let key = [vocabulary::LOGIN_ERROR_NOTICE, &user.to_string()].join(vocabulary::SEPARATOR);
     tx.single_use()
         .put_if_absent(
@@ -221,10 +220,9 @@ impl Letter for EventLetter {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use kc_core::{default_keys, provision_tenant};
     use kc_model::duration::hours;
-    use kc_model::{EventId, RealmId, Tenant, TenantId};
+    use kc_model::{EventId, RealmId, Tenant, TenantId, Timestamp};
     use kc_storage::Store;
     use kc_storage_memory::MemoryStore;
 
@@ -239,7 +237,7 @@ mod tests {
     #[tokio::test]
     async fn notices_beyond_the_limit_of_an_address_are_dropped() {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)

@@ -207,9 +207,9 @@ impl LoggedOut {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use kc_model::{
         BackchannelLogout, ClientId, OidcSettings, RealmContext, RealmId, TenantContext, TenantId,
+        Timestamp,
     };
     use url::Url;
 
@@ -224,7 +224,7 @@ mod tests {
     }
 
     fn session(realm: RealmContext) -> UserSession {
-        let now = Utc::now();
+        let now = Timestamp::now();
         UserSession::new(
             UserSessionId::generate(),
             realm,

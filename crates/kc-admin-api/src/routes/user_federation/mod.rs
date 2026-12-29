@@ -3,8 +3,7 @@ mod mappers;
 mod operations;
 mod providers;
 
-use chrono::TimeDelta;
-use kc_model::{Component, ComponentId, Timestamp};
+use kc_model::{Component, ComponentId, TimeDelta, Timestamp};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

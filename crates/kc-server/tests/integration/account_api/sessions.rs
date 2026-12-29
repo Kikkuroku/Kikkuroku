@@ -1,8 +1,9 @@
 //! Listing and ending sessions.
 
 use axum::http::{Method, StatusCode};
-use chrono::{TimeDelta, Utc};
-use kc_model::{EventKind, SessionKind, UserSession, UserSessionId, Username};
+use kc_model::{
+    EventKind, SessionKind, TimeDelta, Timestamp, UserSession, UserSessionId, Username,
+};
 use serde_json::{Value, json};
 
 use super::{CLIENT_ADDRESS, Network, Response, SPA, Server, server, server_at};
@@ -40,7 +41,7 @@ impl Server {
             .await
             .unwrap()
             .unwrap();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let created = tx
             .user_sessions()
             .create(UserSession::new(

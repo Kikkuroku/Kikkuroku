@@ -9,7 +9,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_authn::{AuthResult, ConfigError, HumanCheck, Widget};
 use kc_core::{default_keys, provision_tenant};
@@ -216,7 +215,7 @@ async fn server_with(setup: Setup) -> Server {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)

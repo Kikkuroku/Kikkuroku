@@ -8,9 +8,8 @@ pub(crate) fn set_up(user: &User) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use kc_model::vocabulary::required_action;
-    use kc_model::{RealmId, TenantContext, TenantId, UserId};
+    use kc_model::{RealmId, TenantContext, TenantId, Timestamp, UserId};
 
     use super::*;
 
@@ -21,7 +20,7 @@ mod tests {
             UserId::generate(),
             realm,
             "jane".parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         );
         assert!(set_up(&user));
         let pending = User {

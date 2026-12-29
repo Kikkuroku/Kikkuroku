@@ -4,8 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
-use kc_model::Secret;
+use kc_model::{Secret, Timestamp};
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
@@ -27,7 +26,7 @@ pub(super) struct Keys {
 #[async_trait]
 pub(super) trait Credentials: Send + Sync {
     /// The keys for the next request, as of `now`.
-    async fn keys(&self, now: DateTime<Utc>) -> Result<Keys, Failure>;
+    async fn keys(&self, now: Timestamp) -> Result<Keys, Failure>;
 
     /// The service refused `keys`: whether other keys may do.
     async fn refused(&self, keys: &Keys) -> bool;
@@ -38,7 +37,7 @@ pub(super) struct StaticKeys(pub(super) Keys);
 
 #[async_trait]
 impl Credentials for StaticKeys {
-    async fn keys(&self, _: DateTime<Utc>) -> Result<Keys, Failure> {
+    async fn keys(&self, _: Timestamp) -> Result<Keys, Failure> {
         Ok(self.0.clone())
     }
 
@@ -82,7 +81,7 @@ impl WebIdentity {
 
 #[async_trait]
 impl Credentials for WebIdentity {
-    async fn keys(&self, now: DateTime<Utc>) -> Result<Keys, Failure> {
+    async fn keys(&self, now: Timestamp) -> Result<Keys, Failure> {
         let mut session = self.session.lock().await;
         let current = session
             .as_ref()
@@ -121,12 +120,9 @@ impl Credentials for WebIdentity {
 
 /// When keys expiring at `expiration` are renewed, the time being `now` and the instant
 /// `instant`: once two thirds of their remaining life passed.
-fn renewal_at(expiration: DateTime<Utc>, now: DateTime<Utc>, instant: Instant) -> Instant {
+fn renewal_at(expiration: Timestamp, now: Timestamp, instant: Instant) -> Instant {
     let (part, whole) = RENEWED_AFTER;
-    let life = expiration
-        .signed_duration_since(now)
-        .to_std()
-        .unwrap_or(Duration::ZERO);
+    let life = Duration::try_from(expiration.signed_duration_since(now)).unwrap_or(Duration::ZERO);
     instant
         .checked_add(
             life.saturating_mul(part)
@@ -138,13 +134,13 @@ fn renewal_at(expiration: DateTime<Utc>, now: DateTime<Utc>, instant: Instant) -
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeDelta;
+    use kc_model::TimeDelta;
 
     use super::*;
 
     #[test]
     fn keys_are_renewed_after_two_thirds_of_their_life() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let instant = Instant::now();
         assert_eq!(
             renewal_at(now + TimeDelta::hours(3), now, instant),

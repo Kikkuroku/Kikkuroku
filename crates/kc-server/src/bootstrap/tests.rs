@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use chrono::Utc;
 use kc_core::built_in_client_role;
 use kc_model::vocabulary::management;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
-    Alias, Group, GroupId, ProvidedSecret, Realm, Role, RoleId, Secret, User, UserId, Username,
+    Alias, Group, GroupId, ProvidedSecret, Realm, Role, RoleId, Secret, Timestamp, User, UserId,
+    Username,
 };
 use kc_storage::Store;
 
@@ -30,7 +30,7 @@ fn config() -> BootstrapConfig {
 
 async fn started(store: &Arc<dyn Store>, config: &BootstrapConfig) -> Realm {
     let system = ServerConfig::default().tenancy.system_tenant;
-    bootstrap(store.as_ref(), &system, config, Utc::now())
+    bootstrap(store.as_ref(), &system, config, Timestamp::now())
         .await
         .unwrap()
         .1
@@ -72,7 +72,7 @@ async fn appoint_another(store: &Arc<dyn Store>, realm: &Realm) {
             UserId::generate(),
             realm.context(),
             "alice".parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
@@ -230,7 +230,7 @@ async fn appoint_through_a_group(store: &Arc<dyn Store>, realm: &Realm) {
             UserId::generate(),
             ctx,
             "bob".parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
@@ -256,7 +256,7 @@ async fn appoint_through_a_composite(store: &Arc<dyn Store>, realm: &Realm) {
             UserId::generate(),
             ctx,
             "carol".parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();

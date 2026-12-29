@@ -15,13 +15,12 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, LOCATION};
 use axum::http::{Method, Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use std::sync::Arc;
 
 use kc_crypto::HashVerifiers;
 use kc_media::MediaType;
-use kc_model::{CredentialData, GrantType, ProvidedSecret, Realm, SecretHash, Tenant};
+use kc_model::{CredentialData, GrantType, ProvidedSecret, Realm, SecretHash, Tenant, Timestamp};
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{AdminClientConfig, BootstrapConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
@@ -66,7 +65,7 @@ impl Server {
             store.as_ref(),
             &config.tenancy.system_tenant,
             &config.bootstrap,
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap();

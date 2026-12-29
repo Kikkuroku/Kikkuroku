@@ -1,11 +1,10 @@
 use crate::common::{Fixture, otp_code, step, sub_flow};
-use chrono::Utc;
 use kc_authn::vocabulary::{field, note};
 use kc_authn::{FlowResult, Form, Message, Notification, Page, Run};
 use kc_model::Requirement::{Conditional, Required};
 use kc_model::vocabulary::authenticator as auth;
 use kc_model::vocabulary::required_action;
-use kc_model::{Alias, AuthenticationSession, CredentialData, Email, User};
+use kc_model::{Alias, AuthenticationSession, CredentialData, Email, Timestamp, User};
 use kc_storage::Store;
 
 const ADDRESS: &str = "jane@example.com";
@@ -157,7 +156,9 @@ async fn users_with_a_second_factor_prove_it_before_choosing_a_password() {
         "{:?}",
         wrong.result
     );
-    let done = f.run(wrong.session, Some(otp_code(Utc::now())), None).await;
+    let done = f
+        .run(wrong.session, Some(otp_code(Timestamp::now())), None)
+        .await;
     assert!(matches!(&done.result, FlowResult::Authenticated(done) if done.id == user.id));
     assert_eq!(
         done.session.required_actions,

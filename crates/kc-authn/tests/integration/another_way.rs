@@ -1,11 +1,10 @@
 use crate::common::{Fixture, PASSWORD, credentials, otp_code, step, sub_flow};
-use chrono::Utc;
 use kc_authn::vocabulary::{field, label};
 use kc_authn::{AuthenticatorChoice, FlowResult, Form, Page, Run};
 use kc_crypto::hash_recovery_code;
 use kc_model::Requirement::{Alternative, Required};
 use kc_model::vocabulary::authenticator as auth;
-use kc_model::{Credential, CredentialData, CredentialId, FlowStepId, User};
+use kc_model::{Credential, CredentialData, CredentialId, FlowStepId, Timestamp, User};
 use kc_storage::Store;
 
 const RECOVERY_CODE: &str = "ABCD-EFGH-IJKL-MNOP";
@@ -33,7 +32,7 @@ async fn second_factors(f: Fixture, recovery_codes: bool) -> (Fixture, User, Flo
                 f.realm.context(),
                 user.id,
                 CredentialData::RecoveryCodes(vec![hash_recovery_code(RECOVERY_CODE)]),
-                Utc::now(),
+                Timestamp::now(),
             ))
             .await
             .unwrap();
@@ -173,6 +172,8 @@ async fn alternatives_of_a_sub_flow_are_offered_by_their_first_step() {
         otp.result,
         FlowResult::Challenge(Page::Otp { .. })
     ));
-    let done = f.run(otp.session, Some(otp_code(Utc::now())), None).await;
+    let done = f
+        .run(otp.session, Some(otp_code(Timestamp::now())), None)
+        .await;
     assert_eq!(done.result, FlowResult::Authenticated(user));
 }

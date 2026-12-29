@@ -5,14 +5,13 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Method, Request, StatusCode};
-use chrono::Utc;
 use futures::StreamExt;
 use futures::stream::BoxStream;
 use http_body_util::BodyExt;
 use kc_cache::{BusError, BusNotice, CachedStore, Invalidation, InvalidationBus};
 use kc_core::{default_keys, provision_tenant};
 use kc_media::MediaType;
-use kc_model::{RealmId, Secret, Tenant, TenantId};
+use kc_model::{RealmId, Secret, Tenant, TenantId, Timestamp};
 use kc_server::config::{CacheConfig, ManagementConfig, StorageConfig};
 use kc_server::extension::Extensions;
 use kc_server::health::HealthCheck;
@@ -65,9 +64,13 @@ async fn served(config: ServerConfig, extensions: Extensions) -> Server {
     let storage = open_storage(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now());
+    let tenant = Tenant::new(
+        TenantId::generate(),
+        "acme".parse().unwrap(),
+        Timestamp::now(),
+    );
     let realm_id = RealmId::generate();
-    let keys = default_keys(tenant.context().realm(realm_id), Utc::now())
+    let keys = default_keys(tenant.context().realm(realm_id), Timestamp::now())
         .await
         .unwrap();
     provision_tenant(

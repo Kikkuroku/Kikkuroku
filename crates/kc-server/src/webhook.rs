@@ -6,11 +6,10 @@ use std::time::Duration;
 use async_trait::async_trait;
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
-use chrono::Utc;
 use kc_core::{EventSink, SinkError};
 use kc_crypto::{base64, hmac_sha256};
 use kc_media::MediaType;
-use kc_model::Event;
+use kc_model::{Event, Timestamp};
 use url::Url;
 
 use crate::config::{WebhookConfig, WebhookDeliveryConfig};
@@ -56,7 +55,7 @@ impl WebhookSink {
     }
 
     async fn post(&self, id: &str, body: String) -> Result<(), SinkError> {
-        let timestamp = Utc::now().timestamp().to_string();
+        let timestamp = Timestamp::now().unix_seconds().to_string();
         let signed = [id, SIGNED_SEPARATOR, &timestamp, SIGNED_SEPARATOR, &body].concat();
         let signature = [
             SIGNATURE_VERSION,
@@ -183,7 +182,7 @@ mod tests {
             EventId::generate(),
             realm,
             EventKind::Login,
-            Utc::now(),
+            Timestamp::now(),
         ))
     }
 

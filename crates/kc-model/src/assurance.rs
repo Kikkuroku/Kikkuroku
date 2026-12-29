@@ -3,11 +3,10 @@ use std::fmt;
 use std::str::FromStr;
 use std::time::Duration;
 
-use chrono::TimeDelta;
 use serde::{Deserialize, Serialize};
 
-use crate::Timestamp;
 use crate::vocabulary::amr;
+use crate::{TimeDelta, Timestamp};
 
 /// A level of authentication (LoA): higher levels stand for stronger authentication.
 #[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
@@ -78,7 +77,7 @@ impl AuthenticationLevels {
     /// `level` was reached no longer than `max_age` before `now`.
     pub fn holds(&self, level: AuthenticationLevel, max_age: Duration, now: Timestamp) -> bool {
         self.reached_at(level).is_some_and(|at| {
-            TimeDelta::from_std(max_age)
+            TimeDelta::try_from(max_age)
                 .is_ok_and(|max_age| now.signed_duration_since(at) <= max_age)
         })
     }
@@ -253,12 +252,12 @@ impl Assurance {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeZone, Utc};
+    use crate::Timestamp;
 
     use super::*;
 
     fn t(minutes: i64) -> Timestamp {
-        Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap() + TimeDelta::minutes(minutes)
+        "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap() + TimeDelta::minutes(minutes)
     }
 
     const ONE: AuthenticationLevel = AuthenticationLevel::new(1);

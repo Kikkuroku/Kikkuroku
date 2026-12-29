@@ -9,9 +9,8 @@ use std::fmt;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::Utc;
 use kc_crypto::{Zeroizing, base64, from_base64};
-use kc_model::Secret;
+use kc_model::{Secret, Timestamp};
 use kc_storage::{KeyEncryptionKey, StorageError, StorageResult};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -110,11 +109,11 @@ impl GcpKmsKey {
             serde_json::to_vec(body)
                 .map_err(|error| failed(Failure::Rejected(error.to_string())))?,
         );
-        let token = self.tokens.token(Utc::now()).await.map_err(failed)?;
+        let token = self.tokens.token(Timestamp::now()).await.map_err(failed)?;
         match self.answer(url, &payload, &token).await {
             Err(Failure::Keys(_)) => {
                 self.tokens.refused(&token).await;
-                let token = self.tokens.token(Utc::now()).await.map_err(failed)?;
+                let token = self.tokens.token(Timestamp::now()).await.map_err(failed)?;
                 self.answer(url, &payload, &token).await.map_err(failed)
             }
             answered => answered.map_err(failed),

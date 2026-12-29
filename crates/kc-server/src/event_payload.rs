@@ -42,8 +42,7 @@ impl From<&Event> for EventPayload {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-    use kc_model::{EventId, EventKind, LoginEvent, TenantContext};
+    use kc_model::{EventId, EventKind, LoginEvent, TenantContext, Timestamp};
     use serde_json::Value;
 
     use super::*;
@@ -53,7 +52,12 @@ mod tests {
     #[test]
     fn payloads_carry_their_version_tenant_realm_and_type() {
         let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
-        let login = LoginEvent::new(EventId::generate(), realm, EventKind::Login, Utc::now());
+        let login = LoginEvent::new(
+            EventId::generate(),
+            realm,
+            EventKind::Login,
+            Timestamp::now(),
+        );
         let payload =
             serde_json::to_value(EventPayload::from(&Event::Login(login.clone()))).unwrap();
         assert_eq!(payload["version"], PAYLOAD_VERSION);

@@ -12,7 +12,8 @@ use crate::error::OpResult;
 use crate::rows::{id, json, uuid};
 use crate::schema::{Cast, LoginFailures as Failures};
 use crate::sql::{
-    Run, col, delete, delete_batch, insert, json as to_json, matching, scope_fields, scoped, select,
+    Run, at, col, delete, delete_batch, insert, json as to_json, matching, scope_fields, scoped,
+    select,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 use crate::vocabulary::failure_state;
@@ -80,11 +81,11 @@ fn state_instant(field: &str) -> Expr {
 fn stale(scope: Scope, failed_before: Timestamp, now: Timestamp) -> Condition {
     let locked_until = || state_instant(failure_state::LOCKED_UNTIL);
     scoped::<Failures>(scope)
-        .add(state_instant(failure_state::LAST_FAILURE).lt(failed_before))
+        .add(state_instant(failure_state::LAST_FAILURE).lt(at(failed_before)))
         .add(
             Condition::any()
                 .add(locked_until().is_null())
-                .add(locked_until().lte(now)),
+                .add(locked_until().lte(at(now))),
         )
 }
 

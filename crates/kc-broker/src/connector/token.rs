@@ -1,8 +1,7 @@
-use chrono::TimeDelta;
 use kc_crypto::{JwsHeader, SigningKey, base64url, pkcs8_from_pem, random_bytes};
 use kc_model::vocabulary::grant_type;
 use kc_model::{
-    ClientIdentifier, KeyAlgorithm, ProviderClientAuthentication, SaturatingTime, Secret,
+    ClientIdentifier, KeyAlgorithm, ProviderClientAuthentication, Secret, TimeDelta,
     TokenParameters,
 };
 use kc_oidc::Issuer;
@@ -251,10 +250,10 @@ fn signed_client_secret(
         iss: issuer,
         sub: endpoint.client.client_id.as_str(),
         aud: audience,
-        iat: now.timestamp(),
+        iat: now.unix_seconds(),
         exp: now
             .saturating_add(TimeDelta::seconds(assertion::LIFESPAN_SECS))
-            .timestamp(),
+            .unix_seconds(),
     };
     let payload = serde_json::to_vec(&claims).map_err(BrokerError::internal)?;
     Ok(kc_crypto::sign(&JwsHeader::for_key(&key), &payload, &key)?)
@@ -273,10 +272,10 @@ fn client_assertion(endpoint: TokenEndpoint<'_>, algorithm: KeyAlgorithm) -> Bro
         sub: client_id,
         aud: endpoint.url.as_str(),
         jti: base64url(&random_bytes(assertion::JWT_ID_BYTES)?),
-        iat: now.timestamp(),
+        iat: now.unix_seconds(),
         exp: now
             .saturating_add(TimeDelta::seconds(assertion::LIFESPAN_SECS))
-            .timestamp(),
+            .unix_seconds(),
     };
     let payload = serde_json::to_vec(&claims).map_err(BrokerError::internal)?;
     Ok(kc_crypto::sign(&JwsHeader::for_key(key), &payload, key)?)

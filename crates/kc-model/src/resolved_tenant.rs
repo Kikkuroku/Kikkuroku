@@ -25,15 +25,14 @@ impl ResolvedTenant {
 
 #[cfg(test)]
 mod tests {
-    use chrono::DateTime;
 
     use super::*;
-    use crate::{TenantId, TenantName};
+    use crate::{TenantId, TenantName, Timestamp};
 
     #[test]
     fn the_tenant_answers_only_the_address_it_was_resolved_for() {
         let acme = TenantName::parse("acme").unwrap();
-        let tenant = Tenant::new(TenantId::generate(), acme.clone(), DateTime::UNIX_EPOCH);
+        let tenant = Tenant::new(TenantId::generate(), acme.clone(), Timestamp::UNIX_EPOCH);
         let resolved = ResolvedTenant::new(TenantAddress::Name(acme), tenant.clone());
         assert_eq!(
             resolved.for_address(&TenantAddress::Name(TenantName::parse("acme").unwrap())),

@@ -3,9 +3,8 @@
 use std::future::Future;
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, Utc};
 use futures::{Stream, StreamExt, future, stream};
-use kc_model::Timestamp;
+use kc_model::{TimeDelta, Timestamp};
 use kc_storage::{ErrorKind, StorageResult};
 use tokio::time::Instant;
 
@@ -35,10 +34,10 @@ pub(super) fn retry_at(config: &OutboxConfig, now: Timestamp, attempts: u32) -> 
         .backoff_secs
         .saturating_mul(u64::from(BACKOFF_FACTOR.saturating_pow(attempts)))
         .min(config.max_backoff_secs);
-    TimeDelta::from_std(Duration::from_secs(wait))
+    TimeDelta::try_from(Duration::from_secs(wait))
         .ok()
-        .and_then(|wait| now.checked_add_signed(wait))
-        .unwrap_or(DateTime::<Utc>::MAX_UTC)
+        .and_then(|wait| now.checked_add(wait))
+        .unwrap_or(Timestamp::MAX)
 }
 
 /// The updated entry, or `None` when another instance changed it first.
@@ -85,10 +84,10 @@ mod tests {
             max_backoff_secs: 300,
             ..OutboxConfig::default()
         };
-        let now = Utc::now();
+        let now = Timestamp::now();
         let waits: Vec<i64> = [0, 1, 2, 3, u32::MAX]
             .into_iter()
-            .map(|attempts| (retry_at(&config, now, attempts) - now).num_seconds())
+            .map(|attempts| (retry_at(&config, now, attempts) - now).whole_seconds())
             .collect();
         assert_eq!(waits, [60, 120, 240, 300, 300]);
     }
@@ -100,7 +99,7 @@ mod tests {
             max_backoff_secs: u64::MAX,
             ..OutboxConfig::default()
         };
-        assert_eq!(retry_at(&config, Utc::now(), 1), DateTime::<Utc>::MAX_UTC);
+        assert_eq!(retry_at(&config, Timestamp::now(), 1), Timestamp::MAX);
     }
 
     #[tokio::test(start_paused = true)]

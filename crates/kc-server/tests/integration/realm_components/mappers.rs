@@ -5,14 +5,13 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::http::{Method, StatusCode};
-use chrono::Utc;
 use futures::stream::{self, StreamExt};
 use kc_cache::{CacheConfig, CachedStore, InvalidationBus, LocalBus};
 use kc_crypto::{UnverifiedJws, hash_secret};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, CustomMapping, GrantType, Mapping,
-    OidcSettings, ProtocolMapper, Realm, StoredSecret, StringMap, TokenTarget, User, UserId,
-    UserOrigin,
+    OidcSettings, ProtocolMapper, Realm, StoredSecret, StringMap, Timestamp, TokenTarget, User,
+    UserId, UserOrigin,
 };
 use kc_server::config::StorageConfig;
 use kc_server::open_store;
@@ -68,7 +67,7 @@ pub(super) async fn backend(store: &dyn Store, realm: &Realm, behaviour: &str) {
                 UserId::generate(),
                 realm.context(),
                 format!("service-account-{BACKEND}").parse().unwrap(),
-                Utc::now(),
+                Timestamp::now(),
             )
             .with_origin(UserOrigin::ServiceAccount(client.id))
             .with_attribute("team", ["red".to_owned()]),

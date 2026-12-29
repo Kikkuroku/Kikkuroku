@@ -2,12 +2,11 @@ use std::fmt;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::Utc;
 use kc_admin_api::AdminError;
 use kc_admin_api::invitation::{InvitationDelivery, InvitationNotice};
 use kc_email::Notice;
 use kc_login::action::InvitationToken;
-use kc_model::{Email, Locale, Realm};
+use kc_model::{Email, Locale, Realm, Timestamp};
 use kc_oidc::Issuer;
 use kc_storage::TenantTransaction;
 use url::Url;
@@ -35,7 +34,7 @@ impl MailedInvitations {
     ) -> Result<Vec<Rendered>, ApiError> {
         let realm = &notice.realm;
         let keys = self.state.oidc().keys.key_ring(tx, realm.context()).await?;
-        let now = Utc::now();
+        let now = Timestamp::now();
         let issuer = Issuer {
             url: &notice.issuer,
             keys: &keys,
@@ -47,10 +46,7 @@ impl MailedInvitations {
             locale: invitee_locale(tx, realm, &invitation.email).await?,
             organization: notice.organization.name.clone(),
             link: InvitationToken::new(&issuer, invitation, notice.client.clone()).url(&issuer)?,
-            lifespan: invitation
-                .expires_at
-                .signed_duration_since(now)
-                .to_std()
+            lifespan: Duration::try_from(invitation.expires_at.signed_duration_since(now))
                 .unwrap_or_default(),
         };
         Ok(mail::compose(
@@ -85,7 +81,7 @@ impl InvitationDelivery for MailedInvitations {
             tracing::error!(error = ?err, "an invitation could not be mailed");
             AdminError::internal()
         })?;
-        Ok(mail::queue(tx, &notice.realm, emails, Utc::now()).await?)
+        Ok(mail::queue(tx, &notice.realm, emails, Timestamp::now()).await?)
     }
 
     fn flush(&self) {

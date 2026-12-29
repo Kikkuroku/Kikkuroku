@@ -1,5 +1,4 @@
-use chrono::DateTime;
-use kc_model::{Client, ClientId, ClientSession, User, UserSession, UserSessionId};
+use kc_model::{Client, ClientId, ClientSession, Timestamp, User, UserSession, UserSessionId};
 
 use super::EndpointContext;
 use kc_crypto::x509::CertificateThumbprint;
@@ -139,8 +138,8 @@ pub(crate) async fn active(ctx: &EndpointContext<'_>, token: &str) -> OAuthResul
     let now = ctx.issuer.now;
     let realm = ctx.realm.context();
     let claims: AccessToken = verify(token, ctx.issuer.keys)?;
-    let issued_at = DateTime::from_timestamp(claims.iat, 0).ok_or_else(invalid)?;
-    if claims.iss != ctx.issuer.url || claims.exp <= now.timestamp() {
+    let issued_at = Timestamp::from_unix_seconds(claims.iat).ok_or_else(invalid)?;
+    if claims.iss != ctx.issuer.url || claims.exp <= now.unix_seconds() {
         return Err(invalid());
     }
     let client = ctx

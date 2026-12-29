@@ -3,8 +3,7 @@
 
 mod standby;
 
-use chrono::Utc;
-use kc_model::{Tenant, TenantId};
+use kc_model::{Tenant, TenantId, Timestamp};
 use kc_storage::{ErrorKind, StorageError, Store};
 use sea_query::{Expr, ExprTrait, Func, Iden, PostgresQueryBuilder, Query};
 use sea_query_sqlx::SqlxBinder;
@@ -80,7 +79,7 @@ async fn create_tenant(store: &dyn Store, name: &str) -> Result<Tenant, StorageE
         .create(Tenant::new(
             TenantId::generate(),
             name.parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await?;
     sys.commit().await?;

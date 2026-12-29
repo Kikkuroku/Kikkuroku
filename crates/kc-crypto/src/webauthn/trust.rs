@@ -81,9 +81,8 @@ fn certified_aaguid(der: &[u8]) -> WebAuthnResult<Option<Uuid>> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use chrono::Utc;
     use kc_model::realm::WebAuthnPolicy;
-    use kc_model::{AttestationFormat, WebAuthnCredential};
+    use kc_model::{AttestationFormat, Timestamp, WebAuthnCredential};
     use url::Url;
 
     use super::*;
@@ -122,7 +121,7 @@ mod tests {
                 policy,
                 relying_party: &rp,
                 challenge: &challenge,
-                now: Utc::now(),
+                now: Timestamp::now(),
             },
             &authenticator.register(&options, ORIGIN),
         )
@@ -185,7 +184,7 @@ mod tests {
     fn nothing_is_vouched_for_without_certificates_or_roots() {
         let aaguid = Uuid::from_u128(7);
         let vouched = |x5c: Option<&[Vec<u8>]>| {
-            vouched_for(&[], x5c, aaguid, Utc::now()).map_err(|err| err.kind())
+            vouched_for(&[], x5c, aaguid, Timestamp::now()).map_err(|err| err.kind())
         };
         assert_eq!(vouched(None), Ok(false));
         let garbage = vec![b"not der".to_vec()];

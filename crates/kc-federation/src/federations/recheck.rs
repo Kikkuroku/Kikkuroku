@@ -1,8 +1,7 @@
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, Utc};
 use kc_model::{
-    Realm, RealmContext, SaturatingTime, SingleUseEntry, StatusChecks, Timestamp, User, UserId,
+    Realm, RealmContext, SingleUseEntry, StatusChecks, TimeDelta, Timestamp, User, UserId,
 };
 use kc_storage::TenantTransaction;
 
@@ -33,8 +32,7 @@ impl Record {
             entry
                 .value
                 .get(name)
-                .and_then(|written| DateTime::parse_from_rfc3339(written).ok())
-                .map(|time| time.with_timezone(&Utc))
+                .and_then(|written| written.parse::<Timestamp>().ok())
         };
         Some(Self {
             checked: time(vocabulary::CHECKED)?,
@@ -49,13 +47,13 @@ impl Record {
             .saturating_add(delta(checks.recheck))
             .max(self.confirmed.saturating_add(delta(checks.grace)));
         SingleUseEntry::new(realm, key, expires)
-            .with(vocabulary::CHECKED, self.checked.to_rfc3339())
-            .with(vocabulary::CONFIRMED, self.confirmed.to_rfc3339())
+            .with(vocabulary::CHECKED, self.checked.to_string())
+            .with(vocabulary::CONFIRMED, self.confirmed.to_string())
     }
 }
 
 fn delta(duration: Duration) -> TimeDelta {
-    TimeDelta::from_std(duration).unwrap_or(TimeDelta::MAX)
+    TimeDelta::try_from(duration).unwrap_or(TimeDelta::MAX)
 }
 
 fn key(user: UserId) -> String {
@@ -182,7 +180,7 @@ mod tests {
     const GRACE: Duration = Duration::from_secs(900);
 
     fn at(seconds: i64) -> Timestamp {
-        DateTime::from_timestamp(1_800_000_000 + seconds, 0).unwrap()
+        Timestamp::from_unix_seconds(1_800_000_000 + seconds).unwrap()
     }
 
     #[test]

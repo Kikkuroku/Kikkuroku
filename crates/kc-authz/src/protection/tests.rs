@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 
-use chrono::Utc;
 use kc_model::authz::{DecisionStrategy, Policy, PolicyRule};
 use kc_model::resource_server::{
     Enforcement, Protects, Resource, ResourcePermission, ResourceSelection, ResourceServer,
@@ -8,7 +7,7 @@ use kc_model::resource_server::{
 };
 use kc_model::{
     ClientId, PolicyId, RealmId, ResourceId, ResourcePermissionId, ResourceScopeId, TenantContext,
-    TenantId, UserId,
+    TenantId, Timestamp, UserId,
 };
 use proptest::prelude::*;
 
@@ -93,7 +92,7 @@ impl Shop {
     }
 
     fn alice(&self) -> Identity {
-        Identity::new(Utc::now()).with_user(self.alice)
+        Identity::new(Timestamp::now()).with_user(self.alice)
     }
 }
 
@@ -184,7 +183,7 @@ fn resource_permissions_cover_every_scope_and_scope_permissions_their_own() {
             granted(&shop.reports, &[]),
         ])
     );
-    let stranger = Identity::new(Utc::now()).with_user(UserId::generate());
+    let stranger = Identity::new(Timestamp::now()).with_user(UserId::generate());
     assert_eq!(protection.evaluate(&stranger, &[]).granted(), []);
 }
 

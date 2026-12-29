@@ -7,7 +7,6 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use chrono::Utc;
 use kc_core::Dispatch;
 use kc_model::{Client, EventId, EventKind, LoginEvent, Timestamp};
 use kc_oidc::registration::{ClientInformation, ClientMetadata, Registered, Registrar};
@@ -30,7 +29,7 @@ pub(crate) async fn create(
     headers: HeaderMap,
     body: Result<Json<ClientMetadata>, JsonRejection>,
 ) -> Result<Response, ApiError> {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let issuer = state.issuer(&request.tenant, &request.realm);
     let result = async {
         let Json(metadata) = body.map_err(|_| malformed())?;
@@ -89,7 +88,7 @@ pub(crate) async fn put(
     headers: HeaderMap,
     body: Result<Json<ClientMetadata>, JsonRejection>,
 ) -> Result<Response, ApiError> {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let issuer = state.issuer(&request.tenant, &request.realm);
     let result = async {
         let registrar = registrar(&state, &request);
@@ -119,7 +118,7 @@ pub(crate) async fn delete(
     request: RealmRequest,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let result = async {
         let registrar = registrar(&state, &request);
         let registered = managed(&registrar, &path, &headers).await?;

@@ -127,7 +127,7 @@ impl CookieScope {
                 let max_age = identity
                     .expires_at
                     .signed_duration_since(now)
-                    .num_seconds()
+                    .whole_seconds()
                     .max(0);
                 cookie.max_age(cookie::time::Duration::seconds(max_age))
             } else {
@@ -184,7 +184,7 @@ pub(super) struct BrowserCookies {
 #[cfg(test)]
 mod tests {
     use axum::http::header::COOKIE;
-    use chrono::{TimeDelta, Utc};
+    use kc_model::{TimeDelta, Timestamp};
 
     use super::*;
 
@@ -209,7 +209,7 @@ mod tests {
     }
 
     fn identity_cookie(scope: &CookieScope, persistent: bool) -> String {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let cookies = Cookies {
             identity: Some(Identity {
                 value: VALUE.to_owned(),

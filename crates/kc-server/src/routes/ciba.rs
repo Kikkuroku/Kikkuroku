@@ -7,9 +7,8 @@ use axum::extract::rejection::RawFormRejection;
 use axum::extract::{RawForm, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
-use chrono::Utc;
 use kc_core::Dispatch;
-use kc_model::EventId;
+use kc_model::{EventId, Timestamp};
 use kc_oidc::grant::ciba::{
     ChannelDelivery, ChannelResponse, Ping, decide_authentication, start_authentication,
 };
@@ -86,7 +85,7 @@ pub(crate) async fn callback(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<impl IntoResponse, ApiError> {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let result: OAuthResult<(Dispatch, Option<Ping>)> = async {
         let token = bearer(&headers)?;
         let response: ChannelResponse =

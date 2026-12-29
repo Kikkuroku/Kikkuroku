@@ -4,10 +4,9 @@
 
 use std::time::Duration;
 
-use chrono::TimeDelta;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::duration::hours;
-use kc_model::{Email, OrganizationId, RealmContext, SaturatingTime, SingleUseEntry, Timestamp};
+use kc_model::{Email, OrganizationId, RealmContext, SingleUseEntry, TimeDelta, Timestamp};
 use kc_storage::{StorageResult, TenantTransaction};
 
 /// The kinds of e-mail counted, each on its own.
@@ -126,7 +125,7 @@ async fn take_slot(
     per: Duration,
     now: Timestamp,
 ) -> StorageResult<Result<(), TimeDelta>> {
-    let frees_at = now.saturating_add(TimeDelta::from_std(per).unwrap_or(TimeDelta::MAX));
+    let frees_at = now.saturating_add(TimeDelta::try_from(per).unwrap_or(TimeDelta::MAX));
     let slots = tx.single_use();
     for slot in 0..max {
         let entry = SingleUseEntry::new(counted.realm, counted.key(slot), frees_at);
@@ -153,8 +152,7 @@ async fn take_slot(
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-    use kc_model::{RealmId, Tenant, TenantId};
+    use kc_model::{RealmId, Tenant, TenantId, Timestamp};
     use kc_storage::Store;
     use kc_storage_memory::MemoryStore;
 
@@ -170,7 +168,7 @@ mod tests {
 
     async fn store() -> (MemoryStore, Tenant, RealmContext) {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -188,7 +186,7 @@ mod tests {
     async fn an_organization_invites_the_limit_of_addresses_per_period() {
         let (store, tenant, realm) = store().await;
         let tx = store.begin(tenant.context()).await.unwrap();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let limits = InvitationLimits {
             addresses: 1,
             ..InvitationLimits::default()
@@ -210,7 +208,7 @@ mod tests {
     async fn an_address_gets_the_limit_per_period_and_kinds_and_addresses_count_apart() {
         let (store, tenant, realm) = store().await;
         let tx = store.begin(tenant.context()).await.unwrap();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let jane: Email = JANE.parse().unwrap();
         let joe: Email = JOE.parse().unwrap();
         let admit = async |kind: &str, to: &Email, at: Timestamp| {

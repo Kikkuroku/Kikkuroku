@@ -6,7 +6,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{Request, StatusCode};
-use chrono::{SecondsFormat, Utc};
 use http_body_util::BodyExt;
 use kc_core::{RealmBlueprint, create_realm, default_keys, provision_tenant};
 use kc_crypto::{DecryptionKey, KeyRing, PasswordHashing, base64, s256_challenge};
@@ -18,7 +17,7 @@ use kc_model::{
     IdpMapping, KeyAlgorithm, MapperContainer, Mapping, OidcSettings, ProtocolMapper,
     ProviderSignatures, Realm, RealmId, RequestSigning, SamlAttribute, SamlAttributeMapping,
     SamlBinding, SamlEndpoints, SamlPrincipal, SamlProviderConfig, SamlService, SamlSettings,
-    SamlValue, SignedRequests, Tenant, TenantId, TokenTarget, User, UserField, UserId,
+    SamlValue, SignedRequests, Tenant, TenantId, Timestamp, TokenTarget, User, UserField, UserId,
     X509Certificate,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
@@ -98,7 +97,7 @@ async fn server_sending(assertions: Assertions) -> Router {
     let store: Arc<dyn Store> = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let main_id = RealmId::generate();
     let main_keys = default_keys(tenant.context().realm(main_id), now)
@@ -137,7 +136,7 @@ async fn provider_realm(
     main_keys: &KeyRing,
     assertions: Assertions,
 ) -> KeyRing {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let idp_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(idp_id), now)
         .await
@@ -654,7 +653,7 @@ async fn unsigned_logout_requests_of_providers_are_refused() {
          ID=\"_forged\" Version=\"2.0\" IssueInstant=\"{}\">\
          <saml:Issuer>{ORIGIN}{IDP}</saml:Issuer><saml:NameID>jane</saml:NameID>\
          </samlp:LogoutRequest>",
-        Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true)
+        Timestamp::now().whole_second()
     );
     let message = base64(&compress_to_vec(xml.as_bytes(), DEFLATE_LEVEL));
     let forged = Url::parse_with_params(

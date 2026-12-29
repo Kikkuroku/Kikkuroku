@@ -5,9 +5,8 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
 use kc_crypto::{JwkSet, JwsHeader, SigningKey, base64, from_base64url, generate_key, sign};
-use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, Tenant, TenantId};
+use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, Tenant, TenantId, Timestamp};
 use kc_server::config::{
     EncryptionConfig, KeyConfig, KeyId, KeySource, TransitAuth, TransitConfig, TransitPath,
 };
@@ -213,14 +212,18 @@ async fn written(directory: &Path, name: &str, text: &str) -> PathBuf {
 }
 
 fn signing_key() -> SigningKey {
-    let realm = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now())
-        .context()
-        .realm(RealmId::generate());
+    let realm = Tenant::new(
+        TenantId::generate(),
+        "acme".parse().unwrap(),
+        Timestamp::now(),
+    )
+    .context()
+    .realm(RealmId::generate());
     let stored = generate_key(
         RealmKeyId::generate(),
         realm,
         KeyAlgorithm::Es256,
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap();
     SigningKey::load(&stored).unwrap()
@@ -241,7 +244,7 @@ fn public_pem(key: &SigningKey) -> String {
 }
 
 fn jwt(key: &SigningKey) -> String {
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().unix_seconds();
     let claims = json!({
         "iss": ISSUER,
         "sub": SUBJECT,

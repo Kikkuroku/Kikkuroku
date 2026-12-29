@@ -1,9 +1,8 @@
 use crate::common::{Fixture, optional_email};
-use chrono::{TimeDelta, Utc};
 use kc_authn::required_action::RESEND_COOLDOWN;
 use kc_authn::{ActionsResult, Form, Message, Notification, Page};
 use kc_model::vocabulary::required_action;
-use kc_model::{Alias, AuthenticationSession, Email, Realm, User};
+use kc_model::{Alias, AuthenticationSession, Email, Realm, TimeDelta, Timestamp, User};
 use kc_storage::Store;
 
 const ADDRESS: &str = "jane@example.com";
@@ -56,7 +55,7 @@ async fn unverified_addresses_get_one_link_and_throttled_resends() {
         user: user.id,
         address: address(),
     };
-    let now = Utc::now();
+    let now = Timestamp::now();
 
     let (session, page, notifications) =
         shown(f.actions_at(f.session(&[]), user.clone(), None, now).await);
@@ -74,7 +73,7 @@ async fn unverified_addresses_get_one_link_and_throttled_resends() {
     assert_eq!(page, verify_page(Some(Message::ResendTooSoon)));
     assert_eq!(notifications, []);
 
-    let later = now + TimeDelta::from_std(RESEND_COOLDOWN).unwrap();
+    let later = now + TimeDelta::try_from(RESEND_COOLDOWN).unwrap();
     let (session, page, notifications) =
         shown(f.actions_at(session, user.clone(), resend(), later).await);
     assert_eq!(page, verify_page(Some(Message::EmailSent)));

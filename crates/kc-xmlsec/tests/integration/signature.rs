@@ -1,9 +1,8 @@
 use std::collections::BTreeSet;
 
-use chrono::Utc;
 use kc_crypto::x509::Certificate;
 use kc_crypto::{SigningKey, VerificationKey, from_base64, generate_key};
-use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, TenantContext, TenantId};
+use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, TenantContext, TenantId, Timestamp};
 use kc_xmlsec::vocabulary::DSIG_NAMESPACE;
 use kc_xmlsec::{
     Document, Element, Limits, Placement, SignatureMethod, XmlErrorKind, canonicalize, parse,
@@ -58,8 +57,10 @@ fn verified(
 
 fn signing_key(algorithm: KeyAlgorithm) -> SigningKey {
     let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
-    SigningKey::load(&generate_key(RealmKeyId::generate(), realm, algorithm, Utc::now()).unwrap())
-        .unwrap()
+    SigningKey::load(
+        &generate_key(RealmKeyId::generate(), realm, algorithm, Timestamp::now()).unwrap(),
+    )
+    .unwrap()
 }
 
 fn unsigned_assertion(id: &str, role: &str) -> String {

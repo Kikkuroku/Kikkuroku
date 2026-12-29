@@ -19,13 +19,12 @@
 use std::collections::BTreeSet;
 use std::error::Error;
 
-use chrono::Utc;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::PasswordHashing;
 use kc_model::realm::{LoginSettings, SmtpEncryption, SmtpSettings};
 use kc_model::{
     Client, ClientId, Credential, CredentialData, CredentialId, Email, GrantType, OidcSettings,
-    Realm, RealmId, Tenant, TenantId, User, UserId,
+    Realm, RealmId, Tenant, TenantId, Timestamp, User, UserId,
 };
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
 use kc_storage::Store;
@@ -63,7 +62,7 @@ async fn main() -> Result<(), BoxError> {
 }
 
 async fn seed(store: &dyn Store) -> Result<(), BoxError> {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), TENANT.parse()?, now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now).await?;

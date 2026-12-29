@@ -284,7 +284,7 @@ fn certificates_in(pem: &str) -> X509Result<Vec<Certificate>> {
 
 fn unix_time(at: Timestamp) -> UnixTime {
     UnixTime::since_unix_epoch(Duration::from_secs(
-        u64::try_from(at.timestamp()).unwrap_or_default(),
+        u64::try_from(at.unix_seconds()).unwrap_or_default(),
     ))
 }
 

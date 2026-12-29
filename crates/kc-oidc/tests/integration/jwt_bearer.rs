@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::{DateTime, TimeDelta, Utc};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{JwkSet, JwsHeader, SigningKey, generate_key, hash_secret, sign};
 use kc_model::realm::SignatureAlgorithm;
@@ -11,7 +10,7 @@ use kc_model::{
     ClientAuthentication, ClientId, ClientSecret, FederatedIdentity, GrantType, IdentityProvider,
     IdentityProviderId, KeyAlgorithm, OidcProviderConfig, OidcSettings,
     ProviderClientAuthentication, Realm, RealmId, RealmKeyId, StoredSecret, Tenant, TenantId,
-    Timestamp, User, UserConsent, UserId,
+    TimeDelta, Timestamp, User, UserConsent, UserId,
 };
 use kc_oidc::endpoint::{EndpointContext, active_access_token};
 use kc_oidc::grant::{GrantContext, JwtBearerGrant, ProviderKeys, TokenEndpoint};
@@ -70,7 +69,7 @@ fn signing_key(realm: &Realm, algorithm: KeyAlgorithm) -> SigningKey {
         RealmKeyId::generate(),
         realm.context(),
         algorithm,
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap();
     SigningKey::load(&stored).unwrap()
@@ -85,7 +84,7 @@ impl Fixture {
     /// client allowed to exchange them, and a user linked to `corp`'s subject `u-1`.
     async fn accepting(settings: AssertionGrantSettings) -> Self {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -174,8 +173,8 @@ impl Fixture {
             claim::ISSUER: PROVIDER_ISSUER,
             claim::SUBJECT: SUBJECT,
             claim::AUDIENCE: ISSUER,
-            claim::ISSUED_AT: now.timestamp(),
-            claim::EXPIRES_AT: now.timestamp() + ASSERTION_SECONDS,
+            claim::ISSUED_AT: now.unix_seconds(),
+            claim::EXPIRES_AT: now.unix_seconds() + ASSERTION_SECONDS,
             claim::JWT_ID: JTI,
         })
     }
@@ -301,7 +300,7 @@ fn reason<T: std::fmt::Debug>(result: OAuthResult<T>) -> Reason {
 #[tokio::test]
 async fn an_assertion_gets_an_access_token_for_the_linked_user() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let response = f
         .exchange(&f.assertion(&Fixture::claims(now)), now)
         .await
@@ -326,20 +325,20 @@ async fn an_assertion_gets_an_access_token_for_the_linked_user() {
         .unwrap();
     tx.rollback().await.unwrap();
     assert_eq!(session.user_id, f.user.id);
-    assert_eq!(session.expires_at.timestamp(), token.exp);
+    assert_eq!(session.expires_at.unix_seconds(), token.exp);
     assert_eq!(session.browser, None);
     let broker = session.broker.unwrap();
     assert_eq!(broker.identity_provider, f.provider.alias);
     assert_eq!(broker.subject, SUBJECT);
     assert_eq!(f.holder(&response.access_token, now).await, Some(f.user.id));
-    let expired = DateTime::from_timestamp(token.exp, 0).unwrap();
+    let expired = Timestamp::from_unix_seconds(token.exp).unwrap();
     assert_eq!(f.holder(&response.access_token, expired).await, None);
 }
 
 #[tokio::test]
 async fn openid_adds_an_id_token() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let response = f
         .exchange_as(
             &f.client,
@@ -365,7 +364,7 @@ async fn openid_adds_an_id_token() {
 #[tokio::test]
 async fn the_audience_is_the_issuer_or_the_token_endpoint_alone() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let endpoint = [ISSUER, TOKEN_PATH].concat();
     let for_endpoint = with(Fixture::claims(now), claim::AUDIENCE, json!(endpoint));
     assert!(f.exchange(&f.assertion(&for_endpoint), now).await.is_ok());
@@ -390,7 +389,7 @@ async fn the_audience_is_the_issuer_or_the_token_endpoint_alone() {
 #[tokio::test]
 async fn assertions_are_exchanged_once_unless_the_provider_allows_replays() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let assertion = f.assertion(&Fixture::claims(now));
     assert!(f.exchange(&assertion, now).await.is_ok());
     assert_eq!(
@@ -401,8 +400,8 @@ async fn assertions_are_exchanged_once_unless_the_provider_allows_replays() {
         claim::ISSUER: PROVIDER_ISSUER,
         claim::SUBJECT: SUBJECT,
         claim::AUDIENCE: ISSUER,
-        claim::ISSUED_AT: now.timestamp(),
-        claim::EXPIRES_AT: now.timestamp() + ASSERTION_SECONDS,
+        claim::ISSUED_AT: now.unix_seconds(),
+        claim::EXPIRES_AT: now.unix_seconds() + ASSERTION_SECONDS,
     }));
     assert_eq!(
         reason(f.exchange(&without_id, now).await),
@@ -422,7 +421,7 @@ async fn assertions_are_exchanged_once_unless_the_provider_allows_replays() {
 #[tokio::test]
 async fn assertions_must_be_signed_with_the_providers_keys() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let claims = Fixture::claims(now);
     let forged = signed(&signing_key(&f.realm, KeyAlgorithm::Es256), &claims);
     assert_eq!(
@@ -470,7 +469,7 @@ async fn assertions_must_be_signed_with_the_providers_keys() {
 #[tokio::test]
 async fn only_enabled_providers_accepting_assertions_are_trusted() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let elsewhere = with(Fixture::claims(now), claim::ISSUER, json!(OTHER_ISSUER));
     assert_eq!(
         reason(f.exchange(&f.assertion(&elsewhere), now).await),
@@ -510,7 +509,7 @@ async fn only_enabled_providers_accepting_assertions_are_trusted() {
 #[tokio::test]
 async fn clients_exchange_assertions_of_their_providers_only() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let assertion = f.assertion(&Fixture::claims(now));
     let settings = f.client.oidc().cloned().unwrap();
     let unlisted = f.client.clone().with_oidc(OidcSettings {
@@ -551,7 +550,7 @@ async fn clients_exchange_assertions_of_their_providers_only() {
 #[tokio::test]
 async fn subjects_need_an_enabled_linked_user_without_pending_actions() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let unlinked = with(
         Fixture::claims(now),
         claim::SUBJECT,
@@ -595,27 +594,27 @@ async fn tokens_end_with_the_assertion_when_the_provider_says_so() {
         ..AssertionGrantSettings::default()
     })
     .await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let response = bounded
         .exchange(&bounded.assertion(&Fixture::claims(now)), now)
         .await
         .unwrap();
     assert_eq!(response.expires_in, ASSERTION_SECONDS);
-    let lifespan = TimeDelta::from_std(bounded.realm.tokens.access_token_lifespan).unwrap();
-    assert!(lifespan.num_seconds() > ASSERTION_SECONDS);
+    let lifespan = TimeDelta::try_from(bounded.realm.tokens.access_token_lifespan).unwrap();
+    assert!(lifespan.whole_seconds() > ASSERTION_SECONDS);
 
     let f = Fixture::new().await;
     let response = f
         .exchange(&f.assertion(&Fixture::claims(now)), now)
         .await
         .unwrap();
-    assert_eq!(response.expires_in, lifespan.num_seconds());
+    assert_eq!(response.expires_in, lifespan.whole_seconds());
 }
 
 #[tokio::test]
 async fn clients_asking_for_consent_need_the_users_consent() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let asking = Client {
         consent_required: true,
         ..f.client.clone()

@@ -1,11 +1,10 @@
 use std::collections::BTreeSet;
 
-use chrono::{TimeDelta, Utc};
 use kc_login::{Login, Navigation, Outcome};
 use kc_model::vocabulary::required_action;
 use kc_model::{
     ActorHome, Alias, Client, EventKind, ImpersonationExchange, OidcSettings, SessionKind,
-    TenantContext, User, UserId, UserSession, UserSessionId,
+    TenantContext, TimeDelta, Timestamp, User, UserId, UserSession, UserSessionId,
 };
 use kc_oidc::impersonation::{ImpersonationToken, Impersonator};
 use kc_oidc::vocabulary::{action_link, param, prompt};
@@ -35,7 +34,7 @@ struct Scene {
 impl Scene {
     async fn new() -> Self {
         let f = Fixture::new().await;
-        let now = Utc::now();
+        let now = Timestamp::now();
         let ctx = f.realm.context();
         let tx = f.store.begin(f.tenant.context()).await.unwrap();
         for client in [CLIENT, CONSENTING] {
@@ -84,7 +83,7 @@ impl Scene {
         let issuer = Issuer {
             url: ISSUER,
             keys: &keys,
-            now: Utc::now(),
+            now: Timestamp::now(),
         };
         let acting = UserSessionId::generate();
         let session = self.session(self.actor_session).await.unwrap();
@@ -154,7 +153,7 @@ impl Scene {
     async fn session(&self, id: UserSessionId) -> Option<UserSession> {
         let tx = self.f.store.begin(self.tenant()).await.unwrap();
         tx.user_sessions()
-            .get(self.f.realm.context(), id, Utc::now())
+            .get(self.f.realm.context(), id, Timestamp::now())
             .await
             .unwrap()
     }
@@ -162,7 +161,7 @@ impl Scene {
     async fn sessions(&self) -> Vec<UserSession> {
         let tx = self.f.store.begin(self.tenant()).await.unwrap();
         tx.user_sessions()
-            .list_for_user(self.f.realm.context(), self.f.user.id, Utc::now())
+            .list_for_user(self.f.realm.context(), self.f.user.id, Timestamp::now())
             .await
             .unwrap()
     }

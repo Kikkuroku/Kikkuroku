@@ -2,7 +2,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, WWW_AUTHENTICATE};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{JwkSet, JwsHeader, SigningKey, generate_key, hash_secret, sign};
@@ -12,7 +11,7 @@ use kc_model::vocabulary::scope;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, JwksSource, KeyAlgorithm,
     OidcSettings, RealmId, RealmKeyId, ResourceIndicator, StoredSecret, Tenant, TenantContext,
-    TenantId, User, UserId, UserOrigin,
+    TenantId, Timestamp, User, UserId, UserOrigin,
 };
 use kc_oidc::vocabulary::{
     JWT_BEARER_ASSERTION, dpop, param, scheme, separator, uma_response_mode,
@@ -64,7 +63,7 @@ async fn server_for(
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -283,7 +282,7 @@ async fn jwks_server(keys: JwkSet) -> url::Url {
 }
 
 fn assertion(key: &SigningKey, client_id: &str, audience: &str, jti: &str) -> String {
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().unix_seconds();
     let claims = serde_json::json!({
         "iss": client_id,
         "sub": client_id,
@@ -307,7 +306,7 @@ async fn private_key_jwt_clients_authenticate_with_remote_keys() {
         RealmKeyId::generate(),
         realm,
         KeyAlgorithm::Es256,
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap();
     let key = SigningKey::load(&stored).unwrap();
@@ -410,7 +409,7 @@ fn dpop_proof(key: &SigningKey, method: &str, path: &str, access_token: Option<&
         "jti": kc_crypto::random_token(JTI_BYTES).unwrap().expose(),
         "htm": method,
         "htu": htu,
-        "iat": Utc::now().timestamp(),
+        "iat": Timestamp::now().unix_seconds(),
         "ath": access_token.map(|token| kc_crypto::fingerprint(token.as_bytes())),
     });
     let header = JwsHeader::for_key(key)
@@ -435,7 +434,7 @@ async fn the_dpop_proof_of_a_failed_request_is_used_up_too() {
         RealmKeyId::generate(),
         TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
         KeyAlgorithm::Es256,
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap();
     let key = SigningKey::load(&stored).unwrap();
@@ -461,7 +460,7 @@ async fn dpop_bound_tokens_need_a_proof_of_their_key() {
         RealmKeyId::generate(),
         TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
         KeyAlgorithm::Es256,
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap();
     let key = SigningKey::load(&stored).unwrap();

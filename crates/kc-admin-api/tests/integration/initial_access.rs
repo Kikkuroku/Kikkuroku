@@ -1,9 +1,8 @@
 use crate::common::{Harness, REALM, TENANT, admin_path};
 use axum::http::StatusCode;
-use chrono::Utc;
 use kc_core::redeem;
-use kc_model::InitialAccessToken;
 use kc_model::vocabulary::management::role;
+use kc_model::{InitialAccessToken, Timestamp};
 use serde_json::json;
 
 #[tokio::test]
@@ -29,7 +28,7 @@ async fn initial_access_tokens_are_shown_once_and_redeemable() {
     let tenant = harness.find_tenant(TENANT).await;
     let realm = harness.realm(TENANT, REALM).await;
     let tx = harness.store.begin(tenant.context()).await.unwrap();
-    let redeemed = redeem(tx.as_ref(), realm.context(), &token, Utc::now())
+    let redeemed = redeem(tx.as_ref(), realm.context(), &token, Timestamp::now())
         .await
         .unwrap();
     tx.commit().await.unwrap();

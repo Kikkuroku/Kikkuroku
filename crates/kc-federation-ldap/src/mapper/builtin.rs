@@ -463,7 +463,7 @@ mod tests {
             kc_model::UserId::generate(),
             TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
             "jane".parse().unwrap(),
-            chrono::Utc::now(),
+            kc_model::Timestamp::now(),
         )
         .with_email("jane@example.org".parse().unwrap(), true)
         .with_name("Mary Jane", "Watson");
@@ -531,7 +531,7 @@ mod tests {
             kc_model::UserId::generate(),
             TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
             "jane".parse().unwrap(),
-            chrono::Utc::now(),
+            kc_model::Timestamp::now(),
         );
         let asked = User {
             required_actions: [kc_model::Alias::parse(UPDATE_PASSWORD).unwrap()].into(),
@@ -574,7 +574,7 @@ mod tests {
             kc_model::UserId::generate(),
             TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
             "jane".parse().unwrap(),
-            chrono::Utc::now(),
+            kc_model::Timestamp::now(),
         );
         assert_eq!(
             managed.written(&entry(&[]), &user),

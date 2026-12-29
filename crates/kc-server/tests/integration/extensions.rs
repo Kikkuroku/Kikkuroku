@@ -6,7 +6,6 @@ use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_admin_api::representation::ExtensionPoint;
 use kc_authn::Provider;
@@ -22,8 +21,8 @@ use kc_model::vocabulary::grant_type;
 use kc_model::vocabulary::{authenticator, required_action};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, Component, ComponentId, CustomComponent,
-    GrantType, OidcSettings, ProviderId, RealmId, StoredSecret, Tenant, TenantId, User, UserId,
-    UserOrigin,
+    GrantType, OidcSettings, ProviderId, RealmId, StoredSecret, Tenant, TenantId, Timestamp, User,
+    UserId, UserOrigin,
 };
 use kc_net::Destinations;
 use kc_oidc::vocabulary::param;
@@ -126,7 +125,7 @@ async fn server() -> (Router, AppState) {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -311,7 +310,7 @@ async fn extensions_add_kinds_of_user_federation() {
         Arc::new(FakeFederation::default().with_user(jane, SECRET)),
     );
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)

@@ -1,8 +1,7 @@
 use std::time::Duration;
 
-use chrono::TimeDelta;
 use futures::{StreamExt, TryStreamExt, stream};
-use kc_model::{Realm, SingleUseEntry, Timestamp, UserId};
+use kc_model::{Realm, SingleUseEntry, TimeDelta, Timestamp, UserId};
 use kc_storage::{GuardKey, TenantTransaction};
 
 use crate::error::AuthResult;
@@ -64,9 +63,9 @@ pub(crate) async fn wrong_code(
     user: UserId,
     now: Timestamp,
 ) -> AuthResult<()> {
-    let expires_at = TimeDelta::from_std(WRONG_CODE_WINDOW)
+    let expires_at = TimeDelta::try_from(WRONG_CODE_WINDOW)
         .ok()
-        .and_then(|window| now.checked_add_signed(window))
+        .and_then(|window| now.checked_add(window))
         .unwrap_or(now);
     if let Some(slot) = free_slots(tx, realm, user, now).await?.into_iter().next() {
         let entry = SingleUseEntry::new(realm.context(), slot_key(user, slot), expires_at);

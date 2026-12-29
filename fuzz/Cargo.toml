@@ -14,7 +14,6 @@ cargo-fuzz = true
 members = ["."]
 
 [dependencies]
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 kc-admin-api = { path = "../crates/kc-admin-api" }
 kc-broker = { path = "../crates/kc-broker" }
 cookie = "0.18"

@@ -1,7 +1,6 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use chrono::Utc;
 use kc_core::user_profile::{
     AsyncValidator, CustomValidator, CustomViolation, FieldErrorKind, ProfileContext,
     ProfileTarget, RealmValidators, UserProfile, ValidatorRegistry,
@@ -11,7 +10,8 @@ use kc_model::realm::{
 };
 use kc_model::vocabulary::attribute::{FIRST_NAME, LOCALE, USERNAME};
 use kc_model::{
-    ProviderId, Realm, RealmContext, RealmId, StringMap, Tenant, TenantContext, TenantId, Violation,
+    ProviderId, Realm, RealmContext, RealmId, StringMap, Tenant, TenantContext, TenantId,
+    Timestamp, Violation,
 };
 use kc_storage::{Store, TenantTransaction};
 use kc_storage_memory::MemoryStore;
@@ -447,7 +447,7 @@ async fn tenant() -> (Box<dyn TenantTransaction>, TenantContext) {
         .create(Tenant::new(
             TenantId::generate(),
             "acme".parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();

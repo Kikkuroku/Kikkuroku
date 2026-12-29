@@ -406,7 +406,7 @@ async fn providers_take_their_mappers_and_users_with_them() {
                 UserId::generate(),
                 realm.context(),
                 "jane".parse().unwrap(),
-                chrono::Utc::now(),
+                kc_model::Timestamp::now(),
             )
             .with_origin(UserOrigin::Federated(FederationLink {
                 provider: id.parse().unwrap(),
@@ -538,7 +538,7 @@ async fn read_only_providers_keep_their_users_profile_and_password() {
                 UserId::generate(),
                 realm.context(),
                 "jane".parse().unwrap(),
-                chrono::Utc::now(),
+                kc_model::Timestamp::now(),
             )
             .with_name("Jane", "Doe")
             .with_origin(UserOrigin::Federated(FederationLink {
@@ -698,7 +698,7 @@ async fn writable_providers_take_their_users_profiles_and_passwords() {
                 UserId::generate(),
                 realm.context(),
                 "jane".parse().unwrap(),
-                chrono::Utc::now(),
+                kc_model::Timestamp::now(),
             )
             .with_name("Jane", "Doe")
             .with_origin(UserOrigin::Federated(FederationLink {

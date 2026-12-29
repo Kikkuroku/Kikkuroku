@@ -5,13 +5,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{TimeDelta, Utc};
 use kc_email::testkit::{FAILURE, FailingSender, RecordingSender};
 use kc_email::{Email, EmailErrorKind, EmailResult, EmailSender, SenderSource};
 use kc_model::realm::{EventSettings, LoginEventStorage, SmtpEncryption, SmtpSettings};
 use kc_model::{
     EventKind, LoginEvent, OutgoingEmail, OutgoingEmailId, Realm, RealmId, Tenant, TenantId,
-    Timestamp,
+    TimeDelta, Timestamp,
 };
 use kc_server::config::{JobsConfig, OutboxConfig, StorageConfig};
 use kc_server::jobs::{OutboxJob, OutboxRound};
@@ -85,7 +84,7 @@ fn smtp_settings() -> SmtpSettings {
 /// `acme/main` with mail settings and stored login events, sending through `senders`.
 async fn outbox(senders: Arc<dyn SenderSource>, attempts: u32) -> Outbox {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let sys = store.begin_system().await.unwrap();
     let tenant = sys
         .tenants()
@@ -148,7 +147,7 @@ async fn slow_tenant(store: &Arc<dyn Store>) {
         .create(Tenant::new(
             TenantId::generate(),
             SLOW_TENANT.parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
@@ -172,7 +171,7 @@ async fn slow_tenant(store: &Arc<dyn Store>) {
         .unwrap();
     for _ in 0..SLOW_EMAILS {
         tx.outgoing_emails()
-            .enqueue(queued(&realm, Utc::now()))
+            .enqueue(queued(&realm, Timestamp::now()))
             .await
             .unwrap();
     }
@@ -259,7 +258,7 @@ fn round(sent: u64, retried: u64, given_up: u64) -> OutboxRound {
 async fn queued_emails_go_out_once_through_the_realms_settings() {
     let recording = RecordingSender::new();
     let outbox = outbox(Arc::new(recording.clone()), 1).await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let first = outbox.enqueue(now).await;
     outbox.enqueue(now).await;
     let later = outbox.enqueue(now + TimeDelta::hours(1)).await;
@@ -281,7 +280,7 @@ async fn queued_emails_go_out_once_through_the_realms_settings() {
 #[tokio::test]
 async fn transient_failures_wait_for_their_retry() {
     let outbox = outbox(Arc::new(FailingSender::new(EmailErrorKind::Unavailable)), 3).await;
-    let before = Utc::now();
+    let before = Timestamp::now();
     let email = outbox.enqueue(before).await;
 
     assert_eq!(outbox.job.round().await.unwrap(), round(0, 1, 0));
@@ -290,7 +289,7 @@ async fn transient_failures_wait_for_their_retry() {
     assert_eq!(kept.last_error.as_deref(), Some(FAILURE));
     assert!(
         kept.next_attempt_at
-            >= before + TimeDelta::from_std(Duration::from_secs(BACKOFF_SECS)).unwrap()
+            >= before + TimeDelta::try_from(Duration::from_secs(BACKOFF_SECS)).unwrap()
     );
     assert_eq!(outbox.job.round().await.unwrap(), round(0, 0, 0));
     assert_eq!(outbox.send_email_events().await, Vec::new());
@@ -299,7 +298,7 @@ async fn transient_failures_wait_for_their_retry() {
 #[tokio::test]
 async fn the_last_attempt_gives_the_email_up_with_an_event() {
     let outbox = outbox(Arc::new(FailingSender::new(EmailErrorKind::Timeout)), 1).await;
-    let email = outbox.enqueue(Utc::now()).await;
+    let email = outbox.enqueue(Timestamp::now()).await;
 
     assert_eq!(outbox.job.round().await.unwrap(), round(0, 0, 1));
     assert_eq!(outbox.stored(&email).await, None);
@@ -315,7 +314,7 @@ async fn the_last_attempt_gives_the_email_up_with_an_event() {
 #[tokio::test]
 async fn permanent_failures_give_the_email_up_at_once() {
     let outbox = outbox(Arc::new(FailingSender::new(EmailErrorKind::Rejected)), 8).await;
-    let email = outbox.enqueue(Utc::now()).await;
+    let email = outbox.enqueue(Timestamp::now()).await;
 
     assert_eq!(outbox.job.round().await.unwrap(), round(0, 0, 1));
     assert_eq!(outbox.stored(&email).await, None);
@@ -326,7 +325,7 @@ async fn permanent_failures_give_the_email_up_at_once() {
 async fn emails_of_realms_without_mail_settings_are_given_up() {
     let recording = RecordingSender::new();
     let outbox = outbox(Arc::new(recording.clone()), 8).await;
-    outbox.enqueue(Utc::now()).await;
+    outbox.enqueue(Timestamp::now()).await;
     outbox
         .update_realm(Realm {
             email: None,
@@ -349,7 +348,7 @@ async fn a_slow_mail_server_of_one_tenant_delays_no_other_tenants_emails() {
     )
     .await;
     slow_tenant(&outbox.store).await;
-    outbox.enqueue(Utc::now()).await;
+    outbox.enqueue(Timestamp::now()).await;
 
     let started = tokio::time::Instant::now();
     let job = outbox.job.clone();

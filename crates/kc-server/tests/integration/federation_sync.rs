@@ -1,13 +1,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{TimeDelta, Utc};
 use kc_core::{default_keys, provision_tenant};
 use kc_federation::testkit::{FakeFederation, settings};
 use kc_federation::{FederatedUser, Federations};
 use kc_model::vocabulary::component;
 use kc_model::{
     Component, ComponentId, FederationSync, LdapFederation, Realm, RealmId, Tenant, TenantId,
+    TimeDelta, Timestamp,
 };
 use kc_server::jobs::{FederationSyncJob, FederationSyncRound};
 use kc_storage::{Page, Store, UserQuery};
@@ -26,7 +26,7 @@ async fn tenant_with(
     name: &str,
     providers: &[String],
 ) -> (Tenant, Realm) {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), name.parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -77,7 +77,7 @@ async fn users_of(store: &Arc<MemoryStore>, tenant: &Tenant, realm: &Realm) -> u
 #[tokio::test]
 async fn providers_are_synced_once_per_period() {
     let store = Arc::new(MemoryStore::new());
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -160,7 +160,7 @@ async fn providers_are_synced_once_per_period() {
 #[tokio::test(start_paused = true)]
 async fn a_stalling_directory_ends_and_the_tenants_next_sync_runs() {
     let store = Arc::new(MemoryStore::new());
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -239,7 +239,7 @@ async fn the_stalling_directories_of_one_tenant_hold_up_no_other_tenants_sync() 
     let started = tokio::time::Instant::now();
     let running = tokio::spawn({
         let job = job.clone();
-        async move { job.round(Utc::now()).await }
+        async move { job.round(Timestamp::now()).await }
     });
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(
@@ -248,7 +248,7 @@ async fn the_stalling_directories_of_one_tenant_hold_up_no_other_tenants_sync() 
         "the other tenant's directory is synced while the first tenant's stall"
     );
     assert_eq!(
-        job.round(Utc::now()).await.unwrap(),
+        job.round(Timestamp::now()).await.unwrap(),
         FederationSyncRound::default(),
         "a round starts nothing for a tenant whose syncs still run"
     );

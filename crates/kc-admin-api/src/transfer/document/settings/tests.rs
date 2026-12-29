@@ -39,7 +39,7 @@ fn paths(refused: &[kc_model::validation::Refused]) -> Vec<String> {
 fn revoking(at: Option<i64>) -> Realm {
     let realm = realm();
     let tokens = kc_model::realm::TokenSettings {
-        revoked_before: at.map(|seconds| Timestamp::from_timestamp(seconds, 0).unwrap()),
+        revoked_before: at.map(|seconds| Timestamp::from_unix_seconds(seconds).unwrap()),
         ..realm.tokens.clone()
     };
     Realm { tokens, ..realm }
@@ -47,7 +47,7 @@ fn revoking(at: Option<i64>) -> Realm {
 
 fn revoked_before(document: Option<i64>, held: Option<i64>) -> Option<i64> {
     let tokens = TokenSettingsRepresentation {
-        revoked_before: document.map(|seconds| Timestamp::from_timestamp(seconds, 0).unwrap()),
+        revoked_before: document.map(|seconds| Timestamp::from_unix_seconds(seconds).unwrap()),
         ..TokenSettingsRepresentation::read(&realm())
     };
     let document = SettingsDocument {
@@ -55,7 +55,7 @@ fn revoked_before(document: Option<i64>, held: Option<i64>) -> Option<i64> {
         ..SettingsDocument::default()
     };
     let applied = document.apply(revoking(held)).unwrap();
-    applied.tokens.revoked_before.map(|at| at.timestamp())
+    applied.tokens.revoked_before.map(Timestamp::unix_seconds)
 }
 
 fn changed(realm: &Realm) -> SettingsDocument {

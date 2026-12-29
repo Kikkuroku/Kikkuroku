@@ -4,7 +4,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, HOST};
 use axum::http::{Request, StatusCode};
-use chrono::{Duration, Utc};
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::HashVerifiers;
@@ -13,7 +12,8 @@ use kc_model::realm::{EventSettings, LoginEventStorage};
 use kc_model::vocabulary::admin_cli;
 use kc_model::{
     CredentialData, EventId, EventKind, LoginEvent, ProvidedSecret, Realm, RealmId, RevokedToken,
-    Secret, SessionKind, Tenant, TenantId, User, UserId, UserSession, UserSessionId,
+    Secret, SessionKind, Tenant, TenantId, TimeDelta, Timestamp, User, UserId, UserSession,
+    UserSessionId,
 };
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{
@@ -56,13 +56,17 @@ async fn server(resolution: TenantResolution) -> Server {
         store.as_ref(),
         &config.tenancy.system_tenant,
         &config.bootstrap,
-        Utc::now(),
+        Timestamp::now(),
     )
     .await
     .unwrap();
-    let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now());
+    let tenant = Tenant::new(
+        TenantId::generate(),
+        "acme".parse().unwrap(),
+        Timestamp::now(),
+    );
     let realm_id = RealmId::generate();
-    let keys = default_keys(tenant.context().realm(realm_id), Utc::now())
+    let keys = default_keys(tenant.context().realm(realm_id), Timestamp::now())
         .await
         .unwrap();
     provision_tenant(
@@ -313,7 +317,7 @@ async fn bootstrap_is_idempotent_and_creates_a_working_admin() {
         server.store.as_ref(),
         &server.config.tenancy.system_tenant,
         &server.config.bootstrap,
-        Utc::now(),
+        Timestamp::now(),
     )
     .await
     .unwrap();
@@ -358,7 +362,7 @@ async fn purge_removes_expired_state_in_every_tenant() {
         .revoke(RevokedToken::new(
             realm.context(),
             "expired",
-            Utc::now() - Duration::minutes(1),
+            Timestamp::now() - TimeDelta::minutes(1),
         ))
         .await
         .unwrap();
@@ -366,7 +370,7 @@ async fn purge_removes_expired_state_in_every_tenant() {
         .revoke(RevokedToken::new(
             realm.context(),
             "live",
-            Utc::now() + Duration::hours(1),
+            Timestamp::now() + TimeDelta::hours(1),
         ))
         .await
         .unwrap();
@@ -377,7 +381,7 @@ async fn purge_removes_expired_state_in_every_tenant() {
     let tx = server.store.begin(acme.context()).await.unwrap();
     assert!(
         tx.revoked_tokens()
-            .is_revoked(realm.context(), "live", Utc::now())
+            .is_revoked(realm.context(), "live", Timestamp::now())
             .await
             .unwrap()
     );
@@ -394,7 +398,7 @@ async fn purge_removes_expired_sessions_and_events_past_retention() {
         .unwrap()
         .unwrap();
     sys.rollback().await.unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tx = server.store.begin(acme.context()).await.unwrap();
     let realm = tx
         .realms()
@@ -432,25 +436,25 @@ async fn purge_removes_expired_sessions_and_events_past_retention() {
             ctx,
             user.id,
             SessionKind::Online,
-            now - Duration::hours(2),
+            now - TimeDelta::hours(2),
             expires_at,
         )
     };
     tx.user_sessions()
-        .create(session(now - Duration::minutes(1)))
+        .create(session(now - TimeDelta::minutes(1)))
         .await
         .unwrap();
     let live = tx
         .user_sessions()
-        .create(session(now + Duration::minutes(30)))
+        .create(session(now + TimeDelta::minutes(30)))
         .await
         .unwrap();
     let event = |time| LoginEvent::new(EventId::generate(), ctx, EventKind::Login, time);
     tx.events()
-        .store_login(event(now - Duration::days(2)))
+        .store_login(event(now - TimeDelta::days(2)))
         .await
         .unwrap();
-    let recent = event(now - Duration::hours(1));
+    let recent = event(now - TimeDelta::hours(1));
     tx.events().store_login(recent.clone()).await.unwrap();
     tx.commit().await.unwrap();
 
@@ -459,7 +463,7 @@ async fn purge_removes_expired_sessions_and_events_past_retention() {
     let tx = server.store.begin(acme.context()).await.unwrap();
     assert_eq!(
         tx.user_sessions()
-            .list_for_user(ctx, user.id, Utc::now())
+            .list_for_user(ctx, user.id, Timestamp::now())
             .await
             .unwrap(),
         [live]
@@ -486,7 +490,7 @@ async fn bootstrap_refuses_weak_or_built_in_admin_clients() {
     };
     let system = ServerConfig::default().tenancy.system_tenant;
     assert!(
-        bootstrap(store.as_ref(), &system, &refused, Utc::now())
+        bootstrap(store.as_ref(), &system, &refused, Timestamp::now())
             .await
             .is_err()
     );

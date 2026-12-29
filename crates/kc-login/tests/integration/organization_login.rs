@@ -2,7 +2,6 @@ use crate::common::complete_profile;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use chrono::Utc;
 use kc_authn::vocabulary::field;
 use kc_authn::{Form, FormError, Page};
 use kc_broker::testkit::{FakeClientCheck, FakeIdp};
@@ -19,7 +18,7 @@ use kc_model::{
     EventKind, FederatedIdentity, FlowStep, GrantType, IdentityProvider, IdentityProviderId,
     IdentityProviderLink, MembershipType, OidcProviderConfig, OidcSettings, Organization,
     OrganizationDomain, OrganizationId, ProviderClientAuthentication, Quotas, Realm, RealmContext,
-    RealmId, Secret, StepAction, StringMap, SubFlow, Tenant, TenantId, User, UserId,
+    RealmId, Secret, StepAction, StringMap, SubFlow, Tenant, TenantId, Timestamp, User, UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::{param, pkce, response_type};
@@ -81,7 +80,7 @@ impl Fixture {
     async fn new() -> Self {
         let idp = upstream();
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -157,7 +156,7 @@ impl Fixture {
             issuer: Issuer {
                 url: ISSUER,
                 keys: &keys,
-                now: Utc::now(),
+                now: Timestamp::now(),
             },
             ip_address: None,
             user_agent: None,
@@ -441,7 +440,7 @@ fn acme(ctx: RealmContext, corp: IdentityProviderId) -> Organization {
 
 /// jane with a password and no organization; sam without a password, linked to `corp`.
 async fn local_users(tx: &dyn TenantTransaction, ctx: RealmContext) {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let jane = tx
         .users()
         .create(complete_profile(

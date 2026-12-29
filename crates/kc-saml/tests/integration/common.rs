@@ -1,7 +1,6 @@
-use chrono::Utc;
 use kc_crypto::x509::Certificate;
 use kc_crypto::{SigningKey, base64, generate_key};
-use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, TenantContext, TenantId};
+use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, TenantContext, TenantId, Timestamp};
 use miniz_oxide::deflate::compress_to_vec;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
@@ -14,7 +13,7 @@ pub(crate) fn signing_key() -> SigningKey {
         RealmKeyId::generate(),
         realm,
         KeyAlgorithm::Rs256,
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap();
     SigningKey::load(&key).unwrap()

@@ -67,6 +67,9 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - **HSTS is the server's on every answer:** login pages no longer send their realm's
   `Strict-Transport-Security`; the server's `http.strict_transport_security` applies, over
   https only. A realm's `strictTransportSecurity` is kept but not sent.
+- **`chrono` is gone** (RUSTSEC-2026-0543, unmaintained): instants use the `time` crate and
+  range from the year -9999 to 9999. Later ones, which only absurd lifespans reach, read as the
+  last instant, stored ones too.
 
 ### Fixed
 

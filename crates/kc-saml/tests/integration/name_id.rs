@@ -1,7 +1,6 @@
-use chrono::Utc;
 use kc_model::{
-    ClientIdentifier, Email, NameIdFormat, RealmId, Secret, TenantContext, TenantId, User, UserId,
-    Username,
+    ClientIdentifier, Email, NameIdFormat, RealmId, Secret, TenantContext, TenantId, Timestamp,
+    User, UserId, Username,
 };
 use kc_saml::{NameId, SamlErrorKind, Subject, persistent_name_id};
 
@@ -13,7 +12,7 @@ fn user(name: &str) -> User {
         UserId::generate(),
         realm,
         Username::parse(name).unwrap(),
-        Utc::now(),
+        Timestamp::now(),
     )
 }
 

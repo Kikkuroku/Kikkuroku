@@ -70,7 +70,8 @@ static ADAPTERS: LazyLock<Adapters> = LazyLock::new(|| {
     let component = engine
         .tokio
         .block_on(Component::load(&engine.runtime, NAME, ECHO.to_vec()))
-        .map(Arc::new).unwrap();
+        .map(Arc::new)
+        .unwrap();
     let runtime = || Arc::clone(&engine.runtime);
     let none = json!({});
     let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
@@ -85,9 +86,8 @@ static ADAPTERS: LazyLock<Adapters> = LazyLock::new(|| {
         identity: claims
             .as_object()
             .cloned()
-            .and_then(|claims| {
-                BrokeredIdentity::from_claims("corp".parse().unwrap(), claims)
-            }).unwrap(),
+            .and_then(|claims| BrokeredIdentity::from_claims("corp".parse().unwrap(), claims))
+            .unwrap(),
         realm,
     }
 });
@@ -98,7 +98,7 @@ fn subject(realm: RealmContext) -> TokenSubject {
             UserId::generate(),
             realm,
             Username::parse("alice").unwrap(),
-            chrono::DateTime::UNIX_EPOCH,
+            kc_model::Timestamp::UNIX_EPOCH,
         ),
         session: None,
         client: Client::new(
@@ -229,10 +229,7 @@ async fn answered(adapters: &Adapters, route: Route) {
         && expected.body.len() <= LIMITS.http.response_bytes;
     match answered {
         Ok(response) => assert!(valid && response == expected, "{response:?}"),
-        Err(error) => assert!(
-            !valid && error.kind() == WasmErrorKind::Answer,
-            "{error:?}"
-        ),
+        Err(error) => assert!(!valid && error.kind() == WasmErrorKind::Answer, "{error:?}"),
     }
 }
 

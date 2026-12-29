@@ -1,5 +1,4 @@
-use chrono::{Duration, TimeZone, Utc};
-use kc_model::{Realm, RealmId, SingleUseEntry, Tenant, TenantId, Timestamp};
+use kc_model::{Realm, RealmId, SingleUseEntry, Tenant, TenantId, TimeDelta, Timestamp};
 use kc_storage::Store;
 
 use crate::support::fresh_store;
@@ -9,8 +8,8 @@ mod outbox;
 mod trees;
 
 fn at() -> Timestamp {
-    Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
-        .single()
+    "2026-01-01T00:00:00Z"
+        .parse::<Timestamp>()
         .expect("valid timestamp")
 }
 
@@ -41,7 +40,7 @@ async fn taking_an_entry_consumed_by_a_committed_transaction_is_a_conflict() {
         .context();
     tx.single_use()
         .put_if_absent(
-            SingleUseEntry::new(realm, "code", at() + Duration::hours(1)),
+            SingleUseEntry::new(realm, "code", at() + TimeDelta::hours(1)),
             at(),
         )
         .await

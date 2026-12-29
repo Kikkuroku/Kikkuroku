@@ -6,7 +6,6 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{TimeDelta, Utc};
 use kc_authn::vocabulary::field;
 use kc_authn::{Duplicate, Form, FormError, Message, Page};
 use kc_broker::testkit::{FakeClientCheck, FakeIdp};
@@ -30,8 +29,8 @@ use kc_model::{
     GrantType, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
     IdentityProviderMapperId, IdpHardcodedSessionNote, IdpMapping, OidcProviderConfig,
     OidcSettings, OtpCredential, OtpMode, ProviderClientAuthentication, ProviderId, ProviderLogout,
-    Quotas, Realm, RealmId, Requirement, Secret, SubFlow, Tenant, TenantId, TokenParameters, User,
-    UserId,
+    Quotas, Realm, RealmId, Requirement, Secret, SubFlow, Tenant, TenantId, TimeDelta, Timestamp,
+    TokenParameters, User, UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::endpoint::EndpointContext;
@@ -67,7 +66,7 @@ const OTP_PERIOD: Duration = Duration::from_secs(30);
 fn otp_code() -> Form {
     let code = hotp(
         &from_base32(OTP_SECRET).unwrap(),
-        totp_step(Utc::now(), OTP_PERIOD),
+        totp_step(Timestamp::now(), OTP_PERIOD),
         OtpDigits::Six,
         OtpAlgorithm::Sha1,
     )
@@ -143,7 +142,7 @@ fn upstream_user(claims: Value) -> FakeIdp {
 impl Fixture {
     async fn new(idp: FakeIdp) -> Self {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -284,7 +283,7 @@ impl Fixture {
                         last_used_step: None,
                     },
                 }),
-                Utc::now(),
+                Timestamp::now(),
             ))
             .await
             .unwrap();
@@ -378,7 +377,7 @@ impl Fixture {
             issuer: Issuer {
                 url: ISSUER,
                 keys: &keys,
-                now: Utc::now(),
+                now: Timestamp::now(),
             },
             registry: &registry,
         };
@@ -418,7 +417,7 @@ impl Fixture {
 
     async fn local_user_with(&self, username: &str, email: &str, verified: bool) -> User {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let user = tx
             .users()
             .create(complete_profile(
@@ -465,7 +464,7 @@ impl Fixture {
             issuer: Issuer {
                 url: ISSUER,
                 keys: &keys,
-                now: Utc::now(),
+                now: Timestamp::now(),
             },
             ip_address: None,
             user_agent: None,
@@ -543,7 +542,7 @@ impl Fixture {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let sessions = tx
             .user_sessions()
-            .list_for_user(self.realm.context(), user, Utc::now())
+            .list_for_user(self.realm.context(), user, Timestamp::now())
             .await
             .unwrap();
         tx.rollback().await.unwrap();
@@ -554,13 +553,13 @@ impl Fixture {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let sessions = tx
             .user_sessions()
-            .list_for_user(self.realm.context(), user, Utc::now())
+            .list_for_user(self.realm.context(), user, Timestamp::now())
             .await
             .unwrap();
         tx.rollback().await.unwrap();
         sessions
             .into_iter()
-            .map(|session| session.authenticated_at.timestamp())
+            .map(|session| session.authenticated_at.unix_seconds())
             .collect()
     }
 
@@ -646,7 +645,7 @@ async fn session_note_mappers_annotate_the_user_session() {
     let tx = f.store.begin(f.tenant.context()).await.unwrap();
     let sessions = tx
         .user_sessions()
-        .list_for_user(f.realm.context(), user, Utc::now())
+        .list_for_user(f.realm.context(), user, Timestamp::now())
         .await
         .unwrap();
     assert_eq!(
@@ -1308,7 +1307,7 @@ async fn token_requests_carry_the_providers_extra_parameters() {
 
 #[tokio::test]
 async fn logins_through_the_provider_pass_max_age_on_and_take_its_authentication_time() {
-    let earlier = (Utc::now() - TimeDelta::hours(2)).timestamp();
+    let earlier = (Timestamp::now() - TimeDelta::hours(2)).unix_seconds();
     let mut claims = complete("u-1", "max", "max@corp.example");
     claims["auth_time"] = json!(earlier);
     let f = Fixture::new(upstream_user(claims)).await;

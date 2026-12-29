@@ -7,7 +7,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
 use kc_crypto::{UnverifiedJws, hash_secret};
@@ -18,7 +17,8 @@ use kc_model::realm::{SmtpEncryption, SmtpSettings};
 use kc_model::vocabulary::{management, scope};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm,
-    RealmContext, RealmId, ScopeBinding, StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
+    RealmContext, RealmId, ScopeBinding, StoredSecret, Tenant, TenantId, Timestamp, User, UserId,
+    UserOrigin,
 };
 use kc_server::config::StorageConfig;
 use kc_server::jobs::OutboxJob;
@@ -91,7 +91,7 @@ fn smtp_settings() -> SmtpSettings {
 /// one, and the confidential client `automation` whose service account is a realm admin.
 async fn server(mail: bool) -> Server {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)

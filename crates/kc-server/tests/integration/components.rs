@@ -10,7 +10,6 @@ use axum::extract::State;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{Method, Request, StatusCode};
 use axum::routing::post;
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_admin_api::representation::ExtensionPoint;
 use kc_core::user_profile::{
@@ -24,8 +23,8 @@ use kc_model::vocabulary::grant_type;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, CustomMapping, Event, EventId, EventKind,
     GrantType, LoginEvent, Mapping, OidcSettings, OutgoingEvent, OutgoingEventId, ProtocolMapper,
-    Realm, RealmId, StoredSecret, StringMap, Tenant, TenantId, TokenTarget, User, UserId,
-    UserOrigin, Violation,
+    Realm, RealmId, StoredSecret, StringMap, Tenant, TenantId, Timestamp, TokenTarget, User,
+    UserId, UserOrigin, Violation,
 };
 use kc_oidc::vocabulary::param;
 use kc_server::components::{self, ComponentCalls};
@@ -106,7 +105,7 @@ async fn served(directory: &Directory, behaviour: &str, calls: &ComponentCalls) 
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -368,7 +367,7 @@ async fn a_component_checks_profile_values_of_realms_naming_it() {
         .create(Tenant::new(
             TenantId::generate(),
             TENANT.parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
@@ -398,7 +397,7 @@ async fn a_component_checks_profile_values_of_realms_naming_it() {
     let target = ProfileTarget::New(NewUser {
         id: UserId::generate(),
         realm: realm.context(),
-        created_at: Utc::now(),
+        created_at: Timestamp::now(),
     });
     let changes = |nickname: &str| {
         AttributeChanges::new()
@@ -469,7 +468,7 @@ async fn a_component_receives_the_outbox_s_events_over_http() {
     let all: Vec<&dyn Extension> = loaded.iter().map(AsRef::as_ref).collect();
     let extensions = configure(&config, &all).unwrap();
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let sys = store.begin_system().await.unwrap();
     let tenant = sys
         .tenants()
@@ -499,7 +498,7 @@ async fn a_component_receives_the_outbox_s_events_over_http() {
             EventId::generate(),
             realm.context(),
             EventKind::Login,
-            Utc::now(),
+            Timestamp::now(),
         ));
         let tx = store.begin(tenant.context()).await.unwrap();
         tx.outgoing_events()
@@ -507,7 +506,7 @@ async fn a_component_receives_the_outbox_s_events_over_http() {
                 OutgoingEventId::generate(),
                 COMPONENT.parse().unwrap(),
                 event.clone(),
-                Utc::now(),
+                Timestamp::now(),
             ))
             .await
             .unwrap();

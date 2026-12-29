@@ -136,14 +136,13 @@ fn authenticated_at(sign_in: &SignIn, provider: Option<Timestamp>, now: Timestam
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeDelta, Utc};
-    use kc_model::{Assurance, AuthenticationMethod};
+    use kc_model::{Assurance, AuthenticationMethod, TimeDelta, Timestamp};
 
     use super::*;
 
     #[test]
     fn logins_only_a_provider_authenticated_take_its_time_never_a_later_one() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let earlier = now - TimeDelta::hours(3);
         let brokered = SignIn::Fresh(Assurance::default());
         assert_eq!(authenticated_at(&brokered, Some(earlier), now), earlier);

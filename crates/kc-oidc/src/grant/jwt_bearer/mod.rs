@@ -7,12 +7,11 @@ use std::iter;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::TimeDelta;
 use kc_core::user_session_expiry;
 use kc_crypto::{Jwk, UnverifiedJws};
 use kc_model::{
     Alias, AssertionTrust, BrokerSession, ClientSession, GrantType, IdentityProvider, KeyAlgorithm,
-    SessionKind, SingleUseEntry, Timestamp, User, UserSession, UserSessionId,
+    SessionKind, SingleUseEntry, TimeDelta, Timestamp, User, UserSession, UserSessionId,
 };
 use kc_storage::Page;
 
@@ -273,9 +272,9 @@ async fn issue(
     (granted, restriction): (&GrantedScopes, &AudienceRestriction),
 ) -> OAuthResult<TokenResponse> {
     let now = ctx.issuer.now;
-    let lifespan_end = TimeDelta::from_std(access_token_lifespan(ctx.realm, ctx.client))
+    let lifespan_end = TimeDelta::try_from(access_token_lifespan(ctx.realm, ctx.client))
         .ok()
-        .and_then(|lifespan| now.checked_add_signed(lifespan))
+        .and_then(|lifespan| now.checked_add(lifespan))
         .unwrap_or(now);
     let session_end =
         user_session_expiry(&ctx.realm.sessions, SessionKind::Online, false, now, now);

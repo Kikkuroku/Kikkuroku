@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 
-use chrono::Utc;
 use kc_model::realm::{
     ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor, PolicyState,
 };
@@ -96,7 +95,7 @@ fn refreshing<'a>(token: &'a TokenResponse, asked: &[&'a str]) -> Vec<(&'static 
 #[tokio::test]
 async fn token_requests_narrow_the_resources_of_codes_and_refresh_tokens() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     let login = Login {
         client: allowing(&f, &login.client, &[ORDERS, BILLING, STOCK]).await,
@@ -161,7 +160,7 @@ async fn token_requests_narrow_the_resources_of_codes_and_refresh_tokens() {
 #[tokio::test]
 async fn grants_without_resources_let_token_requests_name_allowed_ones() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     let login = Login {
         client: allowing(&f, &login.client, &[ORDERS, STOCK]).await,
@@ -198,7 +197,7 @@ async fn grants_without_resources_let_token_requests_name_allowed_ones() {
 #[tokio::test]
 async fn client_credentials_keep_to_the_requested_resources() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (client, _) = backend(&f, now).await;
     let client = allowing(&f, &client, &[ORDERS, BILLING]).await;
     let request = |asked: &[&'static str]| {
@@ -225,7 +224,7 @@ async fn client_credentials_keep_to_the_requested_resources() {
 #[tokio::test]
 async fn exchanged_tokens_keep_to_the_requested_resources() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (backend, _) = backend(&f, now).await;
     let backend = f
         .create(async |tx| {
@@ -300,7 +299,7 @@ async fn exchanged_tokens_keep_to_the_requested_resources() {
 #[tokio::test]
 async fn devices_keep_to_the_resources_they_asked_for() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     let tv = f.client(TV, [GrantType::DeviceCode, GrantType::RefreshToken]);
     let tv = tv.clone().with_oidc(OidcSettings {
@@ -353,7 +352,7 @@ async fn devices_keep_to_the_resources_they_asked_for() {
 #[tokio::test]
 async fn a_resource_indicators_policy_makes_clients_name_their_resources() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (client, _) = backend(&f, now).await;
     let client = allowing(&f, &client, &[ORDERS]).await;
     let profile: Alias = "named-resources".parse().unwrap();

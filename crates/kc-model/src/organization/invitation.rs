@@ -91,14 +91,14 @@ pub enum InvitationStatus {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{Duration, TimeZone, Utc};
+    use crate::{TimeDelta, Timestamp};
 
     use super::*;
     use crate::context::TenantContext;
 
     #[test]
     fn status_depends_on_expiry_only() {
-        let created = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        let created = "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
         let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
         let invitation = OrganizationInvitation::new(
             OrganizationInvitationId::generate(),
@@ -110,19 +110,20 @@ mod tests {
                 redirect_uri: Url::parse("https://app.example.com/welcome").unwrap(),
             },
             created,
-            created + Duration::hours(12),
+            created + TimeDelta::hours(12),
         );
         assert_eq!(
-            invitation.status(created + Duration::hours(11)),
+            invitation.status(created + TimeDelta::hours(11)),
             InvitationStatus::Pending
         );
         assert_eq!(
-            invitation.status(created + Duration::hours(12)),
+            invitation.status(created + TimeDelta::hours(12)),
             InvitationStatus::Expired
         );
-        let renewed = invitation.renewed(created + Duration::days(1), created + Duration::days(2));
+        let renewed =
+            invitation.renewed(created + TimeDelta::days(1), created + TimeDelta::days(2));
         assert_eq!(
-            renewed.status(created + Duration::days(1)),
+            renewed.status(created + TimeDelta::days(1)),
             InvitationStatus::Pending
         );
     }

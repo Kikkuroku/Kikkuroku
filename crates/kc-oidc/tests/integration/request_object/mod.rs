@@ -1,13 +1,12 @@
 mod encrypted;
 
-use chrono::{TimeDelta, Utc};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{JwkSet, JwsHeader, SigningKey, generate_key, sign};
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::{
     Client, ClientAuthentication, ClientId, GrantType, JwksSource, KeyAlgorithm, OidcSettings,
     Realm, RealmId, RealmKeyId, RequestObjectRequirement, RequestObjects, ResourceIndicator,
-    Tenant, TenantId, Timestamp,
+    Tenant, TenantId, TimeDelta, Timestamp,
 };
 use kc_oidc::authorize::{RequestForm, RequestObjectContext, push, resolve, unpacked, validate};
 use kc_oidc::client_auth::NoRemoteJwks;
@@ -41,7 +40,7 @@ struct Fixture {
 impl Fixture {
     async fn new() -> Self {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -89,7 +88,7 @@ impl Fixture {
     }
 
     async fn push(&self, client: &Client, params: &Params) -> OAuthResult<Params> {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let objects = context(now);
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let pushed = push(tx.as_ref(), &self.realm, client, params, None, &objects).await;
@@ -114,7 +113,7 @@ fn client_key(realm: &Realm) -> SigningKey {
         RealmKeyId::generate(),
         realm.context(),
         KeyAlgorithm::Es256,
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap();
     SigningKey::load(&stored).unwrap()
@@ -146,8 +145,8 @@ fn request_claims(now: Timestamp) -> Value {
         "iss": CLIENT_ID,
         "aud": ISSUER,
         "client_id": CLIENT_ID,
-        "exp": (now + TimeDelta::minutes(10)).timestamp(),
-        "nbf": now.timestamp(),
+        "exp": (now + TimeDelta::minutes(10)).unix_seconds(),
+        "nbf": now.unix_seconds(),
         "response_type": CODE,
         "redirect_uri": REDIRECT_URI,
         "state": SIGNED_STATE,
@@ -181,7 +180,7 @@ fn refused<T: std::fmt::Debug>(result: OAuthResult<T>) -> Reason {
 async fn only_the_request_object_counts() {
     let f = Fixture::new().await;
     let client = f.client(RequestObjects::default()).await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let object = signed(&f.key, &request_claims(now));
     let params = query(&[
         (kc_oidc::vocabulary::param::REQUEST, &object),
@@ -205,7 +204,7 @@ async fn only_the_request_object_counts() {
 async fn request_objects_are_addressed_and_short_lived() {
     let f = Fixture::new().await;
     let client = f.client(RequestObjects::default()).await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let claims = request_claims(now);
     let cases = [
         (
@@ -224,7 +223,7 @@ async fn request_objects_are_addressed_and_short_lived() {
             with(
                 &claims,
                 "exp",
-                json!((now - TimeDelta::minutes(1)).timestamp()),
+                json!((now - TimeDelta::minutes(1)).unix_seconds()),
             ),
             request_object::EXPIRED,
         ),
@@ -232,7 +231,7 @@ async fn request_objects_are_addressed_and_short_lived() {
             with(
                 &claims,
                 "nbf",
-                json!((now + TimeDelta::minutes(1)).timestamp()),
+                json!((now + TimeDelta::minutes(1)).unix_seconds()),
             ),
             request_object::NOT_YET_VALID,
         ),
@@ -240,7 +239,7 @@ async fn request_objects_are_addressed_and_short_lived() {
             with(
                 &claims,
                 "exp",
-                json!((now + TimeDelta::hours(2)).timestamp()),
+                json!((now + TimeDelta::hours(2)).unix_seconds()),
             ),
             request_object::LIFETIME,
         ),
@@ -267,7 +266,7 @@ async fn request_objects_are_addressed_and_short_lived() {
 async fn request_objects_without_nbf_expire_within_the_hour_too() {
     let f = Fixture::new().await;
     let client = f.client(RequestObjects::default()).await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let expiring = |after: TimeDelta| {
         let claims: serde_json::Map<String, Value> = request_claims(now)
             .as_object()
@@ -275,7 +274,7 @@ async fn request_objects_without_nbf_expire_within_the_hour_too() {
             .clone()
             .into_iter()
             .filter(|(name, _)| name != "nbf")
-            .chain([("exp".to_owned(), json!((now + after).timestamp()))])
+            .chain([("exp".to_owned(), json!((now + after).unix_seconds()))])
             .collect();
         query(&[(
             kc_oidc::vocabulary::param::REQUEST,
@@ -297,7 +296,7 @@ async fn request_objects_without_nbf_expire_within_the_hour_too() {
 impl Fixture {
     /// What the authorization endpoint makes of `params` sent by the browser.
     async fn sent(&self, client: &Client, params: &Params) -> OAuthResult<Params> {
-        let objects = context(Utc::now());
+        let objects = context(Timestamp::now());
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let resolved = resolve(tx.as_ref(), &self.realm, Some(client), params, &objects).await;
         tx.commit().await.unwrap();
@@ -313,7 +312,7 @@ impl Fixture {
 async fn request_objects_with_a_jti_are_taken_once() {
     let f = Fixture::new().await;
     let client = f.client(RequestObjects::default()).await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let naming = |jti: &str| {
         let object = signed(&f.key, &with(&request_claims(now), "jti", json!(jti)));
         query(&[(kc_oidc::vocabulary::param::REQUEST, &object)])
@@ -346,7 +345,7 @@ async fn request_objects_with_a_jti_are_taken_once() {
 #[tokio::test]
 async fn request_objects_are_signed_by_the_client() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let claims = request_claims(now);
     let client = f.client(RequestObjects::default()).await;
     let foreign = client_key(&f.realm);
@@ -399,7 +398,7 @@ async fn clients_requiring_request_objects_send_them_directly_or_pushed() {
             ..RequestObjects::default()
         })
         .await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let plain = query(&[
         (kc_oidc::vocabulary::param::RESPONSE_TYPE, CODE),
         (kc_oidc::vocabulary::param::REDIRECT_URI, REDIRECT_URI),
@@ -431,7 +430,7 @@ async fn resources_come_as_arrays_in_request_objects_and_survive_pushing() {
 
     let f = Fixture::new().await;
     let client = f.client(RequestObjects::default()).await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let asked: std::collections::BTreeSet<ResourceIndicator> = RESOURCES
         .iter()
         .map(|resource| ResourceIndicator::parse(resource).unwrap())

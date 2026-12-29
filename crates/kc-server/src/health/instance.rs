@@ -3,8 +3,7 @@
 
 use std::sync::Arc;
 
-use chrono::{TimeDelta, Utc};
-use kc_model::{CheckStatus, InstanceCheck, InstanceId, InstanceReport, Timestamp};
+use kc_model::{CheckStatus, InstanceCheck, InstanceId, InstanceReport, TimeDelta, Timestamp};
 use kc_storage::{StorageResult, Store};
 
 use super::monitor::CHECK_TIMEOUT;
@@ -40,7 +39,7 @@ impl InstanceReporter {
             instance: self.instance,
             version: VERSION.to_owned(),
             started_at: self.started_at,
-            reported_at: Utc::now(),
+            reported_at: Timestamp::now(),
             checks: health
                 .checks()
                 .iter()
@@ -70,7 +69,7 @@ impl InstanceReporter {
 async fn stored(store: &dyn Store, report: InstanceReport) -> StorageResult<()> {
     let forgotten = report
         .reported_at
-        .checked_sub_signed(KEPT_FOR)
+        .checked_sub(KEPT_FOR)
         .unwrap_or(report.reported_at);
     let sys = store.begin_system().await?;
     sys.instance_reports().put(report).await?;
@@ -91,7 +90,7 @@ mod tests {
     async fn every_round_stores_the_instance_s_report() {
         let store: Arc<dyn Store> = Arc::new(MemoryStore::new());
         let instance = InstanceId::generate();
-        let reporter = InstanceReporter::new(Arc::clone(&store), instance, Utc::now());
+        let reporter = InstanceReporter::new(Arc::clone(&store), instance, Timestamp::now());
         reporter.report(&HealthReport::of(vec![CheckReport::down(
             "storage",
             Gate::Readiness,
@@ -102,7 +101,7 @@ mod tests {
                 let sys = store.begin_system().await.unwrap();
                 let reports = sys
                     .instance_reports()
-                    .list(Utc::now() - TimeDelta::minutes(1))
+                    .list(Timestamp::now() - TimeDelta::minutes(1))
                     .await
                     .unwrap();
                 sys.rollback().await.unwrap();

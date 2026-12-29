@@ -2265,7 +2265,6 @@ name = "kc-account-api"
 version = "0.1.0"
 dependencies = [
  "axum",
- "chrono",
  "futures",
  "http-body-util",
  "kc-authn",
@@ -2294,7 +2293,6 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
- "chrono",
  "data-encoding",
  "futures",
  "http-body-util",
@@ -2331,7 +2329,6 @@ name = "kc-admin-compat"
 version = "0.1.0"
 dependencies = [
  "axum",
- "chrono",
  "futures",
  "kc-admin-api",
  "kc-crypto",
@@ -2351,7 +2348,6 @@ name = "kc-authn"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "chrono",
  "futures",
  "kc-core",
  "kc-crypto",
@@ -2371,7 +2367,6 @@ dependencies = [
 name = "kc-authz"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "kc-model",
  "proptest",
  "serde_json",
@@ -2383,7 +2378,6 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
- "chrono",
  "data-encoding",
  "futures",
  "http-body-util",
@@ -2415,7 +2409,6 @@ version = "0.1.0"
 dependencies = [
  "arc-swap",
  "async-trait",
- "chrono",
  "futures",
  "imbl",
  "kc-model",
@@ -2434,7 +2427,6 @@ name = "kc-core"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "chrono",
  "futures",
  "kc-authz",
  "kc-crypto",
@@ -2456,7 +2448,6 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "aws-lc-rs",
- "chrono",
  "data-encoding",
  "kc-model",
  "proptest",
@@ -2500,7 +2491,6 @@ name = "kc-federation"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "chrono",
  "kc-core",
  "kc-federation",
  "kc-model",
@@ -2515,7 +2505,6 @@ name = "kc-federation-ldap"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "chrono",
  "kc-crypto",
  "kc-federation",
  "kc-model",
@@ -2545,7 +2534,6 @@ name = "kc-login"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "chrono",
  "futures",
  "kc-authn",
  "kc-broker",
@@ -2573,13 +2561,13 @@ version = "0.1.0"
 name = "kc-model"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "kc-media",
  "proptest",
  "regex",
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "time",
  "unicode-properties",
  "url",
  "uuid",
@@ -2601,7 +2589,6 @@ name = "kc-oidc"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "chrono",
  "data-encoding",
  "futures",
  "kc-authz",
@@ -2636,7 +2623,6 @@ dependencies = [
 name = "kc-saml"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "kc-crypto",
  "kc-model",
  "kc-oidc",
@@ -2653,7 +2639,6 @@ dependencies = [
  "arc-swap",
  "async-trait",
  "axum",
- "chrono",
  "clap",
  "cookie",
  "figment",
@@ -2722,7 +2707,6 @@ name = "kc-storage"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "chrono",
  "kc-model",
  "serde_json",
  "tokio",
@@ -2736,7 +2720,6 @@ version = "0.1.0"
 dependencies = [
  "arc-swap",
  "async-trait",
- "chrono",
  "imbl",
  "kc-model",
  "kc-storage",
@@ -2748,7 +2731,6 @@ name = "kc-storage-postgres"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "chrono",
  "futures",
  "kc-cache",
  "kc-crypto",
@@ -2792,7 +2774,6 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
- "chrono",
  "jsonschema",
  "kc-authn",
  "kc-broker",
@@ -2816,7 +2797,6 @@ name = "kc-xmlsec"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
- "chrono",
  "kc-crypto",
  "kc-model",
  "proptest",
@@ -4218,7 +4198,6 @@ version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ab508826f74a77ca9d5aba6ff19b522583ee3eaf28a19384ff3d0e5835fadf6e"
 dependencies = [
- "chrono",
  "dyn-clone",
  "ref-cast",
  "schemars_derive",
@@ -4258,9 +4237,9 @@ version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "546040c653a705e60ec65ecd3191a809603734bebbc225775916dea9ae409b31"
 dependencies = [
- "chrono",
  "sea-query-derive",
  "serde_json",
+ "time",
  "uuid",
 ]
 
@@ -4610,7 +4589,6 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "cfg-if",
- "chrono",
  "crc",
  "crossbeam-queue",
  "either",
@@ -4631,6 +4609,7 @@ dependencies = [
  "sha2 0.10.9",
  "smallvec",
  "thiserror",
+ "time",
  "tokio",
  "tokio-stream",
  "tracing",
@@ -4687,7 +4666,6 @@ dependencies = [
  "bitflags 2.13.2",
  "byteorder",
  "bytes",
- "chrono",
  "crc",
  "digest 0.11.3",
  "dotenvy",
@@ -4702,6 +4680,7 @@ dependencies = [
  "sha2 0.11.1",
  "sqlx-core",
  "thiserror",
+ "time",
  "tracing",
  "uuid",
 ]
@@ -4716,7 +4695,6 @@ dependencies = [
  "base64 0.22.1",
  "bitflags 2.13.2",
  "byteorder",
- "chrono",
  "crc",
  "dotenvy",
  "etcetera",
@@ -4738,6 +4716,7 @@ dependencies = [
  "sqlx-core",
  "stringprep",
  "thiserror",
+ "time",
  "tracing",
  "uuid",
  "whoami",
@@ -4750,7 +4729,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "488e99c397a62007e4229aec669a179816339afc6d2620ca6fa420dbee2e982c"
 dependencies = [
  "atoi",
- "chrono",
  "flume",
  "form_urlencoded",
  "futures-channel",
@@ -4764,6 +4742,7 @@ dependencies = [
  "serde",
  "sqlx-core",
  "thiserror",
+ "time",
  "tracing",
  "url",
  "uuid",

@@ -77,7 +77,7 @@ mod tests {
             UserId::generate(),
             realm,
             "jane".parse().unwrap(),
-            chrono::Utc::now(),
+            kc_model::Timestamp::now(),
         );
         let client: ClientIdentifier = "app".parse().unwrap();
         let empty = StringMap::new();

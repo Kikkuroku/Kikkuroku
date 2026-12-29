@@ -1,6 +1,5 @@
 use std::sync::LazyLock;
 
-use chrono::Utc;
 use kc_admin_api::transfer::{
     DocumentFormat, ImportPolicy, ImportStrategy, Pruning, RealmDocument, Snapshot, Target, apply,
     plan,
@@ -9,6 +8,7 @@ use kc_broker::Presets;
 use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{HashVerifiers, PasswordHashing};
+use kc_model::Timestamp;
 use kc_model::{Realm, RealmId, Tenant, TenantId, Timestamp};
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
@@ -42,7 +42,7 @@ impl Fixture {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
             .expect("a runtime starts");
-        let now = Utc::now();
+        let now = Timestamp::now();
         let (store, tenant, realm) = runtime.block_on(async {
             let store = MemoryStore::new();
             let tenant = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), now);

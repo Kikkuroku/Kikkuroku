@@ -2,7 +2,6 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::{TimeDelta, Utc};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{KeyRing, generate_key};
 use kc_model::realm::{
@@ -10,8 +9,8 @@ use kc_model::realm::{
 };
 use kc_model::{
     BackchannelLogout, Client, ClientId, ClientSession, KeyAlgorithm, OidcSettings, Realm, RealmId,
-    RealmKeyId, RealmScoped, SessionKind, Tenant, TenantId, Timestamp, User, UserId, UserSession,
-    UserSessionId,
+    RealmKeyId, RealmScoped, SessionKind, Tenant, TenantId, TimeDelta, Timestamp, User, UserId,
+    UserSession, UserSessionId,
 };
 use kc_oidc::endpoint::EndpointContext;
 use kc_oidc::logout::{
@@ -46,7 +45,7 @@ struct Fixture {
 impl Fixture {
     async fn new() -> Self {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -218,8 +217,8 @@ fn id_token(client: &Client, login: &Login, exp: Timestamp) -> IdToken {
         iss: ISSUER.to_owned(),
         sub: login.user.id,
         aud: BTreeSet::from([client.client_id.to_string()]),
-        exp: exp.timestamp(),
-        iat: (exp - TimeDelta::minutes(5)).timestamp(),
+        exp: exp.unix_seconds(),
+        iat: (exp - TimeDelta::minutes(5)).unix_seconds(),
         jti: UserSessionId::generate().to_string(),
         azp: client.client_id.clone(),
         sid: Some(login.session.id),
@@ -248,7 +247,7 @@ fn app_settings() -> OidcSettings {
 #[tokio::test]
 async fn expired_id_token_hints_name_the_client_and_session() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let app = f.client("app", app_settings()).await;
     let login = login(&f, now, SessionKind::Online, &[&app]).await;
     let hint = signed(
@@ -302,7 +301,7 @@ async fn expired_id_token_hints_name_the_client_and_session() {
 #[tokio::test]
 async fn hints_must_be_id_tokens_of_this_issuer() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let app = f.client("app", app_settings()).await;
     let login = login(&f, now, SessionKind::Online, &[&app]).await;
     let keys = f.keys().await;
@@ -318,8 +317,8 @@ async fn hints_must_be_id_tokens_of_this_issuer() {
     let access_token = AccessToken {
         iss: ISSUER.to_owned(),
         aud: BTreeSet::new(),
-        exp: now.timestamp(),
-        iat: now.timestamp(),
+        exp: now.unix_seconds(),
+        iat: now.unix_seconds(),
         jti: claims.jti.clone(),
         client_id: app.client_id.clone(),
         azp: None,
@@ -364,7 +363,7 @@ async fn hints_must_be_id_tokens_of_this_issuer() {
 #[tokio::test]
 async fn client_and_redirect_uri_are_checked() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let app = f.client("app", app_settings()).await;
     f.client(
         "web",
@@ -451,7 +450,7 @@ async fn client_and_redirect_uri_are_checked() {
 #[tokio::test]
 async fn client_policies_check_logout_requests() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let logged_out = [LOGGED_OUT, PLAIN_LOGGED_OUT].map(|uri| Url::parse(uri).unwrap());
     f.client(
         "web",
@@ -527,7 +526,7 @@ fn backchannel(session_required: bool) -> OidcSettings {
 #[tokio::test]
 async fn logging_out_a_session_ends_it_and_names_the_clients_to_tell() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let api = f.client("api", backchannel(true)).await;
     let web = f
         .client(
@@ -610,7 +609,7 @@ async fn logging_out_a_session_ends_it_and_names_the_clients_to_tell() {
 #[tokio::test]
 async fn logging_out_a_user_spares_offline_sessions_unless_asked() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let api = f.client("api", backchannel(false)).await;
     let online = login(&f, now, SessionKind::Online, &[&api]).await;
     let later = now + TimeDelta::seconds(1);

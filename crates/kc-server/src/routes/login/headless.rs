@@ -2,12 +2,11 @@ use axum::extract::State;
 use axum::http::header::{CACHE_CONTROL, ORIGIN};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use chrono::Utc;
 use kc_authn::Form;
 use kc_core::{Dispatch, security_log};
 use kc_login::headless::HeadlessStep;
 use kc_login::{FormToken, Posted, Step};
-use kc_model::{AuthenticationSessionId, Client, Secret};
+use kc_model::{AuthenticationSessionId, Client, Secret, Timestamp};
 use kc_oidc::vocabulary::param;
 use kc_oidc::{Params, allowed_origins};
 
@@ -225,7 +224,7 @@ async fn login_client(
     match request
         .tx
         .authentication_sessions()
-        .get(context, session, Utc::now())
+        .get(context, session, Timestamp::now())
         .await?
         .filter(|session| kc_crypto::verify_secret(&session.browser, token))
     {

@@ -289,7 +289,7 @@ mod tests {
             id: EventId::generate(),
             tenant_id: tenant,
             realm_id: realm,
-            time: chrono::Utc::now(),
+            time: kc_model::Timestamp::now(),
             operation: AdminOperation::Delete,
             resource: AdminResource::User,
             resource_path: String::new(),

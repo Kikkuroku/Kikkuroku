@@ -1,10 +1,9 @@
-use chrono::{DateTime, TimeDelta, Utc};
 use kc_crypto::x509::Certificate;
 use kc_crypto::{DecryptionKey, SigningKey, generate_key};
 use kc_model::{
     AssertionCipher, AssertionEncryption, AttributeNameFormat, AttributeValues,
     EncryptionAlgorithm, NameIdFormat, ProviderSignatures, RealmId, RealmKeyId, SamlAttribute,
-    SamlBinding, SignedParts, TenantContext, TenantId, X509Certificate,
+    SamlBinding, SignedParts, TenantContext, TenantId, TimeDelta, Timestamp, X509Certificate,
 };
 use kc_saml::{
     Assertion, Authentication, AuthnRequest, ExpectedResponse, MappedAttribute, NameId, Outgoing,
@@ -25,10 +24,8 @@ const CIPHER_VALUE_CLOSE: &str = "</xenc:CipherValue>";
 const CORRUPTED_FROM_END: usize = 8;
 const REQUEST_ID: &str = "ID_request";
 
-pub(crate) fn issued_at() -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339("2026-10-28T12:00:00Z")
-        .unwrap()
-        .to_utc()
+pub(crate) fn issued_at() -> Timestamp {
+    "2026-10-28T12:00:00Z".parse().unwrap()
 }
 
 pub(crate) struct Idp {
@@ -131,7 +128,7 @@ fn answered_with(
 pub(crate) fn expected(
     idp: &Idp,
     signatures: ProviderSignatures,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> ExpectedResponse<'_> {
     ExpectedResponse {
         issuer: IDP,
@@ -388,7 +385,7 @@ fn encrypted_assertions_are_decrypted_with_the_realms_keys() {
             RealmKeyId::generate(),
             realm,
             EncryptionAlgorithm::RsaOaep,
-            Utc::now(),
+            Timestamp::now(),
         )
         .unwrap();
         DecryptionKey::load(&stored).unwrap()

@@ -3,12 +3,11 @@ use std::net::IpAddr;
 
 use kc_crypto::x509::Certificate;
 
-use chrono::TimeDelta;
 use kc_authn::Compensations;
 use kc_crypto::{hash_secret, random_token, verify_secret};
 use kc_model::{
-    AuthenticationSession, Locale, Quotas, REDACTED, Realm, Secret, SecretHash, Timestamp,
-    UserAgent,
+    AuthenticationSession, Locale, Quotas, REDACTED, Realm, Secret, SecretHash, TimeDelta,
+    Timestamp, UserAgent,
 };
 use kc_oidc::Issuer;
 use kc_oidc::authorize::Responder;
@@ -86,9 +85,9 @@ impl Browser<'_> {
     /// When a login that starts now expires.
     pub(crate) fn login_expiry(&self) -> Timestamp {
         let now = self.issuer.now;
-        TimeDelta::from_std(self.realm.tokens.login_timeout)
+        TimeDelta::try_from(self.realm.tokens.login_timeout)
             .ok()
-            .and_then(|timeout| now.checked_add_signed(timeout))
+            .and_then(|timeout| now.checked_add(timeout))
             .unwrap_or(now)
     }
 }

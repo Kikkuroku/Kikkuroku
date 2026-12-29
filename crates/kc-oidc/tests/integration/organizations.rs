@@ -1,7 +1,6 @@
 //! Tokens of a login limited to some of the user's organizations stay limited to them when
 //! other grants turn them into new tokens.
 
-use chrono::Utc;
 use kc_model::vocabulary::{claim, scope};
 use kc_model::{
     Audience, AudienceClaim, Client, ClientProtocol, ClientSession, ExchangedRefreshTokens,
@@ -148,7 +147,7 @@ async fn organizations_of(f: &Fixture, access_token: &str) -> Value {
 #[tokio::test]
 async fn exchanged_tokens_keep_to_the_organizations_of_the_subject_tokens_login() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = member_login(&f, now, Some(&[ACME])).await;
     let (backend, _, subject) = exchanging(&f, login, now).await;
     assert_eq!(organizations_of(&f, &subject).await, json!([ACME]));
@@ -218,7 +217,7 @@ async fn exchanged_tokens_keep_to_the_organizations_of_the_subject_tokens_login(
 #[tokio::test]
 async fn tokens_of_a_login_without_a_selection_exchange_to_every_organization() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = member_login(&f, now, None).await;
     let (backend, _, subject) = exchanging(&f, login, now).await;
     let access = f

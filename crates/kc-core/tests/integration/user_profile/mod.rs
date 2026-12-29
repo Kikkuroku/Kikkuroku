@@ -6,7 +6,6 @@ mod validations;
 
 use std::collections::BTreeSet;
 
-use chrono::{TimeZone, Utc};
 use kc_core::user_profile::{
     AttributeChanges, FieldError, FieldErrorKind, NewUser, ProfileContext, ProfileTarget,
     ProfileUpdate, UserProfile,
@@ -16,7 +15,9 @@ use kc_model::realm::{
     UserProfileConfig,
 };
 use kc_model::vocabulary::attribute::{EMAIL, FIRST_NAME, LAST_NAME, USERNAME};
-use kc_model::{RealmContext, RealmId, ScopeName, TenantContext, TenantId, User, UserId};
+use kc_model::{
+    RealmContext, RealmId, ScopeName, TenantContext, TenantId, Timestamp, User, UserId,
+};
 
 pub(crate) const ALL_CONTEXTS: [ProfileContext; 5] = [
     ProfileContext::Registration,
@@ -34,7 +35,7 @@ pub(crate) fn new_user() -> ProfileTarget<'static> {
     ProfileTarget::New(NewUser {
         id: UserId::generate(),
         realm: realm(),
-        created_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+        created_at: "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap(),
     })
 }
 
@@ -43,7 +44,7 @@ pub(crate) fn jane() -> User {
         UserId::generate(),
         realm(),
         "jane".parse().unwrap(),
-        Utc.with_ymd_and_hms(2025, 1, 1, 0, 0, 0).unwrap(),
+        "2025-01-01T00:00:00Z".parse::<Timestamp>().unwrap(),
     )
     .with_email("jane@example.com".parse().unwrap(), true)
     .with_name("Jane", "Doe")

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use kc_model::{
     CertificateBinding, CertificateIdentity, Client, ClientAuthentication, ClientScope,
-    ClientScopeId, GrantType, JwksSource, ScopeBinding,
+    ClientScopeId, GrantType, JwksSource, ScopeBinding, Timestamp,
 };
 use url::Url;
 
@@ -136,5 +136,5 @@ fn secret_expiry(client: &Client) -> i64 {
         .authentication
         .current_secret()
         .and_then(|secret| secret.expires_at)
-        .map_or(NEVER_EXPIRES, |expires_at| expires_at.timestamp())
+        .map_or(NEVER_EXPIRES, Timestamp::unix_seconds)
 }

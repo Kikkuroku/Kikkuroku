@@ -4,8 +4,7 @@ use axum::extract::{Path, Query};
 use axum::http::{Method, StatusCode};
 use axum::routing::get;
 use axum::{Json, Router};
-use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Utc};
-use kc_model::SaturatingTime;
+use kc_model::{TimeDelta, Timestamp, calendar_date};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -107,18 +106,15 @@ fn instant(raw: &str, end_of_day: bool) -> Option<String> {
     let at = raw
         .parse::<i64>()
         .ok()
-        .and_then(DateTime::<Utc>::from_timestamp_millis)
+        .and_then(Timestamp::from_unix_millis)
         .or_else(|| {
-            NaiveDate::parse_from_str(raw, event::DATE_FORMAT)
-                .ok()
-                .map(|date| day_bound(date, end_of_day))
+            calendar_date(raw).map(|date| day_bound(Timestamp::midnight(date), end_of_day))
         })?;
-    Some(at.to_rfc3339())
+    Some(at.to_string())
 }
 
-/// The first, or with `end_of_day` the last, millisecond of `date`.
-fn day_bound(date: NaiveDate, end_of_day: bool) -> DateTime<Utc> {
-    let start = date.and_time(NaiveTime::MIN).and_utc();
+/// The first, or with `end_of_day` the last, millisecond of the day from `start`.
+fn day_bound(start: Timestamp, end_of_day: bool) -> Timestamp {
     if end_of_day {
         start
             .saturating_add(TimeDelta::days(1))
@@ -132,8 +128,8 @@ fn day_bound(date: NaiveDate, end_of_day: bool) -> DateTime<Utc> {
 fn epoch_millis(value: &Value) -> i64 {
     value
         .as_str()
-        .and_then(|time| DateTime::parse_from_rfc3339(time).ok())
-        .map_or(0, |time| time.timestamp_millis())
+        .and_then(|time| time.parse::<Timestamp>().ok())
+        .map_or(0, Timestamp::unix_millis)
 }
 
 fn upper(value: &Value) -> String {

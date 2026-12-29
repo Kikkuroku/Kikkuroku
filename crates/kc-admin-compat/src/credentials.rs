@@ -181,6 +181,6 @@ fn metadata(credential: CredentialRepresentation) -> KcCredentialMetadata {
         id: credential.id.to_string(),
         kind: credential_type::of(credential.kind).to_owned(),
         user_label: credential.label,
-        created_date: credential.created_at.timestamp_millis(),
+        created_date: credential.created_at.unix_millis(),
     }
 }

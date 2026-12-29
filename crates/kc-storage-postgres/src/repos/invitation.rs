@@ -9,10 +9,10 @@ use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
 use crate::error::OpResult;
-use crate::rows::{ensure, id, parsed, url, uuid, value};
+use crate::rows::{ensure, id, instant, parsed, url, uuid, value};
 use crate::schema::OrganizationInvitations as Table;
 use crate::sql::{
-    Fields, Paged, Run, by_id, byte_order, col, delete_batch, insert, matching, scope_fields,
+    Fields, Paged, Run, at, by_id, byte_order, col, delete_batch, insert, matching, scope_fields,
     select, tenant_wide, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
@@ -47,8 +47,8 @@ fn invitation(row: &PgRow) -> OpResult<OrganizationInvitation> {
             client_id: id(row, Table::ClientId)?,
             redirect_uri: url(row, Table::RedirectUri)?,
         },
-        created_at: value(row, Table::CreatedAt)?,
-        expires_at: value(row, Table::ExpiresAt)?,
+        created_at: instant(row, Table::CreatedAt)?,
+        expires_at: instant(row, Table::ExpiresAt)?,
     })
 }
 
@@ -65,8 +65,8 @@ fn fields(invitation: &OrganizationInvitation) -> Fields<Table> {
             Table::RedirectUri,
             Expr::val(invitation.target.redirect_uri.as_str()),
         ),
-        (Table::CreatedAt, Expr::val(invitation.created_at)),
-        (Table::ExpiresAt, Expr::val(invitation.expires_at)),
+        (Table::CreatedAt, at(invitation.created_at)),
+        (Table::ExpiresAt, at(invitation.expires_at)),
     ]
 }
 
@@ -183,7 +183,7 @@ impl OrganizationInvitationRepository for PgTenantTransaction {
     async fn purge(&self, now: Timestamp, limit: u64) -> StorageResult<u64> {
         self.remove(KIND, async |conn| {
             Ok(delete_batch::<Table>(
-                tenant_wide::<Table>(self.tenant_uuid()).add(col(Table::ExpiresAt).lte(now)),
+                tenant_wide::<Table>(self.tenant_uuid()).add(col(Table::ExpiresAt).lte(at(now))),
                 limit,
             )
             .run(conn)

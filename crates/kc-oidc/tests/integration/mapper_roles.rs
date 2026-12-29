@@ -1,9 +1,8 @@
 //! Roles protocol mappers add to tokens keep to the client's role scope.
 
-use chrono::Utc;
 use kc_model::{
     Client, GrantType, HardcodedRole, MapperContainer, Mapping, ProtocolMapper, Role,
-    RoleContainer, RoleId, ScopeContainer, TokenTarget,
+    RoleContainer, RoleId, ScopeContainer, Timestamp, TokenTarget,
 };
 use kc_oidc::vocabulary::param;
 use kc_oidc::{AccessToken, verify};
@@ -16,7 +15,7 @@ const AUDITOR: &str = "auditor";
 /// Whether the tokens `client` gets for itself name the role no user holds.
 async fn names_auditor(f: &Fixture, client: &Client) -> bool {
     let grant = [(param::GRANT_TYPE, GrantType::ClientCredentials.as_str())];
-    let response = f.token(client, &grant, Utc::now()).await.unwrap();
+    let response = f.token(client, &grant, Timestamp::now()).await.unwrap();
     let token: AccessToken = verify(&response.access_token, f.keys().await.as_ref()).unwrap();
     token
         .claims
@@ -28,7 +27,7 @@ async fn names_auditor(f: &Fixture, client: &Client) -> bool {
 #[tokio::test]
 async fn hardcoded_roles_reach_tokens_only_within_the_role_scope() {
     let f = Fixture::new().await;
-    let (client, _) = backend(&f, Utc::now()).await;
+    let (client, _) = backend(&f, Timestamp::now()).await;
     let role = Role::new(
         RoleId::generate(),
         f.realm.context(),

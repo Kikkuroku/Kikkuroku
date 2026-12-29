@@ -1,9 +1,8 @@
-use chrono::Utc;
 use kc_crypto::{DecryptionKey, KeyRing, SigningKey, base64, generate_key};
 use kc_model::{
     AssertionCipher, AssertionEncryption, EncryptionAlgorithm, KeyAlgorithm, NameIdFormat,
     NameIdPolicy, RealmId, RealmKeyAlgorithm, RealmKeyId, RequestSigning, SamlEndpoints,
-    SignedParts, TenantContext, TenantId, X509Certificate,
+    SignedParts, TenantContext, TenantId, Timestamp, X509Certificate,
 };
 use kc_saml::{RealmServiceProvider, SamlErrorKind, ServiceProvider};
 use kc_xmlsec::{Limits, parse, serialize};
@@ -19,7 +18,7 @@ const SOAP: &str = "urn:oasis:names:tc:SAML:2.0:bindings:SOAP";
 
 fn certificate(algorithm: KeyAlgorithm) -> String {
     let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
-    let key = generate_key(RealmKeyId::generate(), realm, algorithm, Utc::now()).unwrap();
+    let key = generate_key(RealmKeyId::generate(), realm, algorithm, Timestamp::now()).unwrap();
     base64(SigningKey::load(&key).unwrap().certificate().unwrap().der())
 }
 
@@ -286,7 +285,7 @@ fn the_realms_service_provider_metadata_imports_as_a_provider() {
         EncryptionAlgorithm::RsaOaep.into(),
     ]
     .map(|algorithm: RealmKeyAlgorithm| {
-        generate_key(RealmKeyId::generate(), realm, algorithm, Utc::now()).unwrap()
+        generate_key(RealmKeyId::generate(), realm, algorithm, Timestamp::now()).unwrap()
     });
     let keys = KeyRing::load(&stored).unwrap();
     let endpoint = "https://auth.example/realms/main/broker/corp/endpoint";

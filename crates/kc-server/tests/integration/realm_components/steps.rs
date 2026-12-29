@@ -3,11 +3,10 @@ use std::collections::BTreeSet;
 use axum::Router;
 use axum::http::header::LOCATION;
 use axum::http::{Method, StatusCode};
-use chrono::Utc;
 use kc_crypto::{PasswordHashing, s256_challenge};
 use kc_model::{
-    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, OidcSettings, User,
-    UserId,
+    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, OidcSettings, Timestamp,
+    User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::StorageConfig;
@@ -37,7 +36,7 @@ const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 pub(super) async fn server() -> Server {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
     let realm = provision(store.as_ref(), TENANT).await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tx = store.begin(realm.context().tenant()).await.unwrap();
     let client = realm.defaults.client_scopes.iter().fold(
         Client::new(

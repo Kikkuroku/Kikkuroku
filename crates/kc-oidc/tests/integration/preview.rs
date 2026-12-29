@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 
-use chrono::Utc;
 use kc_model::vocabulary::{claim, scope};
 use kc_model::{
     AccessTokenFormat, Audience, AudienceClaim, Claim, ClaimPath, ClaimType, Client, ClientScope,
@@ -95,7 +94,7 @@ async fn changed(f: &Fixture, client: &Client, change: impl FnOnce(Client) -> Cl
 async fn a_preview_says_what_issued_tokens_say() {
     for format in [AccessTokenFormat::Full, AccessTokenFormat::Lightweight] {
         let f = Fixture::new().await;
-        let now = Utc::now();
+        let now = Timestamp::now();
         let (caller, _) = backend(&f, now).await;
         let login = login(&f, now, &[]).await;
         let client = changed(&f, &login.client, |client| {
@@ -150,7 +149,7 @@ async fn a_preview_says_what_issued_tokens_say() {
 #[tokio::test]
 async fn mappers_say_which_claims_they_wrote_and_where() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     let client = changed(&f, &login.client, |client| {
         client
@@ -199,7 +198,7 @@ async fn mappers_say_which_claims_they_wrote_and_where() {
 #[tokio::test]
 async fn unknown_scopes_are_refused_and_optional_ones_apply_when_asked_for() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = login(&f, now, &[]).await;
     let optional = ClientScope::new(
         ClientScopeId::generate(),
@@ -237,7 +236,7 @@ async fn previews_show_the_organizations_the_scope_names() {
         ..realm
     })
     .await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = member_login(&f, now, None).await;
     let organizations = async |scope: &str| {
         previewed(&f, &login.client, &login.user, scope, now)
@@ -262,7 +261,7 @@ async fn previews_show_the_organizations_the_scope_names() {
 #[tokio::test]
 async fn a_service_account_is_previewed_as_the_client_credentials_grant_issues() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (client, account) = backend(&f, now).await;
     let issued = f
         .token(&client, &[(param::GRANT_TYPE, "client_credentials")], now)

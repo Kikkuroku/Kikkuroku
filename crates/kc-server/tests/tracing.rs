@@ -20,7 +20,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::security_log;
 use kc_core::{built_in_scope, default_keys, provision_tenant};
@@ -29,7 +28,7 @@ use kc_media::MediaType;
 use kc_model::vocabulary::scope;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, RealmContext,
-    RealmId, ScopeBinding, StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
+    RealmId, ScopeBinding, StoredSecret, Tenant, TenantId, Timestamp, User, UserId, UserOrigin,
 };
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
@@ -146,7 +145,7 @@ async fn client_without_admin_roles(store: &dyn Store, realm: RealmContext) -> U
                 UserId::generate(),
                 realm,
                 format!("service-account-{CLIENT}").parse().unwrap(),
-                Utc::now(),
+                Timestamp::now(),
             )
             .with_origin(UserOrigin::ServiceAccount(client.id)),
         )
@@ -183,9 +182,13 @@ async fn request_spans_carry_their_context_and_refusals_reach_the_security_log()
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now());
+    let tenant = Tenant::new(
+        TenantId::generate(),
+        "acme".parse().unwrap(),
+        Timestamp::now(),
+    );
     let realm_id = RealmId::generate();
-    let keys = default_keys(tenant.context().realm(realm_id), Utc::now())
+    let keys = default_keys(tenant.context().realm(realm_id), Timestamp::now())
         .await
         .unwrap();
     let realm = tenant.context().realm(realm_id);

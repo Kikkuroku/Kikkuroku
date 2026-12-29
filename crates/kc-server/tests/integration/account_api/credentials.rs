@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use axum::http::header::WWW_AUTHENTICATE;
 use axum::http::{Method, StatusCode};
-use chrono::Utc;
 use kc_model::realm::{FlowBindings, OtpAlgorithm, OtpDigits};
 use kc_model::vocabulary::authenticator::{self as auth, config};
 use kc_model::vocabulary::{credential_kind, required_action};
@@ -12,7 +11,7 @@ use kc_model::{
     AcrLevels, Alias, AuthenticationFlow, AuthenticationFlowId, AuthenticationLevel, Client,
     Credential, CredentialData, CredentialId, CredentialKind, EventKind, FlowKind, FlowStep,
     FlowStepId, OtpCredential, OtpMode, ProviderId, Realm, RequestedAction, Requirement, Secret,
-    StepAction, StringMap, SubFlow, UserId, Username,
+    StepAction, StringMap, SubFlow, Timestamp, UserId, Username,
 };
 use serde_json::{Value, json};
 
@@ -123,7 +122,7 @@ impl Server {
                     self.realm.context(),
                     user,
                     data,
-                    Utc::now(),
+                    Timestamp::now(),
                 )
                 .with_label(label),
             )

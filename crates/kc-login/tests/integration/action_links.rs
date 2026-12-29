@@ -2,7 +2,6 @@ use crate::common::complete_profile;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use chrono::Utc;
 use kc_authn::vocabulary::field;
 use kc_authn::{Form, Message, Page};
 use kc_core::{default_keys, provision_tenant};
@@ -13,7 +12,7 @@ use kc_login::{Browser, Login, LoginFlow, LoginService, MailKind, Navigation, Ou
 use kc_model::vocabulary::{attribute, required_action};
 use kc_model::{
     Alias, Client, ClientId, Credential, CredentialData, CredentialId, Email, GrantType,
-    OidcSettings, Quotas, Realm, RealmId, Secret, Tenant, TenantId, User, UserId,
+    OidcSettings, Quotas, Realm, RealmId, Secret, Tenant, TenantId, Timestamp, User, UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::{param, pkce, response_type};
@@ -60,7 +59,7 @@ impl Jar {
 impl Fixture {
     async fn new(change: impl FnOnce(Realm) -> Realm) -> Self {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -147,7 +146,7 @@ impl Fixture {
             issuer: Issuer {
                 url: ISSUER,
                 keys: &keys,
-                now: Utc::now(),
+                now: Timestamp::now(),
             },
             ip_address: None,
             user_agent: None,
@@ -465,7 +464,7 @@ async fn execute_actions_links_run_the_actions_and_link_back() {
     let issuer = Issuer {
         url: ISSUER,
         keys: &keys,
-        now: Utc::now(),
+        now: Timestamp::now(),
     };
     let actions = BTreeSet::from([Alias::parse(required_action::UPDATE_PASSWORD).unwrap()]);
     let foreign = Url::parse("https://evil.example/cb").unwrap();

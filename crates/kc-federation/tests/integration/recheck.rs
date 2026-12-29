@@ -1,7 +1,6 @@
-use chrono::{TimeDelta, Utc};
 use kc_federation::Lookup;
 use kc_federation::testkit::FakeFederation;
-use kc_model::{SessionKind, UserSession, UserSessionId};
+use kc_model::{SessionKind, TimeDelta, Timestamp, UserSession, UserSessionId};
 
 use super::{Fixture, PASSWORD, federations, person, username};
 
@@ -18,7 +17,7 @@ async fn users_their_directory_withdrew_lose_their_sessions_at_a_recheck() {
     let tx = fixture.tx().await;
     let context = fixture.realm.context();
     let present = FakeFederation::default().with_user(person("1", "jane"), PASSWORD);
-    let now = Utc::now();
+    let now = Timestamp::now();
     let imported = federations(present.clone())
         .import(tx.as_ref(), &fixture.realm, &[Lookup::Username(&jane)], now)
         .await
@@ -124,14 +123,14 @@ async fn local_users_are_never_asked_about() {
             kc_model::UserId::generate(),
             fixture.realm.context(),
             username("local"),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
     let unreachable = federations(FakeFederation::default().unavailable(PROVIDER));
     assert!(
         unreachable
-            .recheck(tx.as_ref(), &fixture.realm, &local, Utc::now())
+            .recheck(tx.as_ref(), &fixture.realm, &local, Timestamp::now())
             .await
             .unwrap()
     );

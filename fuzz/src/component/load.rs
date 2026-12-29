@@ -9,9 +9,10 @@ const NAME: &str = "fuzzed";
 /// declared, at least one.
 pub fn component_load(data: &[u8]) {
     let engine = &*ENGINE;
-    let Ok(component) = engine
-        .tokio
-        .block_on(Component::load(&engine.runtime, NAME, data.to_vec()))
+    let Ok(component) =
+        engine
+            .tokio
+            .block_on(Component::load(&engine.runtime, NAME, data.to_vec()))
     else {
         return;
     };
@@ -20,7 +21,10 @@ pub fn component_load(data: &[u8]) {
     for (point, implemented) in [
         (ExtensionPoint::ProtocolMapper, component.maps_claims()),
         (ExtensionPoint::IdpMapper, component.maps_identities()),
-        (ExtensionPoint::ProfileValidator, component.validates_values()),
+        (
+            ExtensionPoint::ProfileValidator,
+            component.validates_values(),
+        ),
         (ExtensionPoint::EventSink, component.delivers_events()),
         (ExtensionPoint::Route, component.answers_requests()),
     ] {

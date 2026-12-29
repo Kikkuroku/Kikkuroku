@@ -42,7 +42,6 @@ mod users;
 use std::fmt::Debug;
 use std::str::FromStr;
 
-use chrono::{TimeZone, Utc};
 use kc_model::{
     Client, ClientId, ClientScope, ClientScopeId, Group, GroupId, IdentityProvider,
     IdentityProviderId, OidcProviderConfig, Organization, OrganizationId,
@@ -168,8 +167,8 @@ macro_rules! conformance_tests {
 
 /// Whole seconds, so values round-trip through any backend unchanged.
 fn at() -> Timestamp {
-    Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0)
-        .single()
+    "2026-01-01T12:00:00Z"
+        .parse::<Timestamp>()
         .expect("valid timestamp")
 }
 

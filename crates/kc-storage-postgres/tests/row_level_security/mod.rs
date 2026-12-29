@@ -1,8 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use chrono::{Duration, TimeZone, Utc};
-use kc_model::Quota;
 use kc_model::authz::{
     AdminPermission, DecisionStrategy, Grant, Policy, PolicyRule, Targets, UserAccess,
 };
@@ -29,6 +27,7 @@ use kc_model::{
     SingleUseEntry, Tenant, TenantDomains, TenantId, ThemeImage, Timestamp, User, UserConsent,
     UserId, UserOrigin, UserSession, UserSessionId,
 };
+use kc_model::{Quota, TimeDelta};
 use kc_storage::{GuardKey, Store};
 use kc_storage_postgres::vocabulary::setting;
 use sea_query::{
@@ -45,8 +44,8 @@ use crate::support::{TestStore, fresh_sealed_store, fresh_store};
 mod jobs;
 
 fn at() -> Timestamp {
-    Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
-        .single()
+    "2026-01-01T00:00:00Z"
+        .parse::<Timestamp>()
         .expect("valid timestamp")
 }
 
@@ -274,7 +273,7 @@ pub(crate) async fn seed(store: &TestStore, name: &str) -> TenantId {
                 redirect_uri: parse("https://app.example.com/welcome"),
             },
             at(),
-            at() + Duration::days(1),
+            at() + TimeDelta::days(1),
         ))
         .await
         .unwrap();
@@ -337,7 +336,7 @@ pub(crate) async fn seed(store: &TestStore, name: &str) -> TenantId {
         .revoke(RevokedToken::new(
             context,
             "jti-1",
-            at() + Duration::days(1),
+            at() + TimeDelta::days(1),
         ))
         .await
         .unwrap();
@@ -360,7 +359,7 @@ pub(crate) async fn seed(store: &TestStore, name: &str) -> TenantId {
             user.id,
             SessionKind::Online,
             at(),
-            at() + Duration::days(1),
+            at() + TimeDelta::days(1),
         ))
         .await
         .unwrap();
@@ -369,7 +368,7 @@ pub(crate) async fn seed(store: &TestStore, name: &str) -> TenantId {
             &session,
             client.id,
             at(),
-            at() + Duration::days(1),
+            at() + TimeDelta::days(1),
         ))
         .await
         .unwrap();
@@ -385,14 +384,14 @@ pub(crate) async fn seed(store: &TestStore, name: &str) -> TenantId {
                     Url::parse("https://app.example.com/callback").unwrap(),
                 ),
                 at(),
-                at() + Duration::hours(1),
+                at() + TimeDelta::hours(1),
             )
         })
         .await
         .unwrap();
     tx.single_use()
         .put_if_absent(
-            SingleUseEntry::new(context, "code-1", at() + Duration::days(1)),
+            SingleUseEntry::new(context, "code-1", at() + TimeDelta::days(1)),
             at(),
         )
         .await

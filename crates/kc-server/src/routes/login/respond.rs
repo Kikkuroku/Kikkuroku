@@ -1,10 +1,9 @@
 use axum::http::HeaderMap;
 use axum::response::Response;
-use chrono::Utc;
 use futures::future::try_join_all;
 use kc_core::Dispatch;
 use kc_login::{Login, Outcome};
-use kc_model::{IdentityProvider, Locale, LoginVisibility};
+use kc_model::{IdentityProvider, Locale, LoginVisibility, Timestamp};
 use kc_storage::Page;
 
 use crate::context::RealmRequest;
@@ -58,7 +57,13 @@ async fn responding(
     )
     .await?;
     let queued = !emails.is_empty();
-    mail::queue(request.tx.as_ref(), &request.realm, emails, Utc::now()).await?;
+    mail::queue(
+        request.tx.as_ref(),
+        &request.realm,
+        emails,
+        Timestamp::now(),
+    )
+    .await?;
     let providers = offered_providers(state, &request, &login).await?;
     let brand = brand::of(&request, &login).await?;
     site.commit(request.tx).await?;

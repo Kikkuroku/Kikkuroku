@@ -3,12 +3,11 @@ use std::time::Duration;
 
 use crate::common::{Harness, REALM, TENANT, admin_path};
 use axum::http::StatusCode;
-use chrono::{TimeDelta, Utc};
 use kc_model::realm::{OtpAlgorithm, OtpDigits};
 use kc_model::vocabulary::management;
 use kc_model::{
     Credential, CredentialData, CredentialId, CredentialKind, LoginFailures, OtpCredential,
-    OtpMode, Secret, UserId,
+    OtpMode, Secret, TimeDelta, Timestamp, UserId,
 };
 use serde_json::{Value, json};
 
@@ -45,7 +44,7 @@ async fn add_credential(harness: &Harness, user: UserId, data: CredentialData) -
             realm.context(),
             user,
             data,
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
@@ -222,7 +221,7 @@ async fn login_failures_are_read_and_cleared_per_user_and_realm() {
     record_admin_events(&harness, &admin).await;
     let jane = create_user(&harness, &admin, "jane").await;
     let joe = create_user(&harness, &admin, "joe").await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = harness.find_tenant(TENANT).await;
     let realm = harness.realm(TENANT, REALM).await;
     let tx = harness.store.begin(tenant.context()).await.unwrap();

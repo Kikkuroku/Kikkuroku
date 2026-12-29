@@ -2,7 +2,7 @@ use std::num::NonZeroU32;
 
 use kc_crypto::{CryptoError, HashVerifiers, PasswordHashing};
 use kc_model::realm::PasswordPolicy;
-use kc_model::{Credential, CredentialData, SaturatingTime, SecretHash, Timestamp};
+use kc_model::{Credential, CredentialData, SecretHash, Timestamp};
 
 use crate::password_policy::PolicyViolation;
 use crate::password_work::{bulk_password_work, password_work};
@@ -21,7 +21,7 @@ pub const MAX_PASSWORD_HISTORY: NonZeroU32 = match NonZeroU32::new(24) {
 pub fn password_expired(policy: &PasswordPolicy, credential: &Credential, now: Timestamp) -> bool {
     policy
         .expire_after
-        .and_then(|lifetime| chrono::TimeDelta::from_std(lifetime).ok())
+        .and_then(|lifetime| kc_model::TimeDelta::try_from(lifetime).ok())
         .is_some_and(|lifetime| credential.created_at.saturating_add(lifetime) <= now)
 }
 

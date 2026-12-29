@@ -287,11 +287,10 @@ impl fmt::Debug for MapperRegistry {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use kc_model::{
         Claim, ClaimPath, ClaimType, Client, ClientId, ClientIdentifier, CustomMapping,
         GroupsClaim, HardcodedClaim, OrganizationDetail, OrganizationFormat, OrganizationsClaim,
-        RealmId, RealmRolesClaim, Tenant, TenantId, User, UserId, Username,
+        RealmId, RealmRolesClaim, Tenant, TenantId, Timestamp, User, UserId, Username,
     };
     use kc_storage::Store;
     use kc_storage_memory::MemoryStore;
@@ -381,7 +380,7 @@ mod tests {
             .create(Tenant::new(
                 TenantId::generate(),
                 "acme".parse().unwrap(),
-                Utc::now(),
+                Timestamp::now(),
             ))
             .await
             .unwrap();
@@ -396,7 +395,7 @@ mod tests {
                 UserId::generate(),
                 realm,
                 Username::parse("alice").unwrap(),
-                Utc::now(),
+                Timestamp::now(),
             ),
             session: None,
             client: Client::new(

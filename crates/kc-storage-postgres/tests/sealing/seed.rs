@@ -217,7 +217,7 @@ async fn start_login(tx: &dyn TenantTransaction, realm: RealmContext) -> Authent
                 client,
                 AuthorizationRequest::openid_connect(parse("https://app.example/callback")),
                 at(),
-                at() + chrono::Duration::days(LOGIN_DAYS),
+                at() + kc_model::TimeDelta::days(LOGIN_DAYS),
             )
             .with_secret_note(SETUP_NOTE, Secret::new(SETUP_SEED)),
         )

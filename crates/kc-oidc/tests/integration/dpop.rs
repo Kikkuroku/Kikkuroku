@@ -1,9 +1,8 @@
-use chrono::{TimeDelta, Utc};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{JwsHeader, SigningKey, fingerprint, generate_key, random_token, sign};
 use kc_model::{
     Client, ClientId, GrantType, KeyAlgorithm, OidcSettings, Realm, RealmId, RealmKeyId, Tenant,
-    TenantId, Timestamp,
+    TenantId, TimeDelta, Timestamp,
 };
 use kc_oidc::authorize::{RequestObjectContext, push, resolve, validate};
 use kc_oidc::client_auth::NoRemoteJwks;
@@ -36,7 +35,7 @@ struct Fixture {
 impl Fixture {
     async fn new() -> Self {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -86,7 +85,7 @@ fn client_key(realm: &Realm) -> SigningKey {
         RealmKeyId::generate(),
         realm.context(),
         KeyAlgorithm::Es256,
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap();
     SigningKey::load(&stored).unwrap()
@@ -108,7 +107,7 @@ fn claims(method: &str, url: &str, issued_at: Timestamp) -> Value {
         "jti": random_token(JTI_BYTES).unwrap().expose(),
         "htm": method,
         "htu": url,
-        "iat": issued_at.timestamp(),
+        "iat": issued_at.unix_seconds(),
     })
 }
 
@@ -126,7 +125,7 @@ fn refused(result: OAuthResult<DpopKey>) -> Reason {
 #[tokio::test]
 async fn proofs_name_their_key_and_are_used_once() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let sent = proof(&f.key, &claims(POST, TOKEN_URL, now));
     let confirmation = f.verify(&sent, token_target(), None, now).await.unwrap();
     assert_eq!(confirmation.jkt, f.jkt());
@@ -146,7 +145,7 @@ async fn proofs_name_their_key_and_are_used_once() {
 #[tokio::test]
 async fn proofs_must_fit_the_request() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let cases = [
         (claims(GET, TOKEN_URL, now), dpop::METHOD),
         (claims(POST, OTHER_URL, now), dpop::URL),
@@ -173,7 +172,7 @@ async fn proofs_must_fit_the_request() {
 #[tokio::test]
 async fn proofs_carry_their_public_key_and_type() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let other = client_key(&f.realm);
     let claims = claims(POST, TOKEN_URL, now);
     let headers = [
@@ -206,7 +205,7 @@ async fn proofs_carry_their_public_key_and_type() {
 #[tokio::test]
 async fn proofs_for_resources_hash_the_access_token() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let target = ProofTarget {
         method: GET,
         url: OTHER_URL,
@@ -267,7 +266,7 @@ impl Fixture {
         params: &[(&str, &str)],
         dpop: Option<&DpopKey>,
     ) -> OAuthResult<Option<String>> {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let pushed = Params::parse(
             params

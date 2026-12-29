@@ -1,14 +1,15 @@
 use crate::common::{ADMIN_REALM, Harness, SYSTEM, TENANT};
 use axum::http::StatusCode;
-use chrono::{TimeDelta, Utc};
 use kc_model::vocabulary::management::role;
-use kc_model::{CheckStatus, InstanceCheck, InstanceId, InstanceReport, JobLease, JobName};
+use kc_model::{
+    CheckStatus, InstanceCheck, InstanceId, InstanceReport, JobLease, JobName, TimeDelta, Timestamp,
+};
 use serde_json::json;
 
 const CLUSTER: &str = "/t/system/admin/v1/cluster";
 
 fn report(instance: InstanceId, version: &str, minutes_ago: i64) -> InstanceReport {
-    let now = Utc::now();
+    let now = Timestamp::now();
     InstanceReport {
         instance,
         version: version.to_owned(),
@@ -38,7 +39,7 @@ async fn operators_see_every_instance_that_reported_recently() {
     ] {
         sys.instance_reports().put(stored).await.unwrap();
     }
-    let now = Utc::now();
+    let now = Timestamp::now();
     sys.job_leases()
         .acquire(
             JobLease::new(

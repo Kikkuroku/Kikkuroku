@@ -1,6 +1,5 @@
 //! The secrets a seeded tenant holds, and the names its rows are found by.
 
-use chrono::{TimeZone, Utc};
 use kc_model::Timestamp;
 
 pub(super) const SMTP_PASSWORD: &str = "smtp-Pa55-7qX9";
@@ -42,8 +41,8 @@ pub(super) const BROWSER_BINDING: &str = "$test$browser";
 pub(super) const LOGIN_DAYS: i64 = 1;
 
 pub(super) fn at() -> Timestamp {
-    Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
-        .single()
+    "2026-01-01T00:00:00Z"
+        .parse::<Timestamp>()
         .expect("valid timestamp")
 }
 

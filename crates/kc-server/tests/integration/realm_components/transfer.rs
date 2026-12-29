@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::http::StatusCode;
-use chrono::Utc;
 use kc_admin_api::transfer::{ExportOptions, ImportStrategy, Run, Secrets, Users};
 use kc_crypto::UnverifiedJws;
+use kc_model::Timestamp;
 use kc_server::components::{self, DefaultShares};
 use kc_server::config::StorageConfig;
 use kc_server::extension::configure;
@@ -63,7 +63,7 @@ async fn a_tenant_moves_to_another_installation_with_its_components() {
         &document,
         mode,
         &providers,
-        Utc::now(),
+        Timestamp::now(),
     )
     .await
     .unwrap();

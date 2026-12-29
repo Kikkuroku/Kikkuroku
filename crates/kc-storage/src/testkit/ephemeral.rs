@@ -1,7 +1,6 @@
 use std::net::{IpAddr, Ipv4Addr};
 
-use chrono::Duration;
-use kc_model::{LoginFailures, Realm, RealmId, SingleUseEntry, User, UserId};
+use kc_model::{LoginFailures, Realm, RealmId, SingleUseEntry, TimeDelta, User, UserId};
 
 use super::{Fixture, assert_kind, at, parse};
 use crate::{ErrorKind, Store};
@@ -11,7 +10,7 @@ pub async fn single_use_entries(store: &dyn Store) {
     let tx = f.tx(store).await;
     let entries = tx.single_use();
     let code = |minutes| {
-        SingleUseEntry::new(f.realm, "code-1", at() + Duration::minutes(minutes))
+        SingleUseEntry::new(f.realm, "code-1", at() + TimeDelta::minutes(minutes))
             .with("client", "web")
     };
 
@@ -37,7 +36,7 @@ pub async fn single_use_entries(store: &dyn Store) {
     );
 
     assert!(entries.put_if_absent(code(1), at()).await.unwrap());
-    let later = at() + Duration::minutes(2);
+    let later = at() + TimeDelta::minutes(2);
     assert!(
         entries
             .get(f.realm, "code-1", later)
@@ -107,7 +106,7 @@ pub async fn login_failures(store: &dyn Store) {
         failures: 3,
         last_failure: Some(at()),
         last_ip: Some(IpAddr::V4(Ipv4Addr::LOCALHOST)),
-        locked_until: Some(at() + Duration::minutes(1)),
+        locked_until: Some(at() + TimeDelta::minutes(1)),
         ..LoginFailures::none(f.realm, alice.id)
     };
 
@@ -173,7 +172,7 @@ pub async fn login_failures(store: &dyn Store) {
     assert!(failures.get(f.realm, bob.id).await.unwrap().is_none());
     assert!(failures.get(other, dave.id).await.unwrap().is_some());
 
-    let now = at() + Duration::hours(1);
+    let now = at() + TimeDelta::hours(1);
     let failed = |realm, user: &User, last_failure, locked_until| LoginFailures {
         failures: 1,
         last_failure,
@@ -191,8 +190,8 @@ pub async fn login_failures(store: &dyn Store) {
     );
     for record in [
         failed(f.realm, &erin, Some(at()), None),
-        failed(f.realm, &frank, Some(at()), Some(now + Duration::hours(1))),
-        failed(f.realm, &grace, Some(at() + Duration::minutes(30)), None),
+        failed(f.realm, &frank, Some(at()), Some(now + TimeDelta::hours(1))),
+        failed(f.realm, &grace, Some(at() + TimeDelta::minutes(30)), None),
         failed(f.realm, &heidi, None, None),
         failed(f.realm, &ivan, Some(at()), Some(now)),
         failed(other, &dave, Some(at()), None),
@@ -201,7 +200,7 @@ pub async fn login_failures(store: &dyn Store) {
     }
     assert_eq!(
         failures
-            .purge(f.realm, at() + Duration::minutes(10), now, u64::MAX)
+            .purge(f.realm, at() + TimeDelta::minutes(10), now, u64::MAX)
             .await
             .unwrap(),
         2,

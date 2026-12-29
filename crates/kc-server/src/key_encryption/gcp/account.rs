@@ -5,9 +5,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::{DateTime, TimeDelta, Utc};
 use kc_crypto::{JwsHeader, SigningKey, Zeroizing, pkcs8_from_pem, sign};
-use kc_model::{KeyAlgorithm, SaturatingTime, Secret};
+use kc_model::{KeyAlgorithm, Secret, TimeDelta, Timestamp};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -87,16 +86,16 @@ fn assertion(
     key: &SigningKey,
     email: &str,
     token_uri: &Url,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<String, Failure> {
     let claims = Claims {
         iss: email,
         scope: SCOPE,
         aud: token_uri.as_str(),
-        iat: now.timestamp(),
+        iat: now.unix_seconds(),
         exp: now
             .saturating_add(TimeDelta::seconds(ASSERTION_SECS))
-            .timestamp(),
+            .unix_seconds(),
     };
     let payload =
         serde_json::to_vec(&claims).map_err(|error| Failure::Rejected(error.to_string()))?;
@@ -106,7 +105,7 @@ fn assertion(
 
 #[async_trait]
 impl TokenSource for ServiceAccount {
-    async fn fetch(&self, now: DateTime<Utc>) -> Result<Token, Failure> {
+    async fn fetch(&self, now: Timestamp) -> Result<Token, Failure> {
         let key = Arc::clone(&self.key);
         let email = self.email.clone();
         let token_uri = self.token_uri.clone();
@@ -132,9 +131,8 @@ const NOT_A_SERVICE_ACCOUNT: &str = "the key file is not a service account's";
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
     use kc_crypto::{UnverifiedJws, generate_key};
-    use kc_model::{RealmId, RealmKeyId, TenantContext, TenantId};
+    use kc_model::{RealmId, RealmKeyId, TenantContext, TenantId, Timestamp};
     use serde_json::Value;
 
     use super::*;
@@ -146,12 +144,12 @@ mod tests {
             RealmKeyId::generate(),
             realm,
             KeyAlgorithm::Rs256,
-            Utc::now(),
+            Timestamp::now(),
         )
         .unwrap();
         let key = SigningKey::load(&realm_key).unwrap();
         let token_uri = Url::parse("https://oauth2.googleapis.com/token").unwrap();
-        let now = Utc.with_ymd_and_hms(2026, 11, 6, 12, 0, 0).unwrap();
+        let now = "2026-11-06T12:00:00Z".parse::<Timestamp>().unwrap();
         let signed = assertion(
             &key,
             "kek@acme-iam.iam.gserviceaccount.com",
@@ -169,7 +167,7 @@ mod tests {
         assert_eq!(claims["scope"], SCOPE);
         assert_eq!(
             claims["exp"].as_i64(),
-            Some(now.timestamp() + ASSERTION_SECS)
+            Some(now.unix_seconds() + ASSERTION_SECS)
         );
     }
 }

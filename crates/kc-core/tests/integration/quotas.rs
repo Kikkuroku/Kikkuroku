@@ -1,9 +1,10 @@
-use chrono::Utc;
 use kc_core::{
     QuotaReached, RealmBlueprint, create_realm, default_keys, provision_tenant, service_account,
     within_quota,
 };
-use kc_model::{Client, ClientId, Quota, Quotas, Realm, RealmId, Tenant, TenantId, User, UserId};
+use kc_model::{
+    Client, ClientId, Quota, Quotas, Realm, RealmId, Tenant, TenantId, Timestamp, User, UserId,
+};
 use kc_storage::{Store, TenantTransaction};
 use kc_storage_memory::MemoryStore;
 
@@ -18,7 +19,7 @@ async fn counted(
 #[tokio::test]
 async fn quotas_count_across_the_tenant_s_realms() {
     let store = MemoryStore::new();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)

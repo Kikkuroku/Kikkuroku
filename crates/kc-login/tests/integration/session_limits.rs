@@ -1,9 +1,9 @@
 use crate::common::{Fixture, Jar, PASSWORD, query_value};
-use chrono::{TimeDelta, Utc};
 use kc_model::vocabulary::authenticator::{self as auth, config, session_limit};
 use kc_model::{
     Alias, AuthenticationFlow, AuthenticationFlowId, FlowKind, FlowStep, FlowStepId, ProviderId,
-    Realm, Requirement, SessionKind, StepAction, StringMap, UserSession, UserSessionId,
+    Realm, Requirement, SessionKind, StepAction, StringMap, TimeDelta, Timestamp, UserSession,
+    UserSessionId,
 };
 use kc_oidc::vocabulary::param;
 use kc_storage::Store;
@@ -69,7 +69,7 @@ async fn limited_realm() -> Fixture {
 
 async fn existing_session(f: &Fixture) -> UserSessionId {
     let tx = f.store.begin(f.tenant.context()).await.unwrap();
-    let started = Utc::now() - TimeDelta::hours(1);
+    let started = Timestamp::now() - TimeDelta::hours(1);
     let session = tx
         .user_sessions()
         .create(UserSession::new(
@@ -110,7 +110,7 @@ async fn logins_end_the_oldest_session_beyond_the_limit() {
     let tx = f.store.begin(f.tenant.context()).await.unwrap();
     let left = tx
         .user_sessions()
-        .list_for_user(f.realm.context(), f.user.id, Utc::now())
+        .list_for_user(f.realm.context(), f.user.id, Timestamp::now())
         .await
         .unwrap();
     tx.rollback().await.unwrap();

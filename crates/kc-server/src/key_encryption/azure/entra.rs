@@ -4,9 +4,8 @@
 use std::path::PathBuf;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use kc_crypto::Zeroizing;
-use kc_model::Secret;
+use kc_model::{Secret, Timestamp};
 use url::Url;
 
 use super::failure::{self, Failure};
@@ -58,7 +57,7 @@ impl Application {
 
 #[async_trait]
 impl TokenSource for Application {
-    async fn fetch(&self, _: DateTime<Utc>) -> Result<Token, Failure> {
+    async fn fetch(&self, _: Timestamp) -> Result<Token, Failure> {
         let federated = match &self.proof {
             Proof::FederatedToken(file) => Some(Zeroizing::new(
                 tokio::fs::read_to_string(file)

@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{TimeZone, Utc};
 use kc_model::authz::{
     AGGREGATE_DEPTH_LIMIT, AGGREGATE_SIZE_LIMIT, ClaimMatch, GroupReach, Interval, Logic,
     PolicyRule, RoleRequirement, ScopeRequirement, TimeWindow,
@@ -21,9 +20,7 @@ fn realm() -> RealmContext {
 }
 
 fn noon() -> Timestamp {
-    Utc.with_ymd_and_hms(2026, 6, 15, 12, 30, 0)
-        .single()
-        .unwrap()
+    "2026-06-15T12:30:00Z".parse::<Timestamp>().unwrap()
 }
 
 fn definition(realm: RealmContext, rule: PolicyRule) -> kc_model::authz::Policy {

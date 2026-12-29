@@ -1,7 +1,6 @@
-use chrono::Duration;
 use kc_model::{
     EncryptionAlgorithm, KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey, RealmKeyId, Secret,
-    X509Certificate,
+    TimeDelta, X509Certificate,
 };
 
 use super::{Fixture, assert_kind, at};
@@ -18,7 +17,7 @@ pub async fn realm_keys(store: &dyn Store) {
             kid,
             algorithm,
             KeyMaterial::Pkcs8(Secret::new(format!("pkcs8-{kid}"))),
-            at() + Duration::minutes(minutes),
+            at() + TimeDelta::minutes(minutes),
         )
     };
 

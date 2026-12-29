@@ -11,9 +11,10 @@ use axum::extract::{Form, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use chrono::Utc;
 use kc_crypto::{SigningKey, UnverifiedJws, base64, from_base64url, generate_key};
-use kc_model::{KeyAlgorithm, KeyMaterial, RealmId, RealmKeyId, TenantContext, TenantId};
+use kc_model::{
+    KeyAlgorithm, KeyMaterial, RealmId, RealmKeyId, TenantContext, TenantId, Timestamp,
+};
 use kc_server::config::{
     EncryptionConfig, GcpCredentialsConfig, GcpKeyName, GcpKmsConfig, KeyConfig, KeyId, KeySource,
 };
@@ -182,7 +183,7 @@ impl Google {
             RealmKeyId::generate(),
             realm,
             KeyAlgorithm::Rs256,
-            Utc::now(),
+            Timestamp::now(),
         )
         .unwrap();
         let der = match &realm_key.material {

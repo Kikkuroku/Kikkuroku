@@ -23,6 +23,7 @@ use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
 use crate::error::OpResult;
+use crate::instant::StoredInstant;
 use crate::rows::{affected, count};
 use crate::schema::{Function, Table};
 use crate::session::Session;
@@ -332,11 +333,12 @@ impl SystemTransaction for PgSystemTransaction {
     async fn clock(&self) -> StorageResult<Timestamp> {
         self.session
             .read(EntityKind::Tenant, async |conn| {
-                Ok(Query::select()
+                let clock: StoredInstant = Query::select()
                     .expr(Func::cust(Function::ClockTimestamp))
                     .fetch_one(conn)
                     .await?
-                    .try_get(0)?)
+                    .try_get(0)?;
+                Ok(clock.into())
             })
             .await
     }

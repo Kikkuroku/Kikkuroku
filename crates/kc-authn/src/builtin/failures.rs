@@ -96,7 +96,7 @@ fn lockout(user: &User, failures: &LoginFailures, verdict: Verdict) -> Option<Ac
         Verdict::Allowed => None,
         Verdict::LockedUntil(until) => Some(
             event(EventKind::UserDisabledByTemporaryLockout)
-                .with_detail(event_detail::NOT_BEFORE, until.to_rfc3339()),
+                .with_detail(event_detail::NOT_BEFORE, until.to_string()),
         ),
         Verdict::PermanentlyLocked => Some(event(EventKind::UserDisabledByPermanentLockout)),
     }
@@ -104,8 +104,7 @@ fn lockout(user: &User, failures: &LoginFailures, verdict: Verdict) -> Option<Ac
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeDelta, Utc};
-    use kc_model::{RealmId, TenantContext, TenantId, UserId, Username};
+    use kc_model::{RealmId, TenantContext, TenantId, TimeDelta, Timestamp, UserId, Username};
 
     use super::*;
 
@@ -116,14 +115,14 @@ mod tests {
             UserId::generate(),
             realm,
             Username::parse("ada").unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         );
         let failures = LoginFailures {
             failures: 3,
             ..LoginFailures::none(realm, user.id)
         };
         assert_eq!(lockout(&user, &failures, Verdict::Allowed), None);
-        let until = Utc::now() + TimeDelta::minutes(1);
+        let until = Timestamp::now() + TimeDelta::minutes(1);
         let temporary = lockout(&user, &failures, Verdict::LockedUntil(until)).unwrap();
         assert_eq!(temporary.kind, EventKind::UserDisabledByTemporaryLockout);
         assert_eq!(temporary.user, Some(user.id));
@@ -133,12 +132,12 @@ mod tests {
         );
         assert_eq!(
             temporary.details.get(event_detail::NOT_BEFORE),
-            Some(&until.to_rfc3339())
+            Some(&until.to_string())
         );
         assert_eq!(
             lockout(&user, &failures, Verdict::PermanentlyLocked).map(|event| event.kind),
             Some(EventKind::UserDisabledByPermanentLockout)
         );
-        assert!(!locked(None, Utc::now()));
+        assert!(!locked(None, Timestamp::now()));
     }
 }

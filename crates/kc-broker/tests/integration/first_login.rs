@@ -46,7 +46,7 @@ fn local(realm: &Realm, username: &str, email: &str, verified: bool) -> User {
         UserId::generate(),
         realm.context(),
         username.parse().unwrap(),
-        chrono::Utc::now(),
+        kc_model::Timestamp::now(),
     )
     .with_email(email.parse().unwrap(), verified)
 }
@@ -180,7 +180,7 @@ async fn trusted_verified_emails_link_existing_accounts() {
                 UserId::generate(),
                 realm.context(),
                 "jdoe".parse().unwrap(),
-                chrono::Utc::now(),
+                kc_model::Timestamp::now(),
             )
             .with_email("jane@corp.example".parse().unwrap(), true)
         })
@@ -520,7 +520,7 @@ fn issued_key() -> (String, kc_crypto::Jwk) {
         kc_model::RealmKeyId::generate(),
         realm,
         kc_model::KeyAlgorithm::Es256,
-        chrono::Utc::now(),
+        kc_model::Timestamp::now(),
     )
     .unwrap();
     let kc_model::KeyMaterial::Pkcs8(der) = &key.material else {

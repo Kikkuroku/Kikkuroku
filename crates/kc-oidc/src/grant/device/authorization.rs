@@ -1,6 +1,5 @@
-use chrono::TimeDelta;
 use kc_crypto::random_token;
-use kc_model::{Client, GrantType, Realm, SaturatingTime, SingleUseEntry, Timestamp};
+use kc_model::{Client, GrantType, Realm, SingleUseEntry, TimeDelta, Timestamp};
 use kc_storage::TenantTransaction;
 
 use crate::error::{OAuthError, OAuthResult, Reason};
@@ -38,7 +37,7 @@ pub async fn authorize_device(
     let resources = requested_resources(params)?;
     restriction::allowed(client, &resources)?;
     let policy = &realm.oauth.device;
-    let lifespan = TimeDelta::from_std(policy.code_lifespan)
+    let lifespan = TimeDelta::try_from(policy.code_lifespan)
         .map_err(|_| OAuthError::from(Reason::Internal))?;
     let expires_at = now.saturating_add(lifespan);
     let device_code = random_token(DEVICE_CODE_BYTES)?.expose().to_owned();
@@ -75,7 +74,7 @@ pub async fn authorize_device(
         verification_uri: verification_uri.to_owned(),
         device_code,
         user_code: display(&user_code),
-        expires_in: lifespan.num_seconds(),
+        expires_in: lifespan.whole_seconds(),
         interval: policy.polling_interval.as_secs(),
     })
 }

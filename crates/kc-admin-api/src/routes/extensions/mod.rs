@@ -1,9 +1,8 @@
 mod installations;
 mod modules;
 
-use chrono::TimeDelta;
 use kc_model::validation::{FieldPath, Refused};
-use kc_model::{Invalid, ModuleHash, ProviderId, RealmExtension};
+use kc_model::{Invalid, ModuleHash, ProviderId, RealmExtension, TimeDelta};
 use schemars::JsonSchema;
 use serde::Deserialize;
 

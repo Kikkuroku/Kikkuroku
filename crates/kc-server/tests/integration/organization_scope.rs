@@ -5,7 +5,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{HeaderMap, Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, UnverifiedJws, s256_challenge};
@@ -16,7 +15,7 @@ use kc_model::{
     ImageDigest, ImageOwner, ImageType, MapperContainer, Mapping, MembershipType, OidcSettings,
     Organization, OrganizationDetail, OrganizationFormat, OrganizationId, OrganizationTheme,
     OrganizationsClaim, ProtocolMapper, Realm, RealmId, Role, RoleId, Tenant, TenantId, ThemeImage,
-    TokenTarget, User, UserId,
+    Timestamp, TokenTarget, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::StorageConfig;
@@ -47,7 +46,7 @@ const LOGO_SOURCE: &str = "<img class=\"logo\" src=\"";
 /// them and in Acme's group `support`, which grants `ticket-agent`; joe in Acme only.
 async fn server() -> Router {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -193,7 +192,7 @@ fn clients(realm: &Realm) -> [Client; 3] {
 
 /// The user `username` with [`PASSWORD`].
 async fn user(tx: &dyn TenantTransaction, realm: &Realm, username: &str) -> UserId {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let ctx = realm.context();
     let user = tx
         .users()

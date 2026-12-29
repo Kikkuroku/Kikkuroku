@@ -1,10 +1,9 @@
 use axum::Json;
 use axum::http::StatusCode;
-use chrono::TimeDelta;
 use kc_authn::required_action::RESEND_COOLDOWN;
 use kc_model::{
     AdminResource, ClientIdentifier, Email, InvitationStatus, Organization, OrganizationInvitation,
-    OrganizationInvitationId, SaturatingTime,
+    OrganizationInvitationId, TimeDelta,
 };
 
 use super::super::organizations::{self, OrganizationPath};
@@ -129,7 +128,7 @@ pub(super) async fn invite(
     .with_representation(&representation);
     let notice = notice(&request, organization, invitation, client.client_id);
     delivery.queue(request.tx.as_ref(), notice).await?;
-    request.commit(replaced.into_iter().chain([change])).await?;
+    Box::pin(request.commit(replaced.into_iter().chain([change]))).await?;
     delivery.flush();
     Ok((StatusCode::CREATED, Json(representation)))
 }
@@ -139,7 +138,7 @@ fn cooled_down<P>(
     request: &AdminRequest<P>,
     invitation: &OrganizationInvitation,
 ) -> Result<(), AdminError> {
-    let cooldown = TimeDelta::from_std(RESEND_COOLDOWN).map_err(|_| AdminError::internal())?;
+    let cooldown = TimeDelta::try_from(RESEND_COOLDOWN).map_err(|_| AdminError::internal())?;
     if request.now.signed_duration_since(invitation.created_at) < cooldown {
         Err(AdminError::conflict(&Refusal::ResentTooSoon))
     } else {

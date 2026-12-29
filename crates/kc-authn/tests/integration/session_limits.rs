@@ -1,10 +1,9 @@
 use crate::common::{Fixture, PASSWORD, configured, credentials, step};
-use chrono::{TimeDelta, Utc};
 use kc_authn::vocabulary::message;
 use kc_authn::{Failure, FlowResult, Run};
 use kc_model::Requirement::Required;
 use kc_model::vocabulary::authenticator::{self as auth, config, session_limit};
-use kc_model::{ClientSession, MessageKey, User, UserSession, UserSessionId};
+use kc_model::{ClientSession, MessageKey, TimeDelta, Timestamp, User, UserSession, UserSessionId};
 use kc_storage::Store;
 
 const LIMIT_TWO: &str = "2";
@@ -28,7 +27,7 @@ async fn sessions(f: &Fixture, user: &User, count: i64, with_client: i64) -> Vec
     let mut created = Vec::new();
     for minutes in 0..count {
         let session = UserSession {
-            started_at: Utc::now() - TimeDelta::minutes(count - minutes),
+            started_at: Timestamp::now() - TimeDelta::minutes(count - minutes),
             ..f.sso(user)
         };
         let session = tx.user_sessions().create(session).await.unwrap();

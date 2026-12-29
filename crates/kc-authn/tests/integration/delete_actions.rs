@@ -1,5 +1,4 @@
 use crate::common::Fixture;
-use chrono::Utc;
 use kc_authn::level::{CredentialLevels, Standing};
 use kc_authn::vocabulary::{event_detail, field};
 use kc_authn::{ActionsResult, ActionsRun, Form, Message, Page, requested_action_status};
@@ -7,7 +6,7 @@ use kc_core::built_in_client_role;
 use kc_model::vocabulary::{account, required_action};
 use kc_model::{
     ActionStatus, AuthenticationLevel, AuthenticationSession, AuthorizationRequest, Credential,
-    CredentialKind, EventKind, RequestedAction, User,
+    CredentialKind, EventKind, RequestedAction, Timestamp, User,
 };
 use kc_storage::Store;
 
@@ -62,7 +61,7 @@ async fn run(
     answer: Option<Form>,
     standing: &Standing,
 ) -> ActionsRun {
-    f.actions_run(session, user.clone(), answer, Utc::now(), standing)
+    f.actions_run(session, user.clone(), answer, Timestamp::now(), standing)
         .await
 }
 

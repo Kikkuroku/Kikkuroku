@@ -1,6 +1,5 @@
 //! Request objects encrypted for the realm (RFC 9101 section 4): signed, then encrypted.
 
-use chrono::Utc;
 use kc_crypto::{DecryptionKey, EncryptionKey, JweHeader, encrypt};
 use kc_model::{
     ClientAuthentication, ContentEncryptionAlgorithm, JweAlgorithms, KeyManagementAlgorithm,
@@ -52,7 +51,7 @@ async fn opened(
     client: &kc_model::Client,
     request: &str,
 ) -> OAuthResult<Params> {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let params = query(&[(param::REQUEST, request), (param::STATE, QUERY_STATE)]);
     unpacked(&context(decryption, now), client, &params)
         .await
@@ -64,7 +63,7 @@ async fn encrypted_request_objects_are_decrypted_then_verified() {
     let f = Fixture::new().await;
     let keys = decryption(&f).await;
     let client = f.client(RequestObjects::default()).await;
-    let object = signed(&f.key, &request_claims(Utc::now()));
+    let object = signed(&f.key, &request_claims(Timestamp::now()));
     for key_management in KeyManagementAlgorithm::ALL {
         let algorithms = JweAlgorithms {
             key_management,
@@ -87,7 +86,7 @@ async fn nothing_is_decrypted_for_clients_without_keys_for_request_objects() {
         .client(RequestObjects::default())
         .await
         .with_authentication(ClientAuthentication::None);
-    let object = signed(&f.key, &request_claims(Utc::now()));
+    let object = signed(&f.key, &request_claims(Timestamp::now()));
     assert_eq!(
         refused(opened(&keys, &client, &encrypted(&elsewhere[0], STRICT, &object)).await),
         Reason::InvalidRequestObject(request_object::NO_CLIENT_KEYS)
@@ -104,7 +103,7 @@ async fn clients_naming_algorithms_get_only_those() {
             ..RequestObjects::default()
         })
         .await;
-    let object = signed(&f.key, &request_claims(Utc::now()));
+    let object = signed(&f.key, &request_claims(Timestamp::now()));
     assert!(
         opened(&keys, &client, &encrypted(&keys[0], STRICT, &object))
             .await
@@ -125,13 +124,13 @@ async fn objects_the_realm_cannot_decrypt_or_that_are_unsigned_are_refused() {
     let f = Fixture::new().await;
     let keys = decryption(&f).await;
     let client = f.client(RequestObjects::default()).await;
-    let object = signed(&f.key, &request_claims(Utc::now()));
+    let object = signed(&f.key, &request_claims(Timestamp::now()));
     let elsewhere = decryption(&Fixture::new().await).await;
     assert_eq!(
         refused(opened(&keys, &client, &encrypted(&elsewhere[0], STRICT, &object)).await),
         Reason::InvalidRequestObject(request_object::UNDECRYPTABLE)
     );
-    let unsigned = request_claims(Utc::now()).to_string();
+    let unsigned = request_claims(Timestamp::now()).to_string();
     assert_eq!(
         refused(opened(&keys, &client, &encrypted(&keys[0], STRICT, &unsigned)).await),
         Reason::InvalidRequestObject(request_object::MALFORMED)

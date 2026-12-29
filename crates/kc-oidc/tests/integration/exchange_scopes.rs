@@ -1,10 +1,9 @@
 //! Token exchange stays within the scopes the subject token's grant held, also for scopes
 //! that are never written to the `scope` claim.
 
-use chrono::Utc;
 use kc_model::{
     Claim, ClaimType, Client, ClientScope, ClientScopeId, HardcodedClaim, MapperContainer, Mapping,
-    ProtocolMapper, ScopeBinding, TokenTarget,
+    ProtocolMapper, ScopeBinding, Timestamp, TokenTarget,
 };
 use kc_oidc::vocabulary::exchanged_token_type;
 use kc_oidc::{AccessToken, Reason, verify};
@@ -60,7 +59,7 @@ async fn vetted(f: &Fixture, access_token: &str) -> bool {
 #[tokio::test]
 async fn optional_scopes_outside_the_scope_claim_need_the_subject_tokens_grant() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let scope = vetting(&f).await;
     let login = login(&f, now, &[]).await;
     let (backend, _, subject) = exchanging(&f, login, now).await;
@@ -86,7 +85,7 @@ async fn optional_scopes_outside_the_scope_claim_need_the_subject_tokens_grant()
 #[tokio::test]
 async fn optional_scopes_outside_the_scope_claim_are_exchanged_when_the_login_held_them() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let scope = vetting(&f).await;
     let login = login(&f, now, &[VETTING]).await;
     let (backend, _, subject) = exchanging(&f, login, now).await;

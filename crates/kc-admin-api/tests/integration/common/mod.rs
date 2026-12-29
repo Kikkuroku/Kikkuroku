@@ -9,7 +9,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, IF_MATCH};
 use axum::http::{HeaderMap, HeaderName, Method, Request, StatusCode};
-use chrono::{TimeDelta, Utc};
 use http_body_util::BodyExt;
 use kc_admin_api::transfer::DocumentFormat;
 use kc_admin_api::{AdminState, Tenancy, router};
@@ -21,8 +20,8 @@ use kc_model::vocabulary::{audience, management, scope};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientIdentifier, ClientSecret, ClientSession,
     DomainName, GrantType, OidcSettings, Realm, RealmId, RealmName, RoleContainer, ScopeBinding,
-    SessionKind, StoredSecret, Tenant, TenantAddress, TenantId, TenantName, User, UserId,
-    UserOrigin, UserSession, UserSessionId,
+    SessionKind, StoredSecret, Tenant, TenantAddress, TenantId, TenantName, TimeDelta, Timestamp,
+    User, UserId, UserOrigin, UserSession, UserSessionId,
 };
 use kc_oidc::{AccessToken, Claims, StoredKeys, sign};
 use kc_storage::{Page, Store};
@@ -155,7 +154,7 @@ impl Harness {
 
     /// A tenant with its first realm; admin realms get the roles of what they administer.
     pub async fn tenant(&self, tenant: &str, realm: &str) -> Tenant {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), tenant.parse().unwrap(), now);
         let realm = Realm::new(
             RealmId::generate(),
@@ -183,7 +182,9 @@ impl Harness {
             tenant.context(),
             realm.parse().unwrap(),
         );
-        let keys = default_keys(realm.context(), Utc::now()).await.unwrap();
+        let keys = default_keys(realm.context(), Timestamp::now())
+            .await
+            .unwrap();
         let administration = self.tenancy.administration(&tenant.name, &realm.name);
         let tx = self.store.begin(tenant.context()).await.unwrap();
         let blueprint = RealmBlueprint::administering(realm, administration);
@@ -270,7 +271,7 @@ impl Harness {
                     format!("service-account-{}", client.client_id)
                         .parse()
                         .unwrap(),
-                    Utc::now(),
+                    Timestamp::now(),
                 )
                 .with_origin(UserOrigin::ServiceAccount(client.id)),
             )
@@ -329,7 +330,7 @@ impl Harness {
             })
             .await
             .unwrap();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let session = tx
             .user_sessions()
             .create(UserSession::new(
@@ -372,12 +373,12 @@ impl Harness {
         sid: Option<UserSessionId>,
         shape: impl FnOnce(AccessToken) -> AccessToken,
     ) -> String {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let claims = AccessToken {
             iss: self.tenancy.issuer(tenant, &realm.name),
             aud: BTreeSet::from([audience::ADMIN_API.to_owned()]),
-            exp: (now + TOKEN_LIFESPAN).timestamp(),
-            iat: now.timestamp(),
+            exp: (now + TOKEN_LIFESPAN).unix_seconds(),
+            iat: now.unix_seconds(),
             jti: ClientId::generate().to_string(),
             client_id,
             azp: None,

@@ -19,7 +19,6 @@ use axum::body::Body;
 use axum::extract::connect_info::MockConnectInfo;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE, USER_AGENT};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, s256_challenge};
@@ -28,7 +27,7 @@ use kc_model::realm::{EventSettings, LoginEventStorage};
 use kc_model::vocabulary::account;
 use kc_model::{
     Client, ClientId, Credential, CredentialData, CredentialId, EventKind, GrantType, OidcSettings,
-    Realm, RealmId, Tenant, TenantId, User, UserId,
+    Realm, RealmId, Tenant, TenantId, Timestamp, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_openapi::testkit::Contract;
@@ -140,7 +139,7 @@ fn user(realm: &Realm, username: &str, email: &str) -> User {
         UserId::generate(),
         realm.context(),
         username.parse().unwrap(),
-        Utc::now(),
+        Timestamp::now(),
     )
     .with_email(kc_model::Email::parse(email).unwrap(), true)
 }
@@ -195,7 +194,7 @@ async fn server_built(
     change: impl FnOnce(Realm) -> Realm,
 ) -> Server {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)

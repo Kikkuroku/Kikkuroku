@@ -1,8 +1,7 @@
 use std::time::Duration;
 
-use chrono::TimeDelta;
 use kc_model::realm::{RememberMe, SessionLimits, SessionSettings};
-use kc_model::{SessionKind, Timestamp, UserSession};
+use kc_model::{SessionKind, TimeDelta, Timestamp, UserSession};
 
 /// When a user session started at `started_at` and refreshed at `now` expires.
 pub fn user_session_expiry(
@@ -74,11 +73,8 @@ pub fn refresh_worth_writing(
     refreshed: &UserSession,
     now: Timestamp,
 ) -> bool {
-    let left = refreshed
-        .expires_at
-        .signed_duration_since(now)
-        .to_std()
-        .unwrap_or_default();
+    let left =
+        Duration::try_from(refreshed.expires_at.signed_duration_since(now)).unwrap_or_default();
     let step = REFRESH_WRITE_STEP.min(left.checked_div(REFRESH_WRITE_FRACTION).unwrap_or_default());
     refreshed.expires_at > stored.expires_at
         && after(stored.expires_at, step) <= refreshed.expires_at
@@ -88,22 +84,21 @@ const REFRESH_WRITE_STEP: Duration = Duration::from_secs(60);
 const REFRESH_WRITE_FRACTION: u32 = 4;
 
 fn after(time: Timestamp, duration: Duration) -> Timestamp {
-    TimeDelta::from_std(duration)
+    TimeDelta::try_from(duration)
         .ok()
-        .and_then(|delta| time.checked_add_signed(delta))
-        .unwrap_or(chrono::DateTime::<chrono::Utc>::MAX_UTC)
+        .and_then(|delta| time.checked_add(delta))
+        .unwrap_or(kc_model::Timestamp::MAX)
 }
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeZone, Utc};
     use kc_model::realm::{ClientSessionLimits, OfflineSessionLimits};
-    use kc_model::{RealmId, TenantContext, TenantId, UserId, UserSessionId};
+    use kc_model::{RealmId, TenantContext, TenantId, Timestamp, UserId, UserSessionId};
 
     use super::*;
 
     fn t(minutes: i64) -> Timestamp {
-        Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap() + TimeDelta::minutes(minutes)
+        "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap() + TimeDelta::minutes(minutes)
     }
 
     fn settings() -> SessionSettings {

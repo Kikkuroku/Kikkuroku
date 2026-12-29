@@ -1,9 +1,8 @@
 use crate::common::{Harness, REALM, TENANT, admin_path, created_id};
 use axum::http::StatusCode;
 use axum::http::header::WWW_AUTHENTICATE;
-use chrono::{TimeDelta, Utc};
 use kc_model::vocabulary::management;
-use kc_model::{RoleContainer, SessionOrigin, UserId, UserSession};
+use kc_model::{RoleContainer, SessionOrigin, TimeDelta, Timestamp, UserId, UserSession};
 use serde_json::json;
 
 const ADMIN_SETTINGS: &str = "/settings/admin";
@@ -46,7 +45,7 @@ async fn administrator(
     tx.users().grant_role(realm, id, role.id).await.unwrap();
     for session in tx
         .user_sessions()
-        .list_for_user(realm, id, Utc::now())
+        .list_for_user(realm, id, Timestamp::now())
         .await
         .unwrap()
     {
@@ -91,7 +90,7 @@ async fn changes_need_a_recent_login_when_the_realm_asks_for_one() {
 
     let stale = administrator(&harness, &service_account, "stale", |session| UserSession {
         origin: SessionOrigin::Login,
-        authenticated_at: Utc::now() - TimeDelta::hours(1),
+        authenticated_at: Timestamp::now() - TimeDelta::hours(1),
         ..session
     })
     .await;

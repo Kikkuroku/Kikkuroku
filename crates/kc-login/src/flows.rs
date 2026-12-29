@@ -87,11 +87,10 @@ impl LoginFlow {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use kc_crypto::hash_secret;
     use kc_model::{
         AuthenticationSessionId, AuthorizationRequest, ClientId, RealmId, Secret, TenantContext,
-        TenantId,
+        TenantId, Timestamp,
     };
     use url::Url;
 
@@ -108,7 +107,7 @@ mod tests {
     ];
 
     fn session() -> AuthenticationSession {
-        let now = Utc::now();
+        let now = Timestamp::now();
         AuthenticationSession::new(
             AuthenticationSessionId::generate(),
             TenantContext::new(TenantId::generate()).realm(RealmId::generate()),

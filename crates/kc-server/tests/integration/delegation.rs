@@ -7,7 +7,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{HeaderMap, Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_authn::vocabulary::field;
 use kc_core::{default_keys, provision_tenant, service_account};
@@ -18,7 +17,7 @@ use kc_model::vocabulary::{claim, scope};
 use kc_model::{
     AdminPermissionId, Client, ClientAuthentication, ClientId, ClientSecret, Credential,
     CredentialData, CredentialId, GrantType, OidcSettings, PolicyId, Realm, RealmId, StoredSecret,
-    Tenant, TenantId, User, UserId,
+    Tenant, TenantId, Timestamp, User, UserId,
 };
 use kc_oidc::OAuthErrorKind;
 use kc_oidc::vocabulary::{exchanged_token_type, param, pkce, response_type};
@@ -65,7 +64,7 @@ struct Delegates {
 /// agent may act for any user.
 async fn server() -> (Router, Delegates) {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -177,7 +176,7 @@ fn client<const N: usize>(realm: &Realm, client_id: &str, grants: [GrantType; N]
 }
 
 async fn user(tx: &dyn TenantTransaction, realm: &Realm, username: &str) -> UserId {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let ctx = realm.context();
     let user = tx
         .users()

@@ -8,14 +8,15 @@ use sea_query::{Expr, ExprTrait, Func, LockBehavior, LockType, Order, Query};
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
+use crate::instant::StoredInstant;
 use crate::rows::{
-    affected, ensure, id, json, next_version, parsed, result, signed, touched, unsigned, uuid,
-    value,
+    affected, ensure, id, instant, json, next_version, parsed, result, signed, touched, unsigned,
+    uuid, value,
 };
 use crate::schema::{Derived, OutgoingEmails as Table, OutgoingEvents as Events};
 use crate::sealing::{Purpose, RowKey, SecretColumn, TextColumn, opened_text, sealed_text};
 use crate::sql::{
-    Run, by_id, col, delete, insert, json as to_json, scope_fields, select, tenant_wide, update,
+    Run, at, by_id, col, delete, insert, json as to_json, scope_fields, select, tenant_wide, update,
 };
 use crate::tx::PgTenantTransaction;
 
@@ -64,9 +65,9 @@ fn email(row: &PgRow) -> OpResult<OutgoingEmail> {
             value(row, Table::HtmlBody)?,
         )?,
         attempts: unsigned(row, Table::Attempts)?,
-        next_attempt_at: value(row, Table::NextAttemptAt)?,
+        next_attempt_at: instant(row, Table::NextAttemptAt)?,
         last_error: value(row, Table::LastError)?,
-        created_at: value(row, Table::CreatedAt)?,
+        created_at: instant(row, Table::CreatedAt)?,
         version: unsigned(row, Table::Version)?,
     })
 }
@@ -105,9 +106,9 @@ impl OutgoingEmailRepository for PgTenantTransaction {
                             )?),
                         ),
                         (Table::Attempts, Expr::val(signed(email.attempts)?)),
-                        (Table::NextAttemptAt, Expr::val(email.next_attempt_at)),
+                        (Table::NextAttemptAt, at(email.next_attempt_at)),
                         (Table::LastError, Expr::val(email.last_error.clone())),
-                        (Table::CreatedAt, Expr::val(email.created_at)),
+                        (Table::CreatedAt, at(email.created_at)),
                         (Table::Version, Expr::val(signed(email.version)?)),
                     ],
                 ]
@@ -145,7 +146,7 @@ impl OutgoingEmailRepository for PgTenantTransaction {
             select(&COLUMNS)
                 .cond_where(
                     tenant_wide::<Table>(self.tenant_uuid())
-                        .add(col(Table::NextAttemptAt).lte(now)),
+                        .add(col(Table::NextAttemptAt).lte(at(now))),
                 )
                 .order_by(Table::NextAttemptAt, Order::Asc)
                 .order_by(Table::Id, Order::Asc)
@@ -185,7 +186,7 @@ impl OutgoingEmailRepository for PgTenantTransaction {
             let result = update::<Table>(
                 vec![
                     (Table::Attempts, Expr::val(signed(updated.attempts)?)),
-                    (Table::NextAttemptAt, Expr::val(updated.next_attempt_at)),
+                    (Table::NextAttemptAt, at(updated.next_attempt_at)),
                     (Table::LastError, Expr::val(updated.last_error.clone())),
                     (Table::Version, Expr::val(signed(updated.version)?)),
                 ],
@@ -233,9 +234,9 @@ fn event(row: &PgRow) -> OpResult<OutgoingEvent> {
         sink: parsed(row, Events::Sink)?,
         event: json(row, Events::Event)?,
         attempts: unsigned(row, Events::Attempts)?,
-        next_attempt_at: value(row, Events::NextAttemptAt)?,
+        next_attempt_at: instant(row, Events::NextAttemptAt)?,
         last_error: value(row, Events::LastError)?,
-        created_at: value(row, Events::CreatedAt)?,
+        created_at: instant(row, Events::CreatedAt)?,
         version: unsigned(row, Events::Version)?,
     })
 }
@@ -253,9 +254,9 @@ impl OutgoingEventRepository for PgTenantTransaction {
                         (Events::Sink, Expr::val(event.sink.as_str())),
                         (Events::Event, Expr::val(to_json(&event.event)?)),
                         (Events::Attempts, Expr::val(signed(event.attempts)?)),
-                        (Events::NextAttemptAt, Expr::val(event.next_attempt_at)),
+                        (Events::NextAttemptAt, at(event.next_attempt_at)),
                         (Events::LastError, Expr::val(event.last_error.clone())),
-                        (Events::CreatedAt, Expr::val(event.created_at)),
+                        (Events::CreatedAt, at(event.created_at)),
                         (Events::Version, Expr::val(signed(event.version)?)),
                     ],
                 ]
@@ -291,7 +292,7 @@ impl OutgoingEventRepository for PgTenantTransaction {
             select(&EVENT_COLUMNS)
                 .cond_where(
                     tenant_wide::<Events>(self.tenant_uuid())
-                        .add(col(Events::NextAttemptAt).lte(now)),
+                        .add(col(Events::NextAttemptAt).lte(at(now))),
                 )
                 .order_by(Events::NextAttemptAt, Order::Asc)
                 .order_by(Events::Id, Order::Asc)
@@ -327,7 +328,7 @@ impl OutgoingEventRepository for PgTenantTransaction {
             let result = update::<Events>(
                 vec![
                     (Events::Attempts, Expr::val(signed(updated.attempts)?)),
-                    (Events::NextAttemptAt, Expr::val(updated.next_attempt_at)),
+                    (Events::NextAttemptAt, at(updated.next_attempt_at)),
                     (Events::LastError, Expr::val(updated.last_error.clone())),
                     (Events::Version, Expr::val(signed(updated.version)?)),
                 ],
@@ -354,7 +355,8 @@ impl OutgoingEventRepository for PgTenantTransaction {
             .cond_where(tenant_wide::<Events>(self.tenant_uuid()))
             .to_owned();
         self.read(EVENT_KIND, async |conn| {
-            result(&query.fetch_one(conn).await?)
+            let oldest: Option<StoredInstant> = result(&query.fetch_one(conn).await?)?;
+            Ok(oldest.map(Timestamp::from))
         })
         .await
     }

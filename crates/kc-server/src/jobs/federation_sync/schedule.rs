@@ -1,10 +1,9 @@
 use std::time::Duration;
 
-use chrono::TimeDelta;
 use futures::{FutureExt, StreamExt, TryStreamExt, stream};
 use kc_federation::SyncMode;
 use kc_model::vocabulary::component;
-use kc_model::{Component, ProviderId, Realm, SaturatingTime, SingleUseEntry, Tenant, Timestamp};
+use kc_model::{Component, ProviderId, Realm, SingleUseEntry, Tenant, TimeDelta, Timestamp};
 use kc_storage::{ComponentQuery, ErrorKind, StorageResult};
 
 use super::FederationSyncJob;
@@ -73,7 +72,7 @@ impl FederationSyncJob {
             return Vec::new();
         };
         let changed = settings.sync.changed_every.and_then(|period| {
-            let lookback = TimeDelta::from_std(period)
+            let lookback = TimeDelta::try_from(period)
                 .ok()?
                 .checked_mul(CHANGED_PERIODS)
                 .unwrap_or(TimeDelta::MAX);
@@ -104,7 +103,7 @@ impl FederationSyncJob {
     /// Whether this instance claimed `sync` until its period passed: it was due and no other
     /// instance took it first.
     pub(super) async fn claimed(&self, sync: &Due, now: Timestamp) -> StorageResult<bool> {
-        let Ok(period) = TimeDelta::from_std(sync.period) else {
+        let Ok(period) = TimeDelta::try_from(sync.period) else {
             return Ok(false);
         };
         let key = [

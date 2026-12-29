@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use chrono::{TimeDelta, Utc};
 use kc_authn::{Failure, FlowContext, FlowEngine, FlowResult, LoginRequest, Page, builtin};
 use kc_broker::testkit::{FakeClientCheck, FakeIdp};
 use kc_broker::{
@@ -16,7 +15,7 @@ use kc_model::{
     AuthenticationSession, AuthenticationSessionId, AuthorizationRequest, Client, ClientId,
     IdentityProvider, IdentityProviderId, IdentityProviderMapper, IdentityProviderMapperId,
     IdpMapping, OidcProviderConfig, ProviderClientAuthentication, Quotas, Realm, RealmId, Secret,
-    Tenant, TenantId, User,
+    Tenant, TenantId, TimeDelta, Timestamp, User,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::{Issuer, Params};
@@ -74,7 +73,7 @@ impl Fixture {
         check: impl FnOnce(&KeyRing) -> FakeClientCheck,
     ) -> Self {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let realm_keys = default_keys(tenant.context().realm(realm_id), now)
@@ -152,7 +151,7 @@ impl Fixture {
             issuer: Issuer {
                 url: ISSUER,
                 keys: &self.keys,
-                now: Utc::now(),
+                now: Timestamp::now(),
             },
         }
     }
@@ -185,7 +184,7 @@ impl Fixture {
     /// Starts a login: the session remembering it, and where the browser signs in.
     pub(crate) async fn start(&self) -> (AuthenticationSession, Url) {
         let tx = self.tx().await;
-        let now = Utc::now();
+        let now = Timestamp::now();
         let session = tx
             .authentication_sessions()
             .create(AuthenticationSession::new(
@@ -267,7 +266,7 @@ impl Fixture {
         let engine = FlowEngine::new(with_first_login_steps(builtin::built_in()));
         let request = LoginRequest {
             compensations: kc_authn::Compensations::default(),
-            now: Utc::now(),
+            now: Timestamp::now(),
             ip_address: None,
             sso: None,
             issuer: Url::parse(ISSUER).unwrap(),

@@ -1,7 +1,6 @@
 use kc_core::user_profile::ValidatorRegistry;
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::Utc;
 use kc_broker::Presets;
 use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::authz::{DecisionStrategy, PolicyOwner, PolicyRule};
@@ -11,7 +10,7 @@ use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
     AuthenticationFlowId, ClientScopeId, Group, GroupId, IdentityProviderConfig, IdpHardcodedGroup,
     IdpHardcodedRole, IdpMapping, MapperContainer, ProviderClientAuthentication, Realm, RealmId,
-    Role, RoleContainer, RoleId, ScopeContainer, TenantContext, TenantId, UserOrigin,
+    Role, RoleContainer, RoleId, ScopeContainer, TenantContext, TenantId, Timestamp, UserOrigin,
 };
 use serde_json::{Value, json};
 
@@ -74,7 +73,7 @@ fn planned(content: &Value, snapshot: &Snapshot, strategy: ImportStrategy) -> Va
         &Presets::built_in(),
         &ValidatorRegistry::new(),
         &HashVerifiers::built_in(),
-        Utc::now(),
+        Timestamp::now(),
     )
 }
 
@@ -90,7 +89,7 @@ fn pruned(content: &Value, snapshot: &Snapshot, strategy: ImportStrategy) -> Pla
         &Presets::built_in(),
         &ValidatorRegistry::new(),
         &HashVerifiers::built_in(),
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap()
 }
@@ -694,7 +693,7 @@ fn references_resolve_to_the_ids_of_the_new_entities() {
 #[test]
 fn the_same_document_yields_the_same_plan() {
     let snapshot = snapshot();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let document = document(&shop());
     let policy = ImportPolicy::default();
     assert_eq!(
@@ -904,7 +903,7 @@ fn passwords_hashed_ahead_are_stored_as_they_are_after_the_policy_checked_them()
             &Presets::built_in(),
             &ValidatorRegistry::new(),
             &HashVerifiers::built_in(),
-            Utc::now(),
+            Timestamp::now(),
         )
     };
     let plan = prepared("correct horse battery").unwrap();
@@ -1166,7 +1165,7 @@ fn references_to_deleted_entities_are_refused() {
         &Presets::built_in(),
         &ValidatorRegistry::new(),
         &HashVerifiers::built_in(),
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap_err();
     assert_eq!(fields(&errors), ["roles[0].composites"]);

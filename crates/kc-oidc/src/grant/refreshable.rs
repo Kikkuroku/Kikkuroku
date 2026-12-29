@@ -1,5 +1,4 @@
-use chrono::DateTime;
-use kc_model::{ClientSession, RefreshTokenState, User, UserSession};
+use kc_model::{ClientSession, RefreshTokenState, Timestamp, User, UserSession};
 
 use super::GrantContext;
 use super::pipeline::{active_user, live_session};
@@ -23,7 +22,7 @@ impl RefreshToken {
     pub(crate) fn issued_to(&self, ctx: &GrantContext<'_>) -> bool {
         self.iss == ctx.issuer.url
             && self.client_id == ctx.client.client_id
-            && self.exp > ctx.issuer.now.timestamp()
+            && self.exp > ctx.issuer.now.unix_seconds()
     }
 }
 
@@ -36,7 +35,7 @@ pub(crate) async fn refreshable(
 ) -> OAuthResult<Refreshable> {
     let now = ctx.issuer.now;
     let realm = ctx.realm.context();
-    let issued_at = DateTime::from_timestamp(token.iat, 0).ok_or(Reason::InvalidRefreshToken)?;
+    let issued_at = Timestamp::from_unix_seconds(token.iat).ok_or(Reason::InvalidRefreshToken)?;
     let session = live_session(ctx, token.sid).await?;
     if session.user_id != token.sub {
         return Err(Reason::SessionExpired.into());

@@ -1,8 +1,7 @@
 use crate::common::{ADMIN_REALM, Harness, REALM, SYSTEM, TENANT, admin_path, created_id};
 use axum::http::StatusCode;
-use chrono::{TimeDelta, Utc};
 use kc_model::vocabulary::management::role;
-use kc_model::{SessionOrigin, UserId, UserSession};
+use kc_model::{SessionOrigin, TimeDelta, Timestamp, UserId, UserSession};
 use serde_json::{Value, json};
 
 const ME: &str = "/me";
@@ -132,13 +131,13 @@ async fn callers_learn_whether_their_session_meets_the_step_up() {
         let tx = harness.store.begin(realm.tenant()).await.unwrap();
         for session in tx
             .user_sessions()
-            .list_for_user(realm, id, Utc::now())
+            .list_for_user(realm, id, Timestamp::now())
             .await
             .unwrap()
         {
             let aged = UserSession {
                 origin: SessionOrigin::Login,
-                authenticated_at: Utc::now() - age,
+                authenticated_at: Timestamp::now() - age,
                 ..session
             };
             tx.user_sessions().update(aged).await.unwrap();
@@ -146,7 +145,7 @@ async fn callers_learn_whether_their_session_meets_the_step_up() {
         tx.commit().await.unwrap();
         harness.get(&admin_path(ME), &token).await.body
     };
-    let recent = session("recent", TimeDelta::zero()).await;
+    let recent = session("recent", TimeDelta::ZERO).await;
     assert_eq!(
         recent["stepUp"],
         json!({"reauthenticationSeconds": 300, "satisfied": true})

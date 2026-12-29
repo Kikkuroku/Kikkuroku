@@ -85,9 +85,9 @@ pub fn active_keys_lost(before: &[RealmKey], after: &[RealmKey]) -> BTreeSet<Rea
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use kc_model::{
         EncryptionAlgorithm, KeyAlgorithm, KeyMaterial, RealmId, Secret, TenantContext, TenantId,
+        Timestamp,
     };
 
     use super::*;
@@ -100,7 +100,7 @@ mod tests {
             RealmKeyId::generate().to_string(),
             algorithm,
             KeyMaterial::Symmetric(Secret::new("material")),
-            Utc::now(),
+            Timestamp::now(),
         )
         .with_status(status)
         .with_priority(priority)

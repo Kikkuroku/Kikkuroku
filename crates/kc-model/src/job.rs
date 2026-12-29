@@ -52,13 +52,13 @@ impl JobLease {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeDelta, Utc};
+    use crate::{TimeDelta, Timestamp};
 
     use super::*;
 
     #[test]
     fn leases_yield_to_their_holder_and_to_anyone_once_expired() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let (holder, other) = (InstanceId::generate(), InstanceId::generate());
         let lease = JobLease::new(
             JobName::parse("purge").unwrap(),

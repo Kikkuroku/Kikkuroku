@@ -1,7 +1,6 @@
-use chrono::TimeDelta;
 use kc_authn::Message;
 use kc_model::{
-    Alias, AuthorizationRequest, Client, ClientIdentifier, ClientScope, ProtocolRequest,
+    Alias, AuthorizationRequest, Client, ClientIdentifier, ClientScope, ProtocolRequest, TimeDelta,
 };
 use kc_oidc::authorize::{
     AuthorizationResponse, AuthorizeError, RequestObjectContext, ResponseTarget, Unpacked, resolve,
@@ -188,7 +187,7 @@ impl LoginService {
             Some(restart_cookie(
                 &browser.issuer,
                 sent,
-                TimeDelta::from_std(browser.realm.tokens.login_timeout).unwrap_or_default(),
+                TimeDelta::try_from(browser.realm.tokens.login_timeout).unwrap_or_default(),
             )?)
         };
         Box::pin(self.begin(browser, client, request, hint, restart)).await

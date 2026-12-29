@@ -11,7 +11,6 @@ use axum::http::header::{
 };
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
 use kc_crypto::{UnverifiedJws, hash_secret, sha1_hex_upper};
@@ -19,7 +18,7 @@ use kc_media::MediaType;
 use kc_model::vocabulary::{account, admin_cli, management, scope};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm,
-    ScopeBinding, Secret, StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
+    ScopeBinding, Secret, StoredSecret, Tenant, TenantId, Timestamp, User, UserId, UserOrigin,
 };
 use kc_server::bootstrap::{MASTER_REALM, bootstrap};
 use kc_server::config::{
@@ -68,13 +67,17 @@ async fn configured(
         store.as_ref(),
         &config.tenancy.system_tenant,
         &config.bootstrap,
-        Utc::now(),
+        Timestamp::now(),
     )
     .await
     .unwrap();
-    let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now());
+    let tenant = Tenant::new(
+        TenantId::generate(),
+        "acme".parse().unwrap(),
+        Timestamp::now(),
+    );
     let realm_id = kc_model::RealmId::generate();
-    let keys = default_keys(tenant.context().realm(realm_id), Utc::now())
+    let keys = default_keys(tenant.context().realm(realm_id), Timestamp::now())
         .await
         .unwrap();
     provision_tenant(
@@ -129,7 +132,7 @@ impl Server {
                     UserId::generate(),
                     ctx,
                     format!("service-account-{OPERATOR}").parse().unwrap(),
-                    Utc::now(),
+                    Timestamp::now(),
                 )
                 .with_origin(UserOrigin::ServiceAccount(client.id)),
             )

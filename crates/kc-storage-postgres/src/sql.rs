@@ -13,6 +13,7 @@ use sea_query::{
 use sea_query_sqlx::SqlxBinder;
 use serde::Serialize;
 use sqlx::postgres::{PgQueryResult, PgRow};
+use sqlx::types::time::OffsetDateTime;
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -93,9 +94,14 @@ pub(crate) fn position<T: Table>(time: T, id: T) -> Expr {
     Expr::tuple([col(time), col(id)])
 }
 
+/// `instant` as a bound value, `NULL` for none.
+pub(crate) fn at(instant: impl Into<Option<Timestamp>>) -> Expr {
+    Expr::val(instant.into().map(OffsetDateTime::from))
+}
+
 /// A position as a row value, to compare with [`position`].
 pub(crate) fn position_of(time: Timestamp, id: Uuid) -> Expr {
-    Expr::tuple([Expr::val(time), Expr::val(id)])
+    Expr::tuple([at(time), Expr::val(id)])
 }
 
 /// `SELECT columns FROM T`.

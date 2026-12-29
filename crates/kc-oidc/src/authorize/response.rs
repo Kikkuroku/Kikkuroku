@@ -1,7 +1,6 @@
-use chrono::TimeDelta;
 use kc_crypto::{JwsHeader, sign};
 use kc_model::vocabulary::claim;
-use kc_model::{OidcRequest, Realm, ResponseMode, ResponseSigning, SaturatingTime};
+use kc_model::{OidcRequest, Realm, ResponseMode, ResponseSigning, TimeDelta};
 use serde_json::{Map, Value};
 use url::Url;
 use url::form_urlencoded::Serializer;
@@ -162,7 +161,7 @@ fn secured(
         .keys
         .signer(algorithm.into())
         .ok_or(Reason::NoSigningKey)?;
-    let lifespan = TimeDelta::from_std(tokens.authorization_code_lifespan)
+    let lifespan = TimeDelta::try_from(tokens.authorization_code_lifespan)
         .map_err(|_| OAuthError::from(Reason::Internal))?;
     let claims: Map<String, Value> = fields
         .into_iter()
@@ -174,7 +173,7 @@ fn secured(
             ),
             (
                 claim::EXPIRES_AT.to_owned(),
-                Value::from(responder.issuer.now.saturating_add(lifespan).timestamp()),
+                Value::from(responder.issuer.now.saturating_add(lifespan).unix_seconds()),
             ),
         ])
         .collect();
@@ -203,9 +202,8 @@ fn with_fragment(mut url: Url, fragment: &str) -> Url {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use kc_crypto::{KeyRing, UnverifiedJws, generate_key};
-    use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, TenantContext, TenantId};
+    use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, TenantContext, TenantId, Timestamp};
 
     use super::*;
     use crate::error::Reason;
@@ -226,7 +224,7 @@ mod tests {
             RealmKeyId::generate(),
             realm.context(),
             KeyAlgorithm::Rs256,
-            Utc::now(),
+            Timestamp::now(),
         )
         .unwrap();
         KeyRing::load(&[key]).unwrap()
@@ -237,7 +235,7 @@ mod tests {
             issuer: Issuer {
                 url: ISSUER,
                 keys,
-                now: Utc::now(),
+                now: Timestamp::now(),
             },
             realm,
         }

@@ -14,10 +14,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
-use crate::rows::{id, json, optional_id, optional_parsed, uuid, value};
+use crate::rows::{id, instant, json, optional_id, optional_parsed, uuid};
 use crate::schema::{AdminEvents, LoginEvents, RealmTable};
 use crate::sql::{
-    Paged, Run, col, delete_batch, insert, json as to_json, json_in, position, position_of,
+    Paged, Run, at, col, delete_batch, insert, json as to_json, json_in, position, position_of,
     scope_fields, scoped, select, starting_with,
 };
 use crate::tx::{PgTenantTransaction, Scope};
@@ -91,7 +91,7 @@ fn login_event(row: &PgRow) -> OpResult<LoginEvent> {
         id: id(row, LoginEvents::Id)?,
         tenant_id: id(row, LoginEvents::TenantId)?,
         realm_id: id(row, LoginEvents::RealmId)?,
-        time: value(row, LoginEvents::Time)?,
+        time: instant(row, LoginEvents::Time)?,
         kind: json(row, LoginEvents::Kind)?,
         client_id: optional_parsed(row, LoginEvents::ClientId)?,
         user_id: optional_id(row, LoginEvents::UserId)?,
@@ -108,7 +108,7 @@ fn admin_event(row: &PgRow) -> OpResult<AdminEvent> {
         id: id(row, AdminEvents::Id)?,
         tenant_id: id(row, AdminEvents::TenantId)?,
         realm_id: id(row, AdminEvents::RealmId)?,
-        time: value(row, AdminEvents::Time)?,
+        time: instant(row, AdminEvents::Time)?,
         operation: json(row, AdminEvents::Operation)?,
         resource: json(row, AdminEvents::Resource)?,
         resource_path: data.resource_path,
@@ -126,8 +126,8 @@ fn window<T: RealmTable>(
     to: Option<Timestamp>,
 ) -> Condition {
     scoped::<T>(scope)
-        .add_option(from.map(|from| col(time).gte(from)))
-        .add_option(to.map(|to| col(time).lte(to)))
+        .add_option(from.map(|from| col(time).gte(at(from))))
+        .add_option(to.map(|to| col(time).lte(at(to))))
 }
 
 /// Events listed after `after` newest first: older, or as old with a smaller id.
@@ -202,7 +202,7 @@ impl EventRepository for PgTenantTransaction {
                     scope_fields::<LoginEvents>(scope),
                     vec![
                         (LoginEvents::Id, Expr::val(uuid(event.id))),
-                        (LoginEvents::Time, Expr::val(event.time)),
+                        (LoginEvents::Time, at(event.time)),
                         (LoginEvents::Kind, Expr::val(to_json(&event.kind)?)),
                         (LoginEvents::UserId, Expr::val(event.user_id.map(uuid))),
                         (
@@ -237,7 +237,7 @@ impl EventRepository for PgTenantTransaction {
                     scope_fields::<AdminEvents>(scope),
                     vec![
                         (AdminEvents::Id, Expr::val(uuid(event.id))),
-                        (AdminEvents::Time, Expr::val(event.time)),
+                        (AdminEvents::Time, at(event.time)),
                         (
                             AdminEvents::Operation,
                             Expr::val(to_json(&event.operation)?),
@@ -321,7 +321,7 @@ impl EventRepository for PgTenantTransaction {
         let scope = self.scope(realm, LOGIN)?;
         self.remove(LOGIN, async |conn| {
             Ok(delete_batch::<LoginEvents>(
-                scoped::<LoginEvents>(scope).add(col(LoginEvents::Time).lt(before)),
+                scoped::<LoginEvents>(scope).add(col(LoginEvents::Time).lt(at(before))),
                 limit,
             )
             .run(conn)
@@ -340,7 +340,7 @@ impl EventRepository for PgTenantTransaction {
         let scope = self.scope(realm, ADMIN)?;
         self.remove(ADMIN, async |conn| {
             Ok(delete_batch::<AdminEvents>(
-                scoped::<AdminEvents>(scope).add(col(AdminEvents::Time).lt(before)),
+                scoped::<AdminEvents>(scope).add(col(AdminEvents::Time).lt(at(before))),
                 limit,
             )
             .run(conn)

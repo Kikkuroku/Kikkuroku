@@ -1,13 +1,12 @@
 use std::collections::BTreeSet;
 
-use chrono::Utc;
 use kc_model::authz::{
     AdminPermission, ClientAccess, Effect, Grant, GroupAccess, GroupTargets, Policy, PolicyRule,
     Targets, UserAccess,
 };
 use kc_model::{
     AdminPermissionId, ClientId, GroupId, PermissionName, PolicyId, PolicyName, RealmContext,
-    RealmId, TenantContext, TenantId, UserId,
+    RealmId, TenantContext, TenantId, Timestamp, UserId,
 };
 
 use super::*;
@@ -70,7 +69,7 @@ impl Admins {
     ) -> Option<Decision> {
         AdminPermissions::compile(&self.policies, permissions)
             .unwrap()
-            .decide(&Identity::new(Utc::now()).with_user(admin), request)
+            .decide(&Identity::new(Timestamp::now()).with_user(admin), request)
     }
 }
 
@@ -432,7 +431,7 @@ fn explanations_name_the_permissions_and_policies_that_decided() {
         vec![everyone.clone(), not_bob.clone(), carols.clone(), unrelated],
     )
     .unwrap();
-    let alice = Identity::new(Utc::now()).with_user(admins.alice);
+    let alice = Identity::new(Timestamp::now()).with_user(admins.alice);
     let explained = permissions.explain(&alice, &view(bob, vec![]));
     assert_eq!(explained.decision, Some(Decision::Deny));
     let summary: Vec<(AdminPermissionId, usize, bool, bool)> = explained

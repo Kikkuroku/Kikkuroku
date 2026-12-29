@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use crate::common::Fixture;
-use chrono::Utc;
 use kc_authn::level::Standing;
 use kc_authn::vocabulary::{event_detail, field};
 use kc_authn::{ActionEvent, ActionsResult, ActionsRun, Form, Page};
@@ -9,7 +8,7 @@ use kc_crypto::from_base32;
 use kc_crypto::otp::{hotp, totp_step};
 use kc_model::realm::{OtpAlgorithm, OtpDigits};
 use kc_model::vocabulary::required_action;
-use kc_model::{AuthenticationSession, CredentialKind, EventKind, User};
+use kc_model::{AuthenticationSession, CredentialKind, EventKind, Timestamp, User};
 use kc_storage::Store;
 
 const NEW_PASSWORD: &str = "Another-Secret-42";
@@ -32,7 +31,7 @@ async fn run(
         session,
         user.clone(),
         answer,
-        Utc::now(),
+        Timestamp::now(),
         &Standing::default(),
     )
     .await
@@ -103,7 +102,7 @@ async fn new_credentials_are_recorded_with_their_kind_and_id() {
     };
     let code = hotp(
         &from_base32(secret.expose()).unwrap(),
-        totp_step(Utc::now(), TOTP_PERIOD),
+        totp_step(Timestamp::now(), TOTP_PERIOD),
         OtpDigits::Six,
         OtpAlgorithm::Sha1,
     )

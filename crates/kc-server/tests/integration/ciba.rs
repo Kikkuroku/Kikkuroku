@@ -8,7 +8,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE};
 use axum::http::{Request, StatusCode};
-use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::hash_secret;
@@ -16,8 +15,8 @@ use kc_media::MediaType;
 use kc_model::realm::{CibaDeliveryMode, EventSettings, LoginEventStorage};
 use kc_model::{
     Client, ClientAuthentication, ClientCiba, ClientId, ClientIdentifier, ClientSecret, EventKind,
-    GrantType, LoginEvent, OidcSettings, Realm, RealmId, StoredSecret, Tenant, TenantId, User,
-    UserId,
+    GrantType, LoginEvent, OidcSettings, Realm, RealmId, StoredSecret, Tenant, TenantId, Timestamp,
+    User, UserId,
 };
 use kc_oidc::OAuthErrorKind;
 use kc_oidc::grant::ciba::{
@@ -125,7 +124,7 @@ async fn setup_with(
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let tenant = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), now);
     let realm_id = RealmId::generate();
     let keys = default_keys(tenant.context().realm(realm_id), now)

@@ -90,8 +90,7 @@ async fn remember(used: &UsedUp, remembering: Remembering<'_>) -> kc_storage::St
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-    use kc_model::{Realm, RealmId, SingleUseEntry, Tenant, TenantId};
+    use kc_model::{Realm, RealmId, SingleUseEntry, Tenant, TenantId, Timestamp};
     use kc_oidc::{OAuthError, Reason};
     use kc_storage::Store;
     use kc_storage_memory::MemoryStore;
@@ -103,7 +102,7 @@ mod tests {
     /// Whether what a request wrote before failing with `reason` stays.
     async fn kept(reason: Reason) -> bool {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let sys = store.begin_system().await.unwrap();
         let tenant = sys
             .tenants()
@@ -129,7 +128,8 @@ mod tests {
             .context();
         setup.commit().await.unwrap();
         let tx = store.begin(tenant).await.unwrap();
-        let entry = SingleUseEntry::new(realm, KEY.to_owned(), now + chrono::TimeDelta::minutes(1));
+        let entry =
+            SingleUseEntry::new(realm, KEY.to_owned(), now + kc_model::TimeDelta::minutes(1));
         tx.single_use().put_if_absent(entry, now).await.unwrap();
         let failed: OAuthResult<()> = Err(OAuthError::from(reason));
         assert!(settle(tx, failed).await.is_err());
@@ -180,7 +180,7 @@ mod tests {
         keeping: Option<&dyn Store>,
     ) -> (Result<(), ApiError>, bool) {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let sys = store.begin_system().await.unwrap();
         let tenant = sys
             .tenants()
@@ -209,7 +209,7 @@ mod tests {
         let entry = SingleUseEntry::new(
             realm,
             ASSERTION.to_owned(),
-            now + chrono::TimeDelta::minutes(1),
+            now + kc_model::TimeDelta::minutes(1),
         );
         assert!(
             tx.single_use()

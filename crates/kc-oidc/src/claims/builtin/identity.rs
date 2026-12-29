@@ -23,7 +23,7 @@ impl ClaimMapper for AuthTimeMapper {
         match &subject.session {
             Some(session) => token.with_value(
                 claim::AUTH_TIME,
-                session.authenticated_at.timestamp().into(),
+                session.authenticated_at.unix_seconds().into(),
             ),
             None => token,
         }
@@ -152,7 +152,7 @@ fn field_values(user: &User, field: &UserField) -> Vec<Value> {
         ))),
         UserField::FirstName => single(user.first_name.clone().map(Value::String)),
         UserField::LastName => single(user.last_name.clone().map(Value::String)),
-        UserField::CreatedAt => single(Some(user.created_at.timestamp_millis().into())),
+        UserField::CreatedAt => single(Some(user.created_at.unix_millis().into())),
         UserField::Attribute(name) => user
             .attributes
             .get(name.as_str())

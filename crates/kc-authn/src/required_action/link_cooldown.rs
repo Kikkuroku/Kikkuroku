@@ -1,5 +1,4 @@
-use chrono::TimeDelta;
-use kc_model::{SaturatingTime, SingleUseEntry, Timestamp};
+use kc_model::{SingleUseEntry, TimeDelta, Timestamp};
 
 use super::ActionContext;
 use super::verify_email::RESEND_COOLDOWN;
@@ -13,7 +12,7 @@ pub(super) async fn take_turn(
     namespace: &str,
     now: Timestamp,
 ) -> AuthResult<bool> {
-    let cooldown = TimeDelta::from_std(RESEND_COOLDOWN).unwrap_or(TimeDelta::MAX);
+    let cooldown = TimeDelta::try_from(RESEND_COOLDOWN).unwrap_or(TimeDelta::MAX);
     let key = [namespace, &ctx.user.id.to_string()].join(single_use::SEPARATOR);
     Ok(ctx
         .flow

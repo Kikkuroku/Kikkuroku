@@ -1,11 +1,10 @@
 use std::sync::LazyLock;
 
-use chrono::{TimeZone, Utc};
 use kc_crypto::{
     CryptoErrorKind, JwsHeader, SigningKey, UnverifiedJws, base64url, from_base64url, generate_key,
     sign,
 };
-use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, TenantContext, TenantId};
+use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, TenantContext, TenantId, Timestamp};
 use proptest::collection::vec;
 use proptest::option;
 use proptest::prelude::*;
@@ -13,7 +12,7 @@ use serde_json::{Value, json};
 
 static KEYS: LazyLock<Vec<SigningKey>> = LazyLock::new(|| {
     let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
-    let created_at = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    let created_at = "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
     [
         KeyAlgorithm::EdDsa,
         KeyAlgorithm::Es256,

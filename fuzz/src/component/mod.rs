@@ -38,8 +38,8 @@ struct Engine {
 static ENGINE: LazyLock<Engine> = LazyLock::new(|| {
     let tokio = tokio::runtime::Builder::new_current_thread()
         .enable_time()
-        .build().unwrap();
-    let runtime = tokio
-        .block_on(async { Runtime::new(LIMITS) }).unwrap();
+        .build()
+        .unwrap();
+    let runtime = tokio.block_on(async { Runtime::new(LIMITS) }).unwrap();
     Engine { tokio, runtime }
 });

@@ -7,12 +7,11 @@ use axum::http::header::{CONTENT_TYPE, RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
-use chrono::TimeDelta;
 use kc_core::PasswordChangeError;
 use kc_core::security_log::Refusal;
 use kc_crypto::{CryptoError, CryptoErrorKind};
 use kc_media::MediaType;
-use kc_model::{AcrValue, FieldPath, Invalid, Refusals, Refused, Violation};
+use kc_model::{AcrValue, FieldPath, Invalid, Refusals, Refused, TimeDelta, Violation};
 use kc_oidc::step_up;
 use kc_oidc::{OAuthError, OAuthErrorKind, Reason};
 use kc_storage::{ErrorKind, StorageError};
@@ -198,7 +197,7 @@ impl AdminError {
     pub(crate) fn too_many_requests(violation: &impl Violation, wait: TimeDelta) -> Self {
         let limited =
             Self::new(AdminErrorKind::TooManyRequests, violation.text()).with_code(violation.key());
-        let seconds = u64::try_from(wait.num_seconds())
+        let seconds = u64::try_from(wait.whole_seconds())
             .unwrap_or_default()
             .max(retry_after::LEAST);
         Self(Box::new(Repr {

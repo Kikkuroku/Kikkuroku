@@ -65,8 +65,7 @@ pub fn updated_user(user: User, mapped: &MappedUser) -> User {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-    use kc_model::{RealmId, TenantContext, TenantId};
+    use kc_model::{RealmId, TenantContext, TenantId, Timestamp};
     use serde_json::{Value, json};
 
     use super::*;
@@ -112,7 +111,7 @@ mod tests {
             UserId::generate(),
             realm,
             "jane".parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         )
         .with_email("jane@corp.example".parse().unwrap(), true)
         .with_attribute("department", ["hr".to_owned()]);

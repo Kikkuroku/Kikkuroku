@@ -5,11 +5,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{TimeDelta, Utc};
 use kc_core::{EventSink, SinkError};
 use kc_model::{
     Event, EventId, EventKind, LoginEvent, OutgoingEvent, OutgoingEventId, ProviderId, Realm,
-    RealmId, Tenant, TenantId, Timestamp,
+    RealmId, Tenant, TenantId, TimeDelta, Timestamp,
 };
 use kc_server::config::{JobsConfig, OutboxConfig, StorageConfig};
 use kc_server::extension::Extensions;
@@ -79,7 +78,7 @@ struct Fixture {
 /// deliveries are due again at once.
 async fn fixture(answer: Answer, attempts: u32) -> Fixture {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let sys = store.begin_system().await.unwrap();
     let tenant = sys
         .tenants()
@@ -154,7 +153,7 @@ async fn slow_tenant(store: &Arc<dyn Store>) {
         .create(Tenant::new(
             TenantId::generate(),
             SLOW_TENANT.parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         ))
         .await
         .unwrap();
@@ -171,7 +170,7 @@ async fn slow_tenant(store: &Arc<dyn Store>) {
         .unwrap();
     for _ in 0..SLOW_EVENTS {
         tx.outgoing_events()
-            .enqueue(outgoing(&realm, SLOW_SINK, Utc::now()))
+            .enqueue(outgoing(&realm, SLOW_SINK, Timestamp::now()))
             .await
             .unwrap();
     }
@@ -193,7 +192,7 @@ impl Fixture {
     async fn queued(&self) -> Vec<OutgoingEvent> {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         tx.outgoing_events()
-            .due(Utc::now() + TimeDelta::days(1), ALL)
+            .due(Timestamp::now() + TimeDelta::days(1), ALL)
             .await
             .unwrap()
     }
@@ -210,13 +209,13 @@ fn counts(round: DeliveryRound) -> (u64, u64, u64) {
 #[tokio::test]
 async fn delivered_events_leave_the_outbox() {
     let fixture = fixture(Answer::Accept, 3).await;
-    let queued_at = Utc::now() - TimeDelta::seconds(30);
+    let queued_at = Timestamp::now() - TimeDelta::seconds(30);
     let queued = fixture.enqueue(SINK, queued_at).await;
 
     let round = fixture.job.round().await.unwrap();
     assert_eq!(counts(round), (1, 0, 0));
     assert_eq!(round.oldest, Some(queued_at), "the lag is measured first");
-    assert!(round.lag(Utc::now()).as_secs() >= 30);
+    assert!(round.lag(Timestamp::now()).as_secs() >= 30);
     assert_eq!(fixture.received(), [queued.event.id()]);
     assert_eq!(fixture.queued().await, []);
 
@@ -227,7 +226,7 @@ async fn delivered_events_leave_the_outbox() {
 #[tokio::test]
 async fn failures_that_may_pass_are_retried_until_the_attempts_run_out() {
     let fixture = fixture(Answer::Retry, 2).await;
-    let queued = fixture.enqueue(SINK, Utc::now()).await;
+    let queued = fixture.enqueue(SINK, Timestamp::now()).await;
 
     assert_eq!(counts(fixture.job.round().await.unwrap()), (0, 1, 0));
     let waiting = fixture.queued().await;
@@ -247,8 +246,8 @@ async fn failures_that_may_pass_are_retried_until_the_attempts_run_out() {
 #[tokio::test]
 async fn refused_events_and_events_for_unknown_sinks_are_given_up() {
     let fixture = fixture(Answer::Refuse, 3).await;
-    fixture.enqueue(SINK, Utc::now()).await;
-    fixture.enqueue(UNKNOWN_SINK, Utc::now()).await;
+    fixture.enqueue(SINK, Timestamp::now()).await;
+    fixture.enqueue(UNKNOWN_SINK, Timestamp::now()).await;
 
     assert_eq!(counts(fixture.job.round().await.unwrap()), (0, 0, 2));
     assert_eq!(fixture.received().len(), 1);
@@ -259,7 +258,7 @@ async fn refused_events_and_events_for_unknown_sinks_are_given_up() {
 async fn a_slow_sink_of_one_tenant_delays_no_other_tenants_events() {
     let fixture = fixture(Answer::Accept, 3).await;
     slow_tenant(&fixture.store).await;
-    let queued = fixture.enqueue(SINK, Utc::now()).await;
+    let queued = fixture.enqueue(SINK, Timestamp::now()).await;
 
     let started = tokio::time::Instant::now();
     let job = fixture.job.clone();

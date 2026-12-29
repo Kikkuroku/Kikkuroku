@@ -3,9 +3,8 @@ mod sweep;
 use std::time::Instant;
 
 use async_trait::async_trait;
-use chrono::Utc;
 use futures::{StreamExt, stream};
-use kc_model::Tenant;
+use kc_model::{Tenant, Timestamp};
 use kc_storage::{Page, StorageResult, Store};
 
 use self::sweep::Sweep;
@@ -100,7 +99,7 @@ pub async fn purge_while(store: &dyn Store, permit: &dyn Permit) -> StorageResul
 }
 
 async fn purge_tenant(store: &dyn Store, tenant: &Tenant, permit: &dyn Permit) -> PurgeRound {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let round = stream::iter(Sweep::ALL)
         .fold(PurgeRound::default(), |round, sweep| async move {
             if round.stopped {

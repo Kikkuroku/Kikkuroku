@@ -147,7 +147,7 @@ pub enum GrantOwner {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
+    use crate::Timestamp;
 
     use super::*;
     use crate::context::TenantContext;
@@ -159,7 +159,7 @@ mod tests {
             UserId::generate(),
             realm,
             Username::parse("alice").unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         )
         .with_email(Email::parse("alice@example.com").unwrap(), true)
         .with_attribute("department", ["it".to_owned(), "ops".to_owned()]);

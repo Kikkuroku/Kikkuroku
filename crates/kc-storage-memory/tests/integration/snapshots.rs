@@ -10,7 +10,7 @@ async fn store_with_realm() -> (MemoryStore, Tenant, RealmContext) {
         .create(Tenant::new(
             TenantId::generate(),
             "acme".parse().unwrap(),
-            Timestamp::default(),
+            Timestamp::UNIX_EPOCH,
         ))
         .await
         .unwrap();
@@ -111,7 +111,7 @@ async fn concurrent_system_transactions_conflict() {
         Tenant::new(
             TenantId::generate(),
             name.parse().unwrap(),
-            Timestamp::default(),
+            Timestamp::UNIX_EPOCH,
         )
     };
     first.tenants().create(tenant("acme")).await.unwrap();

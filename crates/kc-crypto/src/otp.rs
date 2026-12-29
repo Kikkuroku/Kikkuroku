@@ -54,7 +54,7 @@ pub fn hotp(
 
 /// RFC 6238 time step of `now`.
 pub fn totp_step(now: Timestamp, period: Duration) -> u64 {
-    u64::try_from(now.timestamp())
+    u64::try_from(now.unix_seconds())
         .unwrap_or_default()
         .checked_div(period.as_secs().max(1))
         .unwrap_or_default()
@@ -169,7 +169,7 @@ fn hmac_algorithm(algorithm: OtpAlgorithm) -> hmac::Algorithm {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, Utc};
+    use kc_model::Timestamp;
 
     use super::*;
 
@@ -185,7 +185,7 @@ mod tests {
     }
 
     fn at(seconds: i64) -> Timestamp {
-        DateTime::<Utc>::from_timestamp(seconds, 0).unwrap()
+        Timestamp::from_unix_seconds(seconds).unwrap()
     }
 
     #[test]

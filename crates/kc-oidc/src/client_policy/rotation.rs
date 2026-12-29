@@ -1,8 +1,7 @@
 use std::time::Duration;
 
-use chrono::TimeDelta;
 use kc_model::realm::UpdaterContext;
-use kc_model::{Client, ClientAuthentication, ClientSecret, StoredSecret, Timestamp};
+use kc_model::{Client, ClientAuthentication, ClientSecret, StoredSecret, TimeDelta, Timestamp};
 
 use super::executor::PolicyExecutor;
 use super::{PolicyEvent, Setup};
@@ -69,13 +68,13 @@ impl PolicyExecutor for SecretRotation {
 }
 
 fn later(at: Timestamp, period: Duration) -> Option<Timestamp> {
-    TimeDelta::from_std(period)
+    TimeDelta::try_from(period)
         .ok()
-        .and_then(|period| at.checked_add_signed(period))
+        .and_then(|period| at.checked_add(period))
 }
 
 fn earlier(at: Timestamp, period: Duration) -> Option<Timestamp> {
-    TimeDelta::from_std(period)
+    TimeDelta::try_from(period)
         .ok()
-        .and_then(|period| at.checked_sub_signed(period))
+        .and_then(|period| at.checked_sub(period))
 }

@@ -27,7 +27,7 @@ pub async fn log_out_with_refresh_token(
     let Some(session) = ctx.tx.user_sessions().get(realm, token.sid, now).await? else {
         return Ok(LoggedOut::default());
     };
-    if session.user_id != token.sub || token.iat < session.started_at.timestamp() {
+    if session.user_id != token.sub || token.iat < session.started_at.unix_seconds() {
         return Err(invalid());
     }
     let taking_part = ctx

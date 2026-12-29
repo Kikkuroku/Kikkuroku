@@ -21,11 +21,10 @@ pub(crate) fn another_address(session: &AuthenticationSession, user: &User) -> O
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use kc_crypto::hash_secret;
     use kc_model::{
         AuthenticationSessionId, AuthorizationRequest, ClientId, Email, RealmContext, RealmId,
-        TenantContext, TenantId, UserId,
+        TenantContext, TenantId, Timestamp, UserId,
     };
     use url::Url;
 
@@ -40,7 +39,7 @@ mod tests {
     }
 
     fn session(realm: RealmContext, invited: Option<&str>) -> AuthenticationSession {
-        let now = Utc::now();
+        let now = Timestamp::now();
         AuthenticationSession {
             notes: invited
                 .map(|address| (note::INVITED_ADDRESS.to_owned(), address.to_owned()))
@@ -63,7 +62,7 @@ mod tests {
             UserId::generate(),
             realm,
             "someone".parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         );
         match email {
             Some(address) => user.with_email(Email::parse(address).unwrap(), false),

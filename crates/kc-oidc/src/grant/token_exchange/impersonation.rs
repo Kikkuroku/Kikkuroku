@@ -147,8 +147,7 @@ async fn requested_user(ctx: &GrantContext<'_>, requested: &str) -> OAuthResult<
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-    use kc_model::{RealmId, TenantContext, TenantId};
+    use kc_model::{RealmId, TenantContext, TenantId, Timestamp};
 
     use super::*;
 
@@ -161,7 +160,7 @@ mod tests {
             UserId::generate(),
             TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
             username.parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         )
     }
 

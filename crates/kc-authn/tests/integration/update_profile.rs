@@ -1,5 +1,4 @@
 use crate::common::{Fixture, checked_remotely, refused_remotely, remote};
-use chrono::Utc;
 use kc_authn::level::Standing;
 use kc_authn::vocabulary::event_detail;
 use kc_authn::{ActionsResult, ActionsRun, FieldGroup, FieldOption, Form, FormError, Page};
@@ -8,7 +7,9 @@ use kc_model::realm::{
     AttributeDefinition, AttributeGroup, InputHints, InputKind, UserProfileConfig, Validation,
 };
 use kc_model::vocabulary::{attribute, required_action};
-use kc_model::{AuthenticationSession, Email, EventKind, Realm, StringMap, User, UserId};
+use kc_model::{
+    AuthenticationSession, Email, EventKind, Realm, StringMap, Timestamp, User, UserId,
+};
 use kc_storage::Store;
 
 const FIRST_NAME: &str = "Jane";
@@ -43,7 +44,7 @@ async fn run(
         session,
         user.clone(),
         answer,
-        Utc::now(),
+        Timestamp::now(),
         &Standing::default(),
     )
     .await
@@ -158,7 +159,7 @@ async fn addresses_other_users_have_are_refused() {
                 UserId::generate(),
                 f.realm.context(),
                 OTHER_USER.parse().unwrap(),
-                Utc::now(),
+                Timestamp::now(),
             )
             .with_email(Email::parse(OTHER_EMAIL).unwrap(), true),
         )

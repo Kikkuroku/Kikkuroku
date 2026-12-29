@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 
-use chrono::Utc;
 use kc_model::authz::{ClaimMatch, Policy, PolicyRule};
 use kc_model::resource_server::{
     Protects, Resource, ResourcePermission, ResourceScope, ResourceSelection, ResourceServer,
@@ -226,7 +225,7 @@ fn permissions(answer: OAuthResult<TokenAnswer>) -> Vec<GrantedPermission> {
 #[tokio::test]
 async fn requesting_party_tokens_name_the_granted_permissions() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (login, subject) = jane(&f, now).await;
     let shop = shop(&f, &[login.user.id]).await;
 
@@ -253,7 +252,7 @@ async fn requesting_party_tokens_name_the_granted_permissions() {
 #[tokio::test]
 async fn decisions_and_permissions_answer_without_a_token() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (login, subject) = jane(&f, now).await;
     let shop = shop(&f, &[login.user.id]).await;
     let decision = [(param::RESPONSE_MODE, uma_response_mode::DECISION)];
@@ -315,7 +314,7 @@ async fn decisions_and_permissions_answer_without_a_token() {
 #[tokio::test]
 async fn requests_name_known_resources_and_scopes_of_a_resource_server() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (login, subject) = jane(&f, now).await;
     shop(&f, &[login.user.id]).await;
     let refused = async |params: Vec<(&'static str, String)>| {
@@ -392,7 +391,7 @@ async fn shop_for_nobody(f: &Fixture, now: Timestamp) -> String {
                     other.id,
                     kc_model::SessionKind::Online,
                     now,
-                    now + chrono::TimeDelta::minutes(30),
+                    now + kc_model::TimeDelta::minutes(30),
                 ))
                 .await
                 .unwrap()
@@ -404,7 +403,7 @@ async fn shop_for_nobody(f: &Fixture, now: Timestamp) -> String {
                 &session,
                 spa.id,
                 now,
-                now + chrono::TimeDelta::minutes(30),
+                now + kc_model::TimeDelta::minutes(30),
             ))
             .await
             .unwrap();
@@ -425,7 +424,7 @@ async fn shop_for_nobody(f: &Fixture, now: Timestamp) -> String {
 #[tokio::test]
 async fn service_accounts_ask_for_themselves_and_clients_need_the_grant() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (backend, account) = backend(&f, now).await;
     shop(&f, &[account.id]).await;
     let params = uma(
@@ -525,7 +524,7 @@ async fn ledger(f: &Fixture, client_id: &str) {
 #[tokio::test]
 async fn claim_policies_ignore_what_another_clients_mappers_say() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (login, subject) = jane_through(&f, now, in_finance).await;
     shop(&f, &[]).await;
     ledger(&f, SERVER).await;
@@ -541,7 +540,7 @@ async fn claim_policies_ignore_what_another_clients_mappers_say() {
 #[tokio::test]
 async fn claim_policies_read_what_the_resource_servers_mappers_say() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (login, subject) = jane(&f, now).await;
     shop(&f, &[]).await;
     ledger(&f, SERVER).await;
@@ -571,7 +570,7 @@ async fn claim_policies_read_what_the_resource_servers_mappers_say() {
 #[tokio::test]
 async fn claim_policies_read_the_tokens_the_resource_server_was_issued() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (login, subject) = jane_through(&f, now, |spa| {
         let settings = spa.oidc().cloned().unwrap_or_default();
         in_finance(spa.with_oidc(OidcSettings {
@@ -605,7 +604,7 @@ async fn requesting_party_tokens_keep_to_the_organizations_of_the_subject_tokens
     use crate::organizations::{ACME, member_login};
 
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let login = member_login(&f, now, Some(&[ACME])).await;
     let spa = asking_permissions(&login.client);
     let spa = f
@@ -696,7 +695,7 @@ async fn bob_at(
                 bob.id,
                 SessionKind::Online,
                 now,
-                now + chrono::TimeDelta::minutes(30),
+                now + kc_model::TimeDelta::minutes(30),
             ))
             .await
             .unwrap();
@@ -821,7 +820,7 @@ async fn requesting_party_tokens_keep_naming_the_delegate_who_acts() {
     use kc_oidc::vocabulary::exchanged_token_type;
 
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let made = delegation(&f, now).await;
     shop(&f, &[made.jane]).await;
     let keys = f.keys().await;
@@ -862,7 +861,7 @@ async fn requesting_party_tokens_keep_naming_the_delegate_who_acts() {
 #[tokio::test]
 async fn public_clients_ask_with_their_own_tokens_only() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let made = delegation(&f, now).await;
     shop(&f, &[made.jane, made.bob]).await;
     let token: AccessToken = verify(&made.subject, f.keys().await.as_ref()).unwrap();
@@ -933,7 +932,7 @@ async fn through(f: &Fixture, name: &str, clients: &[kc_model::ClientId]) {
 #[tokio::test]
 async fn client_policies_judge_the_client_that_gets_the_answer() {
     let f = Fixture::new().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let made = delegation(&f, now).await;
     shop(&f, &[]).await;
     through(&f, VAULT, &[made.desk.id]).await;

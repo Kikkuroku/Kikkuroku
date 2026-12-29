@@ -2,13 +2,12 @@
 
 use std::path::PathBuf;
 
-use chrono::Utc;
 use clap::{Args, ValueEnum};
 use kc_admin_api::transfer::{
     DocumentFormat, ExportOptions, ImportPolicy, ImportReport, ImportStrategy, Pruning,
     RealmDocument, Run, Secrets, TenantDocument, Users,
 };
-use kc_model::InstanceId;
+use kc_model::{InstanceId, Timestamp};
 use serde::Serialize;
 
 use super::{BoxError, print, write_out};
@@ -171,7 +170,7 @@ pub(super) async fn import(
             storage.store.as_ref(),
             &config.tenancy.system_tenant,
             &config.bootstrap,
-            Utc::now(),
+            Timestamp::now(),
         ),
     ))
     .await??;
@@ -184,7 +183,7 @@ pub(super) async fn import(
             &document,
             args.mode(),
             providers,
-            Utc::now(),
+            Timestamp::now(),
         )
         .await?;
         let reports: Vec<&ImportReport> = outcomes
@@ -197,9 +196,15 @@ pub(super) async fn import(
         return print(&reports).await;
     };
     let document: RealmDocument = transfer::read_document(&args.file).await?;
-    let outcome =
-        transfer::import_document(store, tenant, &document, args.mode(), providers, Utc::now())
-            .await?;
+    let outcome = transfer::import_document(
+        store,
+        tenant,
+        &document,
+        args.mode(),
+        providers,
+        Timestamp::now(),
+    )
+    .await?;
     match outcome {
         Outcome::Imported(report) => print(&report).await,
         Outcome::Skipped(_) => Ok(()),

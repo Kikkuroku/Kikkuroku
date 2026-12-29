@@ -1,10 +1,7 @@
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta};
 use kc_crypto::random_token;
-use kc_model::{
-    AuthenticationSessionId, ClientIdentifier, Realm, SaturatingTime, Timestamp, UserId,
-};
+use kc_model::{AuthenticationSessionId, ClientIdentifier, Realm, TimeDelta, Timestamp, UserId};
 use kc_oidc::{Issuer, OAuthError, OAuthResult, Reason, TokenClaims, link_url, signed_for_realm};
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -34,13 +31,13 @@ impl LinkClaims {
         client: ClientIdentifier,
         lifespan: Duration,
     ) -> OAuthResult<Self> {
-        let lifespan = TimeDelta::from_std(lifespan).map_err(|_| internal())?;
+        let lifespan = TimeDelta::try_from(lifespan).map_err(|_| internal())?;
         Ok(Self {
             iss: issuer.url.to_owned(),
             sub: user,
             azp: client,
-            iat: issuer.now.timestamp(),
-            exp: issuer.now.saturating_add(lifespan).timestamp(),
+            iat: issuer.now.unix_seconds(),
+            exp: issuer.now.saturating_add(lifespan).unix_seconds(),
             jti: random_token(action_token::ID_BYTES)?.expose().to_owned(),
             asid: None,
         })
@@ -56,7 +53,7 @@ impl LinkClaims {
     }
 
     pub fn expires_at(&self) -> Option<Timestamp> {
-        DateTime::from_timestamp(self.exp, 0)
+        Timestamp::from_unix_seconds(self.exp)
     }
 
     /// Whether the claims are this realm's (`issuer`) and still valid.

@@ -3,10 +3,11 @@ mod outcome;
 mod saml_confirmation;
 mod saml_logout;
 
-use chrono::{DateTime, TimeDelta};
 use kc_authn::Message;
 use kc_core::Dispatch;
-use kc_model::{KeyAlgorithm, Locale, Realm, Secret, StringMap, UserSessionId};
+use kc_model::{
+    KeyAlgorithm, Locale, Realm, Secret, StringMap, TimeDelta, Timestamp, UserSessionId,
+};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::endpoint::EndpointContext;
 use kc_oidc::logout::LoggedOut;
@@ -121,14 +122,14 @@ fn sealed(
         .keys
         .signer(KeyAlgorithm::Hs512)
         .ok_or(Reason::NoSigningKey)?;
-    let expires_at = TimeDelta::from_std(realm.tokens.login_timeout)
+    let expires_at = TimeDelta::try_from(realm.tokens.login_timeout)
         .ok()
-        .and_then(|lifespan| issuer.now.checked_add_signed(lifespan))
+        .and_then(|lifespan| issuer.now.checked_add(lifespan))
         .unwrap_or(issuer.now);
     sign(
         &LogoutConfirmation {
             iss: issuer.url.to_owned(),
-            exp: expires_at.timestamp(),
+            exp: expires_at.unix_seconds(),
             sid: session,
             params,
             saml,
@@ -143,6 +144,7 @@ pub(super) fn confirmed(issuer: &Issuer<'_>, token: &str) -> Option<LogoutConfir
         .ok()
         .filter(|confirmation| {
             confirmation.iss == issuer.url
-                && DateTime::from_timestamp(confirmation.exp, 0).is_some_and(|exp| exp > issuer.now)
+                && Timestamp::from_unix_seconds(confirmation.exp)
+                    .is_some_and(|exp| exp > issuer.now)
         })
 }

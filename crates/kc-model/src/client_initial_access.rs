@@ -91,14 +91,14 @@ impl fmt::Display for InitialAccessToken {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{Duration, TimeZone, Utc};
+    use crate::{TimeDelta, Timestamp};
 
     use super::*;
     use crate::context::TenantContext;
 
     #[test]
     fn consumption_respects_count_and_expiry() {
-        let now = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        let now = "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
         let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
         let access = ClientInitialAccess::new(
             ClientInitialAccessId::generate(),
@@ -106,13 +106,13 @@ mod tests {
             SecretHash::from_phc("$sha256$x").unwrap(),
             NonZeroU32::new(2).unwrap(),
             now,
-            Some(now + Duration::hours(1)),
+            Some(now + TimeDelta::hours(1)),
         );
         let once = access.clone().consumed(now).unwrap();
         assert_eq!(once.remaining, 1);
         let twice = once.consumed(now).unwrap();
         assert_eq!(twice.consumed(now), None);
-        assert_eq!(access.consumed(now + Duration::hours(1)), None);
+        assert_eq!(access.consumed(now + TimeDelta::hours(1)), None);
     }
 
     #[test]

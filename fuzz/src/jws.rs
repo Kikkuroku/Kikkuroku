@@ -1,9 +1,9 @@
 use std::sync::LazyLock;
 
-use chrono::DateTime;
 use kc_crypto::{
     SigningKey, UnverifiedJws, from_base32, from_base64, from_base64url, generate_key,
 };
+use kc_model::Timestamp;
 use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, TenantContext, TenantId};
 
 static KEYS: LazyLock<Vec<SigningKey>> = LazyLock::new(|| {
@@ -19,7 +19,7 @@ static KEYS: LazyLock<Vec<SigningKey>> = LazyLock::new(|| {
             RealmKeyId::generate(),
             realm,
             algorithm,
-            DateTime::UNIX_EPOCH,
+            Timestamp::UNIX_EPOCH,
         )
         .and_then(|key| SigningKey::load(&key))
         .expect("fresh keys load")

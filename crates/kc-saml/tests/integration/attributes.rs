@@ -1,18 +1,17 @@
 use std::collections::BTreeMap;
 
-use chrono::{TimeDelta, Utc};
 use kc_model::{
     Alias, AttributeName, AttributeNameFormat, AttributeValues, Client, ClientId, ClientIdentifier,
     Email, Organization, OrganizationId, RealmId, RoleId, SamlAttribute, SamlAttributeMapping,
-    SamlValue, SessionKind, TenantContext, TenantId, User, UserField, UserId, UserSession,
-    UserSessionId, Username,
+    SamlValue, SessionKind, TenantContext, TenantId, TimeDelta, Timestamp, User, UserField, UserId,
+    UserSession, UserSessionId, Username,
 };
 use kc_oidc::{GrantedRole, RoleOwner, SubjectOrganization, TokenSubject};
 use kc_saml::{MappedAttribute, mapped_attributes};
 
 fn subject() -> TokenSubject {
     let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
-    let now = Utc::now();
+    let now = Timestamp::now();
     let user = User::new(
         UserId::generate(),
         realm,

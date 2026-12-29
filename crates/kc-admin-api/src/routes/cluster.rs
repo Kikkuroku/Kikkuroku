@@ -1,5 +1,5 @@
 use axum::Json;
-use chrono::TimeDelta;
+use kc_model::TimeDelta;
 
 use super::tenant_route;
 use crate::api::{Api, Doc, get};
@@ -26,7 +26,7 @@ async fn cluster(
     request: OperatorRequest<ViewTenants>,
 ) -> Result<Json<ClusterRepresentation>, AdminError> {
     let now = request.now;
-    let since = now.checked_sub_signed(RECENT).unwrap_or(now);
+    let since = now.checked_sub(RECENT).unwrap_or(now);
     let sys = request.state.store().begin_system().await?;
     let reports = sys.instance_reports().list(since).await;
     let leases = sys.job_leases().list().await;

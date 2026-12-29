@@ -237,8 +237,7 @@ async fn batch<P: Sync>(
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use chrono::Utc;
-    use kc_model::{RealmId, TenantContext, TenantId};
+    use kc_model::{RealmId, TenantContext, TenantId, Timestamp};
 
     use super::*;
 
@@ -258,7 +257,7 @@ mod tests {
                     UserId::generate(),
                     realm,
                     format!("user-{served}-{index}").parse().unwrap(),
-                    Utc::now(),
+                    Timestamp::now(),
                 )
             };
             std::future::ready(Ok(Batch {
@@ -284,7 +283,7 @@ mod tests {
                     UserId::generate(),
                     realm,
                     format!("shown-{served}-{index}").parse().unwrap(),
-                    Utc::now(),
+                    Timestamp::now(),
                 )
             };
             let kept = if visible.contains(&served) { SIZE } else { 0 };

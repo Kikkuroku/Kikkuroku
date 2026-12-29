@@ -59,8 +59,8 @@ impl Issuer<'_> {
         AccessToken {
             iss: self.url.to_owned(),
             aud: audiences,
-            exp: self.access_token_expiry(issuance).timestamp(),
-            iat: self.now.timestamp(),
+            exp: self.access_token_expiry(issuance).unix_seconds(),
+            iat: self.now.unix_seconds(),
             jti: new_jti(),
             client_id: subject.client.client_id.clone(),
             azp: compatible.then(|| subject.client.client_id.clone()),

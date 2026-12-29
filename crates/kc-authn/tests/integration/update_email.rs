@@ -1,5 +1,4 @@
 use crate::common::{Fixture, checked_remotely, refused_remotely, remote};
-use chrono::{TimeDelta, Utc};
 use kc_authn::level::Standing;
 use kc_authn::required_action::RESEND_COOLDOWN;
 use kc_authn::vocabulary::{event_detail, note};
@@ -7,7 +6,8 @@ use kc_authn::{ActionsResult, ActionsRun, Form, FormError, Message, Notification
 use kc_core::FieldErrorKind;
 use kc_model::vocabulary::{attribute, required_action};
 use kc_model::{
-    AuthenticationSession, Email, EventKind, Realm, RequiredAction, Timestamp, User, UserId,
+    AuthenticationSession, Email, EventKind, Realm, RequiredAction, TimeDelta, Timestamp, User,
+    UserId,
 };
 use kc_storage::Store;
 
@@ -73,7 +73,7 @@ async fn run(
     user: &User,
     answer: Option<Form>,
 ) -> ActionsRun {
-    run_at(f, session, user, answer, Utc::now()).await
+    run_at(f, session, user, answer, Timestamp::now()).await
 }
 
 async fn run_at(
@@ -155,7 +155,7 @@ async fn invalid_and_taken_addresses_are_refused() {
                 UserId::generate(),
                 f.realm.context(),
                 OTHER_USER.parse().unwrap(),
-                Utc::now(),
+                Timestamp::now(),
             )
             .with_email(Email::parse(OTHER_EMAIL).unwrap(), true),
         )
@@ -249,7 +249,7 @@ async fn awaited_validators_check_the_new_address() {
 #[tokio::test]
 async fn links_go_out_once_per_cooldown_whatever_the_address_and_the_login() {
     let (f, user) = setup(verifying).await;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (session, ..) = shown(run_at(&f, updating(&f), &user, None, now).await);
     let (session, _, _, sent) =
         shown(run_at(&f, session, &user, Some(address(NEW_EMAIL)), now).await);
@@ -284,7 +284,7 @@ async fn links_go_out_once_per_cooldown_whatever_the_address_and_the_login() {
     );
     assert_eq!(sent, [], "another login of the user within the cooldown");
 
-    let later = now + TimeDelta::from_std(RESEND_COOLDOWN).unwrap() + TimeDelta::seconds(1);
+    let later = now + TimeDelta::try_from(RESEND_COOLDOWN).unwrap() + TimeDelta::seconds(1);
     let (_, _, _, sent) =
         shown(run_at(&f, session, &user, Some(address(THIRD_PARTY_EMAIL)), later).await);
     assert_eq!(sent.len(), 1, "after the cooldown");

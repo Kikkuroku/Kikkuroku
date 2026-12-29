@@ -1,6 +1,5 @@
-use chrono::Utc;
 use kc_crypto::{SigningKey, base64, generate_key};
-use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, TenantContext, TenantId};
+use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, TenantContext, TenantId, Timestamp};
 use kc_xmlsec::vocabulary::DSIG_NAMESPACE;
 use kc_xmlsec::{ElementBuilder, Limits, key_info, parse, serialize};
 
@@ -40,7 +39,7 @@ fn key_info_names_the_key_and_carries_its_certificate() {
         RealmKeyId::generate(),
         realm,
         KeyAlgorithm::Rs256,
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap();
     let certificate = SigningKey::load(&key)

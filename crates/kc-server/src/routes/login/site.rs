@@ -1,12 +1,11 @@
 use axum::http::HeaderMap;
 use axum::http::header::ORIGIN;
-use chrono::Utc;
 use kc_authn::Compensations;
 use kc_core::security_log;
 use kc_crypto::x509::KeyPurpose;
 use kc_login::Browser;
 use kc_model::realm::ThemeSettings;
-use kc_model::{Locale, Organization, Realm};
+use kc_model::{Locale, Organization, Realm, Timestamp};
 use kc_oidc::Issuer;
 use kc_storage::TenantTransaction;
 use url::Url;
@@ -38,7 +37,7 @@ impl Site {
         } else {
             CookieScope::of(&issuer, own_host, &request.realm.name)
         };
-        let now = Utc::now();
+        let now = Timestamp::now();
         let trust = state
             .oidc()
             .client_certificates

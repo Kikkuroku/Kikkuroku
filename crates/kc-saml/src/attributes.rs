@@ -103,7 +103,7 @@ fn user_values(user: &User, field: &UserField) -> Vec<String> {
         ],
         UserField::FirstName => user.first_name.iter().cloned().collect(),
         UserField::LastName => user.last_name.iter().cloned().collect(),
-        UserField::CreatedAt => vec![user.created_at.timestamp_millis().to_string()],
+        UserField::CreatedAt => vec![user.created_at.unix_millis().to_string()],
         UserField::Attribute(name) => user
             .attributes
             .get(name.as_str())

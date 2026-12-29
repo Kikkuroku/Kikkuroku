@@ -137,8 +137,7 @@ fn over_the_hard_limit(policy: &PasswordPolicy, password: &str) -> Option<Policy
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-    use kc_model::{RealmId, TenantContext, TenantId, UserId, Violation};
+    use kc_model::{RealmId, TenantContext, TenantId, Timestamp, UserId, Violation};
 
     use super::*;
 
@@ -147,7 +146,7 @@ mod tests {
             UserId::generate(),
             TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
             "jane".parse().unwrap(),
-            Utc::now(),
+            Timestamp::now(),
         )
         .with_email("jane@example.com".parse().unwrap(), true)
     }

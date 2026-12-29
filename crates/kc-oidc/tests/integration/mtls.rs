@@ -1,10 +1,9 @@
-use chrono::Utc;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::JwkSet;
 use kc_crypto::x509::{Certificate, CertificateChain, TrustAnchors};
 use kc_model::{
     CertificateIdentity, Client, ClientAuthentication, ClientId, JwksSource, Realm, RealmId,
-    Tenant, TenantId,
+    Tenant, TenantId, Timestamp,
 };
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, NoRemoteJwks, authenticate_client};
 use kc_oidc::vocabulary::param;
@@ -87,7 +86,7 @@ struct Fixture {
 impl Fixture {
     async fn new() -> Self {
         let store = MemoryStore::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
         let realm_id = RealmId::generate();
         let keys = default_keys(tenant.context().realm(realm_id), now)
@@ -134,7 +133,7 @@ impl Fixture {
             realm: self.realm.context(),
             audiences: &[],
             jwks: &NoRemoteJwks,
-            now: Utc::now(),
+            now: Timestamp::now(),
             certificate,
             trust,
         };

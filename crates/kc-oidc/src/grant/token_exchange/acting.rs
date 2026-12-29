@@ -97,8 +97,7 @@ fn acting_session(
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeDelta, Utc};
-    use kc_model::{RealmId, StringMap, TenantContext, TenantId, UserId};
+    use kc_model::{RealmId, StringMap, TenantContext, TenantId, TimeDelta, Timestamp, UserId};
 
     use super::*;
     use crate::vocabulary::impersonation_note;
@@ -109,7 +108,7 @@ mod tests {
     #[test]
     fn acting_sessions_belong_to_the_target_and_end_with_the_actors() {
         let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
-        let start = Utc::now();
+        let start = Timestamp::now();
         let user = |name: &str| User::new(UserId::generate(), realm, name.parse().unwrap(), start);
         let (jane, bob) = (user(JANE), user(BOB));
         let actor_session = UserSession::new(

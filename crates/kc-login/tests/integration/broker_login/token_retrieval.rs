@@ -2,13 +2,12 @@
 
 use std::collections::BTreeSet;
 
-use chrono::{TimeDelta, Utc};
 use kc_broker::ProviderTokens;
 use kc_broker::testkit::REFRESHED_SUFFIX;
 use kc_crypto::hash_secret;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, FederatedIdentity, OidcSettings, Secret,
-    StoredSecret, User,
+    StoredSecret, TimeDelta, Timestamp, User,
 };
 use kc_oidc::endpoint::{ActiveToken, EndpointContext};
 use kc_oidc::{AccessToken, Claims, Issuer, MapperRegistry, OAuthResult, Reason};
@@ -119,7 +118,7 @@ impl Fixture {
             issuer: Issuer {
                 url: ISSUER,
                 keys: &keys,
-                now: Utc::now(),
+                now: Timestamp::now(),
             },
             registry: &registry,
         };
@@ -137,7 +136,7 @@ impl Fixture {
 
 /// An active token of `user` issued to `client` for `audience`.
 fn token(user: User, client: &Client, audience: &[&str]) -> ActiveToken {
-    let now = Utc::now();
+    let now = Timestamp::now();
     ActiveToken {
         claims: AccessToken {
             iss: ISSUER.to_owned(),
@@ -145,8 +144,8 @@ fn token(user: User, client: &Client, audience: &[&str]) -> ActiveToken {
                 .iter()
                 .map(|audience| (*audience).to_owned())
                 .collect::<BTreeSet<_>>(),
-            exp: (now + TimeDelta::seconds(LIFESPAN_SECS)).timestamp(),
-            iat: now.timestamp(),
+            exp: (now + TimeDelta::seconds(LIFESPAN_SECS)).unix_seconds(),
+            iat: now.unix_seconds(),
             jti: "jti-1".to_owned(),
             client_id: client.client_id.clone(),
             azp: None,
@@ -193,7 +192,7 @@ async fn clients_retrieve_the_current_tokens_of_their_users() {
         [ACCESS_TOKEN_PREFIX, "u-30"].concat()
     );
     assert!(
-        own.expires_in(Utc::now())
+        own.expires_in(Timestamp::now())
             .is_some_and(|seconds| seconds > 0)
     );
     let spa = f.spa().await;
@@ -209,7 +208,7 @@ async fn expired_tokens_are_refreshed_and_kept() {
     let f = signed_in("u-31").await;
     let login = f.stored_tokens("u-31").await.unwrap();
     f.change_stored_tokens("u-31", |tokens| ProviderTokens {
-        expires_at: Some(Utc::now().timestamp() - 1),
+        expires_at: Some(Timestamp::now().unix_seconds() - 1),
         ..tokens
     })
     .await;
@@ -235,7 +234,7 @@ async fn expired_tokens_are_refreshed_and_kept() {
 async fn refused_refreshes_clear_the_stored_tokens() {
     let f = signed_in("u-32").await;
     f.change_stored_tokens("u-32", |tokens| ProviderTokens {
-        expires_at: Some(Utc::now().timestamp() - 1),
+        expires_at: Some(Timestamp::now().unix_seconds() - 1),
         refresh_token: Some(Secret::new(UNKNOWN_REFRESH_TOKEN)),
         ..tokens
     })
@@ -263,7 +262,7 @@ async fn refused_refreshes_clear_the_stored_tokens() {
 async fn expired_tokens_without_a_refresh_token_stay_expired() {
     let f = signed_in("u-33").await;
     f.change_stored_tokens("u-33", |tokens| ProviderTokens {
-        expires_at: Some(Utc::now().timestamp() + 2),
+        expires_at: Some(Timestamp::now().unix_seconds() + 2),
         refresh_token: None,
         ..tokens
     })

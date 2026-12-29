@@ -50,7 +50,7 @@ impl Scene {
                 UserId::generate(),
                 context,
                 username.parse().unwrap(),
-                chrono::Utc::now(),
+                kc_model::Timestamp::now(),
             ))
             .await
             .unwrap();
@@ -78,7 +78,7 @@ impl Scene {
         let context = self.harness.realm(tenant, realm).await.context();
         let tx = self.harness.store.begin(found.context()).await.unwrap();
         tx.user_sessions()
-            .list_for_user(context, user, chrono::Utc::now())
+            .list_for_user(context, user, kc_model::Timestamp::now())
             .await
             .unwrap()
     }

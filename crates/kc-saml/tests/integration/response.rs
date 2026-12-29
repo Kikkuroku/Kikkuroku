@@ -1,9 +1,8 @@
-use chrono::{DateTime, TimeDelta, Utc};
 use kc_crypto::{DecryptionKey, SigningKey, VerificationKey, base64, from_base64url, generate_key};
 use kc_model::{
     AssertionCipher, AssertionEncryption, AttributeNameFormat, AttributeValues, KeyAlgorithm,
     KeyMaterial, NameIdFormat, RealmId, RealmKeyId, SamlAttribute, SamlBinding, SignedParts,
-    TenantContext, TenantId, X509Certificate,
+    TenantContext, TenantId, TimeDelta, Timestamp, X509Certificate,
 };
 use kc_saml::{
     Assertion, Authentication, MappedAttribute, NameId, Outgoing, Protection, Received, Response,
@@ -21,10 +20,8 @@ const IDP: &str = "https://idp.example/realms/main";
 const SP: &str = "https://sp.example/metadata";
 const ACS: &str = "https://sp.example/acs";
 
-fn issued_at() -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339("2026-10-28T12:00:00Z")
-        .unwrap()
-        .to_utc()
+fn issued_at() -> Timestamp {
+    "2026-10-28T12:00:00Z".parse().unwrap()
 }
 
 fn child<'a>(element: &'a Element, namespace: &str, local: &str) -> &'a Element {
@@ -286,7 +283,7 @@ fn encrypted_assertions_decrypt_for_the_provider_only() {
         RealmKeyId::generate(),
         realm,
         KeyAlgorithm::Rs256,
-        Utc::now(),
+        Timestamp::now(),
     )
     .unwrap();
     let provider_certificate = SigningKey::load(&provider_key)

@@ -1,6 +1,6 @@
-use chrono::{TimeDelta, Utc};
 use kc_model::{
     CheckStatus, InstanceCheck, InstanceId, InstanceReport, JobLease, JobName, Tenant, TenantId,
+    TimeDelta, Timestamp,
 };
 
 use super::{at, expect_err, parse};
@@ -133,11 +133,11 @@ pub async fn concurrent_lease_takers_conflict(store: &dyn Store) {
 
 pub async fn storage_clock(store: &dyn Store) {
     let leeway = TimeDelta::seconds(2);
-    let before = Utc::now();
+    let before = Timestamp::now();
     let sys = store.begin_system().await.unwrap();
     let clock = sys.clock().await.unwrap();
     sys.rollback().await.unwrap();
-    let after = Utc::now();
+    let after = Timestamp::now();
     assert!(
         clock >= before - leeway && clock <= after + leeway,
         "{clock} is not between {before} and {after}"
