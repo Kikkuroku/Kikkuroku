@@ -31,7 +31,9 @@ model, the security checklist, supply chain and testing notes); links to them be
 SITE_URL=https://<owner>.github.io SITE_BASE=/<repository>/ ./scripts/publish.sh
 ```
 
-The repository may be private; the published site is public.
+The published site is public. GitHub's free plan serves Pages from public repositories only: making
+the repository private takes the site down, and it comes back with the next publication after the
+repository is public again.
 
 ## Writing pages
 
