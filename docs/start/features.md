@@ -31,7 +31,7 @@ others:
 ```sh
 docker buildx build --file deploy/docker/Dockerfile \
   --build-arg FEATURES="postgres wasm otel keycloak-compat" \
-  --tag registry.example.com/kikkuroku:0.1.0 .
+  --tag registry.example.com/kikkuroku:0.1.1 .
 ```
 
 ## Which features a server has
