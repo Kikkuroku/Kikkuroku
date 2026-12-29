@@ -18,6 +18,7 @@ use crate::admin_ui::configure_admin_uis;
 use crate::bootstrap::{MASTER_REALM, bootstrap};
 use crate::client_certificates::ClientCertificates;
 use crate::components::{self, RealmProviders, StoredShares};
+use crate::config::StorageConfig;
 use crate::extension::{ExtensionError, Extensions};
 use crate::health::{Draining, HealthMonitor, InstanceReporter};
 use crate::jobs::FollowsInvalidations;
@@ -69,6 +70,28 @@ async fn prepare(
     Ok(())
 }
 
+/// Warns of settings that leave the server open or short of connections.
+fn warn_of_risks(config: &ServerConfig) {
+    if config.management.opens_metrics_to_the_network() {
+        tracing::warn!(
+            management = %config.management.bind,
+            "the management listener is reachable from other hosts and /metrics asks for no \
+             token: set management.metrics_token, or keep the port to the hosts that probe \
+             and scrape it"
+        );
+    }
+    if let StorageConfig::Postgres { pool, .. } = &config.storage
+        && config.components.realms.may_hold_all(pool.max_connections)
+    {
+        tracing::warn!(
+            connections = pool.max_connections,
+            "calls of realms' components may hold every database connection at once: keep \
+             storage.pool.max_connections above components.realms.concurrency plus \
+             components.realms.waiting"
+        );
+    }
+}
+
 pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxError> {
     let metrics = Metrics::install()?;
     let storage = open_storage(&config.storage, config.cache).await?;
@@ -94,14 +117,7 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
         password_hashes = kc_core::password_work_load().limit,
         "listening"
     );
-    if config.management.opens_metrics_to_the_network() {
-        tracing::warn!(
-            management = %config.management.bind,
-            "the management listener is reachable from other hosts and /metrics asks for no \
-             token: set management.metrics_token, or keep the port to the hosts that probe \
-             and scrape it"
-        );
-    }
+    warn_of_risks(&config);
 
     let shutdown = CancellationToken::new();
     let purge = jobs::spawn_purge(

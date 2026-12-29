@@ -493,6 +493,13 @@
               "description": "Lets realm administrators upload and install components through the admin API.",
               "type": "boolean"
             },
+            "mapping_wall_millis": {
+              "default": 500,
+              "description": "Time a call of a protocol mapper, an identity provider mapper or a profile validator may\ntake once it holds its slot: these have no HTTP to wait for, and run with a database\ntransaction open.",
+              "format": "uint64",
+              "minimum": 1,
+              "type": "integer"
+            },
             "memory_mib": {
               "default": 16,
               "description": "Memory of each call: its linear memories and its garbage-collected heap together.",
@@ -512,6 +519,13 @@
               "description": "Time a call waits for a free slot at most, its tenant's and the instance's; after that\nit fails as unavailable. Logins and token requests wait with their database\ntransaction open, so this stays short.",
               "format": "uint64",
               "minimum": 1,
+              "type": "integer"
+            },
+            "waiting": {
+              "default": 16,
+              "description": "Calls waiting for a free slot at once on an instance; more fail at once as unavailable.\nKeep `storage.pool.max_connections` above `concurrency` plus this: each such call may\nhold a connection.",
+              "format": "uint32",
+              "minimum": 0,
               "type": "integer"
             },
             "wall_millis": {

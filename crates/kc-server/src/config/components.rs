@@ -79,6 +79,10 @@ pub struct RealmComponentsConfig {
     pub cpu_millis: NonZeroU64,
     /// Time a call may take in all.
     pub wall_millis: NonZeroU64,
+    /// Time a call of a protocol mapper, an identity provider mapper or a profile validator may
+    /// take once it holds its slot: these have no HTTP to wait for, and run with a database
+    /// transaction open.
+    pub mapping_wall_millis: NonZeroU64,
     /// Time a call waits for a free slot at most, its tenant's and the instance's; after that
     /// it fails as unavailable. Logins and token requests wait with their database
     /// transaction open, so this stays short.
@@ -88,8 +92,21 @@ pub struct RealmComponentsConfig {
     /// Calls of realms' components, and compilations of their modules, running at once on an
     /// instance; more wait.
     pub concurrency: NonZeroU32,
+    /// Calls waiting for a free slot at once on an instance; more fail at once as unavailable.
+    /// Keep `storage.pool.max_connections` above `concurrency` plus this: each such call may
+    /// hold a connection.
+    pub waiting: u32,
     /// Compiled modules an instance keeps, the least recently used dropped first.
     pub compiled_modules: NonZeroU64,
+}
+
+impl RealmComponentsConfig {
+    /// Whether calls of realms' components, each with a transaction open, may hold every one of
+    /// `connections` at once.
+    #[must_use]
+    pub fn may_hold_all(&self, connections: NonZeroU32) -> bool {
+        self.enabled && self.concurrency.get().saturating_add(self.waiting) >= connections.get()
+    }
 }
 
 impl Default for RealmComponentsConfig {
@@ -99,9 +116,11 @@ impl Default for RealmComponentsConfig {
             module_max_bytes: defaults::REALM_COMPONENT_MODULE_MAX_BYTES,
             cpu_millis: defaults::REALM_COMPONENT_CPU_MILLIS,
             wall_millis: defaults::REALM_COMPONENT_WALL_MILLIS,
+            mapping_wall_millis: defaults::REALM_COMPONENT_MAPPING_WALL_MILLIS,
             queue_millis: defaults::REALM_COMPONENT_QUEUE_MILLIS,
             memory_mib: defaults::REALM_COMPONENT_MEMORY_MIB,
             concurrency: defaults::REALM_COMPONENT_CONCURRENCY,
+            waiting: defaults::REALM_COMPONENT_WAITING,
             compiled_modules: defaults::REALM_COMPONENT_COMPILED_MODULES,
         }
     }
@@ -125,5 +144,32 @@ impl Default for ComponentsConfig {
             private_networks: false,
             realms: RealmComponentsConfig::default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn realms(waiting: u32) -> RealmComponentsConfig {
+        RealmComponentsConfig {
+            enabled: true,
+            waiting,
+            ..RealmComponentsConfig::default()
+        }
+    }
+
+    #[test]
+    fn calls_of_realms_components_leave_connections_to_others_by_default() {
+        let pool = defaults::POOL_MAX_CONNECTIONS;
+        let concurrency = defaults::REALM_COMPONENT_CONCURRENCY.get();
+        assert!(!realms(defaults::REALM_COMPONENT_WAITING).may_hold_all(pool));
+        assert!(!realms(pool.get() - concurrency - 1).may_hold_all(pool));
+        assert!(realms(pool.get() - concurrency).may_hold_all(pool));
+        let disabled = RealmComponentsConfig {
+            enabled: false,
+            ..realms(u32::MAX)
+        };
+        assert!(!disabled.may_hold_all(pool));
     }
 }

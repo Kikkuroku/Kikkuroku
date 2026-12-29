@@ -75,11 +75,13 @@ pub(super) fn limits(config: &ComponentsConfig) -> Limits {
     Limits {
         cpu: Duration::from_millis(config.cpu_millis.get()),
         wall,
+        mapping_wall: wall,
         queue: wall,
         memory: usize::try_from(config.memory_mib.get())
             .unwrap_or(usize::MAX)
             .saturating_mul(MIB),
         concurrency: config.concurrency.get(),
+        waiting: u32::MAX,
         http: HttpLimits {
             requests: config.http_requests.get(),
             response_bytes: config.http_max_bytes,

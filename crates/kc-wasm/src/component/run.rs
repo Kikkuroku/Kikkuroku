@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
 
 use wasmtime::component::{Instance, InstancePre};
 use wasmtime::{Store, Trap};
@@ -19,16 +20,27 @@ pub(super) async fn within<R>(
     runtime: &Runtime,
     call: impl Future<Output = WasmResult<R>>,
 ) -> WasmResult<R> {
-    let wall = runtime.limits().wall;
-    tokio::time::timeout(wall, async {
+    timed(runtime.limits().wall, async {
         let _slot = runtime.slot().await?;
         call.await
     })
     .await
-    .map_err(|_| {
+}
+
+/// `call` of a point that has no HTTP: [`within`] the runtime's limits, and given up once it
+/// ran longer than such calls may.
+pub(super) async fn mapping_within<R>(
+    runtime: &Runtime,
+    call: impl Future<Output = WasmResult<R>>,
+) -> WasmResult<R> {
+    within(runtime, timed(runtime.limits().mapping_wall, call)).await
+}
+
+async fn timed<R>(limit: Duration, call: impl Future<Output = WasmResult<R>>) -> WasmResult<R> {
+    tokio::time::timeout(limit, call).await.map_err(|_| {
         WasmError::new(
             WasmErrorKind::TimedOut,
-            format!("the call took longer than {} ms", wall.as_millis()),
+            format!("the call took longer than {} ms", limit.as_millis()),
         )
     })?
 }

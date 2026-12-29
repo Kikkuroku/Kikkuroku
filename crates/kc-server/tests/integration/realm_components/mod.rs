@@ -6,6 +6,7 @@ mod admin;
 mod health;
 mod limits;
 mod mappers;
+mod pool;
 mod routes;
 mod sinks;
 mod steps;

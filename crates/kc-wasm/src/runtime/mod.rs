@@ -5,13 +5,12 @@ mod slots;
 use std::sync::Arc;
 use std::thread;
 
-use tokio::sync::Semaphore;
 use wasmtime::component::Linker;
 use wasmtime::{Engine, Store, UpdateDeadline};
 
 use self::engine::{TICKER_THREAD, config, tick};
 pub use self::limits::Limits;
-pub use self::slots::Share;
+pub use self::slots::{Share, Slots};
 use crate::bindings::event_sink::kikkuroku::extension::http;
 use crate::bindings::plugin::PluginComponent;
 use crate::error::{WasmError, WasmErrorKind, WasmResult};
@@ -26,14 +25,14 @@ pub struct Runtime {
     shared: Arc<Shared>,
     limits: Limits,
     /// The slots of the share this view is for, held besides the runtime's.
-    share: Option<Arc<Semaphore>>,
+    share: Option<Arc<Slots>>,
 }
 
 struct Shared {
     engine: Engine,
     linker: Linker<HostState>,
     client: reqwest::Client,
-    slots: Arc<Semaphore>,
+    slots: Slots,
     observer: Arc<dyn CallObserver>,
 }
 
@@ -60,9 +59,7 @@ impl Runtime {
             .name(TICKER_THREAD.to_owned())
             .spawn(move || tick(&ticking))
             .map_err(host)?;
-        let slots = Arc::new(Semaphore::new(
-            usize::try_from(limits.concurrency).unwrap_or(usize::MAX),
-        ));
+        let slots = Slots::new(count(limits.concurrency), count(limits.waiting));
         Ok(Arc::new(Self {
             shared: Arc::new(Shared {
                 engine,
@@ -145,6 +142,10 @@ impl std::fmt::Debug for Runtime {
             .field("share", &self.share.is_some())
             .finish_non_exhaustive()
     }
+}
+
+fn count(calls: u32) -> usize {
+    usize::try_from(calls).unwrap_or(usize::MAX)
 }
 
 fn host(error: impl std::fmt::Display) -> WasmError {

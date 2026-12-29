@@ -174,6 +174,7 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - A purge round goes on past a tenant whose purge fails, and periodic jobs renew their lease while a round runs (#799).
 - Realms' WebAssembly components: an upload asks the tenant's quota before its module compiles; one tenant compiles in at most half of the compile slots, and uploads no longer evict the compiled modules installations run (#750).
 - Calls of realms' components wait for a free slot at most `components.realms.queue_millis` (new, 250 ms) instead of the whole wall time, so queued logins and token requests no longer hold database connections for seconds (#751).
+- At most `components.realms.waiting` (new, 16) calls of realms' components wait for a slot on an instance, and more fail at once, so together with those running they hold at most 24 of the pool's 40 connections; startup warns when the pool is not larger. Realms' protocol mappers, identity provider mappers and profile validators end after `components.realms.mapping_wall_millis` (new, 500 ms) instead of 5 s (#751).
 - The memory limit of a component call bounds all its linear memories and its garbage-collected heap together, and a call holds at most 1,024 host resources (#804).
 - The bootstrap administrator and admin client are no longer created once anyone effectively holds `realm-admin`, including through groups and composite roles.
 - `kc-server export --file` writes a new file readable by its owner only and no longer follows links or replaces files without `--force` (#809).

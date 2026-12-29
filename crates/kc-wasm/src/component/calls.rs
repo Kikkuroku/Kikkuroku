@@ -12,7 +12,7 @@ use crate::error::WasmResult;
 use crate::runtime::Runtime;
 
 use super::Component;
-use super::run::{absent, instance, trapped, within};
+use super::run::{absent, instance, mapping_within, trapped};
 
 impl Component {
     pub(crate) async fn map_claims(
@@ -26,7 +26,7 @@ impl Component {
             .claims
             .as_ref()
             .ok_or_else(|| absent("protocol mapper"))?;
-        within(runtime, async {
+        mapping_within(runtime, async {
             let (mut store, instance) =
                 instance(runtime, &self.loaded.pre, &self.name, tenant, None).await?;
             indices
@@ -51,7 +51,7 @@ impl Component {
             .values
             .as_ref()
             .ok_or_else(|| absent("profile validator"))?;
-        within(runtime, async {
+        mapping_within(runtime, async {
             let (mut store, instance) =
                 instance(runtime, &self.loaded.pre, &self.name, tenant, None).await?;
             indices
@@ -76,7 +76,7 @@ impl Component {
             .identities
             .as_ref()
             .ok_or_else(|| absent("identity provider mapper"))?;
-        within(runtime, async {
+        mapping_within(runtime, async {
             let (mut store, instance) =
                 instance(runtime, &self.loaded.pre, &self.name, tenant, None).await?;
             indices
