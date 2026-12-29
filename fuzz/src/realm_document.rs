@@ -8,7 +8,6 @@ use kc_broker::Presets;
 use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{HashVerifiers, PasswordHashing};
-use kc_model::Timestamp;
 use kc_model::{Realm, RealmId, Tenant, TenantId, Timestamp};
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
