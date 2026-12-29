@@ -14,8 +14,8 @@ use std::collections::BTreeMap;
 use kc_core::AuthorizationFacts;
 use kc_model::realm::StepUpPolicy;
 use kc_model::{
-    ClientId, GroupId, OrganizationAdmin, OrganizationId, RealmContext, TenantContext, Timestamp,
-    UserId,
+    ActorHome, ClientId, GroupId, OrganizationAdmin, OrganizationId, RealmContext, TenantContext,
+    Timestamp, UserId, UserSessionId, Username,
 };
 
 pub use self::authorizer::{PermissionAuthorizer, RoleAuthorizer};
@@ -58,6 +58,8 @@ pub enum AdminAction {
     MapRoles,
     /// Adding users to groups and removing them; part of managing users.
     ManageMembership,
+    /// Signing in as a user.
+    Impersonate,
 }
 
 impl AdminAction {
@@ -65,7 +67,11 @@ impl AdminAction {
     pub const fn changes(self) -> bool {
         match self {
             Self::Query(_) | Self::QueryGroups | Self::View(_) => false,
-            Self::Administer | Self::Manage(_) | Self::MapRoles | Self::ManageMembership => true,
+            Self::Administer
+            | Self::Manage(_)
+            | Self::MapRoles
+            | Self::ManageMembership
+            | Self::Impersonate => true,
         }
     }
 }
@@ -100,6 +106,19 @@ pub struct AdminActor {
     pub pending_step_up: Option<StepUpPolicy>,
     /// When the user last authenticated in the token's session; `None` without a session.
     pub authenticated_at: Option<Timestamp>,
+    /// The token's session; `None` for service accounts.
+    pub session: Option<ActorSession>,
+}
+
+/// The session a caller signed in with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActorSession {
+    pub id: UserSessionId,
+    pub expires_at: Timestamp,
+    pub username: Username,
+    pub home: ActorHome,
+    /// Someone else acts in it.
+    pub impersonated: bool,
 }
 
 impl AdminActor {

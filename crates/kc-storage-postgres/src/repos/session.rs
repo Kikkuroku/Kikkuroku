@@ -68,6 +68,8 @@ struct UserSessionState {
     #[serde(default)]
     impersonating: Option<UserSessionId>,
     #[serde(default)]
+    impersonating_in: Option<RealmContext>,
+    #[serde(default)]
     browser: Option<SecretHash>,
     #[serde(default)]
     origin: SessionOrigin,
@@ -82,8 +84,9 @@ impl From<&UserSession> for UserSessionState {
             ip_address: session.ip_address,
             user_agent: session.user_agent.clone(),
             notes: session.notes.clone(),
-            impersonated_by: session.impersonated_by,
+            impersonated_by: session.impersonated_by.clone(),
             impersonating: session.impersonating,
+            impersonating_in: session.impersonating_in,
             browser: session.browser.clone(),
             origin: session.origin,
         }
@@ -131,6 +134,7 @@ fn user_session(row: &PgRow) -> OpResult<UserSession> {
         notes: state.notes,
         impersonated_by: state.impersonated_by,
         impersonating: state.impersonating,
+        impersonating_in: state.impersonating_in,
         browser: state.browser,
         origin: state.origin,
     })

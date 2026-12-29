@@ -183,6 +183,7 @@ pub mod token_type {
     pub const ID: &str = "JWT";
     pub const REFRESH: &str = "refresh+jwt";
     pub const LOGOUT: &str = "logout+jwt";
+    pub const IMPERSONATION_LINK: &str = "impersonation-link+jwt";
 }
 
 /// What loopback redirect URIs of native apps are made of.
@@ -316,6 +317,20 @@ pub mod note {
     pub const DELEGATE: &str = "delegate";
     /// The client id of the client whose service account the delegate is.
     pub const DELEGATE_CLIENT: &str = "delegate-client";
+}
+
+/// Action links: URLs of the realm carrying a signed, single-use token.
+pub mod action_link {
+    /// Where action links lead, relative to the realm's issuer.
+    pub const PATH: &str = "/login-actions/action-token";
+    /// The query (and form) parameter carrying the action token.
+    pub const KEY: &str = "key";
+}
+
+/// The links that open a session of a user for whoever impersonates them.
+pub mod impersonation_link {
+    pub const LIFESPAN_SECS: i64 = 60;
+    pub const ID_BYTES: usize = 16;
 }
 
 /// User session notes about impersonation, for session note mappers to show.

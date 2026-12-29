@@ -3,15 +3,14 @@ use std::time::Duration;
 use chrono::{DateTime, TimeDelta};
 use kc_crypto::random_token;
 use kc_model::{
-    AuthenticationSessionId, ClientIdentifier, KeyAlgorithm, Realm, SaturatingTime, Timestamp,
-    UserId,
+    AuthenticationSessionId, ClientIdentifier, Realm, SaturatingTime, Timestamp, UserId,
 };
-use kc_oidc::{Issuer, OAuthError, OAuthResult, Reason, TokenClaims, sign};
+use kc_oidc::{Issuer, OAuthError, OAuthResult, Reason, TokenClaims, link_url, signed_for_realm};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::kind::ActionKind;
-use crate::vocabulary::{action_token, link};
+use crate::vocabulary::action_token;
 
 /// What every action token says: issued by the realm (`iss`) for its user `sub` and its client
 /// `azp`, valid until `exp`, used at most once (`jti`), and sent from the login `asid`.
@@ -106,29 +105,13 @@ impl<K: ActionKind> ActionToken<K> {
 
     /// The token signed with the realm's HS512 key.
     pub fn sign(&self, issuer: &Issuer<'_>) -> OAuthResult<String> {
-        signed(self, issuer)
+        signed_for_realm(self, issuer)
     }
 
     /// The link that opens the token.
     pub fn url(&self, issuer: &Issuer<'_>) -> OAuthResult<Url> {
         link_url(self, issuer)
     }
-}
-
-/// `claims` signed with the realm's HS512 key.
-pub(super) fn signed<T: TokenClaims>(claims: &T, issuer: &Issuer<'_>) -> OAuthResult<String> {
-    let key = issuer
-        .keys
-        .signer(KeyAlgorithm::Hs512)
-        .ok_or(Reason::NoSigningKey)?;
-    sign(claims, key)
-}
-
-/// The link to the realm's action endpoint that carries `claims`.
-pub(super) fn link_url<T: TokenClaims>(claims: &T, issuer: &Issuer<'_>) -> OAuthResult<Url> {
-    let token = signed(claims, issuer)?;
-    Url::parse_with_params(&[issuer.url, link::PATH].concat(), [(link::KEY, token)])
-        .map_err(|_| internal())
 }
 
 fn internal() -> OAuthError {

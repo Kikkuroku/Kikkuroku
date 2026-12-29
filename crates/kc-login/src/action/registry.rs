@@ -4,6 +4,7 @@ use std::fmt;
 use async_trait::async_trait;
 use kc_crypto::{KeyRing, UnverifiedJws};
 use kc_model::Email;
+use kc_oidc::impersonation::ImpersonationToken;
 use kc_oidc::{TokenClaims, verify};
 
 use super::invitation::InvitationToken;
@@ -84,8 +85,8 @@ pub struct ActionTokens {
 }
 
 impl ActionTokens {
-    /// E-mail verification, credential reset, execute-actions and organization invitation
-    /// links.
+    /// E-mail verification, credential reset, execute-actions, organization invitation
+    /// and impersonation links.
     pub fn built_in() -> Self {
         Self::default()
             .with::<VerifyEmailLink>()
@@ -94,6 +95,7 @@ impl ActionTokens {
             .with::<VerifyAccountLink>()
             .with::<ExecuteActionsLink>()
             .verifying(InvitationToken::TYPE, verified::<InvitationToken>)
+            .verifying(ImpersonationToken::TYPE, verified::<ImpersonationToken>)
     }
 
     /// Also opens user links of the kind `K`.

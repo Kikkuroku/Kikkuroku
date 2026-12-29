@@ -2,11 +2,13 @@ use std::collections::BTreeMap;
 use std::net::IpAddr;
 
 use kc_model::{
-    Client, ClientId, ClientIdentifier, ClientScopeId, ScopeName, SessionKind, Timestamp,
-    UserConsent, UserId, UserSession, UserSessionId,
+    Client, ClientId, ClientIdentifier, ClientScopeId, RealmName, ScopeName, SessionKind,
+    TenantName, Timestamp, UserConsent, UserId, UserSession, UserSessionId,
 };
+use kc_oidc::vocabulary::impersonation_note;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use url::Url;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -51,11 +53,73 @@ pub struct UserSessionRepresentation {
     pub ip_address: Option<IpAddr>,
     /// The `clientId`s of the clients with a part in the session, sorted.
     pub clients: Vec<ClientIdentifier>,
+    /// Who acts in the session as its user, if not the user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub impersonated_by: Option<ImpersonatorRepresentation>,
+}
+
+/// The administrator acting in an impersonation session, from whichever realm they signed in
+/// to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ImpersonatorRepresentation {
+    pub id: UserId,
+    /// Their username when the impersonation started.
+    pub username: String,
+    pub tenant: TenantName,
+    pub realm: RealmName,
+}
+
+impl ImpersonatorRepresentation {
+    /// Who acts in `session` of the realm `realm` of `tenant`, if anyone.
+    #[must_use]
+    pub fn of(session: &UserSession, tenant: &TenantName, realm: &RealmName) -> Option<Self> {
+        let impersonation = session.impersonated_by.as_ref()?;
+        let (tenant, realm) = impersonation
+            .home
+            .as_ref()
+            .map_or((tenant, realm), |home| (&home.tenant, &home.realm));
+        Some(Self {
+            id: impersonation.actor,
+            username: session
+                .notes
+                .get(impersonation_note::IMPERSONATOR_USERNAME)
+                .cloned()
+                .unwrap_or_default(),
+            tenant: tenant.clone(),
+            realm: realm.clone(),
+        })
+    }
+}
+
+/// Which client an impersonation opens, and where.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ImpersonationLinkRequest {
+    /// The client to open, by id; it must allow impersonation (`oidc.impersonation`).
+    pub client: ClientId,
+    /// One of the client's redirect URIs to land on; without it, the client's home URL.
+    #[serde(default)]
+    pub redirect_uri: Option<Url>,
+}
+
+/// A single-use link that starts a browser session of the user, impersonated by the caller,
+/// and lands on the client.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ImpersonationLinkRepresentation {
+    pub url: Url,
+    /// When the link stops working, unused.
+    pub expires_at: Timestamp,
 }
 
 impl UserSessionRepresentation {
     #[must_use]
-    pub fn of(session: &UserSession, clients: Vec<ClientIdentifier>) -> Self {
+    pub fn of(
+        session: &UserSession,
+        clients: Vec<ClientIdentifier>,
+        impersonated_by: Option<ImpersonatorRepresentation>,
+    ) -> Self {
         Self {
             id: session.id,
             user_id: session.user_id,
@@ -67,6 +131,7 @@ impl UserSessionRepresentation {
             remember_me: session.remember_me,
             ip_address: session.ip_address,
             clients,
+            impersonated_by,
         }
     }
 }

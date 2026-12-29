@@ -64,7 +64,8 @@ pub struct Completed {
 
 /// The user session the browser is signed in with after the login: the reused single sign-on
 /// session, refreshed, or a new one. A login that authenticated the user gives a reused session
-/// the new browser secret, so the cookie from before stops signing anyone in.
+/// the new browser secret, so the cookie from before stops signing anyone in, and never reuses
+/// a session someone else acts in.
 pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserSession> {
     let Completion {
         tx,
@@ -74,7 +75,11 @@ pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserS
         ..
     } = *completion;
     let settings = &realm.sessions;
-    if let Some(sso) = completion.sso.filter(|sso| sso.user_id == user.id) {
+    let reused = completion.sso.filter(|sso| {
+        let own = sso.impersonated_by.is_none() || *completion.sign_in == SignIn::SingleSignOn;
+        own && sso.user_id == user.id
+    });
+    if let Some(sso) = reused {
         let expires_at =
             user_session_expiry(settings, sso.kind, sso.remember_me, sso.started_at, now);
         Ok(tx

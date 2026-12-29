@@ -2,7 +2,7 @@ use chrono::DateTime;
 use kc_model::{ClientSession, RefreshTokenState, User, UserSession};
 
 use super::GrantContext;
-use super::pipeline::active_user;
+use super::pipeline::{active_user, live_session};
 use super::rotation::{policy_for, present_refresh_token};
 use crate::error::{OAuthResult, Reason};
 use crate::token::RefreshToken;
@@ -37,13 +37,10 @@ pub(crate) async fn refreshable(
     let now = ctx.issuer.now;
     let realm = ctx.realm.context();
     let issued_at = DateTime::from_timestamp(token.iat, 0).ok_or(Reason::InvalidRefreshToken)?;
-    let session = ctx
-        .tx
-        .user_sessions()
-        .get(realm, token.sid, now)
-        .await?
-        .filter(|session| session.user_id == token.sub)
-        .ok_or(Reason::SessionExpired)?;
+    let session = live_session(ctx, token.sid).await?;
+    if session.user_id != token.sub {
+        return Err(Reason::SessionExpired.into());
+    }
     let user = active_user(ctx, session.user_id, Some(issued_at)).await?;
     let client_session = ctx
         .tx

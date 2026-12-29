@@ -45,6 +45,10 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
   UI's origins get CORS headers on every answer below `/admin/v1`, refusals included, so a
   browser can tell a server lacking an operation from one that is away
   ([m8](docs/migration/m8-admin-api.md#errors)).
+- **Impersonation links:** `POST …/users/{id}/impersonation` answers a single-use link that opens
+  a client signed in as the user, for administrators of the realm, the tenant and the
+  installation. Sessions name who acts in them (`impersonatedBy`), and tokens carry `act` with
+  `iss` ([m18](docs/migration/m18-grants.md#impersonation-links)).
 
 - **Token preview:** `GET …/clients/{id}/token-preview?user=…&scope=…` shows the access token, ID
   token, userinfo and introspection claims a client would get for a user, and which mapper wrote

@@ -436,8 +436,9 @@ exchanges the user's token for one naming the delegate in `act` (RFC 8693 sectio
 
 ## Impersonation
 
-Keycloak's impersonation (admin endpoint `/users/{id}/impersonation` and token exchange with
-`requested_subject`) is only the token exchange here:
+Keycloak impersonates through the admin endpoint `/users/{id}/impersonation`, which sets cookies
+for the admin console, and through token exchange with `requested_subject`. Here an admin asks for
+a link ([Impersonation links](#impersonation-links)), and applications use the token exchange:
 
 - The client must allow it (`OidcSettings::impersonation: Enabled`, off by default) and be
   confidential; the subject token must be for the client and belong to a user session.
@@ -470,6 +471,61 @@ Keycloak's impersonation (admin endpoint `/users/{id}/impersonation` and token e
     session the actor's session names, and only while that session lasts. A note stored at the
     start would outlive an impersonation session that expired or was deleted on its own; the
     impersonation session does not move with the actor's refreshes.
+
+### Impersonation links
+
+`POST /admin/v1/realms/{realm}/users/{user}/impersonation` (role `impersonation`) with
+`{"client", "redirectUri"?}` answers `{"url", "expiresAt"}`: a single-use link of the realm that
+works for a minute (`kc_oidc::impersonation::ImpersonationToken`, signed with the realm's HS512
+key, opened at `login-actions/action-token`). Opened, it starts a browser session of the user the
+caller acts in, and redirects to `redirectUri`, one of the client's redirect URIs, or to the
+client's home URL. The client then signs in as usual and finds that session. Keycloak's endpoint
+answers cookies instead, so it works only for a console on the server's own origin.
+
+Who may ask:
+
+- The client has to allow impersonation (`oidc.impersonation`), as for the token exchange, but
+  need not be confidential: it exchanges nothing. The target is enabled and not a service account.
+- The caller needs a session they signed in to themselves: service accounts and impersonators are
+  refused. They may come from the realm, the tenant's admin realm or the system tenant's.
+- A caller of the realm itself has to supervise every role the target holds, realm admins
+  included. Roles are supervised within a realm, so a caller of another realm acts only as users
+  who hold no role, unless they hold `realm-admin`, which hands out every role of the realm anyway.
+  Whatever the target administers without a role (an organization, fine-grained permissions) the
+  caller has to administer too.
+- Refusals are 403 problems with a code: `error-unsupervised`, `error-superior`,
+  `error-not-impersonable`, `error-impersonation-disabled`, `error-no-home-url`,
+  `error-no-own-session`. The caller may know the user exists, unlike at the token endpoint.
+
+What the session is:
+
+- It ends the session the browser had in the realm, with its clients told, unless that is the
+  session the caller acts from: ending it would end the impersonation. The browser then stops
+  using it, but it goes on.
+- It ends with the caller's session as it was when they asked for the link, and is never
+  prolonged. It gets no offline access.
+- It signs in only to clients that allow impersonation. What only the user may do asks for their
+  own login: required actions, actions a client asks for (`kc_action`), consent, `max_age`,
+  approving a device, joining an organization. A login of the user in that browser starts a
+  session of its own.
+- It is no login (`SessionOrigin::Grant`), so it never passes a step-up nor the account API's
+  recent authentication.
+- Tokens carry `act` with `sub` and `iss`, as the caller may have signed in to another realm.
+  Those of the token exchange, always within one realm, carry `sub` alone.
+- The caller acts as one user at a time: asking for a link ends the impersonation before it, by
+  link or by exchange, even when the new link is never opened. Their session names the one they
+  act in (`UserSession::impersonating`, `impersonating_in` when it is in another realm).
+
+The impersonation goes on only while the caller's session lives and names it, and their account is
+enabled. Within a tenant every use of the session checks that. A session of another tenant (an
+operator's) is out of the transaction's reach, so only the token endpoint checks it, in a
+transaction of its own (`AccountStatus::acts`): after an operator logs out no code or refresh
+token works any more, and an access token lasts until it expires.
+
+The admin API records an `action` on `users/{id}/impersonation` with the client, opening the link
+the login event `impersonate` with `impersonator`, `impersonator_username`, `impersonator_tenant`
+and `impersonator_realm`. Sessions in the admin API name who acts in them (`impersonatedBy`), and
+ending them there ends the impersonation.
 
 ### Impersonation endpoint
 

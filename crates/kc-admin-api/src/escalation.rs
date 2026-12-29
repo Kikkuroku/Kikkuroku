@@ -19,6 +19,7 @@ use crate::auth::bearer::management_client_id;
 use crate::auth::{AdminAction, AdminActor, AdminArea, AdminRole, AdminTarget};
 use crate::delegation::{Beyond, covers_organizations};
 use crate::error::AdminError;
+use crate::supervision::may_act_on;
 use crate::violation::Refusal;
 
 pub(crate) use self::hand_out::{may_hand_out, may_hand_out_groups};
@@ -95,6 +96,33 @@ pub(crate) async fn may_manage(
         && holds_admin_roles(tx, realm, actor, held).await?
         && covers_organizations(tx, realm, actor, user).await?
     {
+        Ok(())
+    } else {
+        Err(AdminError::forbidden(&Refusal::Superior))
+    }
+}
+
+/// Fails with 403 unless `actor` may act as `user`: they supervise every role the user holds,
+/// and hold what the user administers without a role. Roles are supervised within a realm, so
+/// an actor of another realm acts only as users without roles, unless they administer the
+/// user's realm as a whole.
+pub(crate) async fn may_impersonate(
+    tx: &dyn TenantTransaction,
+    realm: RealmContext,
+    actor: &AdminActor,
+    user: UserId,
+    now: Timestamp,
+) -> Result<(), AdminError> {
+    let administers = administers(actor, realm);
+    let facts = StoredFacts(tx);
+    if !administers || actor.realm == realm {
+        may_act_on(&facts, actor, realm, user).await?;
+    }
+    let by_permissions = match beyond(tx, realm, actor, now).await? {
+        Some(beyond) => beyond.applies_to(&facts, realm, user, now).await?,
+        None => false,
+    };
+    if administers || (!by_permissions && covers_organizations(tx, realm, actor, user).await?) {
         Ok(())
     } else {
         Err(AdminError::forbidden(&Refusal::Superior))

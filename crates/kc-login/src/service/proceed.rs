@@ -41,6 +41,7 @@ impl LoginService {
         sso: Option<(UserSession, User)>,
         answer: Option<Form>,
     ) -> LoginResult<Login> {
+        let sso = self.usable_sso(browser, client, &session, sso).await?;
         let request = login_request(browser, sso.as_ref().map(|(session, _)| session))?;
         let scopes = requested_scopes(
             browser.tx,

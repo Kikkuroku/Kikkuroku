@@ -28,6 +28,7 @@ pub const EFFECTIVE: &str = "effective";
 /// Below effective role mappings: the ways each role is held.
 pub const ORIGINS: &str = "origins";
 pub const USERS: &str = "users";
+pub const IMPERSONATION: &str = "impersonation";
 pub const COUNT: &str = "count";
 pub const PASSWORD: &str = "password";
 pub const PASSWORD_HASH: &str = "password-hash";

@@ -51,13 +51,7 @@ pub mod consent {
     pub const UNTIL_REVOKED: &str = "until_revoked";
 }
 
-/// Action links: e-mailed URLs carrying a signed, single-use action token.
-pub mod link {
-    /// Where action links lead, relative to the realm's issuer.
-    pub const PATH: &str = "/login-actions/action-token";
-    /// The query (and form) parameter carrying the action token.
-    pub const KEY: &str = "key";
-}
+pub use kc_oidc::vocabulary::action_link as link;
 
 /// Action token types and the aliases their lifespans are configured under.
 pub mod action_token {
@@ -114,6 +108,11 @@ pub mod event_detail {
     /// The client scopes a consent granted, space-delimited.
     pub const GRANTED_SCOPES: &str = "granted_scopes";
     pub use kc_model::vocabulary::event_detail::ORGANIZATION;
+    /// Who opened an impersonation link, and where they had signed in.
+    pub const IMPERSONATOR: &str = "impersonator";
+    pub const IMPERSONATOR_USERNAME: &str = "impersonator_username";
+    pub const IMPERSONATOR_TENANT: &str = "impersonator_tenant";
+    pub const IMPERSONATOR_REALM: &str = "impersonator_realm";
 }
 
 /// `error` values of failed login events.

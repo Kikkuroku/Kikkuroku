@@ -58,6 +58,7 @@ mod tests {
             ip_address: None,
             pending_step_up,
             authenticated_at: None,
+            session: None,
         }
     }
 

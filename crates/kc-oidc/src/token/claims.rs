@@ -94,6 +94,9 @@ pub struct GrantedPermission {
 /// The `act` claim (RFC 8693 section 4.1): who acts, and in `act` whom they act for in turn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Actor {
+    /// The issuer of `sub`, for actors who signed in elsewhere than the token's realm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iss: Option<String>,
     pub sub: UserId,
     /// The client whose service account acts.
     #[serde(default, skip_serializing_if = "Option::is_none")]

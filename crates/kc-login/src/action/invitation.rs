@@ -1,11 +1,10 @@
 use kc_model::{
     ClientIdentifier, OrganizationId, OrganizationInvitation, OrganizationInvitationId,
 };
-use kc_oidc::{Issuer, OAuthResult, TokenClaims};
+use kc_oidc::{Issuer, OAuthResult, TokenClaims, link_url};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use super::token::link_url;
 use crate::vocabulary::action_token;
 
 /// The token of an invitation link: the realm (`iss`) invites into the organization `org`

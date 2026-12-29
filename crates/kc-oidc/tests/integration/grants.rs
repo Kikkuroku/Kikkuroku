@@ -10,9 +10,9 @@ use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::vocabulary::{claim, scope};
 use kc_model::{
     AccessTokenProfile, Client, ClientAuthentication, ClientId, ClientSecret, ClientSession,
-    GrantType, OidcSettings, Realm, RealmId, RedirectUriSource, Role, RoleId, ScopeBinding,
-    SessionKind, StoredSecret, Tenant, TenantId, Timestamp, User, UserId, UserOrigin, UserSession,
-    UserSessionId,
+    GrantType, Impersonation, OidcSettings, Realm, RealmId, RedirectUriSource, Role, RoleId,
+    ScopeBinding, SessionKind, StoredSecret, Tenant, TenantId, Timestamp, User, UserId, UserOrigin,
+    UserSession, UserSessionId,
 };
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, NoRemoteJwks, authenticate_client};
 use kc_oidc::dpop::DpopKey;
@@ -1932,6 +1932,10 @@ struct Withdrawn;
 #[async_trait::async_trait]
 impl AccountStatus for Withdrawn {
     async fn current(&self, _: &Realm, _: &User, _: Timestamp) -> bool {
+        false
+    }
+
+    async fn acts(&self, _: &Impersonation, _: UserSessionId, _: Timestamp) -> bool {
         false
     }
 }

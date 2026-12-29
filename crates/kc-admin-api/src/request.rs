@@ -165,6 +165,7 @@ permissions! {
     ManageOrganizations => [AdminAction::Manage(AdminArea::Organizations)];
     ViewUser => [AdminAction::View(AdminArea::Users)] on User;
     ManageUser => [AdminAction::Manage(AdminArea::Users)] on User;
+    Impersonate => [AdminAction::Impersonate] on User;
     MapUserRoles => [AdminAction::MapRoles] on User;
     ViewGroup => [AdminAction::View(AdminArea::Users)] on Group;
     ManageGroup => [AdminAction::Manage(AdminArea::Users)] on Group;

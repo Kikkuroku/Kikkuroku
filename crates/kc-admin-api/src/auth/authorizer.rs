@@ -210,6 +210,7 @@ mod tests {
             ip_address: None,
             pending_step_up: None,
             authenticated_at: None,
+            session: None,
         }
     }
 

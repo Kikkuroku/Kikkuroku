@@ -12,7 +12,7 @@ use self::pkce::{check_pkce, pkce_required};
 pub use self::record::AuthorizationCode;
 use self::record::check_redirect_uri;
 use self::redeemed::Redeemed;
-use super::pipeline::{SessionTokens, active_user, realm_scopes};
+use super::pipeline::{SessionTokens, active_user, live_session, realm_scopes};
 use super::{Grant, GrantContext};
 use crate::error::{OAuthResult, Reason};
 use crate::issue::{TokenResponse, new_jti};
@@ -65,12 +65,7 @@ impl Grant for AuthorizationCodeGrant {
         }
         let granted = AudienceRestriction::of_resources(code.resources);
         let restriction = granted.narrowed(requested_resources(params)?, ctx.client)?;
-        let session = ctx
-            .tx
-            .user_sessions()
-            .get(realm, code.user_session_id, now)
-            .await?
-            .ok_or(Reason::SessionExpired)?;
+        let session = live_session(ctx, code.user_session_id).await?;
         let user = active_user(ctx, session.user_id, None).await?;
         let client_session = ctx
             .tx

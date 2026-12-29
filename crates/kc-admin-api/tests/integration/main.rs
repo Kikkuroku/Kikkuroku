@@ -29,6 +29,7 @@ mod extensions;
 mod fine_grained;
 mod groups;
 mod identity_providers;
+mod impersonation_links;
 mod initial_access;
 mod invitations;
 mod keys;

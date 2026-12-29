@@ -1,5 +1,6 @@
 use kc_crypto::{CryptoResult, hash_secret, random_token, verify_secret};
 use kc_model::{Realm, Secret, SecretHash, Timestamp, User, UserSession, UserSessionId};
+use kc_oidc::impersonation::still_open;
 use kc_storage::{StorageResult, TenantTransaction};
 
 use crate::vocabulary::{SSO_COOKIE_SEPARATOR, SSO_SECRET_BYTES};
@@ -46,7 +47,7 @@ impl SsoCookie {
 
 /// The live session and enabled user the cookie opens; `None` for anything else, also when the
 /// session started and the user last authenticated in it before the realm or the user revoked
-/// what was issued so far.
+/// what was issued so far, and when whoever impersonates the user in it no longer does.
 pub async fn sso_session(
     tx: &dyn TenantTransaction,
     realm: &Realm,
@@ -65,6 +66,9 @@ pub async fn sso_session(
     else {
         return Ok(None);
     };
+    if !still_open(tx, context, &session, now).await? {
+        return Ok(None);
+    }
     Ok(tx
         .users()
         .get(context, session.user_id)

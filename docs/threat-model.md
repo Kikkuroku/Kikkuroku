@@ -345,6 +345,7 @@ realms name.
 | Exhausting the server through compatible listings | <ul><li>With the `keycloak-compat` feature, a Keycloak-style listing answers 100 rows without `max` and at most 1000 whatever `max` asks for, reads them as one native page and holds nothing beyond the page; entries before `first` of a keyset listing are read and dropped page by page.</li></ul> | `kc-admin-compat` `window` and `native::reading` tests; `keycloak_compat::paging::compatible_listings_answer_a_bounded_page` |
 | Steering a compatible route to another native route | <ul><li>With the `keycloak-compat` feature, every path parameter of a Keycloak-style route is written into the native request as one escaped segment (dot segments included), so it adds neither segments nor a query and the route calls only the native route it was written for.</li></ul> | `kc-admin-compat` `native::calls` tests (`a_part_of_the_path_stays_one_segment_whatever_it_holds`, `dot_segments_name_instead_of_walking`, `the_realm_is_one_segment_too`); `keycloak_compat::paths::a_path_parameter_cannot_reach_another_native_route` |
 | Unrecorded changes | <ul><li>Every change records an admin event in its own transaction, in the realm and, for realm changes, in the tenant's admin realm.</li></ul> | `realm::changes_are_recorded_as_admin_events_when_the_realm_stores_them`; `realms::realm_changes_are_admin_events_of_the_tenants_admin_realm` |
+| Impersonation used to reach more than the administrator may, or outlasting them | <ul><li>Off per client; the target's roles are all supervised by the administrator, or the administrator holds `realm-admin` from an admin realm.</li><li>The link is signed, works once within a minute and only while the administrator's session names its session.</li><li>The session ends no later than the administrator's, gets no offline access, passes no step-up, and leaves required actions, consent and device approvals to the user's own login.</li></ul> | `kc-admin-api`, `kc-login` and `kc-server` `impersonation_links` tests |
 
 The analysis behind this entry found and fixed the following.
 
@@ -410,7 +411,9 @@ The analysis behind this entry found and fixed the following.
 - **`If-Match` is optional.** A change without it applies to whatever version is current.
 - **Audit.** Reads, failures and exports (with secrets too) leave no admin event. Refusals are
   security events in the log, not admin events. An admin acting in an impersonation session
-  is recorded as the impersonated user.
+  is recorded as the impersonated user; the `impersonate` login event names the admin.
+- **Impersonation across tenants.** After an operator logs out, access tokens of a user they
+  impersonated in another tenant last until they expire; codes and refresh tokens stop at once.
 - **Outbound requests** go direct, without a proxy; SMTP tries only the first allowed address of
   its server.
 

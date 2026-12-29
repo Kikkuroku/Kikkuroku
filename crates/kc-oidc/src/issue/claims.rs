@@ -71,8 +71,9 @@ impl Issuer<'_> {
                 subject
                     .session
                     .as_ref()
-                    .and_then(|session| session.impersonated_by)
+                    .and_then(|session| session.impersonated_by.as_ref())
                     .map(|impersonation| Actor {
+                        iss: impersonation.home.as_ref().map(|home| home.issuer.clone()),
                         sub: impersonation.actor,
                         client_id: None,
                         act: None,

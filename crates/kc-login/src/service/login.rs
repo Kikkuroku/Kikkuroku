@@ -39,7 +39,8 @@ pub enum Outcome {
         username: Username,
         address: Option<Email>,
     },
-    /// Send the browser to an identity provider to sign in there.
+    /// Send the browser to an identity provider to sign in there, or to the client an
+    /// impersonation link leads to.
     Redirect(Url),
 }
 

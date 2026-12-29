@@ -212,6 +212,7 @@ async fn token_exchange_impersonates_users_for_clients_that_allow_it() {
     assert_eq!(
         token.act,
         Some(Actor {
+            iss: None,
             sub: jane,
             client_id: None,
             act: None,

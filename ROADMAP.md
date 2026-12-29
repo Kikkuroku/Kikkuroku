@@ -767,6 +767,8 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
       new impersonation revokes the previous one, targeting oneself stops it, unknown and
       forbidden targets answer alike
 - [x] Impersonation sessions end with the actor's session
+- [x] Impersonation links from the admin API: a single-use link that opens a client signed in as
+      the user, also for administrators of the tenant's and the system's admin realms
 
 ### M19 - SAML 2.0
 
@@ -1097,7 +1099,7 @@ Besides the list in [`m1-domain-model.md`](docs/migration/m1-domain-model.md#not
 | Adapter features: installation files, admin URL callbacks, `k_*` endpoints | Keycloak adapters are end-of-life |
 | OIDC Session Management iframes (check-session, login status, third-party cookie check) | broken by third-party cookie blocking; back-channel logout and `prompt=none` instead |
 | Client-initiated account linking (`/broker/{alias}/link`) | replaced by the `idp-link` application-initiated action (M14) |
-| Cookie-based admin impersonation | needs the admin console; token exchange with `act` instead (M18) |
+| Cookie-based admin impersonation | needs the admin console on the server's origin; impersonation links and token exchange with `act` instead (M18) |
 | UMA 2.0 (permission tickets, user-managed sharing, claims gathering), JavaScript policies, policy enforcer adapters | rarely deployed, large surface; reduced Authorization Services (M20) |
 | SAML artifact binding, ECP/SOAP, SAML 1.1, SHA-1 signatures, RSA 1.5 and 3DES encryption | legacy profiles and algorithms |
 | Social providers without OIDC or plain OAuth 2.0 (Twitter OAuth 1.0a, Instagram, StackOverflow, OpenShift v3) | generic connectors with presets as data (M14) |

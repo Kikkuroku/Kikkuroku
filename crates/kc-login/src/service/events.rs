@@ -4,9 +4,10 @@ use kc_authn::vocabulary::event_detail as authn_detail;
 use kc_core::Dispatch;
 use kc_model::{
     Client, ClientIdentifier, Email, EventId, EventKind, LoginEvent, OrganizationId, User, UserId,
-    UserSessionId,
+    UserSession, UserSessionId,
 };
 use kc_oidc::MapperRegistry;
+use kc_oidc::impersonation::Impersonator;
 use kc_oidc::logout::{LoggedOut, log_out_session};
 
 use crate::error::LoginResult;
@@ -40,7 +41,7 @@ fn login_event(
 }
 
 /// Ends the sessions the flow's steps asked to end, e.g. to keep within a session limit.
-pub(super) async fn end_sessions(
+pub(crate) async fn end_sessions(
     browser: Browser<'_>,
     sessions: Vec<UserSessionId>,
 ) -> LoginResult<LoggedOut> {
@@ -133,6 +134,39 @@ impl LoginService {
         let event = previous.into_iter().fold(event, |event, address| {
             event.with_detail(authn_detail::PREVIOUS_EMAIL, address)
         });
+        Ok(self
+            .events
+            .record_login(browser.tx, browser.realm, event)
+            .await?)
+    }
+
+    /// Records that `impersonator` opened `session` of `user` at `client`.
+    pub(crate) async fn impersonated(
+        &self,
+        browser: Browser<'_>,
+        client: &ClientIdentifier,
+        session: &UserSession,
+        impersonator: &Impersonator,
+    ) -> LoginResult<Dispatch> {
+        let event = login_event(
+            browser,
+            client,
+            EventKind::Impersonate,
+            Some(session.user_id),
+            Some(session.id),
+        );
+        let home = &impersonator.home;
+        let event = [
+            (event_detail::IMPERSONATOR, impersonator.sub.to_string()),
+            (
+                event_detail::IMPERSONATOR_USERNAME,
+                impersonator.username.to_string(),
+            ),
+            (event_detail::IMPERSONATOR_TENANT, home.tenant.to_string()),
+            (event_detail::IMPERSONATOR_REALM, home.realm.to_string()),
+        ]
+        .into_iter()
+        .fold(event, |event, (name, value)| event.with_detail(name, value));
         Ok(self
             .events
             .record_login(browser.tx, browser.realm, event)

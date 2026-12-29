@@ -33,6 +33,7 @@ mod federation_sync;
 mod gcp_kms;
 mod http;
 mod impersonation;
+mod impersonation_links;
 mod instances;
 mod invitations;
 mod journeys;

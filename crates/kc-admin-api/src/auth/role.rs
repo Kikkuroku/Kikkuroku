@@ -15,10 +15,12 @@ pub enum AdminRole {
     View(AdminArea),
     /// Includes viewing the area.
     Manage(AdminArea),
+    /// Signing in as other users.
+    Impersonation,
 }
 
 impl AdminRole {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::RealmAdmin,
         Self::QueryUsers,
         Self::QueryGroups,
@@ -38,6 +40,7 @@ impl AdminRole {
         Self::Manage(AdminArea::Realms),
         Self::View(AdminArea::Tenants),
         Self::Manage(AdminArea::Tenants),
+        Self::Impersonation,
     ];
 
     /// The role's name in the `realm-management` client.
@@ -62,6 +65,7 @@ impl AdminRole {
             Self::Manage(AdminArea::Realms) => role::MANAGE_REALMS,
             Self::View(AdminArea::Tenants) => role::VIEW_TENANTS,
             Self::Manage(AdminArea::Tenants) => role::MANAGE_TENANTS,
+            Self::Impersonation => role::IMPERSONATION,
         }
     }
 
@@ -74,6 +78,7 @@ impl AdminRole {
             AdminAction::Query(area) | AdminAction::View(area) => Self::View(area),
             AdminAction::Manage(area) => Self::Manage(area),
             AdminAction::MapRoles | AdminAction::ManageMembership => Self::Manage(AdminArea::Users),
+            AdminAction::Impersonate => Self::Impersonation,
         }
     }
 
@@ -85,7 +90,8 @@ impl AdminRole {
         match (self, action) {
             (Self::RealmAdmin, _)
             | (Self::QueryUsers, AdminAction::Query(AdminArea::Users))
-            | (Self::QueryGroups, AdminAction::QueryGroups) => true,
+            | (Self::QueryGroups, AdminAction::QueryGroups)
+            | (Self::Impersonation, AdminAction::Impersonate) => true,
             (Self::View(held), AdminAction::Query(wanted) | AdminAction::View(wanted))
             | (
                 Self::Manage(held),
@@ -97,12 +103,15 @@ impl AdminRole {
             | (Self::Manage(held), AdminAction::MapRoles | AdminAction::ManageMembership) => {
                 held == AdminArea::Users
             }
-            (Self::QueryUsers | Self::QueryGroups, _)
+            (Self::QueryUsers | Self::QueryGroups | Self::Impersonation, _)
             | (
                 Self::View(_),
                 AdminAction::Manage(_) | AdminAction::MapRoles | AdminAction::ManageMembership,
             )
-            | (Self::View(_) | Self::Manage(_), AdminAction::Administer) => false,
+            | (
+                Self::View(_) | Self::Manage(_),
+                AdminAction::Administer | AdminAction::Impersonate,
+            ) => false,
         }
     }
 }
@@ -143,6 +152,16 @@ mod tests {
         assert!(view_realm.grants(AdminAction::View(AdminArea::Realm)));
         assert!(!view_realm.grants(AdminAction::Manage(AdminArea::Realm)));
         assert!(AdminRole::RealmAdmin.grants(AdminAction::Manage(AdminArea::Clients)));
+    }
+
+    #[test]
+    fn impersonating_is_no_part_of_managing_users() {
+        let action = AdminAction::Impersonate;
+        assert!(AdminRole::Impersonation.grants(action));
+        assert!(AdminRole::RealmAdmin.grants(action));
+        assert!(!AdminRole::Manage(AdminArea::Users).grants(action));
+        assert!(!AdminRole::Impersonation.grants(AdminAction::View(AdminArea::Users)));
+        assert_eq!(AdminRole::least_granting(action), AdminRole::Impersonation);
     }
 
     #[test]
