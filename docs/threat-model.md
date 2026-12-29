@@ -398,8 +398,9 @@ The analysis behind this entry found and fixed the following.
   ones: either shapes every login of the realm. They are as strong as Keycloak's, except that a
   mapper adds a role or names another client as audience only when its author could grant that
   role or manage that client. Only mappings of roles write
-  into the claims tokens name roles in. Open: `hardcoded_role` and audience mappers stored
-  before the save-time check are not re-checked when tokens are issued, a stored `role_rename`
+  into the claims tokens name roles in, and a role a mapper adds reaches tokens only within the
+  client's role scope. Open: `hardcoded_role` mappers of clients with full scope and audience
+  mappers, stored before the save-time check, are not re-checked when tokens are issued, a stored `role_rename`
   that imitates another role keeps working until it is saved again, and custom mappers write
   any claim.
 - **Operators** with `manage-tenants` export any tenant with its secrets.

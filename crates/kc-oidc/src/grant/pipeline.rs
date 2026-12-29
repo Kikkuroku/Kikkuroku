@@ -36,8 +36,8 @@ pub(crate) async fn realm_scopes(ctx: &GrantContext<'_>) -> OAuthResult<Vec<Clie
     Ok(ctx.tx.client_scopes().list(ctx.realm.context()).await?)
 }
 
-/// The token subject for `user`: roles granted through the client and scopes, adjusted by
-/// role mappers, and whatever the mappers read.
+/// The token subject for `user`: the user's roles and those role mappers add, as far as the
+/// client and scopes let them into tokens, and whatever the mappers read.
 pub async fn load_subject(
     ctx: &GrantContext<'_>,
     user: &User,
@@ -54,10 +54,13 @@ pub async fn load_subject(
     };
     let session = noted.as_ref().or(session);
     let effective = effective_roles(ctx.tx, realm, user.id).await?;
-    let granted = granted_roles(ctx.tx, realm, ctx.client, scopes, effective).await?;
-    let grant = ctx
+    let mapped = ctx
         .registry
-        .map_roles(mappers.iter().copied(), RoleGrant::new(granted));
+        .map_roles(mappers.iter().copied(), RoleGrant::new(effective));
+    let grant = RoleGrant {
+        roles: granted_roles(ctx.tx, realm, ctx.client, scopes, mapped.roles).await?,
+        ..mapped
+    };
     let needs = ctx.registry.needs(mappers.iter().copied());
     Ok(TokenSubject::load(
         ctx.tx,

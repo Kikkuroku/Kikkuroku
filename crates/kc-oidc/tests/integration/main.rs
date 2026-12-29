@@ -19,6 +19,7 @@ mod impersonation;
 mod introspection;
 mod jwt_bearer;
 mod logout;
+mod mapper_roles;
 mod mtls;
 mod organizations;
 mod refresh_rotation;

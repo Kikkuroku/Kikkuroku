@@ -459,6 +459,31 @@ async fn mappers_put_into_tokens_only_roles_their_author_may_hand_out() {
 }
 
 #[tokio::test]
+async fn client_scopes_map_only_roles_and_audiences_their_author_may_grant() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let manager = harness.token(TENANT, REALM, &[role::MANAGE_REALM]).await;
+    let shared = created_id(
+        &harness,
+        &manager,
+        "/client-scopes",
+        json!({"name": "shared"}),
+    )
+    .await;
+    let other = created_id(&harness, &admin, "/clients", confidential_client("other")).await;
+    let realm_admin = realm_admin_role(&harness, &admin).await;
+    let path = admin_path(&format!("/client-scopes/{shared}/protocol-mappers/added"));
+    let audience = json!({"mapping": {"type": "client_audience", "client": other}});
+    for mapper in [hardcoded_role(&realm_admin), audience] {
+        let refused = harness.put(&path, &manager, mapper.clone()).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+        assert_eq!(refused.body["code"], ADMIN_ROLE_NOT_HELD);
+        let granted = harness.put(&path, &admin, mapper).await;
+        assert!(granted.status.is_success(), "{}", granted.body);
+    }
+}
+
+#[tokio::test]
 async fn mappers_name_as_audience_only_clients_their_author_may_manage() {
     let harness = Harness::new().await;
     let admin = harness.admin().await;
