@@ -12,7 +12,8 @@ use kc_storage::{StorageResult, TenantTransaction};
 use super::mapper::RoleGrant;
 use crate::organization::OrganizationSelection;
 
-use self::memberships::{Memberships, group_paths, organizations, with_memberships};
+pub(crate) use self::memberships::organizations;
+use self::memberships::{Memberships, group_paths, with_memberships};
 use self::roles::{client_identifiers, granted_roles};
 
 /// Everything mappers read: who a token is about, for which client, with which roles.

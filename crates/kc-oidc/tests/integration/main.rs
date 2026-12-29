@@ -22,6 +22,7 @@ mod logout;
 mod mapper_roles;
 mod mtls;
 mod organizations;
+mod preview;
 mod refresh_rotation;
 mod registration;
 mod request_object;

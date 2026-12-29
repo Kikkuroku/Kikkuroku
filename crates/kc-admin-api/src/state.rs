@@ -13,8 +13,8 @@ use kc_core::{
 };
 use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::{DomainName, Quotas, RealmName, Tenant, TenantAddress, TenantLimits, TenantName};
-use kc_oidc::KeySource;
 use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
+use kc_oidc::{KeySource, MapperRegistry};
 use kc_storage::Store;
 
 use crate::auth::{AdminAuthorizer, PermissionAuthorizer};
@@ -75,6 +75,7 @@ pub struct AdminState {
     hashing: PasswordHashing,
     verifiers: HashVerifiers,
     breaches: BreachSource,
+    mappers: MapperRegistry,
     backchannel: Arc<dyn BackchannelNotifier>,
     authenticators: Arc<Registry>,
     required_actions: Arc<RequiredActions>,
@@ -106,6 +107,7 @@ impl AdminState {
             hashing: PasswordHashing::default(),
             verifiers: HashVerifiers::built_in(),
             breaches: BreachSource::default(),
+            mappers: MapperRegistry::default(),
             backchannel: Arc::new(NoBackchannel),
             authenticators: Arc::new(builtin::built_in()),
             required_actions: Arc::new(RequiredActions::built_in()),
@@ -227,6 +229,16 @@ impl AdminState {
     /// The quotas `tenant` runs under: its own, else the defaults.
     pub(crate) fn quotas(&self, tenant: &Tenant) -> Quotas {
         tenant.limits.over(self.default_limits).quotas()
+    }
+
+    /// Previews tokens with `mappers`, those the server issues them with.
+    #[must_use]
+    pub fn with_mappers(self, mappers: MapperRegistry) -> Self {
+        Self { mappers, ..self }
+    }
+
+    pub(crate) fn mappers(&self) -> &MapperRegistry {
+        &self.mappers
     }
 
     /// Checks the realms' user federation providers through `federations`.

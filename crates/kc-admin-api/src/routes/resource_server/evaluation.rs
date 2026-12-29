@@ -5,7 +5,6 @@ use kc_model::FieldPath;
 
 use super::{ServerPath, authorization_route, server};
 use crate::api::{Api, Doc, post};
-use crate::auth::{AdminAction, AdminArea, AdminTarget};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::{EvaluationRepresentation, EvaluationRequest};
@@ -34,13 +33,7 @@ async fn evaluate(
 ) -> Result<Json<EvaluationRepresentation>, AdminError> {
     let (_, settings, at) = server(&request, path.client).await?;
     let client = body.client.unwrap_or(path.client);
-    let subject = AdminTarget::User {
-        realm: at.realm(),
-        user: body.user,
-    };
-    request
-        .require(&[AdminAction::View(AdminArea::Users)], subject)
-        .await?;
+    request.may_view(body.user).await?;
     request
         .known(vec![
             (FieldPath::member(field::USER), Reference::User(body.user)),

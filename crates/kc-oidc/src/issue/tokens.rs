@@ -4,6 +4,7 @@ use kc_crypto::token_hash;
 use kc_model::vocabulary::claim;
 use kc_model::{ClientSession, KeyAlgorithm, TokenTarget};
 
+use crate::claims::MappedToken;
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::restriction::AudienceRestriction;
 use crate::token::{AccessToken, IdToken, RefreshToken, unreserved};
@@ -20,20 +21,31 @@ impl Issuer<'_> {
         access_token: Option<&str>,
         code: Option<&str>,
     ) -> OAuthResult<Signed<IdToken>> {
-        let subject = issuance.subject;
         let key = self.signing_key(issuance)?;
-        let (claims, _) = issuance
+        let mapped = issuance
             .registry
             .map_claims(
                 issuance.tx,
                 issuance.mappers.iter().copied(),
                 TokenTarget::IdToken,
-                subject,
+                issuance.subject,
             )
-            .await?
-            .into_parts();
+            .await?;
         let hash = |value: &str| token_hash(key.algorithm(), value);
         let claims = IdToken {
+            nonce: nonce.map(str::to_owned),
+            at_hash: access_token.map(hash),
+            c_hash: code.map(hash),
+            ..self.id_token_of(issuance, mapped)
+        };
+        signed(claims, key)
+    }
+
+    /// The ID token's claims around what mappers contributed, tied to no request or token.
+    pub(crate) fn id_token_of(&self, issuance: &Issuance<'_>, mapped: MappedToken) -> IdToken {
+        let subject = issuance.subject;
+        let (claims, _) = mapped.into_parts();
+        IdToken {
             iss: self.url.to_owned(),
             sub: subject.user.id,
             aud: BTreeSet::from([subject.client.client_id.to_string()]),
@@ -42,12 +54,11 @@ impl Issuer<'_> {
             jti: new_jti(),
             azp: subject.client.client_id.clone(),
             sid: subject.session.as_ref().map(|session| session.id),
-            nonce: nonce.map(str::to_owned),
-            at_hash: access_token.map(hash),
-            c_hash: code.map(hash),
+            nonce: None,
+            at_hash: None,
+            c_hash: None,
             claims: unreserved(claims, &[claim::SUBJECT]),
-        };
-        signed(claims, key)
+        }
     }
 
     /// A refresh token valid as long as the client session; `scope` and `restriction` are the

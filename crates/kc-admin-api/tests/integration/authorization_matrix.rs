@@ -98,8 +98,11 @@ fn case(template: &str, method: &str, operation: &Value) -> Case {
     }
 }
 
-/// A value `schema` allows: its first enumerated value, or any name.
+/// A value `schema` allows: its first enumerated value, an unknown id, or any name.
 fn allowed(schema: &Value) -> String {
+    if schema["format"] == "uuid" {
+        return ClientId::generate().to_string();
+    }
     let first = |schema: &Value| {
         schema["enum"][0]
             .as_str()

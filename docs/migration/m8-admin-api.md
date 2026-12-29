@@ -732,6 +732,32 @@ both. When tokens are built, a stored mapper of that kind contributes nothing, a
 came to write into a role claim later, because a mapper of roles was pointed at its claim.
 Custom (component) mappers are not held to this: they are code a realm admin installed.
 
+## Token preview
+
+`GET …/clients/{client}/token-preview?user={id}&scope={scope}` answers what the client would get
+for the user (Keycloak: `evaluate-scopes/generate-example-access-token`, `-id-token`,
+`-userinfo` and `evaluate-scopes/protocol-mappers`). It needs `view-clients` and `view-users`, or
+fine-grained permissions to view this client and this user.
+
+- `accessToken`, `idToken`, `userinfo` and `introspection` are computed by the code that issues
+  tokens and answers the endpoints. Nothing is issued, signed or stored. Custom mappers run as
+  they do for a token.
+- Times read as if the user signed in now. Claims only an issued token has are left out (`jti`,
+  `sid`, and `cnf` of bound tokens), and so is what a login decides (`acr`, `amr`, session notes).
+- `introspection` holds everything also when the client issues lightweight access tokens.
+- `idToken` and `userinfo` are empty objects without the scope `openid`. With the client's own
+  service account as `user`, the preview is that of the client credentials grant, which issues no
+  ID token.
+- `scope` takes what an authorization request takes; the default scopes always apply. A scope the
+  client does not have (`error-unknown-scopes`) or an organization the user is not in
+  (`error-foreign-organization`) is an error of `scope`. Where the login would ask the user to
+  choose an organization, the preview shows all of theirs.
+- `mappers` lists the mappers in the order they run, with the tokens each applied to and the
+  top-level claims it wrote into any of them. Mappers have no ids here: `name` is unique within
+  `clientScope`, null for the client's own.
+- Consent and whether the user is enabled are not checked. A SAML client is refused (409
+  `error-not-openid-connect`).
+
 ## Errors
 
 Every error is an RFC 9457 problem (`application/problem+json`):

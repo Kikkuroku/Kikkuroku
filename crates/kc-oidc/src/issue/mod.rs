@@ -1,6 +1,8 @@
 mod claims;
 mod tokens;
 
+pub(crate) use self::claims::access_token_target;
+
 use std::collections::BTreeSet;
 use std::fmt;
 use std::time::Duration;

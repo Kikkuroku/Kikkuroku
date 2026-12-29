@@ -3,14 +3,22 @@ use std::collections::BTreeSet;
 use kc_model::vocabulary::scope::OPENID;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::{Client, ClientScope, ClientScopeId, ScopeBinding, ScopeParameter};
+use serde::Deserialize;
 
 use crate::error::{OAuthResult, Reason};
 use crate::vocabulary::scope_argument;
 
 /// A parsed `scope` parameter.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(from = "String")]
 pub struct ScopeRequest {
     names: BTreeSet<String>,
+}
+
+impl From<String> for ScopeRequest {
+    fn from(scope: String) -> Self {
+        Self::parse(Some(&scope))
+    }
 }
 
 impl ScopeRequest {

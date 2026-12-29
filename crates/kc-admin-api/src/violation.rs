@@ -81,8 +81,12 @@ kc_model::violations! {
         PolicyTooLarge { max: usize } = POLICY_TOO_LARGE,
         /// A policy an aggregate or a permission still names.
         PolicyInUse = POLICY_IN_USE,
-        /// A SAML client made a resource server.
+        /// A SAML client made a resource server or asked for its tokens.
         NotOpenIdConnect = NOT_OPENID_CONNECT,
+        /// A `scope` naming scopes the client does not have.
+        UnknownScopes { scopes: String } = UNKNOWN_SCOPES,
+        /// A `scope` naming organizations the user is not in.
+        ForeignOrganization = FOREIGN_ORGANIZATION,
         /// An admin role, or a role containing one, the actor does not hold.
         AdminRoleNotHeld = ADMIN_ROLE_NOT_HELD,
         /// A user holding admin roles the actor does not hold.

@@ -152,33 +152,83 @@ impl MapperRegistry {
         subject: &TokenSubject,
     ) -> Result<MappedToken, MapperError> {
         let mappers: Vec<&ProtocolMapper> = mappers.into_iter().collect();
-        let role_claims = RoleClaims::of(mappers.iter().copied());
-        let applying: Vec<&ProtocolMapper> = mappers
-            .into_iter()
-            .filter(|mapper| mapper.applies_to(target) && !role_claims.forged_by(&mapper.mapping))
-            .collect();
         let mut token = MappedToken::default();
-        for mapper in applying {
-            token = match &mapper.mapping {
-                Mapping::Custom(custom) => match self
-                    .custom(tx, subject.user.realm_context(), &custom.provider)
-                    .await
-                    .map_err(|error| error.of(&custom.provider))?
-                {
-                    Some(implementation) => implementation
-                        .map(&custom.config, token, subject)
-                        .await
-                        .map_err(|error| error.of(&custom.provider))?,
-                    None => token,
-                },
-                mapping => match claim_mapper(mapping) {
-                    Some(implementation) => implementation.map(token, subject),
-                    None => token,
-                },
-            };
+        for mapper in applying(&mappers, target).into_iter().flatten() {
+            token = self.contribute(tx, mapper, token, subject).await?;
         }
         Ok(token)
     }
+
+    /// [`Self::map_claims`], also telling for each of `mappers` which top-level claims it wrote,
+    /// `aud` among them; `None` for one that does not run for `target`.
+    pub(crate) async fn trace_claims(
+        &self,
+        tx: &dyn TenantTransaction,
+        mappers: &[&ProtocolMapper],
+        target: TokenTarget,
+        subject: &TokenSubject,
+    ) -> Result<(MappedToken, Vec<Option<BTreeSet<String>>>), MapperError> {
+        let mut token = MappedToken::default();
+        let mut written = Vec::with_capacity(mappers.len());
+        for mapper in applying(mappers, target) {
+            let Some(mapper) = mapper else {
+                written.push(None);
+                continue;
+            };
+            let after = self.contribute(tx, mapper, token.clone(), subject).await?;
+            written.push(Some(match claim_mapper(&mapper.mapping) {
+                Some(built_in) => built_in
+                    .map(MappedToken::default(), subject)
+                    .written_since(&MappedToken::default()),
+                None => after.written_since(&token),
+            }));
+            token = after;
+        }
+        Ok((token, written))
+    }
+
+    /// `token` with what `mapper` adds to it.
+    async fn contribute(
+        &self,
+        tx: &dyn TenantTransaction,
+        mapper: &ProtocolMapper,
+        token: MappedToken,
+        subject: &TokenSubject,
+    ) -> Result<MappedToken, MapperError> {
+        match &mapper.mapping {
+            Mapping::Custom(custom) => match self
+                .custom(tx, subject.user.realm_context(), &custom.provider)
+                .await
+                .map_err(|error| error.of(&custom.provider))?
+            {
+                Some(implementation) => implementation
+                    .map(&custom.config, token, subject)
+                    .await
+                    .map_err(|error| error.of(&custom.provider)),
+                None => Ok(token),
+            },
+            mapping => Ok(match claim_mapper(mapping) {
+                Some(implementation) => implementation.map(token, subject),
+                None => token,
+            }),
+        }
+    }
+}
+
+/// Each of `mappers`, in its place, when it runs for `target`.
+fn applying<'a>(
+    mappers: &[&'a ProtocolMapper],
+    target: TokenTarget,
+) -> Vec<Option<&'a ProtocolMapper>> {
+    let role_claims = RoleClaims::of(mappers.iter().copied());
+    mappers
+        .iter()
+        .map(|mapper| {
+            Some(*mapper).filter(|mapper| {
+                mapper.applies_to(target) && !role_claims.forged_by(&mapper.mapping)
+            })
+        })
+        .collect()
 }
 
 fn claim_mapper(mapping: &Mapping) -> Option<&dyn ClaimMapper> {

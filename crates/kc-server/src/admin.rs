@@ -84,6 +84,7 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
         Arc::new(tenancy),
         Arc::clone(&state.oidc().keys),
     )
+    .with_mappers(state.oidc().mappers.clone())
     .with_backchannel(Arc::clone(&state.oidc().backchannel))
     .with_authenticators(state.oidc().login.engine().registry().clone())
     .with_required_actions(state.oidc().login.actions().clone())

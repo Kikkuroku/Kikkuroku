@@ -28,7 +28,8 @@ pub(super) async fn group_paths(
         .await
 }
 
-pub(super) async fn organizations(
+/// The user's enabled organizations that `selection` keeps.
+pub(crate) async fn organizations(
     tx: &dyn TenantTransaction,
     realm: RealmContext,
     user: &User,

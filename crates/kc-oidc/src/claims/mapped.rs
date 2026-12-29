@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use kc_model::ClaimPath;
+use kc_model::vocabulary::claim;
 use serde_json::Value;
 
 use super::value::{Claims, with_claim};
@@ -50,6 +51,16 @@ impl MappedToken {
                 .collect(),
             ..self
         }
+    }
+
+    /// The top-level claims that differ from those of `before`, with `aud` for new audiences.
+    pub(crate) fn written_since(&self, before: &Self) -> BTreeSet<String> {
+        self.claims
+            .iter()
+            .filter(|(name, value)| before.claims.get(*name) != Some(*value))
+            .map(|(name, _)| name.clone())
+            .chain((self.audiences != before.audiences).then(|| claim::AUDIENCE.to_owned()))
+            .collect()
     }
 
     pub fn claims(&self) -> &Claims {

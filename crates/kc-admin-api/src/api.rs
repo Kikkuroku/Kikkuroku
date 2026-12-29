@@ -56,6 +56,8 @@ pub(crate) struct Requirement {
     pub(crate) addressing: Addressing,
     /// What the actions are authorized on.
     pub(crate) targets: &'static [Target],
+    /// Actions on what the request names outside its path.
+    pub(crate) also: &'static [(AdminAction, Target)],
 }
 
 impl kc_openapi::Requirement for Requirement {
@@ -65,6 +67,7 @@ impl kc_openapi::Requirement for Requirement {
         let roles = self
             .actions
             .iter()
+            .chain(self.also.iter().map(|(action, _)| action))
             .map(|action| Value::from(AdminRole::least_granting(*action).name()))
             .collect();
         Map::from_iter([
