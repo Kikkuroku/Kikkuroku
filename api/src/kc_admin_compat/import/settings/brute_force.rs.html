@@ -163,7 +163,14 @@
 <a href=#159 id=159 data-nosnippet>159</a>            })
 <a href=#160 id=160 data-nosnippet>160</a>        );
 <a href=#161 id=161 data-nosnippet>161</a>        <span class="kw">let </span>defaults = policy(<span class="macro">json!</span>({<span class="string">"bruteForceProtected"</span>: <span class="bool-val">true</span>, <span class="string">"failureFactor"</span>: <span class="number">0</span>}));
-<a href=#162 id=162 data-nosnippet>162</a>        <span class="macro">assert_eq!</span>(defaults, BruteForcePolicyRepresentation::default());
-<a href=#163 id=163 data-nosnippet>163</a>    }
-<a href=#164 id=164 data-nosnippet>164</a>}
+<a href=#162 id=162 data-nosnippet>162</a>        <span class="macro">assert_eq!</span>(
+<a href=#163 id=163 data-nosnippet>163</a>            defaults,
+<a href=#164 id=164 data-nosnippet>164</a>            BruteForcePolicyRepresentation {
+<a href=#165 id=165 data-nosnippet>165</a>                max_second_factor_failures: <span class="prelude-val">None</span>,
+<a href=#166 id=166 data-nosnippet>166</a>                ..BruteForcePolicyRepresentation::default()
+<a href=#167 id=167 data-nosnippet>167</a>            },
+<a href=#168 id=168 data-nosnippet>168</a>            <span class="string">"a realm that did not count second-factor failures is imported as it was"
+<a href=#169 id=169 data-nosnippet>169</a>        </span>);
+<a href=#170 id=170 data-nosnippet>170</a>    }
+<a href=#171 id=171 data-nosnippet>171</a>}
 </code></pre></div></section></main></body></html>

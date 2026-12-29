@@ -2,7 +2,7 @@
 <link rel="icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml" />
 <script defer src="/Kikkuroku/api/kikkuroku/enhance.js" data-base="/Kikkuroku/"></script>
 
-</head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_cache/</div>key.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-2"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>kc_model::authz::PolicyOwner;
+</head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_cache/</div>key.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>kc_model::authz::PolicyOwner;
 <a href=#2 id=2 data-nosnippet>2</a><span class="kw">use </span>kc_model::{
 <a href=#3 id=3 data-nosnippet>3</a>    Alias, AuthenticationFlowId, ClientId, ClientIdentifier, ClientScopeId, ComponentId,
 <a href=#4 id=4 data-nosnippet>4</a>    DomainName, GroupId, IdentityProviderId, IdentityProviderMapperId, Locale, OrganizationId,
@@ -66,39 +66,60 @@
 <a href=#62 id=62 data-nosnippet>62</a>    Keys,
 <a href=#63 id=63 data-nosnippet>63</a>}
 <a href=#64 id=64 data-nosnippet>64</a>
-<a href=#65 id=65 data-nosnippet>65</a><span class="doccomment">/// A lookup within a scope at fixed epochs; the value type is determined by `lookup`.
-<a href=#66 id=66 data-nosnippet>66</a></span><span class="attr">#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-<a href=#67 id=67 data-nosnippet>67</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">struct </span>CacheKey {
-<a href=#68 id=68 data-nosnippet>68</a>    scope: EpochScope,
-<a href=#69 id=69 data-nosnippet>69</a>    epochs: Vec&lt;u64&gt;,
+<a href=#65 id=65 data-nosnippet>65</a><span class="doccomment">/// A lookup within a scope: where its one cached value is kept. The value type is determined
+<a href=#66 id=66 data-nosnippet>66</a>/// by `lookup`.
+<a href=#67 id=67 data-nosnippet>67</a></span><span class="attr">#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+<a href=#68 id=68 data-nosnippet>68</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">struct </span>Slot {
+<a href=#69 id=69 data-nosnippet>69</a>    scope: EpochScope,
 <a href=#70 id=70 data-nosnippet>70</a>    lookup: Lookup,
 <a href=#71 id=71 data-nosnippet>71</a>}
 <a href=#72 id=72 data-nosnippet>72</a>
-<a href=#73 id=73 data-nosnippet>73</a><span class="kw">impl </span>CacheKey {
+<a href=#73 id=73 data-nosnippet>73</a><span class="kw">impl </span>Slot {
 <a href=#74 id=74 data-nosnippet>74</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">const fn </span>scope(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; EpochScope {
 <a href=#75 id=75 data-nosnippet>75</a>        <span class="self">self</span>.scope
 <a href=#76 id=76 data-nosnippet>76</a>    }
-<a href=#77 id=77 data-nosnippet>77</a>
-<a href=#78 id=78 data-nosnippet>78</a>    <span class="doccomment">/// The key of `lookup` in `scope` for a transaction that began at `begin`, or `None` when
-<a href=#79 id=79 data-nosnippet>79</a>    /// the cache must be bypassed: an epoch of the scope moved since, so cached entries could
-<a href=#80 id=80 data-nosnippet>80</a>    /// be older than the transaction's snapshot.
-<a href=#81 id=81 data-nosnippet>81</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>at(
-<a href=#82 id=82 data-nosnippet>82</a>        begin: <span class="kw-2">&amp;</span>Epochs,
-<a href=#83 id=83 data-nosnippet>83</a>        current: <span class="kw-2">&amp;</span>Epochs,
-<a href=#84 id=84 data-nosnippet>84</a>        scope: EpochScope,
-<a href=#85 id=85 data-nosnippet>85</a>        lookup: Lookup,
-<a href=#86 id=86 data-nosnippet>86</a>    ) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
-<a href=#87 id=87 data-nosnippet>87</a>        <span class="kw">let </span>chain = scope.chain();
-<a href=#88 id=88 data-nosnippet>88</a>        <span class="kw">let </span>epochs: Vec&lt;u64&gt; = chain.iter().map(|<span class="kw-2">&amp;</span>scope| begin.of(scope)).collect();
-<a href=#89 id=89 data-nosnippet>89</a>        chain
-<a href=#90 id=90 data-nosnippet>90</a>            .iter()
-<a href=#91 id=91 data-nosnippet>91</a>            .zip(<span class="kw-2">&amp;</span>epochs)
-<a href=#92 id=92 data-nosnippet>92</a>            .all(|(<span class="kw-2">&amp;</span>scope, <span class="kw-2">&amp;</span>epoch)| current.of(scope) == epoch)
-<a href=#93 id=93 data-nosnippet>93</a>            .then_some(<span class="self">Self </span>{
-<a href=#94 id=94 data-nosnippet>94</a>                scope,
-<a href=#95 id=95 data-nosnippet>95</a>                epochs,
-<a href=#96 id=96 data-nosnippet>96</a>                lookup,
-<a href=#97 id=97 data-nosnippet>97</a>            })
+<a href=#77 id=77 data-nosnippet>77</a>}
+<a href=#78 id=78 data-nosnippet>78</a>
+<a href=#79 id=79 data-nosnippet>79</a><span class="doccomment">/// A lookup within a scope at fixed epochs: only a value read at these epochs answers it.
+<a href=#80 id=80 data-nosnippet>80</a></span><span class="attr">#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+<a href=#81 id=81 data-nosnippet>81</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">struct </span>CacheKey {
+<a href=#82 id=82 data-nosnippet>82</a>    slot: Slot,
+<a href=#83 id=83 data-nosnippet>83</a>    epochs: Vec&lt;u64&gt;,
+<a href=#84 id=84 data-nosnippet>84</a>}
+<a href=#85 id=85 data-nosnippet>85</a>
+<a href=#86 id=86 data-nosnippet>86</a><span class="kw">impl </span>CacheKey {
+<a href=#87 id=87 data-nosnippet>87</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">const fn </span>slot(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span>Slot {
+<a href=#88 id=88 data-nosnippet>88</a>        <span class="kw-2">&amp;</span><span class="self">self</span>.slot
+<a href=#89 id=89 data-nosnippet>89</a>    }
+<a href=#90 id=90 data-nosnippet>90</a>
+<a href=#91 id=91 data-nosnippet>91</a>    <span class="doccomment">/// The epochs of the scope's chain, outermost first.
+<a href=#92 id=92 data-nosnippet>92</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>epochs(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span>[u64] {
+<a href=#93 id=93 data-nosnippet>93</a>        <span class="kw-2">&amp;</span><span class="self">self</span>.epochs
+<a href=#94 id=94 data-nosnippet>94</a>    }
+<a href=#95 id=95 data-nosnippet>95</a>
+<a href=#96 id=96 data-nosnippet>96</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>into_parts(<span class="self">self</span>) -&gt; (Slot, Vec&lt;u64&gt;) {
+<a href=#97 id=97 data-nosnippet>97</a>        (<span class="self">self</span>.slot, <span class="self">self</span>.epochs)
 <a href=#98 id=98 data-nosnippet>98</a>    }
-<a href=#99 id=99 data-nosnippet>99</a>}
+<a href=#99 id=99 data-nosnippet>99</a>
+<a href=#100 id=100 data-nosnippet>100</a>    <span class="doccomment">/// The key of `lookup` in `scope` for a transaction that began at `begin`, or `None` when
+<a href=#101 id=101 data-nosnippet>101</a>    /// the cache must be bypassed: an epoch of the scope moved since, so cached entries could
+<a href=#102 id=102 data-nosnippet>102</a>    /// be older than the transaction's snapshot.
+<a href=#103 id=103 data-nosnippet>103</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>at(
+<a href=#104 id=104 data-nosnippet>104</a>        begin: <span class="kw-2">&amp;</span>Epochs,
+<a href=#105 id=105 data-nosnippet>105</a>        current: <span class="kw-2">&amp;</span>Epochs,
+<a href=#106 id=106 data-nosnippet>106</a>        scope: EpochScope,
+<a href=#107 id=107 data-nosnippet>107</a>        lookup: Lookup,
+<a href=#108 id=108 data-nosnippet>108</a>    ) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
+<a href=#109 id=109 data-nosnippet>109</a>        <span class="kw">let </span>chain = scope.chain();
+<a href=#110 id=110 data-nosnippet>110</a>        <span class="kw">let </span>epochs: Vec&lt;u64&gt; = chain.iter().map(|<span class="kw-2">&amp;</span>scope| begin.of(scope)).collect();
+<a href=#111 id=111 data-nosnippet>111</a>        chain
+<a href=#112 id=112 data-nosnippet>112</a>            .iter()
+<a href=#113 id=113 data-nosnippet>113</a>            .zip(<span class="kw-2">&amp;</span>epochs)
+<a href=#114 id=114 data-nosnippet>114</a>            .all(|(<span class="kw-2">&amp;</span>scope, <span class="kw-2">&amp;</span>epoch)| current.of(scope) == epoch)
+<a href=#115 id=115 data-nosnippet>115</a>            .then_some(<span class="self">Self </span>{
+<a href=#116 id=116 data-nosnippet>116</a>                slot: Slot { scope, lookup },
+<a href=#117 id=117 data-nosnippet>117</a>                epochs,
+<a href=#118 id=118 data-nosnippet>118</a>            })
+<a href=#119 id=119 data-nosnippet>119</a>    }
+<a href=#120 id=120 data-nosnippet>120</a>}
 </code></pre></div></section></main></body></html>

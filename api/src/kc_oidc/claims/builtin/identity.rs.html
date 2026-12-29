@@ -27,7 +27,7 @@
 <a href=#23 id=23 data-nosnippet>23</a>        <span class="kw">match </span><span class="kw-2">&amp;</span>subject.session {
 <a href=#24 id=24 data-nosnippet>24</a>            <span class="prelude-val">Some</span>(session) =&gt; token.with_value(
 <a href=#25 id=25 data-nosnippet>25</a>                claim::AUTH_TIME,
-<a href=#26 id=26 data-nosnippet>26</a>                session.authenticated_at.timestamp().into(),
+<a href=#26 id=26 data-nosnippet>26</a>                session.authenticated_at.unix_seconds().into(),
 <a href=#27 id=27 data-nosnippet>27</a>            ),
 <a href=#28 id=28 data-nosnippet>28</a>            <span class="prelude-val">None </span>=&gt; token,
 <a href=#29 id=29 data-nosnippet>29</a>        }
@@ -156,7 +156,7 @@
 <a href=#152 id=152 data-nosnippet>152</a>        ))),
 <a href=#153 id=153 data-nosnippet>153</a>        UserField::FirstName =&gt; single(user.first_name.clone().map(Value::String)),
 <a href=#154 id=154 data-nosnippet>154</a>        UserField::LastName =&gt; single(user.last_name.clone().map(Value::String)),
-<a href=#155 id=155 data-nosnippet>155</a>        UserField::CreatedAt =&gt; single(<span class="prelude-val">Some</span>(user.created_at.timestamp_millis().into())),
+<a href=#155 id=155 data-nosnippet>155</a>        UserField::CreatedAt =&gt; single(<span class="prelude-val">Some</span>(user.created_at.unix_millis().into())),
 <a href=#156 id=156 data-nosnippet>156</a>        UserField::Attribute(name) =&gt; user
 <a href=#157 id=157 data-nosnippet>157</a>            .attributes
 <a href=#158 id=158 data-nosnippet>158</a>            .get(name.as_str())

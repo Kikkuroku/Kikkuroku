@@ -109,7 +109,7 @@
 <a href=#105 id=105 data-nosnippet>105</a>
 <a href=#106 id=106 data-nosnippet>106</a>    <span class="doccomment">/// The target's logout token, signed like the client's ID tokens.
 <a href=#107 id=107 data-nosnippet>107</a>    </span><span class="kw">pub fn </span>delivery(<span class="kw-2">&amp;</span><span class="self">self</span>, issuer: <span class="kw-2">&amp;</span>Issuer&lt;<span class="lifetime">'_</span>&gt;, realm: <span class="kw-2">&amp;</span>Realm) -&gt; OAuthResult&lt;BackchannelDelivery&gt; {
-<a href=#108 id=108 data-nosnippet>108</a>        <span class="kw">let </span>now = issuer.now.timestamp();
+<a href=#108 id=108 data-nosnippet>108</a>        <span class="kw">let </span>now = issuer.now.unix_seconds();
 <a href=#109 id=109 data-nosnippet>109</a>        <span class="kw">let </span>claims = LogoutToken {
 <a href=#110 id=110 data-nosnippet>110</a>            iss: issuer.url.to_owned(),
 <a href=#111 id=111 data-nosnippet>111</a>            aud: BTreeSet::from([<span class="self">self</span>.client.client_id.to_string()]),

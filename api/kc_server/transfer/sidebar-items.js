@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["Existing","Outcome","TransferError"],"fn":["export_document","export_tenant_document","import_directory","import_document","import_tenant_document","read_document","write_document"],"struct":["ImportMode","ImportProviders"]};
+window.SIDEBAR_ITEMS = {"enum":["Existing","Outcome","Overwrite","TransferError"],"fn":["export_document","export_tenant_document","import_directory","import_document","import_tenant_document","read_document","write_document"],"struct":["ImportMode","ImportProviders"]};

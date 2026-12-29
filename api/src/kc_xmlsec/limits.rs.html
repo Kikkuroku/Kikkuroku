@@ -14,23 +14,29 @@
 <a href=#10 id=10 data-nosnippet>10</a>    </span><span class="kw">pub </span>max_elements: usize,
 <a href=#11 id=11 data-nosnippet>11</a>    <span class="doccomment">/// Attributes and namespace declarations of one element.
 <a href=#12 id=12 data-nosnippet>12</a>    </span><span class="kw">pub </span>max_attributes: usize,
-<a href=#13 id=13 data-nosnippet>13</a>}
-<a href=#14 id=14 data-nosnippet>14</a>
-<a href=#15 id=15 data-nosnippet>15</a><span class="kw">const </span>DEFAULT_MAX_BYTES: usize = <span class="number">1 </span>&lt;&lt; <span class="number">20</span>;
-<a href=#16 id=16 data-nosnippet>16</a><span class="kw">const </span>DEFAULT_MAX_DEPTH: usize = <span class="number">64</span>;
-<a href=#17 id=17 data-nosnippet>17</a><span class="kw">const </span>DEFAULT_MAX_ELEMENTS: usize = <span class="number">10_000</span>;
-<a href=#18 id=18 data-nosnippet>18</a><span class="kw">const </span>DEFAULT_MAX_ATTRIBUTES: usize = <span class="number">64</span>;
-<a href=#19 id=19 data-nosnippet>19</a>
-<a href=#20 id=20 data-nosnippet>20</a><span class="doccomment">/// 1 MiB, 64 levels, 10 000 elements, 64 attributes per element: room for SAML messages and
-<a href=#21 id=21 data-nosnippet>21</a>/// metadata.
-<a href=#22 id=22 data-nosnippet>22</a></span><span class="kw">impl </span>Default <span class="kw">for </span>Limits {
-<a href=#23 id=23 data-nosnippet>23</a>    <span class="kw">fn </span>default() -&gt; <span class="self">Self </span>{
-<a href=#24 id=24 data-nosnippet>24</a>        <span class="self">Self </span>{
-<a href=#25 id=25 data-nosnippet>25</a>            max_bytes: DEFAULT_MAX_BYTES,
-<a href=#26 id=26 data-nosnippet>26</a>            max_depth: DEFAULT_MAX_DEPTH,
-<a href=#27 id=27 data-nosnippet>27</a>            max_elements: DEFAULT_MAX_ELEMENTS,
-<a href=#28 id=28 data-nosnippet>28</a>            max_attributes: DEFAULT_MAX_ATTRIBUTES,
-<a href=#29 id=29 data-nosnippet>29</a>        }
-<a href=#30 id=30 data-nosnippet>30</a>    }
-<a href=#31 id=31 data-nosnippet>31</a>}
+<a href=#13 id=13 data-nosnippet>13</a>    <span class="doccomment">/// Namespace prefixes in scope at one element, the default namespace counting as one.
+<a href=#14 id=14 data-nosnippet>14</a>    /// Every element that declares a namespace keeps a scope of its own, so this bounds what
+<a href=#15 id=15 data-nosnippet>15</a>    /// a document of `max_elements` small elements makes the parser hold.
+<a href=#16 id=16 data-nosnippet>16</a>    </span><span class="kw">pub </span>max_namespaces: usize,
+<a href=#17 id=17 data-nosnippet>17</a>}
+<a href=#18 id=18 data-nosnippet>18</a>
+<a href=#19 id=19 data-nosnippet>19</a><span class="kw">const </span>DEFAULT_MAX_BYTES: usize = <span class="number">1 </span>&lt;&lt; <span class="number">20</span>;
+<a href=#20 id=20 data-nosnippet>20</a><span class="kw">const </span>DEFAULT_MAX_DEPTH: usize = <span class="number">64</span>;
+<a href=#21 id=21 data-nosnippet>21</a><span class="kw">const </span>DEFAULT_MAX_ELEMENTS: usize = <span class="number">10_000</span>;
+<a href=#22 id=22 data-nosnippet>22</a><span class="kw">const </span>DEFAULT_MAX_ATTRIBUTES: usize = <span class="number">64</span>;
+<a href=#23 id=23 data-nosnippet>23</a><span class="kw">const </span>DEFAULT_MAX_NAMESPACES: usize = <span class="number">32</span>;
+<a href=#24 id=24 data-nosnippet>24</a>
+<a href=#25 id=25 data-nosnippet>25</a><span class="doccomment">/// 1 MiB, 64 levels, 10 000 elements, 64 attributes per element, 32 namespace prefixes in
+<a href=#26 id=26 data-nosnippet>26</a>/// scope: room for SAML messages and metadata.
+<a href=#27 id=27 data-nosnippet>27</a></span><span class="kw">impl </span>Default <span class="kw">for </span>Limits {
+<a href=#28 id=28 data-nosnippet>28</a>    <span class="kw">fn </span>default() -&gt; <span class="self">Self </span>{
+<a href=#29 id=29 data-nosnippet>29</a>        <span class="self">Self </span>{
+<a href=#30 id=30 data-nosnippet>30</a>            max_bytes: DEFAULT_MAX_BYTES,
+<a href=#31 id=31 data-nosnippet>31</a>            max_depth: DEFAULT_MAX_DEPTH,
+<a href=#32 id=32 data-nosnippet>32</a>            max_elements: DEFAULT_MAX_ELEMENTS,
+<a href=#33 id=33 data-nosnippet>33</a>            max_attributes: DEFAULT_MAX_ATTRIBUTES,
+<a href=#34 id=34 data-nosnippet>34</a>            max_namespaces: DEFAULT_MAX_NAMESPACES,
+<a href=#35 id=35 data-nosnippet>35</a>        }
+<a href=#36 id=36 data-nosnippet>36</a>    }
+<a href=#37 id=37 data-nosnippet>37</a>}
 </code></pre></div></section></main></body></html>

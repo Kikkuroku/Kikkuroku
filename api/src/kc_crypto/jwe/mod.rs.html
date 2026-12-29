@@ -21,7 +21,7 @@
 <a href=#17 id=17 data-nosnippet>17</a><span class="kw">use </span><span class="kw">crate</span>::encoding::{base64url, from_base64url};
 <a href=#18 id=18 data-nosnippet>18</a><span class="kw">use </span><span class="kw">crate</span>::error::{CryptoError, CryptoResult};
 <a href=#19 id=19 data-nosnippet>19</a><span class="kw">use </span><span class="kw">crate</span>::random::random_bytes;
-<a href=#20 id=20 data-nosnippet>20</a><span class="kw">use </span><span class="kw">crate</span>::vocabulary::jwe::{COMPRESSION, PARTS};
+<a href=#20 id=20 data-nosnippet>20</a><span class="kw">use </span><span class="kw">crate</span>::vocabulary::jwe::{COMPRESSION, MAX_UNNAMED_KEY_ATTEMPTS, PARTS};
 <a href=#21 id=21 data-nosnippet>21</a><span class="kw">use </span><span class="kw">crate</span>::vocabulary::jws::{CRITICAL, SEPARATOR};
 <a href=#22 id=22 data-nosnippet>22</a>
 <a href=#23 id=23 data-nosnippet>23</a><span class="attr">#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,41 +141,40 @@
 <a href=#137 id=137 data-nosnippet>137</a>    }
 <a href=#138 id=138 data-nosnippet>138</a>
 <a href=#139 id=139 data-nosnippet>139</a>    <span class="doccomment">/// The plaintext, when one of `keys` decrypts it: the key the header names by `kid`, or
-<a href=#140 id=140 data-nosnippet>140</a>    /// without one each in turn.
-<a href=#141 id=141 data-nosnippet>141</a>    ///
-<a href=#142 id=142 data-nosnippet>142</a>    /// # Errors
-<a href=#143 id=143 data-nosnippet>143</a>    ///
-<a href=#144 id=144 data-nosnippet>144</a>    /// `InvalidKey` when no key decrypts it, or its content was changed.
-<a href=#145 id=145 data-nosnippet>145</a>    </span><span class="kw">pub fn </span>decrypt(<span class="kw-2">&amp;</span><span class="self">self</span>, keys: <span class="kw-2">&amp;</span>[DecryptionKey]) -&gt; CryptoResult&lt;Vec&lt;u8&gt;&gt; {
-<a href=#146 id=146 data-nosnippet>146</a>        keys.iter()
-<a href=#147 id=147 data-nosnippet>147</a>            .filter(|key| {
-<a href=#148 id=148 data-nosnippet>148</a>                <span class="self">self</span>.header
-<a href=#149 id=149 data-nosnippet>149</a>                    .kid
-<a href=#150 id=150 data-nosnippet>150</a>                    .as_deref()
-<a href=#151 id=151 data-nosnippet>151</a>                    .is_none_or(|kid| key.kid() == kid)
-<a href=#152 id=152 data-nosnippet>152</a>            })
-<a href=#153 id=153 data-nosnippet>153</a>            .find_map(|key| <span class="self">self</span>.decrypt_with(key))
-<a href=#154 id=154 data-nosnippet>154</a>            .ok_or_else(|| CryptoError::invalid_key(<span class="string">"the JWE does not decrypt"</span>))
-<a href=#155 id=155 data-nosnippet>155</a>    }
-<a href=#156 id=156 data-nosnippet>156</a>
-<a href=#157 id=157 data-nosnippet>157</a>    <span class="kw">fn </span>decrypt_with(<span class="kw-2">&amp;</span><span class="self">self</span>, key: <span class="kw-2">&amp;</span>DecryptionKey) -&gt; <span class="prelude-ty">Option</span>&lt;Vec&lt;u8&gt;&gt; {
-<a href=#158 id=158 data-nosnippet>158</a>        <span class="kw">let </span>cipher = cipher(<span class="self">self</span>.header.enc);
-<a href=#159 id=159 data-nosnippet>159</a>        <span class="kw">let </span>cek = key
-<a href=#160 id=160 data-nosnippet>160</a>            .decrypt(oaep_hash(<span class="self">self</span>.header.alg), <span class="kw-2">&amp;</span><span class="self">self</span>.wrapped)
-<a href=#161 id=161 data-nosnippet>161</a>            .filter(|cek| cek.len() == cipher.key_len())<span class="question-mark">?</span>;
-<a href=#162 id=162 data-nosnippet>162</a>        <span class="kw">if </span><span class="self">self</span>.iv.len() != cipher.iv_len() {
-<a href=#163 id=163 data-nosnippet>163</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#164 id=164 data-nosnippet>164</a>        }
-<a href=#165 id=165 data-nosnippet>165</a>        <span class="kw">let </span>(ciphertext, tag) = <span class="kw-2">&amp;</span><span class="self">self</span>.sealed;
-<a href=#166 id=166 data-nosnippet>166</a>        cipher.open(
-<a href=#167 id=167 data-nosnippet>167</a>            <span class="kw-2">&amp;</span>cek,
-<a href=#168 id=168 data-nosnippet>168</a>            <span class="kw-2">&amp;</span><span class="self">self</span>.iv,
-<a href=#169 id=169 data-nosnippet>169</a>            <span class="self">self</span>.protected.as_bytes(),
-<a href=#170 id=170 data-nosnippet>170</a>            <span class="kw-2">&amp;</span>Sealed {
-<a href=#171 id=171 data-nosnippet>171</a>                ciphertext: ciphertext.clone(),
-<a href=#172 id=172 data-nosnippet>172</a>                tag: tag.clone(),
-<a href=#173 id=173 data-nosnippet>173</a>            },
-<a href=#174 id=174 data-nosnippet>174</a>        )
-<a href=#175 id=175 data-nosnippet>175</a>    }
-<a href=#176 id=176 data-nosnippet>176</a>}
+<a href=#140 id=140 data-nosnippet>140</a>    /// without one the first [`MAX_UNNAMED_KEY_ATTEMPTS`] in turn, so content sent by anyone
+<a href=#141 id=141 data-nosnippet>141</a>    /// costs a bounded number of private key operations.
+<a href=#142 id=142 data-nosnippet>142</a>    ///
+<a href=#143 id=143 data-nosnippet>143</a>    /// # Errors
+<a href=#144 id=144 data-nosnippet>144</a>    ///
+<a href=#145 id=145 data-nosnippet>145</a>    /// `InvalidKey` when no key decrypts it, or its content was changed.
+<a href=#146 id=146 data-nosnippet>146</a>    </span><span class="kw">pub fn </span>decrypt(<span class="kw-2">&amp;</span><span class="self">self</span>, keys: <span class="kw-2">&amp;</span>[DecryptionKey]) -&gt; CryptoResult&lt;Vec&lt;u8&gt;&gt; {
+<a href=#147 id=147 data-nosnippet>147</a>        <span class="kw">let </span>named = <span class="self">self</span>.header.kid.as_deref();
+<a href=#148 id=148 data-nosnippet>148</a>        <span class="kw">let </span>attempts = named.map_or(MAX_UNNAMED_KEY_ATTEMPTS, |<span class="kw">_</span>| keys.len());
+<a href=#149 id=149 data-nosnippet>149</a>        keys.iter()
+<a href=#150 id=150 data-nosnippet>150</a>            .filter(|key| named.is_none_or(|kid| key.kid() == kid))
+<a href=#151 id=151 data-nosnippet>151</a>            .take(attempts)
+<a href=#152 id=152 data-nosnippet>152</a>            .find_map(|key| <span class="self">self</span>.decrypt_with(key))
+<a href=#153 id=153 data-nosnippet>153</a>            .ok_or_else(|| CryptoError::invalid_key(<span class="string">"the JWE does not decrypt"</span>))
+<a href=#154 id=154 data-nosnippet>154</a>    }
+<a href=#155 id=155 data-nosnippet>155</a>
+<a href=#156 id=156 data-nosnippet>156</a>    <span class="kw">fn </span>decrypt_with(<span class="kw-2">&amp;</span><span class="self">self</span>, key: <span class="kw-2">&amp;</span>DecryptionKey) -&gt; <span class="prelude-ty">Option</span>&lt;Vec&lt;u8&gt;&gt; {
+<a href=#157 id=157 data-nosnippet>157</a>        <span class="kw">let </span>cipher = cipher(<span class="self">self</span>.header.enc);
+<a href=#158 id=158 data-nosnippet>158</a>        <span class="kw">let </span>cek = key
+<a href=#159 id=159 data-nosnippet>159</a>            .decrypt(oaep_hash(<span class="self">self</span>.header.alg), <span class="kw-2">&amp;</span><span class="self">self</span>.wrapped)
+<a href=#160 id=160 data-nosnippet>160</a>            .filter(|cek| cek.len() == cipher.key_len())<span class="question-mark">?</span>;
+<a href=#161 id=161 data-nosnippet>161</a>        <span class="kw">if </span><span class="self">self</span>.iv.len() != cipher.iv_len() {
+<a href=#162 id=162 data-nosnippet>162</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#163 id=163 data-nosnippet>163</a>        }
+<a href=#164 id=164 data-nosnippet>164</a>        <span class="kw">let </span>(ciphertext, tag) = <span class="kw-2">&amp;</span><span class="self">self</span>.sealed;
+<a href=#165 id=165 data-nosnippet>165</a>        cipher.open(
+<a href=#166 id=166 data-nosnippet>166</a>            <span class="kw-2">&amp;</span>cek,
+<a href=#167 id=167 data-nosnippet>167</a>            <span class="kw-2">&amp;</span><span class="self">self</span>.iv,
+<a href=#168 id=168 data-nosnippet>168</a>            <span class="self">self</span>.protected.as_bytes(),
+<a href=#169 id=169 data-nosnippet>169</a>            <span class="kw-2">&amp;</span>Sealed {
+<a href=#170 id=170 data-nosnippet>170</a>                ciphertext: ciphertext.clone(),
+<a href=#171 id=171 data-nosnippet>171</a>                tag: tag.clone(),
+<a href=#172 id=172 data-nosnippet>172</a>            },
+<a href=#173 id=173 data-nosnippet>173</a>        )
+<a href=#174 id=174 data-nosnippet>174</a>    }
+<a href=#175 id=175 data-nosnippet>175</a>}
 </code></pre></div></section></main></body></html>

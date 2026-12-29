@@ -2,21 +2,21 @@
 <link rel="icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml" />
 <script defer src="/Kikkuroku/api/kikkuroku/enhance.js" data-base="/Kikkuroku/"></script>
 
-</head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_crypto/x509/</div>issue.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-2"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>chrono::Months;
-<a href=#2 id=2 data-nosnippet>2</a><span class="kw">use </span>kc_model::{KeyAlgorithm, Timestamp};
-<a href=#3 id=3 data-nosnippet>3</a><span class="kw">use </span>rcgen::{
-<a href=#4 id=4 data-nosnippet>4</a>    CertificateParams, DistinguishedName, DnType, KeyPair, KeyUsagePurpose, PKCS_ECDSA_P256_SHA256,
-<a href=#5 id=5 data-nosnippet>5</a>    PKCS_ECDSA_P384_SHA384, PKCS_ECDSA_P521_SHA512, PKCS_ED25519, PKCS_RSA_SHA256,
-<a href=#6 id=6 data-nosnippet>6</a>    SignatureAlgorithm,
-<a href=#7 id=7 data-nosnippet>7</a>};
-<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span>rustls_pki_types::PrivatePkcs8KeyDer;
-<a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span>time::OffsetDateTime;
-<a href=#10 id=10 data-nosnippet>10</a>
-<a href=#11 id=11 data-nosnippet>11</a><span class="kw">use </span><span class="kw">crate</span>::error::{CryptoError, CryptoResult};
-<a href=#12 id=12 data-nosnippet>12</a><span class="kw">use </span><span class="kw">crate</span>::x509::Certificate;
-<a href=#13 id=13 data-nosnippet>13</a>
-<a href=#14 id=14 data-nosnippet>14</a><span class="doccomment">/// How long a self-signed certificate is valid from its issue.
-<a href=#15 id=15 data-nosnippet>15</a></span><span class="kw">const </span>LIFETIME: Months = Months::new(<span class="number">120</span>);
+</head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_crypto/x509/</div>issue.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-2"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>kc_model::{KeyAlgorithm, Timestamp};
+<a href=#2 id=2 data-nosnippet>2</a><span class="kw">use </span>rcgen::{
+<a href=#3 id=3 data-nosnippet>3</a>    CertificateParams, DistinguishedName, DnType, KeyPair, KeyUsagePurpose, PKCS_ECDSA_P256_SHA256,
+<a href=#4 id=4 data-nosnippet>4</a>    PKCS_ECDSA_P384_SHA384, PKCS_ECDSA_P521_SHA512, PKCS_ED25519, PKCS_RSA_SHA256,
+<a href=#5 id=5 data-nosnippet>5</a>    SignatureAlgorithm,
+<a href=#6 id=6 data-nosnippet>6</a>};
+<a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>rustls_pki_types::PrivatePkcs8KeyDer;
+<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span>time::OffsetDateTime;
+<a href=#9 id=9 data-nosnippet>9</a>
+<a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span><span class="kw">crate</span>::error::{CryptoError, CryptoResult};
+<a href=#11 id=11 data-nosnippet>11</a><span class="kw">use </span><span class="kw">crate</span>::x509::Certificate;
+<a href=#12 id=12 data-nosnippet>12</a>
+<a href=#13 id=13 data-nosnippet>13</a><span class="doccomment">/// How many years a self-signed certificate is valid from its issue.
+<a href=#14 id=14 data-nosnippet>14</a></span><span class="kw">const </span>LIFETIME_YEARS: i32 = <span class="number">10</span>;
+<a href=#15 id=15 data-nosnippet>15</a><span class="kw">const </span>LAST_DAY_OF_EVERY_FEBRUARY: u8 = <span class="number">28</span>;
 <a href=#16 id=16 data-nosnippet>16</a>
 <a href=#17 id=17 data-nosnippet>17</a><span class="doccomment">/// A self-signed certificate of the private key `pkcs8` of `algorithm`, with `common_name` as
 <a href=#18 id=18 data-nosnippet>18</a>/// subject and issuer, for digital signatures from `issued_at` for ten years. Its serial number
@@ -61,21 +61,27 @@
 <a href=#57 id=57 data-nosnippet>57</a>}
 <a href=#58 id=58 data-nosnippet>58</a>
 <a href=#59 id=59 data-nosnippet>59</a><span class="kw">fn </span>params(common_name: <span class="kw-2">&amp;</span>str, issued_at: Timestamp) -&gt; CryptoResult&lt;CertificateParams&gt; {
-<a href=#60 id=60 data-nosnippet>60</a>    <span class="kw">let </span>expires_at = issued_at
-<a href=#61 id=61 data-nosnippet>61</a>        .checked_add_months(LIFETIME)
-<a href=#62 id=62 data-nosnippet>62</a>        .ok_or_else(|| CryptoError::internal(<span class="string">"certificate expiry out of range"</span>))<span class="question-mark">?</span>;
-<a href=#63 id=63 data-nosnippet>63</a>    <span class="kw">let </span><span class="kw-2">mut </span>subject = DistinguishedName::new();
-<a href=#64 id=64 data-nosnippet>64</a>    subject.push(DnType::CommonName, common_name);
-<a href=#65 id=65 data-nosnippet>65</a>    <span class="kw">let </span><span class="kw-2">mut </span>params = CertificateParams::default();
-<a href=#66 id=66 data-nosnippet>66</a>    params.not_before = offset_date_time(issued_at)<span class="question-mark">?</span>;
-<a href=#67 id=67 data-nosnippet>67</a>    params.not_after = offset_date_time(expires_at)<span class="question-mark">?</span>;
-<a href=#68 id=68 data-nosnippet>68</a>    params.distinguished_name = subject;
-<a href=#69 id=69 data-nosnippet>69</a>    params.key_usages = <span class="macro">vec!</span>[KeyUsagePurpose::DigitalSignature];
-<a href=#70 id=70 data-nosnippet>70</a>    <span class="prelude-val">Ok</span>(params)
-<a href=#71 id=71 data-nosnippet>71</a>}
-<a href=#72 id=72 data-nosnippet>72</a>
-<a href=#73 id=73 data-nosnippet>73</a><span class="kw">fn </span>offset_date_time(at: Timestamp) -&gt; CryptoResult&lt;OffsetDateTime&gt; {
-<a href=#74 id=74 data-nosnippet>74</a>    OffsetDateTime::from_unix_timestamp(at.timestamp())
-<a href=#75 id=75 data-nosnippet>75</a>        .map_err(|<span class="kw">_</span>| CryptoError::internal(<span class="string">"certificate validity out of range"</span>))
-<a href=#76 id=76 data-nosnippet>76</a>}
+<a href=#60 id=60 data-nosnippet>60</a>    <span class="kw">let </span>issued_at = OffsetDateTime::from(issued_at.whole_second());
+<a href=#61 id=61 data-nosnippet>61</a>    <span class="kw">let </span><span class="kw-2">mut </span>subject = DistinguishedName::new();
+<a href=#62 id=62 data-nosnippet>62</a>    subject.push(DnType::CommonName, common_name);
+<a href=#63 id=63 data-nosnippet>63</a>    <span class="kw">let </span><span class="kw-2">mut </span>params = CertificateParams::default();
+<a href=#64 id=64 data-nosnippet>64</a>    params.not_before = issued_at;
+<a href=#65 id=65 data-nosnippet>65</a>    params.not_after = expiry(issued_at)<span class="question-mark">?</span>;
+<a href=#66 id=66 data-nosnippet>66</a>    params.distinguished_name = subject;
+<a href=#67 id=67 data-nosnippet>67</a>    params.key_usages = <span class="macro">vec!</span>[KeyUsagePurpose::DigitalSignature];
+<a href=#68 id=68 data-nosnippet>68</a>    <span class="prelude-val">Ok</span>(params)
+<a href=#69 id=69 data-nosnippet>69</a>}
+<a href=#70 id=70 data-nosnippet>70</a>
+<a href=#71 id=71 data-nosnippet>71</a><span class="doccomment">/// The same day [`LIFETIME_YEARS`] later, or the 28th when that February has no 29th.
+<a href=#72 id=72 data-nosnippet>72</a></span><span class="kw">fn </span>expiry(issued_at: OffsetDateTime) -&gt; CryptoResult&lt;OffsetDateTime&gt; {
+<a href=#73 id=73 data-nosnippet>73</a>    <span class="kw">let </span>year = issued_at.year().saturating_add(LIFETIME_YEARS);
+<a href=#74 id=74 data-nosnippet>74</a>    issued_at
+<a href=#75 id=75 data-nosnippet>75</a>        .replace_year(year)
+<a href=#76 id=76 data-nosnippet>76</a>        .or_else(|<span class="kw">_</span>| {
+<a href=#77 id=77 data-nosnippet>77</a>            issued_at
+<a href=#78 id=78 data-nosnippet>78</a>                .replace_day(LAST_DAY_OF_EVERY_FEBRUARY)
+<a href=#79 id=79 data-nosnippet>79</a>                .and_then(|day| day.replace_year(year))
+<a href=#80 id=80 data-nosnippet>80</a>        })
+<a href=#81 id=81 data-nosnippet>81</a>        .map_err(|<span class="kw">_</span>| CryptoError::internal(<span class="string">"certificate expiry out of range"</span>))
+<a href=#82 id=82 data-nosnippet>82</a>}
 </code></pre></div></section></main></body></html>

@@ -6,7 +6,7 @@
 <a href=#2 id=2 data-nosnippet>2</a><span class="kw">use </span>std::sync::Arc;
 <a href=#3 id=3 data-nosnippet>3</a>
 <a href=#4 id=4 data-nosnippet>4</a><span class="kw">use </span>async_trait::async_trait;
-<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>kc_model::{ModuleHash, ProviderId, StringMap};
+<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>kc_model::{ModuleHash, ProviderId, StringMap, TenantId};
 <a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>schemars::JsonSchema;
 <a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>serde::Serialize;
 <a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span>serde_json::Value;
@@ -58,36 +58,38 @@
 <a href=#54 id=54 data-nosnippet>54</a>    /// cannot take.
 <a href=#55 id=55 data-nosnippet>55</a>    </span><span class="kw">fn </span>provides(<span class="kw-2">&amp;</span><span class="self">self</span>, name: <span class="kw-2">&amp;</span>ProviderId) -&gt; bool;
 <a href=#56 id=56 data-nosnippet>56</a>
-<a href=#57 id=57 data-nosnippet>57</a>    <span class="doccomment">/// The module `hash` (`bytes`, which hash to it) compiled and described, or why the server
-<a href=#58 id=58 data-nosnippet>58</a>    /// does not run it.
+<a href=#57 id=57 data-nosnippet>57</a>    <span class="doccomment">/// The module `hash` (`bytes`, which hash to it) compiled and described for `tenant`,
+<a href=#58 id=58 data-nosnippet>58</a>    /// whose share of the server's compilations it takes, or why the server does not run it.
 <a href=#59 id=59 data-nosnippet>59</a>    </span><span class="kw">async fn </span>inspect(
 <a href=#60 id=60 data-nosnippet>60</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#61 id=61 data-nosnippet>61</a>        hash: <span class="kw-2">&amp;</span>ModuleHash,
-<a href=#62 id=62 data-nosnippet>62</a>        bytes: Vec&lt;u8&gt;,
-<a href=#63 id=63 data-nosnippet>63</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;Arc&lt;<span class="kw">dyn </span>InspectedComponent&gt;, String&gt;;
-<a href=#64 id=64 data-nosnippet>64</a>}
-<a href=#65 id=65 data-nosnippet>65</a>
-<a href=#66 id=66 data-nosnippet>66</a><span class="doccomment">/// What the admin API uses unless the server runs components of realms: every inspection is
-<a href=#67 id=67 data-nosnippet>67</a>/// refused.
-<a href=#68 id=68 data-nosnippet>68</a></span><span class="attr">#[derive(Debug, Clone, Copy, Default)]
-<a href=#69 id=69 data-nosnippet>69</a></span><span class="kw">pub struct </span>NoRealmComponents;
-<a href=#70 id=70 data-nosnippet>70</a>
-<a href=#71 id=71 data-nosnippet>71</a><span class="attr">#[async_trait]
-<a href=#72 id=72 data-nosnippet>72</a></span><span class="kw">impl </span>RealmComponents <span class="kw">for </span>NoRealmComponents {
-<a href=#73 id=73 data-nosnippet>73</a>    <span class="kw">fn </span>module_limit(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;usize&gt; {
-<a href=#74 id=74 data-nosnippet>74</a>        <span class="prelude-val">None
-<a href=#75 id=75 data-nosnippet>75</a>    </span>}
-<a href=#76 id=76 data-nosnippet>76</a>
-<a href=#77 id=77 data-nosnippet>77</a>    <span class="kw">fn </span>provides(<span class="kw-2">&amp;</span><span class="self">self</span>, <span class="kw">_</span>: <span class="kw-2">&amp;</span>ProviderId) -&gt; bool {
-<a href=#78 id=78 data-nosnippet>78</a>        <span class="bool-val">false
-<a href=#79 id=79 data-nosnippet>79</a>    </span>}
-<a href=#80 id=80 data-nosnippet>80</a>
-<a href=#81 id=81 data-nosnippet>81</a>    <span class="kw">async fn </span>inspect(
-<a href=#82 id=82 data-nosnippet>82</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#83 id=83 data-nosnippet>83</a>        <span class="kw">_</span>: <span class="kw-2">&amp;</span>ModuleHash,
-<a href=#84 id=84 data-nosnippet>84</a>        <span class="kw">_</span>: Vec&lt;u8&gt;,
-<a href=#85 id=85 data-nosnippet>85</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;Arc&lt;<span class="kw">dyn </span>InspectedComponent&gt;, String&gt; {
-<a href=#86 id=86 data-nosnippet>86</a>        <span class="prelude-val">Err</span>(DISABLED.to_owned())
-<a href=#87 id=87 data-nosnippet>87</a>    }
-<a href=#88 id=88 data-nosnippet>88</a>}
+<a href=#61 id=61 data-nosnippet>61</a>        tenant: TenantId,
+<a href=#62 id=62 data-nosnippet>62</a>        hash: <span class="kw-2">&amp;</span>ModuleHash,
+<a href=#63 id=63 data-nosnippet>63</a>        bytes: Vec&lt;u8&gt;,
+<a href=#64 id=64 data-nosnippet>64</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;Arc&lt;<span class="kw">dyn </span>InspectedComponent&gt;, String&gt;;
+<a href=#65 id=65 data-nosnippet>65</a>}
+<a href=#66 id=66 data-nosnippet>66</a>
+<a href=#67 id=67 data-nosnippet>67</a><span class="doccomment">/// What the admin API uses unless the server runs components of realms: every inspection is
+<a href=#68 id=68 data-nosnippet>68</a>/// refused.
+<a href=#69 id=69 data-nosnippet>69</a></span><span class="attr">#[derive(Debug, Clone, Copy, Default)]
+<a href=#70 id=70 data-nosnippet>70</a></span><span class="kw">pub struct </span>NoRealmComponents;
+<a href=#71 id=71 data-nosnippet>71</a>
+<a href=#72 id=72 data-nosnippet>72</a><span class="attr">#[async_trait]
+<a href=#73 id=73 data-nosnippet>73</a></span><span class="kw">impl </span>RealmComponents <span class="kw">for </span>NoRealmComponents {
+<a href=#74 id=74 data-nosnippet>74</a>    <span class="kw">fn </span>module_limit(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;usize&gt; {
+<a href=#75 id=75 data-nosnippet>75</a>        <span class="prelude-val">None
+<a href=#76 id=76 data-nosnippet>76</a>    </span>}
+<a href=#77 id=77 data-nosnippet>77</a>
+<a href=#78 id=78 data-nosnippet>78</a>    <span class="kw">fn </span>provides(<span class="kw-2">&amp;</span><span class="self">self</span>, <span class="kw">_</span>: <span class="kw-2">&amp;</span>ProviderId) -&gt; bool {
+<a href=#79 id=79 data-nosnippet>79</a>        <span class="bool-val">false
+<a href=#80 id=80 data-nosnippet>80</a>    </span>}
+<a href=#81 id=81 data-nosnippet>81</a>
+<a href=#82 id=82 data-nosnippet>82</a>    <span class="kw">async fn </span>inspect(
+<a href=#83 id=83 data-nosnippet>83</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#84 id=84 data-nosnippet>84</a>        <span class="kw">_</span>: TenantId,
+<a href=#85 id=85 data-nosnippet>85</a>        <span class="kw">_</span>: <span class="kw-2">&amp;</span>ModuleHash,
+<a href=#86 id=86 data-nosnippet>86</a>        <span class="kw">_</span>: Vec&lt;u8&gt;,
+<a href=#87 id=87 data-nosnippet>87</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;Arc&lt;<span class="kw">dyn </span>InspectedComponent&gt;, String&gt; {
+<a href=#88 id=88 data-nosnippet>88</a>        <span class="prelude-val">Err</span>(DISABLED.to_owned())
+<a href=#89 id=89 data-nosnippet>89</a>    }
+<a href=#90 id=90 data-nosnippet>90</a>}
 </code></pre></div></section></main></body></html>

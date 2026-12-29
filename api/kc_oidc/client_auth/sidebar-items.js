@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["ClientCredentials"],"fn":["authenticate_client"],"struct":["AuthContext","NoRemoteJwks"],"trait":["CredentialCheck","JwksResolver"]};
+window.SIDEBAR_ITEMS = {"enum":["ClientCredentials"],"fn":["authenticate_client","authenticated"],"struct":["AuthContext","NoRemoteJwks"],"trait":["CredentialCheck","JwksResolver"]};

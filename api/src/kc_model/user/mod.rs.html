@@ -151,7 +151,7 @@
 <a href=#147 id=147 data-nosnippet>147</a>
 <a href=#148 id=148 data-nosnippet>148</a><span class="attr">#[cfg(test)]
 <a href=#149 id=149 data-nosnippet>149</a></span><span class="kw">mod </span>tests {
-<a href=#150 id=150 data-nosnippet>150</a>    <span class="kw">use </span>chrono::Utc;
+<a href=#150 id=150 data-nosnippet>150</a>    <span class="kw">use </span><span class="kw">crate</span>::Timestamp;
 <a href=#151 id=151 data-nosnippet>151</a>
 <a href=#152 id=152 data-nosnippet>152</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
 <a href=#153 id=153 data-nosnippet>153</a>    <span class="kw">use </span><span class="kw">crate</span>::context::TenantContext;
@@ -163,7 +163,7 @@
 <a href=#159 id=159 data-nosnippet>159</a>            UserId::generate(),
 <a href=#160 id=160 data-nosnippet>160</a>            realm,
 <a href=#161 id=161 data-nosnippet>161</a>            Username::parse(<span class="string">"alice"</span>).unwrap(),
-<a href=#162 id=162 data-nosnippet>162</a>            Utc::now(),
+<a href=#162 id=162 data-nosnippet>162</a>            Timestamp::now(),
 <a href=#163 id=163 data-nosnippet>163</a>        )
 <a href=#164 id=164 data-nosnippet>164</a>        .with_email(Email::parse(<span class="string">"alice@example.com"</span>).unwrap(), <span class="bool-val">true</span>)
 <a href=#165 id=165 data-nosnippet>165</a>        .with_attribute(<span class="string">"department"</span>, [<span class="string">"it"</span>.to_owned(), <span class="string">"ops"</span>.to_owned()]);

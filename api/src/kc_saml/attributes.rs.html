@@ -107,7 +107,7 @@
 <a href=#103 id=103 data-nosnippet>103</a>        ],
 <a href=#104 id=104 data-nosnippet>104</a>        UserField::FirstName =&gt; user.first_name.iter().cloned().collect(),
 <a href=#105 id=105 data-nosnippet>105</a>        UserField::LastName =&gt; user.last_name.iter().cloned().collect(),
-<a href=#106 id=106 data-nosnippet>106</a>        UserField::CreatedAt =&gt; <span class="macro">vec!</span>[user.created_at.timestamp_millis().to_string()],
+<a href=#106 id=106 data-nosnippet>106</a>        UserField::CreatedAt =&gt; <span class="macro">vec!</span>[user.created_at.unix_millis().to_string()],
 <a href=#107 id=107 data-nosnippet>107</a>        UserField::Attribute(name) =&gt; user
 <a href=#108 id=108 data-nosnippet>108</a>            .attributes
 <a href=#109 id=109 data-nosnippet>109</a>            .get(name.as_str())

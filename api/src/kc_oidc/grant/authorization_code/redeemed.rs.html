@@ -2,10 +2,10 @@
 <link rel="icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml" />
 <script defer src="/Kikkuroku/api/kikkuroku/enhance.js" data-base="/Kikkuroku/"></script>
 
-</head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_oidc/grant/authorization_code/</div>redeemed.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-2"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>chrono::TimeDelta;
-<a href=#2 id=2 data-nosnippet>2</a><span class="kw">use </span>kc_crypto::hash_secret;
-<a href=#3 id=3 data-nosnippet>3</a><span class="kw">use </span>kc_model::time::SaturatingTime;
-<a href=#4 id=4 data-nosnippet>4</a><span class="kw">use </span>kc_model::{ClientId, ClientSession, RealmContext, SingleUseEntry, Timestamp, UserSessionId};
+</head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_oidc/grant/authorization_code/</div>redeemed.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-2"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>kc_crypto::hash_secret;
+<a href=#2 id=2 data-nosnippet>2</a><span class="kw">use </span>kc_model::{
+<a href=#3 id=3 data-nosnippet>3</a>    ClientId, ClientSession, RealmContext, SingleUseEntry, TimeDelta, Timestamp, UserSessionId,
+<a href=#4 id=4 data-nosnippet>4</a>};
 <a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>kc_storage::TenantTransaction;
 <a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>serde::{Deserialize, Serialize};
 <a href=#7 id=7 data-nosnippet>7</a>

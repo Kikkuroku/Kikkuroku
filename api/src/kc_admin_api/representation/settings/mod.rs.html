@@ -2,7 +2,7 @@
 <link rel="icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml" />
 <script defer src="/Kikkuroku/api/kikkuroku/enhance.js" data-base="/Kikkuroku/"></script>
 
-</head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_admin_api/representation/settings/</div>mod.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-2"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! Realm setting groups, each read and replaced as a whole.
+</head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_admin_api/representation/settings/</div>mod.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! Realm setting groups, each read and replaced as a whole.
 <a href=#2 id=2 data-nosnippet>2</a>
 <a href=#3 id=3 data-nosnippet>3</a></span><span class="kw">mod </span>account;
 <a href=#4 id=4 data-nosnippet>4</a><span class="kw">mod </span>acr;
@@ -28,7 +28,7 @@
 <a href=#24 id=24 data-nosnippet>24</a><span class="kw">use </span>std::future::Future;
 <a href=#25 id=25 data-nosnippet>25</a>
 <a href=#26 id=26 data-nosnippet>26</a><span class="kw">use </span>kc_model::validation::Validated;
-<a href=#27 id=27 data-nosnippet>27</a><span class="kw">use </span>kc_model::{Realm, RealmContext};
+<a href=#27 id=27 data-nosnippet>27</a><span class="kw">use </span>kc_model::{Realm, RealmContext, Timestamp};
 <a href=#28 id=28 data-nosnippet>28</a><span class="kw">use </span>kc_storage::TenantTransaction;
 <a href=#29 id=29 data-nosnippet>29</a><span class="kw">use </span>serde::Serialize;
 <a href=#30 id=30 data-nosnippet>30</a><span class="kw">use </span>serde::de::DeserializeOwned;
@@ -85,20 +85,21 @@
 <a href=#81 id=81 data-nosnippet>81</a>    </span><span class="kw">fn </span>apply(<span class="self">self</span>, realm: Realm) -&gt; Validated&lt;Realm&gt;;
 <a href=#82 id=82 data-nosnippet>82</a>
 <a href=#83 id=83 data-nosnippet>83</a>    <span class="doccomment">/// Refuses references to entities the realm does not hold, as field errors, and what
-<a href=#84 id=84 data-nosnippet>84</a>    /// `actor` may not set; most groups refer to nothing.
+<a href=#84 id=84 data-nosnippet>84</a>    /// `actor` may not set at `now`; most groups refer to nothing.
 <a href=#85 id=85 data-nosnippet>85</a>    </span><span class="kw">fn </span>verify(
 <a href=#86 id=86 data-nosnippet>86</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
 <a href=#87 id=87 data-nosnippet>87</a>        tx: <span class="kw-2">&amp;</span><span class="kw">dyn </span>TenantTransaction,
 <a href=#88 id=88 data-nosnippet>88</a>        realm: RealmContext,
 <a href=#89 id=89 data-nosnippet>89</a>        actor: <span class="kw-2">&amp;</span>AdminActor,
-<a href=#90 id=90 data-nosnippet>90</a>    ) -&gt; <span class="kw">impl </span>Future&lt;Output = <span class="prelude-ty">Result</span>&lt;(), AdminError&gt;&gt; + Send {
-<a href=#91 id=91 data-nosnippet>91</a>        <span class="kw">let _ </span>= (tx, realm, actor);
-<a href=#92 id=92 data-nosnippet>92</a>        std::future::ready(<span class="prelude-val">Ok</span>(()))
-<a href=#93 id=93 data-nosnippet>93</a>    }
-<a href=#94 id=94 data-nosnippet>94</a>
-<a href=#95 id=95 data-nosnippet>95</a>    <span class="doccomment">/// The providers the group names for a use, which a realm's components may be.
-<a href=#96 id=96 data-nosnippet>96</a>    </span><span class="kw">fn </span>component_uses(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; Vec&lt;ComponentUse&lt;<span class="lifetime">'_</span>&gt;&gt; {
-<a href=#97 id=97 data-nosnippet>97</a>        Vec::new()
-<a href=#98 id=98 data-nosnippet>98</a>    }
-<a href=#99 id=99 data-nosnippet>99</a>}
+<a href=#90 id=90 data-nosnippet>90</a>        now: Timestamp,
+<a href=#91 id=91 data-nosnippet>91</a>    ) -&gt; <span class="kw">impl </span>Future&lt;Output = <span class="prelude-ty">Result</span>&lt;(), AdminError&gt;&gt; + Send {
+<a href=#92 id=92 data-nosnippet>92</a>        <span class="kw">let _ </span>= (tx, realm, actor, now);
+<a href=#93 id=93 data-nosnippet>93</a>        std::future::ready(<span class="prelude-val">Ok</span>(()))
+<a href=#94 id=94 data-nosnippet>94</a>    }
+<a href=#95 id=95 data-nosnippet>95</a>
+<a href=#96 id=96 data-nosnippet>96</a>    <span class="doccomment">/// The providers the group names for a use, which a realm's components may be.
+<a href=#97 id=97 data-nosnippet>97</a>    </span><span class="kw">fn </span>component_uses(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; Vec&lt;ComponentUse&lt;<span class="lifetime">'_</span>&gt;&gt; {
+<a href=#98 id=98 data-nosnippet>98</a>        Vec::new()
+<a href=#99 id=99 data-nosnippet>99</a>    }
+<a href=#100 id=100 data-nosnippet>100</a>}
 </code></pre></div></section></main></body></html>

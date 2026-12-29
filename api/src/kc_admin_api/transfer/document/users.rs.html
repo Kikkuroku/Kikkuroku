@@ -124,5 +124,10 @@
 <a href=#120 id=120 data-nosnippet>120</a>    <span class="kw">pub </span>value: Secret,
 <a href=#121 id=121 data-nosnippet>121</a>    <span class="attr">#[serde(default)]
 <a href=#122 id=122 data-nosnippet>122</a>    </span><span class="kw">pub </span>temporary: bool,
-<a href=#123 id=123 data-nosnippet>123</a>}
+<a href=#123 id=123 data-nosnippet>123</a>    <span class="doccomment">/// The hash of `value` when it was computed ahead of the import, so that the import stores
+<a href=#124 id=124 data-nosnippet>124</a>    /// it instead of hashing; no part of a document.
+<a href=#125 id=125 data-nosnippet>125</a>    </span><span class="attr">#[serde(skip)]
+<a href=#126 id=126 data-nosnippet>126</a>    #[schemars(skip)]
+<a href=#127 id=127 data-nosnippet>127</a>    </span><span class="kw">pub </span>hashed: <span class="prelude-ty">Option</span>&lt;SecretHash&gt;,
+<a href=#128 id=128 data-nosnippet>128</a>}
 </code></pre></div></section></main></body></html>

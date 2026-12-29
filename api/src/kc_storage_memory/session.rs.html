@@ -13,7 +13,7 @@
 <a href=#9 id=9 data-nosnippet>9</a>};
 <a href=#10 id=10 data-nosnippet>10</a>
 <a href=#11 id=11 data-nosnippet>11</a><span class="kw">use </span><span class="kw">crate</span>::state::{
-<a href=#12 id=12 data-nosnippet>12</a>    TenantState, count, ensure, existing, in_realm, inserted, keep, require, sorted_by,
+<a href=#12 id=12 data-nosnippet>12</a>    TenantState, count, ensure, existing, in_realm, inserted, keep, purged, require, sorted_by,
 <a href=#13 id=13 data-nosnippet>13</a>};
 <a href=#14 id=14 data-nosnippet>14</a><span class="kw">use </span><span class="kw">crate</span>::transaction::MemoryTenantTransaction;
 <a href=#15 id=15 data-nosnippet>15</a>
@@ -102,24 +102,24 @@
 <a href=#98 id=98 data-nosnippet>98</a>        )
 <a href=#99 id=99 data-nosnippet>99</a>    }
 <a href=#100 id=100 data-nosnippet>100</a>
-<a href=#101 id=101 data-nosnippet>101</a>    <span class="kw">fn </span>purged_sessions(<span class="kw-2">&amp;</span><span class="self">self</span>, now: Timestamp) -&gt; (<span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt;, u64) {
-<a href=#102 id=102 data-nosnippet>102</a>        <span class="kw">let </span>user_sessions = keep(<span class="kw-2">&amp;</span><span class="self">self</span>.user_sessions, |<span class="kw">_</span>, session| !session.is_expired(now));
-<a href=#103 id=103 data-nosnippet>103</a>        <span class="kw">let </span>client_sessions = keep(<span class="kw-2">&amp;</span><span class="self">self</span>.client_sessions, |(user_session, <span class="kw">_</span>), session| {
-<a href=#104 id=104 data-nosnippet>104</a>            user_sessions.contains_key(user_session) &amp;&amp; now &lt; session.expires_at
-<a href=#105 id=105 data-nosnippet>105</a>        });
-<a href=#106 id=106 data-nosnippet>106</a>        <span class="kw">let </span>purged = count(
-<a href=#107 id=107 data-nosnippet>107</a>            <span class="self">self</span>.user_sessions
-<a href=#108 id=108 data-nosnippet>108</a>                .keys()
-<a href=#109 id=109 data-nosnippet>109</a>                .filter(|id| !user_sessions.contains_key(<span class="kw-2">*</span>id)),
-<a href=#110 id=110 data-nosnippet>110</a>        );
-<a href=#111 id=111 data-nosnippet>111</a>        <span class="kw">let </span>changed = purged &gt; <span class="number">0 </span>|| client_sessions.len() != <span class="self">self</span>.client_sessions.len();
+<a href=#101 id=101 data-nosnippet>101</a>    <span class="kw">fn </span>purged_sessions(<span class="kw-2">&amp;</span><span class="self">self</span>, now: Timestamp, limit: u64) -&gt; (<span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt;, u64) {
+<a href=#102 id=102 data-nosnippet>102</a>        <span class="kw">let </span>(unexpired, of_clients) = purged(<span class="kw-2">&amp;</span><span class="self">self</span>.client_sessions, limit, |<span class="kw">_</span>, session| {
+<a href=#103 id=103 data-nosnippet>103</a>            session.expires_at &lt;= now
+<a href=#104 id=104 data-nosnippet>104</a>        });
+<a href=#105 id=105 data-nosnippet>105</a>        <span class="kw">let </span>(user_sessions, of_users) = purged(<span class="kw-2">&amp;</span><span class="self">self</span>.user_sessions, limit, |<span class="kw">_</span>, session| {
+<a href=#106 id=106 data-nosnippet>106</a>            session.is_expired(now)
+<a href=#107 id=107 data-nosnippet>107</a>        });
+<a href=#108 id=108 data-nosnippet>108</a>        <span class="kw">let </span>client_sessions = keep(<span class="kw-2">&amp;</span>unexpired, |(user_session, <span class="kw">_</span>), <span class="kw">_</span>| {
+<a href=#109 id=109 data-nosnippet>109</a>            user_sessions.contains_key(user_session)
+<a href=#110 id=110 data-nosnippet>110</a>        });
+<a href=#111 id=111 data-nosnippet>111</a>        <span class="kw">let </span>removed = of_clients.saturating_add(of_users);
 <a href=#112 id=112 data-nosnippet>112</a>        (
-<a href=#113 id=113 data-nosnippet>113</a>            changed.then(|| <span class="self">Self </span>{
+<a href=#113 id=113 data-nosnippet>113</a>            (removed &gt; <span class="number">0</span>).then(|| <span class="self">Self </span>{
 <a href=#114 id=114 data-nosnippet>114</a>                user_sessions,
 <a href=#115 id=115 data-nosnippet>115</a>                client_sessions,
 <a href=#116 id=116 data-nosnippet>116</a>                ..<span class="self">self</span>.clone()
 <a href=#117 id=117 data-nosnippet>117</a>            }),
-<a href=#118 id=118 data-nosnippet>118</a>            purged,
+<a href=#118 id=118 data-nosnippet>118</a>            removed,
 <a href=#119 id=119 data-nosnippet>119</a>        )
 <a href=#120 id=120 data-nosnippet>120</a>    }
 <a href=#121 id=121 data-nosnippet>121</a>
@@ -264,8 +264,8 @@
 <a href=#260 id=260 data-nosnippet>260</a>        })
 <a href=#261 id=261 data-nosnippet>261</a>    }
 <a href=#262 id=262 data-nosnippet>262</a>
-<a href=#263 id=263 data-nosnippet>263</a>    <span class="kw">async fn </span>purge(<span class="kw-2">&amp;</span><span class="self">self</span>, now: Timestamp) -&gt; StorageResult&lt;u64&gt; {
-<a href=#264 id=264 data-nosnippet>264</a>        <span class="self">self</span>.apply(|state| <span class="prelude-val">Ok</span>(state.purged_sessions(now)))
+<a href=#263 id=263 data-nosnippet>263</a>    <span class="kw">async fn </span>purge(<span class="kw-2">&amp;</span><span class="self">self</span>, now: Timestamp, limit: u64) -&gt; StorageResult&lt;u64&gt; {
+<a href=#264 id=264 data-nosnippet>264</a>        <span class="self">self</span>.apply(|state| <span class="prelude-val">Ok</span>(state.purged_sessions(now, limit)))
 <a href=#265 id=265 data-nosnippet>265</a>    }
 <a href=#266 id=266 data-nosnippet>266</a>}
 <a href=#267 id=267 data-nosnippet>267</a>

@@ -11,7 +11,7 @@
 <a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>kc_crypto::UnverifiedJws;
 <a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span>kc_model::vocabulary::{audience, management};
 <a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span>kc_model::{
-<a href=#10 id=10 data-nosnippet>10</a>    ClientIdentifier, OrganizationAdmin, OrganizationId, Realm, RealmContext, RealmName,
+<a href=#10 id=10 data-nosnippet>10</a>    ActorHome, ClientIdentifier, OrganizationAdmin, OrganizationId, Realm, RealmContext, RealmName,
 <a href=#11 id=11 data-nosnippet>11</a>    RoleContainer, Tenant, TenantAddress, Timestamp, UserId,
 <a href=#12 id=12 data-nosnippet>12</a>};
 <a href=#13 id=13 data-nosnippet>13</a><span class="kw">use </span>kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
@@ -21,7 +21,7 @@
 <a href=#17 id=17 data-nosnippet>17</a><span class="kw">use </span>schemars::JsonSchema;
 <a href=#18 id=18 data-nosnippet>18</a><span class="kw">use </span>serde::Deserialize;
 <a href=#19 id=19 data-nosnippet>19</a>
-<a href=#20 id=20 data-nosnippet>20</a><span class="kw">use super</span>::{AdminActor, AdminRole, Reach, step_up};
+<a href=#20 id=20 data-nosnippet>20</a><span class="kw">use super</span>::{ActorSession, AdminActor, AdminRole, Reach, step_up};
 <a href=#21 id=21 data-nosnippet>21</a><span class="kw">use </span><span class="kw">crate</span>::admin_scope::admin_api_scope;
 <a href=#22 id=22 data-nosnippet>22</a><span class="kw">use </span><span class="kw">crate</span>::error::AdminError;
 <a href=#23 id=23 data-nosnippet>23</a><span class="kw">use </span><span class="kw">crate</span>::state::{AdminState, Tenancy};
@@ -177,58 +177,74 @@
 <a href=#173 id=173 data-nosnippet>173</a>        organizations,
 <a href=#174 id=174 data-nosnippet>174</a>        ip_address: <span class="prelude-val">None</span>,
 <a href=#175 id=175 data-nosnippet>175</a>        pending_step_up: step_up::pending(<span class="kw-2">&amp;</span>realm, <span class="kw-2">&amp;</span>active, now),
-<a href=#176 id=176 data-nosnippet>176</a>    })
-<a href=#177 id=177 data-nosnippet>177</a>}
-<a href=#178 id=178 data-nosnippet>178</a>
-<a href=#179 id=179 data-nosnippet>179</a><span class="doccomment">/// The organizations the user administers as a member. They cannot be narrowed by a client's
-<a href=#180 id=180 data-nosnippet>180</a>/// role scope, so only tokens of clients with full scope carry them.
-<a href=#181 id=181 data-nosnippet>181</a></span><span class="kw">async fn </span>administered(
-<a href=#182 id=182 data-nosnippet>182</a>    tx: <span class="kw-2">&amp;</span><span class="kw">dyn </span>TenantTransaction,
-<a href=#183 id=183 data-nosnippet>183</a>    realm: RealmContext,
-<a href=#184 id=184 data-nosnippet>184</a>    user: UserId,
-<a href=#185 id=185 data-nosnippet>185</a>) -&gt; <span class="prelude-ty">Result</span>&lt;BTreeMap&lt;OrganizationId, OrganizationAdmin&gt;, AdminError&gt; {
-<a href=#186 id=186 data-nosnippet>186</a>    <span class="prelude-val">Ok</span>(tx
-<a href=#187 id=187 data-nosnippet>187</a>        .organizations()
-<a href=#188 id=188 data-nosnippet>188</a>        .memberships_of(realm, user)
-<a href=#189 id=189 data-nosnippet>189</a>        .<span class="kw">await</span><span class="question-mark">?
-<a href=#190 id=190 data-nosnippet>190</a>        </span>.into_iter()
-<a href=#191 id=191 data-nosnippet>191</a>        .filter_map(|member| member.admin.map(|admin| (member.organization_id, admin)))
-<a href=#192 id=192 data-nosnippet>192</a>        .collect())
+<a href=#176 id=176 data-nosnippet>176</a>        authenticated_at: active
+<a href=#177 id=177 data-nosnippet>177</a>            .session
+<a href=#178 id=178 data-nosnippet>178</a>            .as_ref()
+<a href=#179 id=179 data-nosnippet>179</a>            .map(|(session, <span class="kw">_</span>)| session.authenticated_at),
+<a href=#180 id=180 data-nosnippet>180</a>        session: active.session.as_ref().map(|(session, <span class="kw">_</span>)| ActorSession {
+<a href=#181 id=181 data-nosnippet>181</a>            id: session.id,
+<a href=#182 id=182 data-nosnippet>182</a>            expires_at: session.expires_at,
+<a href=#183 id=183 data-nosnippet>183</a>            username: active.user.username.clone(),
+<a href=#184 id=184 data-nosnippet>184</a>            home: ActorHome {
+<a href=#185 id=185 data-nosnippet>185</a>                context: realm.context(),
+<a href=#186 id=186 data-nosnippet>186</a>                tenant: candidate.tenant.name.clone(),
+<a href=#187 id=187 data-nosnippet>187</a>                realm: candidate.realm.clone(),
+<a href=#188 id=188 data-nosnippet>188</a>                issuer: issuer.to_owned(),
+<a href=#189 id=189 data-nosnippet>189</a>            },
+<a href=#190 id=190 data-nosnippet>190</a>            impersonated: session.impersonated_by.is_some(),
+<a href=#191 id=191 data-nosnippet>191</a>        }),
+<a href=#192 id=192 data-nosnippet>192</a>    })
 <a href=#193 id=193 data-nosnippet>193</a>}
 <a href=#194 id=194 data-nosnippet>194</a>
-<a href=#195 id=195 data-nosnippet>195</a><span class="doccomment">/// The `realm-management` roles among the user's effective roles that the token's client may
-<a href=#196 id=196 data-nosnippet>196</a>/// carry (all of them with full scope, otherwise those within its role scope).
-<a href=#197 id=197 data-nosnippet>197</a></span><span class="kw">async fn </span>admin_roles(
+<a href=#195 id=195 data-nosnippet>195</a><span class="doccomment">/// The organizations the user administers as a member. They cannot be narrowed by a client's
+<a href=#196 id=196 data-nosnippet>196</a>/// role scope, so only tokens of clients with full scope carry them.
+<a href=#197 id=197 data-nosnippet>197</a></span><span class="kw">async fn </span>administered(
 <a href=#198 id=198 data-nosnippet>198</a>    tx: <span class="kw-2">&amp;</span><span class="kw">dyn </span>TenantTransaction,
-<a href=#199 id=199 data-nosnippet>199</a>    realm: <span class="kw-2">&amp;</span>Realm,
-<a href=#200 id=200 data-nosnippet>200</a>    token: <span class="kw-2">&amp;</span>ActiveToken,
-<a href=#201 id=201 data-nosnippet>201</a>    scopes: <span class="kw-2">&amp;</span>GrantedScopes,
-<a href=#202 id=202 data-nosnippet>202</a>) -&gt; <span class="prelude-ty">Result</span>&lt;BTreeSet&lt;AdminRole&gt;, AdminError&gt; {
-<a href=#203 id=203 data-nosnippet>203</a>    <span class="kw">let </span>ctx = realm.context();
-<a href=#204 id=204 data-nosnippet>204</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(management) = tx
-<a href=#205 id=205 data-nosnippet>205</a>        .clients()
-<a href=#206 id=206 data-nosnippet>206</a>        .get_by_client_id(ctx, <span class="kw-2">&amp;</span>management_client_id())
-<a href=#207 id=207 data-nosnippet>207</a>        .<span class="kw">await</span><span class="question-mark">?
-<a href=#208 id=208 data-nosnippet>208</a>    </span><span class="kw">else </span>{
-<a href=#209 id=209 data-nosnippet>209</a>        <span class="kw">return </span><span class="prelude-val">Ok</span>(BTreeSet::new());
-<a href=#210 id=210 data-nosnippet>210</a>    };
-<a href=#211 id=211 data-nosnippet>211</a>    <span class="kw">let </span>effective = effective_roles(tx, ctx, token.user.id).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#212 id=212 data-nosnippet>212</a>    <span class="kw">let </span>granted = <span class="kw">if </span>token.client.full_scope_allowed {
-<a href=#213 id=213 data-nosnippet>213</a>        effective
-<a href=#214 id=214 data-nosnippet>214</a>    } <span class="kw">else </span>{
-<a href=#215 id=215 data-nosnippet>215</a>        granted_roles(tx, ctx, <span class="kw-2">&amp;</span>token.client, scopes, effective).<span class="kw">await</span><span class="question-mark">?
-<a href=#216 id=216 data-nosnippet>216</a>    </span>};
-<a href=#217 id=217 data-nosnippet>217</a>    <span class="prelude-val">Ok</span>(tx
-<a href=#218 id=218 data-nosnippet>218</a>        .roles()
-<a href=#219 id=219 data-nosnippet>219</a>        .get_many(ctx, <span class="kw-2">&amp;</span>granted)
-<a href=#220 id=220 data-nosnippet>220</a>        .<span class="kw">await</span><span class="question-mark">?
-<a href=#221 id=221 data-nosnippet>221</a>        </span>.into_iter()
-<a href=#222 id=222 data-nosnippet>222</a>        .filter(|role| role.container == RoleContainer::Client(management.id))
-<a href=#223 id=223 data-nosnippet>223</a>        .filter_map(|role| AdminRole::parse(role.name.as_str()))
-<a href=#224 id=224 data-nosnippet>224</a>        .collect())
-<a href=#225 id=225 data-nosnippet>225</a>}
-<a href=#226 id=226 data-nosnippet>226</a>
-<a href=#227 id=227 data-nosnippet>227</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>management_client_id() -&gt; ClientIdentifier {
-<a href=#228 id=228 data-nosnippet>228</a>    ClientIdentifier::from_builtin(management::CLIENT_ID)
-<a href=#229 id=229 data-nosnippet>229</a>}
+<a href=#199 id=199 data-nosnippet>199</a>    realm: RealmContext,
+<a href=#200 id=200 data-nosnippet>200</a>    user: UserId,
+<a href=#201 id=201 data-nosnippet>201</a>) -&gt; <span class="prelude-ty">Result</span>&lt;BTreeMap&lt;OrganizationId, OrganizationAdmin&gt;, AdminError&gt; {
+<a href=#202 id=202 data-nosnippet>202</a>    <span class="prelude-val">Ok</span>(tx
+<a href=#203 id=203 data-nosnippet>203</a>        .organizations()
+<a href=#204 id=204 data-nosnippet>204</a>        .memberships_of(realm, user)
+<a href=#205 id=205 data-nosnippet>205</a>        .<span class="kw">await</span><span class="question-mark">?
+<a href=#206 id=206 data-nosnippet>206</a>        </span>.into_iter()
+<a href=#207 id=207 data-nosnippet>207</a>        .filter_map(|member| member.admin.map(|admin| (member.organization_id, admin)))
+<a href=#208 id=208 data-nosnippet>208</a>        .collect())
+<a href=#209 id=209 data-nosnippet>209</a>}
+<a href=#210 id=210 data-nosnippet>210</a>
+<a href=#211 id=211 data-nosnippet>211</a><span class="doccomment">/// The `realm-management` roles among the user's effective roles that the token's client may
+<a href=#212 id=212 data-nosnippet>212</a>/// carry (all of them with full scope, otherwise those within its role scope).
+<a href=#213 id=213 data-nosnippet>213</a></span><span class="kw">async fn </span>admin_roles(
+<a href=#214 id=214 data-nosnippet>214</a>    tx: <span class="kw-2">&amp;</span><span class="kw">dyn </span>TenantTransaction,
+<a href=#215 id=215 data-nosnippet>215</a>    realm: <span class="kw-2">&amp;</span>Realm,
+<a href=#216 id=216 data-nosnippet>216</a>    token: <span class="kw-2">&amp;</span>ActiveToken,
+<a href=#217 id=217 data-nosnippet>217</a>    scopes: <span class="kw-2">&amp;</span>GrantedScopes,
+<a href=#218 id=218 data-nosnippet>218</a>) -&gt; <span class="prelude-ty">Result</span>&lt;BTreeSet&lt;AdminRole&gt;, AdminError&gt; {
+<a href=#219 id=219 data-nosnippet>219</a>    <span class="kw">let </span>ctx = realm.context();
+<a href=#220 id=220 data-nosnippet>220</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(management) = tx
+<a href=#221 id=221 data-nosnippet>221</a>        .clients()
+<a href=#222 id=222 data-nosnippet>222</a>        .get_by_client_id(ctx, <span class="kw-2">&amp;</span>management_client_id())
+<a href=#223 id=223 data-nosnippet>223</a>        .<span class="kw">await</span><span class="question-mark">?
+<a href=#224 id=224 data-nosnippet>224</a>    </span><span class="kw">else </span>{
+<a href=#225 id=225 data-nosnippet>225</a>        <span class="kw">return </span><span class="prelude-val">Ok</span>(BTreeSet::new());
+<a href=#226 id=226 data-nosnippet>226</a>    };
+<a href=#227 id=227 data-nosnippet>227</a>    <span class="kw">let </span>effective = effective_roles(tx, ctx, token.user.id).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#228 id=228 data-nosnippet>228</a>    <span class="kw">let </span>granted = <span class="kw">if </span>token.client.full_scope_allowed {
+<a href=#229 id=229 data-nosnippet>229</a>        effective
+<a href=#230 id=230 data-nosnippet>230</a>    } <span class="kw">else </span>{
+<a href=#231 id=231 data-nosnippet>231</a>        granted_roles(tx, ctx, <span class="kw-2">&amp;</span>token.client, scopes, effective).<span class="kw">await</span><span class="question-mark">?
+<a href=#232 id=232 data-nosnippet>232</a>    </span>};
+<a href=#233 id=233 data-nosnippet>233</a>    <span class="prelude-val">Ok</span>(tx
+<a href=#234 id=234 data-nosnippet>234</a>        .roles()
+<a href=#235 id=235 data-nosnippet>235</a>        .get_many(ctx, <span class="kw-2">&amp;</span>granted)
+<a href=#236 id=236 data-nosnippet>236</a>        .<span class="kw">await</span><span class="question-mark">?
+<a href=#237 id=237 data-nosnippet>237</a>        </span>.into_iter()
+<a href=#238 id=238 data-nosnippet>238</a>        .filter(|role| role.container == RoleContainer::Client(management.id))
+<a href=#239 id=239 data-nosnippet>239</a>        .filter_map(|role| AdminRole::parse(role.name.as_str()))
+<a href=#240 id=240 data-nosnippet>240</a>        .collect())
+<a href=#241 id=241 data-nosnippet>241</a>}
+<a href=#242 id=242 data-nosnippet>242</a>
+<a href=#243 id=243 data-nosnippet>243</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>management_client_id() -&gt; ClientIdentifier {
+<a href=#244 id=244 data-nosnippet>244</a>    ClientIdentifier::from_builtin(management::CLIENT_ID)
+<a href=#245 id=245 data-nosnippet>245</a>}
 </code></pre></div></section></main></body></html>

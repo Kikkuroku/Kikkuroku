@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["key"]};
+window.SIDEBAR_ITEMS = {"fn":["key"],"struct":["UsedUp"]};

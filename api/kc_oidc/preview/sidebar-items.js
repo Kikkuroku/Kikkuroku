@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["PreviewedToken"],"fn":["preview"],"struct":["PreviewRequest","PreviewedMapper","TokenPreview"]};

@@ -14,8 +14,8 @@
 <a href=#10 id=10 data-nosnippet>10</a>    ClientInitialAccessRepository, ClientRepository, ClientScopeRepository,
 <a href=#11 id=11 data-nosnippet>11</a>    ClientSessionRepository, ComponentRepository, CredentialRepository, EventRepository,
 <a href=#12 id=12 data-nosnippet>12</a>    ExtensionRepository, FederatedIdentityRepository, GroupRepository,
-<a href=#13 id=13 data-nosnippet>13</a>    IdentityProviderMapperRepository, IdentityProviderRepository, JobLeaseRepository,
-<a href=#14 id=14 data-nosnippet>14</a>    KeyRepository, LocalizationRepository, LoginFailureRepository,
+<a href=#13 id=13 data-nosnippet>13</a>    IdentityProviderMapperRepository, IdentityProviderRepository, InstanceReportRepository,
+<a href=#14 id=14 data-nosnippet>14</a>    JobLeaseRepository, KeyRepository, LocalizationRepository, LoginFailureRepository,
 <a href=#15 id=15 data-nosnippet>15</a>    OrganizationInvitationRepository, OrganizationRepository, OutgoingEmailRepository,
 <a href=#16 id=16 data-nosnippet>16</a>    OutgoingEventRepository, PolicyRepository, RealmRepository, RequiredActionRepository,
 <a href=#17 id=17 data-nosnippet>17</a>    ResourcePermissionRepository, ResourceRepository, ResourceScopeRepository,
@@ -87,12 +87,13 @@
 <a href=#83 id=83 data-nosnippet>83</a></span><span class="kw">pub trait </span>SystemTransaction: Send + Sync + Debug {
 <a href=#84 id=84 data-nosnippet>84</a>    <span class="kw">fn </span>tenants(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="kw">dyn </span>TenantRepository;
 <a href=#85 id=85 data-nosnippet>85</a>    <span class="kw">fn </span>job_leases(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="kw">dyn </span>JobLeaseRepository;
-<a href=#86 id=86 data-nosnippet>86</a>
-<a href=#87 id=87 data-nosnippet>87</a>    <span class="doccomment">/// The storage's clock, which every instance sharing it compares its own with; the
-<a href=#88 id=88 data-nosnippet>88</a>    /// memory store's is the process clock.
-<a href=#89 id=89 data-nosnippet>89</a>    </span><span class="kw">async fn </span>clock(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; StorageResult&lt;Timestamp&gt;;
-<a href=#90 id=90 data-nosnippet>90</a>
-<a href=#91 id=91 data-nosnippet>91</a>    <span class="kw">async fn </span>commit(<span class="self">self</span>: Box&lt;<span class="self">Self</span>&gt;) -&gt; StorageResult&lt;()&gt;;
-<a href=#92 id=92 data-nosnippet>92</a>    <span class="kw">async fn </span>rollback(<span class="self">self</span>: Box&lt;<span class="self">Self</span>&gt;) -&gt; StorageResult&lt;()&gt;;
-<a href=#93 id=93 data-nosnippet>93</a>}
+<a href=#86 id=86 data-nosnippet>86</a>    <span class="kw">fn </span>instance_reports(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="kw">dyn </span>InstanceReportRepository;
+<a href=#87 id=87 data-nosnippet>87</a>
+<a href=#88 id=88 data-nosnippet>88</a>    <span class="doccomment">/// The storage's clock, which every instance sharing it compares its own with; the
+<a href=#89 id=89 data-nosnippet>89</a>    /// memory store's is the process clock.
+<a href=#90 id=90 data-nosnippet>90</a>    </span><span class="kw">async fn </span>clock(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; StorageResult&lt;Timestamp&gt;;
+<a href=#91 id=91 data-nosnippet>91</a>
+<a href=#92 id=92 data-nosnippet>92</a>    <span class="kw">async fn </span>commit(<span class="self">self</span>: Box&lt;<span class="self">Self</span>&gt;) -&gt; StorageResult&lt;()&gt;;
+<a href=#93 id=93 data-nosnippet>93</a>    <span class="kw">async fn </span>rollback(<span class="self">self</span>: Box&lt;<span class="self">Self</span>&gt;) -&gt; StorageResult&lt;()&gt;;
+<a href=#94 id=94 data-nosnippet>94</a>}
 </code></pre></div></section></main></body></html>

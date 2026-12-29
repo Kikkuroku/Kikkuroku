@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["ACCESS","ID","LOGOUT","REFRESH"]};
+window.SIDEBAR_ITEMS = {"constant":["ACCESS","ID","IMPERSONATION_LINK","LOGOUT","REFRESH"]};

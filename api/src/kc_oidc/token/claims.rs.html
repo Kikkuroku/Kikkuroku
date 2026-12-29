@@ -98,122 +98,128 @@
 <a href=#94 id=94 data-nosnippet>94</a><span class="doccomment">/// The `act` claim (RFC 8693 section 4.1): who acts, and in `act` whom they act for in turn.
 <a href=#95 id=95 data-nosnippet>95</a></span><span class="attr">#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 <a href=#96 id=96 data-nosnippet>96</a></span><span class="kw">pub struct </span>Actor {
-<a href=#97 id=97 data-nosnippet>97</a>    <span class="kw">pub </span>sub: UserId,
-<a href=#98 id=98 data-nosnippet>98</a>    <span class="doccomment">/// The client whose service account acts.
-<a href=#99 id=99 data-nosnippet>99</a>    </span><span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
-<a href=#100 id=100 data-nosnippet>100</a>    </span><span class="kw">pub </span>client_id: <span class="prelude-ty">Option</span>&lt;ClientIdentifier&gt;,
-<a href=#101 id=101 data-nosnippet>101</a>    <span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
-<a href=#102 id=102 data-nosnippet>102</a>    </span><span class="kw">pub </span>act: <span class="prelude-ty">Option</span>&lt;Box&lt;Actor&gt;&gt;,
-<a href=#103 id=103 data-nosnippet>103</a>}
-<a href=#104 id=104 data-nosnippet>104</a>
-<a href=#105 id=105 data-nosnippet>105</a><span class="doccomment">/// The `may_act` claim (RFC 8693 section 4.4).
-<a href=#106 id=106 data-nosnippet>106</a></span><span class="attr">#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-<a href=#107 id=107 data-nosnippet>107</a></span><span class="kw">pub struct </span>MayAct {
-<a href=#108 id=108 data-nosnippet>108</a>    <span class="kw">pub </span>sub: UserId,
-<a href=#109 id=109 data-nosnippet>109</a>    <span class="doccomment">/// The client whose service account may act.
-<a href=#110 id=110 data-nosnippet>110</a>    </span><span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
-<a href=#111 id=111 data-nosnippet>111</a>    </span><span class="kw">pub </span>client_id: <span class="prelude-ty">Option</span>&lt;ClientIdentifier&gt;,
-<a href=#112 id=112 data-nosnippet>112</a>}
-<a href=#113 id=113 data-nosnippet>113</a>
-<a href=#114 id=114 data-nosnippet>114</a><span class="doccomment">/// The `typ` claim of Keycloak-compatible access tokens.
-<a href=#115 id=115 data-nosnippet>115</a></span><span class="attr">#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-<a href=#116 id=116 data-nosnippet>116</a></span><span class="kw">pub enum </span>TokenUse {
-<a href=#117 id=117 data-nosnippet>117</a>    Bearer,
-<a href=#118 id=118 data-nosnippet>118</a>}
-<a href=#119 id=119 data-nosnippet>119</a>
-<a href=#120 id=120 data-nosnippet>120</a><span class="kw">impl </span>TokenClaims <span class="kw">for </span>AccessToken {
-<a href=#121 id=121 data-nosnippet>121</a>    <span class="kw">const </span>TYPE: <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str = token_type::ACCESS;
-<a href=#122 id=122 data-nosnippet>122</a>}
-<a href=#123 id=123 data-nosnippet>123</a>
-<a href=#124 id=124 data-nosnippet>124</a><span class="doccomment">/// An OpenID Connect ID token.
-<a href=#125 id=125 data-nosnippet>125</a></span><span class="attr">#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-<a href=#126 id=126 data-nosnippet>126</a></span><span class="kw">pub struct </span>IdToken {
-<a href=#127 id=127 data-nosnippet>127</a>    <span class="kw">pub </span>iss: String,
-<a href=#128 id=128 data-nosnippet>128</a>    <span class="kw">pub </span>sub: UserId,
-<a href=#129 id=129 data-nosnippet>129</a>    <span class="attr">#[serde(with = <span class="string">"super::audience"</span>)]
-<a href=#130 id=130 data-nosnippet>130</a>    </span><span class="kw">pub </span>aud: BTreeSet&lt;String&gt;,
-<a href=#131 id=131 data-nosnippet>131</a>    <span class="kw">pub </span>exp: i64,
-<a href=#132 id=132 data-nosnippet>132</a>    <span class="kw">pub </span>iat: i64,
-<a href=#133 id=133 data-nosnippet>133</a>    <span class="kw">pub </span>jti: String,
-<a href=#134 id=134 data-nosnippet>134</a>    <span class="kw">pub </span>azp: ClientIdentifier,
-<a href=#135 id=135 data-nosnippet>135</a>    <span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
-<a href=#136 id=136 data-nosnippet>136</a>    </span><span class="kw">pub </span>sid: <span class="prelude-ty">Option</span>&lt;UserSessionId&gt;,
-<a href=#137 id=137 data-nosnippet>137</a>    <span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
-<a href=#138 id=138 data-nosnippet>138</a>    </span><span class="kw">pub </span>nonce: <span class="prelude-ty">Option</span>&lt;String&gt;,
-<a href=#139 id=139 data-nosnippet>139</a>    <span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
-<a href=#140 id=140 data-nosnippet>140</a>    </span><span class="kw">pub </span>at_hash: <span class="prelude-ty">Option</span>&lt;String&gt;,
-<a href=#141 id=141 data-nosnippet>141</a>    <span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
-<a href=#142 id=142 data-nosnippet>142</a>    </span><span class="kw">pub </span>c_hash: <span class="prelude-ty">Option</span>&lt;String&gt;,
-<a href=#143 id=143 data-nosnippet>143</a>    <span class="attr">#[serde(flatten)]
-<a href=#144 id=144 data-nosnippet>144</a>    </span><span class="kw">pub </span>claims: Claims,
-<a href=#145 id=145 data-nosnippet>145</a>}
-<a href=#146 id=146 data-nosnippet>146</a>
-<a href=#147 id=147 data-nosnippet>147</a><span class="kw">impl </span>TokenClaims <span class="kw">for </span>IdToken {
-<a href=#148 id=148 data-nosnippet>148</a>    <span class="kw">const </span>TYPE: <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str = token_type::ID;
-<a href=#149 id=149 data-nosnippet>149</a>}
-<a href=#150 id=150 data-nosnippet>150</a>
-<a href=#151 id=151 data-nosnippet>151</a><span class="doccomment">/// A refresh token; only this server reads it. `scope` is the scope of the original grant.
-<a href=#152 id=152 data-nosnippet>152</a></span><span class="attr">#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-<a href=#153 id=153 data-nosnippet>153</a></span><span class="kw">pub struct </span>RefreshToken {
-<a href=#154 id=154 data-nosnippet>154</a>    <span class="kw">pub </span>iss: String,
-<a href=#155 id=155 data-nosnippet>155</a>    <span class="kw">pub </span>sub: UserId,
-<a href=#156 id=156 data-nosnippet>156</a>    <span class="kw">pub </span>exp: i64,
-<a href=#157 id=157 data-nosnippet>157</a>    <span class="kw">pub </span>iat: i64,
-<a href=#158 id=158 data-nosnippet>158</a>    <span class="kw">pub </span>jti: String,
-<a href=#159 id=159 data-nosnippet>159</a>    <span class="doccomment">/// The family of tokens this one continues: the `jti` of its first.
-<a href=#160 id=160 data-nosnippet>160</a>    </span><span class="attr">#[serde(default)]
-<a href=#161 id=161 data-nosnippet>161</a>    </span><span class="kw">pub </span>fam: String,
-<a href=#162 id=162 data-nosnippet>162</a>    <span class="kw">pub </span>client_id: ClientIdentifier,
-<a href=#163 id=163 data-nosnippet>163</a>    <span class="kw">pub </span>sid: UserSessionId,
-<a href=#164 id=164 data-nosnippet>164</a>    <span class="kw">pub </span>scope: String,
-<a href=#165 id=165 data-nosnippet>165</a>    <span class="doccomment">/// The original grant's restriction, which refreshed access tokens keep to or narrow.
-<a href=#166 id=166 data-nosnippet>166</a>    </span><span class="attr">#[serde(flatten)]
-<a href=#167 id=167 data-nosnippet>167</a>    </span><span class="kw">pub </span>restriction: AudienceRestriction,
-<a href=#168 id=168 data-nosnippet>168</a>    <span class="doccomment">/// The DPoP key a refresh has to prove possession of.
+<a href=#97 id=97 data-nosnippet>97</a>    <span class="doccomment">/// The issuer of `sub`, for actors who signed in elsewhere than the token's realm.
+<a href=#98 id=98 data-nosnippet>98</a>    </span><span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
+<a href=#99 id=99 data-nosnippet>99</a>    </span><span class="kw">pub </span>iss: <span class="prelude-ty">Option</span>&lt;String&gt;,
+<a href=#100 id=100 data-nosnippet>100</a>    <span class="kw">pub </span>sub: UserId,
+<a href=#101 id=101 data-nosnippet>101</a>    <span class="doccomment">/// The client whose service account acts.
+<a href=#102 id=102 data-nosnippet>102</a>    </span><span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
+<a href=#103 id=103 data-nosnippet>103</a>    </span><span class="kw">pub </span>client_id: <span class="prelude-ty">Option</span>&lt;ClientIdentifier&gt;,
+<a href=#104 id=104 data-nosnippet>104</a>    <span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
+<a href=#105 id=105 data-nosnippet>105</a>    </span><span class="kw">pub </span>act: <span class="prelude-ty">Option</span>&lt;Box&lt;Actor&gt;&gt;,
+<a href=#106 id=106 data-nosnippet>106</a>}
+<a href=#107 id=107 data-nosnippet>107</a>
+<a href=#108 id=108 data-nosnippet>108</a><span class="doccomment">/// The `may_act` claim (RFC 8693 section 4.4).
+<a href=#109 id=109 data-nosnippet>109</a></span><span class="attr">#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+<a href=#110 id=110 data-nosnippet>110</a></span><span class="kw">pub struct </span>MayAct {
+<a href=#111 id=111 data-nosnippet>111</a>    <span class="kw">pub </span>sub: UserId,
+<a href=#112 id=112 data-nosnippet>112</a>    <span class="doccomment">/// The client whose service account may act.
+<a href=#113 id=113 data-nosnippet>113</a>    </span><span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
+<a href=#114 id=114 data-nosnippet>114</a>    </span><span class="kw">pub </span>client_id: <span class="prelude-ty">Option</span>&lt;ClientIdentifier&gt;,
+<a href=#115 id=115 data-nosnippet>115</a>}
+<a href=#116 id=116 data-nosnippet>116</a>
+<a href=#117 id=117 data-nosnippet>117</a><span class="doccomment">/// The `typ` claim of Keycloak-compatible access tokens.
+<a href=#118 id=118 data-nosnippet>118</a></span><span class="attr">#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+<a href=#119 id=119 data-nosnippet>119</a></span><span class="kw">pub enum </span>TokenUse {
+<a href=#120 id=120 data-nosnippet>120</a>    Bearer,
+<a href=#121 id=121 data-nosnippet>121</a>}
+<a href=#122 id=122 data-nosnippet>122</a>
+<a href=#123 id=123 data-nosnippet>123</a><span class="kw">impl </span>TokenClaims <span class="kw">for </span>AccessToken {
+<a href=#124 id=124 data-nosnippet>124</a>    <span class="kw">const </span>TYPE: <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str = token_type::ACCESS;
+<a href=#125 id=125 data-nosnippet>125</a>}
+<a href=#126 id=126 data-nosnippet>126</a>
+<a href=#127 id=127 data-nosnippet>127</a><span class="doccomment">/// An OpenID Connect ID token.
+<a href=#128 id=128 data-nosnippet>128</a></span><span class="attr">#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+<a href=#129 id=129 data-nosnippet>129</a></span><span class="kw">pub struct </span>IdToken {
+<a href=#130 id=130 data-nosnippet>130</a>    <span class="kw">pub </span>iss: String,
+<a href=#131 id=131 data-nosnippet>131</a>    <span class="kw">pub </span>sub: UserId,
+<a href=#132 id=132 data-nosnippet>132</a>    <span class="attr">#[serde(with = <span class="string">"super::audience"</span>)]
+<a href=#133 id=133 data-nosnippet>133</a>    </span><span class="kw">pub </span>aud: BTreeSet&lt;String&gt;,
+<a href=#134 id=134 data-nosnippet>134</a>    <span class="kw">pub </span>exp: i64,
+<a href=#135 id=135 data-nosnippet>135</a>    <span class="kw">pub </span>iat: i64,
+<a href=#136 id=136 data-nosnippet>136</a>    <span class="kw">pub </span>jti: String,
+<a href=#137 id=137 data-nosnippet>137</a>    <span class="kw">pub </span>azp: ClientIdentifier,
+<a href=#138 id=138 data-nosnippet>138</a>    <span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
+<a href=#139 id=139 data-nosnippet>139</a>    </span><span class="kw">pub </span>sid: <span class="prelude-ty">Option</span>&lt;UserSessionId&gt;,
+<a href=#140 id=140 data-nosnippet>140</a>    <span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
+<a href=#141 id=141 data-nosnippet>141</a>    </span><span class="kw">pub </span>nonce: <span class="prelude-ty">Option</span>&lt;String&gt;,
+<a href=#142 id=142 data-nosnippet>142</a>    <span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
+<a href=#143 id=143 data-nosnippet>143</a>    </span><span class="kw">pub </span>at_hash: <span class="prelude-ty">Option</span>&lt;String&gt;,
+<a href=#144 id=144 data-nosnippet>144</a>    <span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
+<a href=#145 id=145 data-nosnippet>145</a>    </span><span class="kw">pub </span>c_hash: <span class="prelude-ty">Option</span>&lt;String&gt;,
+<a href=#146 id=146 data-nosnippet>146</a>    <span class="attr">#[serde(flatten)]
+<a href=#147 id=147 data-nosnippet>147</a>    </span><span class="kw">pub </span>claims: Claims,
+<a href=#148 id=148 data-nosnippet>148</a>}
+<a href=#149 id=149 data-nosnippet>149</a>
+<a href=#150 id=150 data-nosnippet>150</a><span class="kw">impl </span>TokenClaims <span class="kw">for </span>IdToken {
+<a href=#151 id=151 data-nosnippet>151</a>    <span class="kw">const </span>TYPE: <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str = token_type::ID;
+<a href=#152 id=152 data-nosnippet>152</a>}
+<a href=#153 id=153 data-nosnippet>153</a>
+<a href=#154 id=154 data-nosnippet>154</a><span class="doccomment">/// A refresh token; only this server reads it. `scope` is the scope of the original grant.
+<a href=#155 id=155 data-nosnippet>155</a></span><span class="attr">#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+<a href=#156 id=156 data-nosnippet>156</a></span><span class="kw">pub struct </span>RefreshToken {
+<a href=#157 id=157 data-nosnippet>157</a>    <span class="kw">pub </span>iss: String,
+<a href=#158 id=158 data-nosnippet>158</a>    <span class="kw">pub </span>sub: UserId,
+<a href=#159 id=159 data-nosnippet>159</a>    <span class="kw">pub </span>exp: i64,
+<a href=#160 id=160 data-nosnippet>160</a>    <span class="kw">pub </span>iat: i64,
+<a href=#161 id=161 data-nosnippet>161</a>    <span class="kw">pub </span>jti: String,
+<a href=#162 id=162 data-nosnippet>162</a>    <span class="doccomment">/// The family of tokens this one continues: the `jti` of its first.
+<a href=#163 id=163 data-nosnippet>163</a>    </span><span class="attr">#[serde(default)]
+<a href=#164 id=164 data-nosnippet>164</a>    </span><span class="kw">pub </span>fam: String,
+<a href=#165 id=165 data-nosnippet>165</a>    <span class="kw">pub </span>client_id: ClientIdentifier,
+<a href=#166 id=166 data-nosnippet>166</a>    <span class="kw">pub </span>sid: UserSessionId,
+<a href=#167 id=167 data-nosnippet>167</a>    <span class="kw">pub </span>scope: String,
+<a href=#168 id=168 data-nosnippet>168</a>    <span class="doccomment">/// The `acr` of the authentication behind the original grant, which refreshed tokens keep.
 <a href=#169 id=169 data-nosnippet>169</a>    </span><span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
-<a href=#170 id=170 data-nosnippet>170</a>    </span><span class="kw">pub </span>cnf: <span class="prelude-ty">Option</span>&lt;Confirmation&gt;,
-<a href=#171 id=171 data-nosnippet>171</a>}
-<a href=#172 id=172 data-nosnippet>172</a>
-<a href=#173 id=173 data-nosnippet>173</a><span class="kw">impl </span>TokenClaims <span class="kw">for </span>RefreshToken {
-<a href=#174 id=174 data-nosnippet>174</a>    <span class="kw">const </span>TYPE: <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str = token_type::REFRESH;
-<a href=#175 id=175 data-nosnippet>175</a>}
-<a href=#176 id=176 data-nosnippet>176</a>
-<a href=#177 id=177 data-nosnippet>177</a><span class="doccomment">/// `claims` without the reserved ones and `also`.
-<a href=#178 id=178 data-nosnippet>178</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>unreserved(claims: Claims, also: <span class="kw-2">&amp;</span>[<span class="kw-2">&amp;</span>str]) -&gt; Claims {
-<a href=#179 id=179 data-nosnippet>179</a>    claims
-<a href=#180 id=180 data-nosnippet>180</a>        .into_iter()
-<a href=#181 id=181 data-nosnippet>181</a>        .filter(|(name, <span class="kw">_</span>)| {
-<a href=#182 id=182 data-nosnippet>182</a>            !RESERVED_CLAIMS.contains(<span class="kw-2">&amp;</span>name.as_str()) &amp;&amp; !also.contains(<span class="kw-2">&amp;</span>name.as_str())
-<a href=#183 id=183 data-nosnippet>183</a>        })
-<a href=#184 id=184 data-nosnippet>184</a>        .collect()
-<a href=#185 id=185 data-nosnippet>185</a>}
-<a href=#186 id=186 data-nosnippet>186</a>
-<a href=#187 id=187 data-nosnippet>187</a><span class="attr">#[cfg(test)]
-<a href=#188 id=188 data-nosnippet>188</a></span><span class="kw">mod </span>tests {
-<a href=#189 id=189 data-nosnippet>189</a>    <span class="kw">use </span>serde_json::Value;
-<a href=#190 id=190 data-nosnippet>190</a>
-<a href=#191 id=191 data-nosnippet>191</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
+<a href=#170 id=170 data-nosnippet>170</a>    </span><span class="kw">pub </span>acr: <span class="prelude-ty">Option</span>&lt;String&gt;,
+<a href=#171 id=171 data-nosnippet>171</a>    <span class="doccomment">/// The original grant's restriction, which refreshed access tokens keep to or narrow.
+<a href=#172 id=172 data-nosnippet>172</a>    </span><span class="attr">#[serde(flatten)]
+<a href=#173 id=173 data-nosnippet>173</a>    </span><span class="kw">pub </span>restriction: AudienceRestriction,
+<a href=#174 id=174 data-nosnippet>174</a>    <span class="doccomment">/// The DPoP key a refresh has to prove possession of.
+<a href=#175 id=175 data-nosnippet>175</a>    </span><span class="attr">#[serde(default, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
+<a href=#176 id=176 data-nosnippet>176</a>    </span><span class="kw">pub </span>cnf: <span class="prelude-ty">Option</span>&lt;Confirmation&gt;,
+<a href=#177 id=177 data-nosnippet>177</a>}
+<a href=#178 id=178 data-nosnippet>178</a>
+<a href=#179 id=179 data-nosnippet>179</a><span class="kw">impl </span>TokenClaims <span class="kw">for </span>RefreshToken {
+<a href=#180 id=180 data-nosnippet>180</a>    <span class="kw">const </span>TYPE: <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str = token_type::REFRESH;
+<a href=#181 id=181 data-nosnippet>181</a>}
+<a href=#182 id=182 data-nosnippet>182</a>
+<a href=#183 id=183 data-nosnippet>183</a><span class="doccomment">/// `claims` without the reserved ones and `also`.
+<a href=#184 id=184 data-nosnippet>184</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>unreserved(claims: Claims, also: <span class="kw-2">&amp;</span>[<span class="kw-2">&amp;</span>str]) -&gt; Claims {
+<a href=#185 id=185 data-nosnippet>185</a>    claims
+<a href=#186 id=186 data-nosnippet>186</a>        .into_iter()
+<a href=#187 id=187 data-nosnippet>187</a>        .filter(|(name, <span class="kw">_</span>)| {
+<a href=#188 id=188 data-nosnippet>188</a>            !RESERVED_CLAIMS.contains(<span class="kw-2">&amp;</span>name.as_str()) &amp;&amp; !also.contains(<span class="kw-2">&amp;</span>name.as_str())
+<a href=#189 id=189 data-nosnippet>189</a>        })
+<a href=#190 id=190 data-nosnippet>190</a>        .collect()
+<a href=#191 id=191 data-nosnippet>191</a>}
 <a href=#192 id=192 data-nosnippet>192</a>
-<a href=#193 id=193 data-nosnippet>193</a>    <span class="attr">#[test]
-<a href=#194 id=194 data-nosnippet>194</a>    </span><span class="kw">fn </span>mappers_cannot_set_reserved_claims() {
-<a href=#195 id=195 data-nosnippet>195</a>        <span class="kw">let </span>mapped: Claims = RESERVED_CLAIMS
-<a href=#196 id=196 data-nosnippet>196</a>            .iter()
-<a href=#197 id=197 data-nosnippet>197</a>            .chain(<span class="kw-2">&amp;</span>[claim::SUBJECT, <span class="string">"team"</span>])
-<a href=#198 id=198 data-nosnippet>198</a>            .map(|name| ((<span class="kw-2">*</span>name).to_owned(), Value::from(<span class="string">"forged"</span>)))
-<a href=#199 id=199 data-nosnippet>199</a>            .collect();
-<a href=#200 id=200 data-nosnippet>200</a>        <span class="kw">let </span>kept = unreserved(mapped.clone(), <span class="kw-2">&amp;</span>[]);
-<a href=#201 id=201 data-nosnippet>201</a>        <span class="macro">assert_eq!</span>(
-<a href=#202 id=202 data-nosnippet>202</a>            kept.keys().map(String::as_str).collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(),
-<a href=#203 id=203 data-nosnippet>203</a>            [claim::SUBJECT, <span class="string">"team"</span>]
-<a href=#204 id=204 data-nosnippet>204</a>        );
-<a href=#205 id=205 data-nosnippet>205</a>        <span class="kw">let </span>without_subject = unreserved(mapped, <span class="kw-2">&amp;</span>[claim::SUBJECT]);
-<a href=#206 id=206 data-nosnippet>206</a>        <span class="macro">assert_eq!</span>(
-<a href=#207 id=207 data-nosnippet>207</a>            without_subject
-<a href=#208 id=208 data-nosnippet>208</a>                .keys()
-<a href=#209 id=209 data-nosnippet>209</a>                .map(String::as_str)
-<a href=#210 id=210 data-nosnippet>210</a>                .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(),
-<a href=#211 id=211 data-nosnippet>211</a>            [<span class="string">"team"</span>]
-<a href=#212 id=212 data-nosnippet>212</a>        );
-<a href=#213 id=213 data-nosnippet>213</a>    }
-<a href=#214 id=214 data-nosnippet>214</a>}
+<a href=#193 id=193 data-nosnippet>193</a><span class="attr">#[cfg(test)]
+<a href=#194 id=194 data-nosnippet>194</a></span><span class="kw">mod </span>tests {
+<a href=#195 id=195 data-nosnippet>195</a>    <span class="kw">use </span>serde_json::Value;
+<a href=#196 id=196 data-nosnippet>196</a>
+<a href=#197 id=197 data-nosnippet>197</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
+<a href=#198 id=198 data-nosnippet>198</a>
+<a href=#199 id=199 data-nosnippet>199</a>    <span class="attr">#[test]
+<a href=#200 id=200 data-nosnippet>200</a>    </span><span class="kw">fn </span>mappers_cannot_set_reserved_claims() {
+<a href=#201 id=201 data-nosnippet>201</a>        <span class="kw">let </span>mapped: Claims = RESERVED_CLAIMS
+<a href=#202 id=202 data-nosnippet>202</a>            .iter()
+<a href=#203 id=203 data-nosnippet>203</a>            .chain(<span class="kw-2">&amp;</span>[claim::SUBJECT, <span class="string">"team"</span>])
+<a href=#204 id=204 data-nosnippet>204</a>            .map(|name| ((<span class="kw-2">*</span>name).to_owned(), Value::from(<span class="string">"forged"</span>)))
+<a href=#205 id=205 data-nosnippet>205</a>            .collect();
+<a href=#206 id=206 data-nosnippet>206</a>        <span class="kw">let </span>kept = unreserved(mapped.clone(), <span class="kw-2">&amp;</span>[]);
+<a href=#207 id=207 data-nosnippet>207</a>        <span class="macro">assert_eq!</span>(
+<a href=#208 id=208 data-nosnippet>208</a>            kept.keys().map(String::as_str).collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(),
+<a href=#209 id=209 data-nosnippet>209</a>            [claim::SUBJECT, <span class="string">"team"</span>]
+<a href=#210 id=210 data-nosnippet>210</a>        );
+<a href=#211 id=211 data-nosnippet>211</a>        <span class="kw">let </span>without_subject = unreserved(mapped, <span class="kw-2">&amp;</span>[claim::SUBJECT]);
+<a href=#212 id=212 data-nosnippet>212</a>        <span class="macro">assert_eq!</span>(
+<a href=#213 id=213 data-nosnippet>213</a>            without_subject
+<a href=#214 id=214 data-nosnippet>214</a>                .keys()
+<a href=#215 id=215 data-nosnippet>215</a>                .map(String::as_str)
+<a href=#216 id=216 data-nosnippet>216</a>                .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(),
+<a href=#217 id=217 data-nosnippet>217</a>            [<span class="string">"team"</span>]
+<a href=#218 id=218 data-nosnippet>218</a>        );
+<a href=#219 id=219 data-nosnippet>219</a>    }
+<a href=#220 id=220 data-nosnippet>220</a>}
 </code></pre></div></section></main></body></html>

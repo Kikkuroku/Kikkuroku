@@ -27,9 +27,22 @@
 <a href=#23 id=23 data-nosnippet>23</a>        query: <span class="kw-2">&amp;</span>AdminEventQuery,
 <a href=#24 id=24 data-nosnippet>24</a>        page: Page,
 <a href=#25 id=25 data-nosnippet>25</a>    ) -&gt; StorageResult&lt;Vec&lt;AdminEvent&gt;&gt;;
-<a href=#26 id=26 data-nosnippet>26</a>    <span class="doccomment">/// Deletes login events older than `before`; returns how many.
-<a href=#27 id=27 data-nosnippet>27</a>    </span><span class="kw">async fn </span>purge_login(<span class="kw-2">&amp;</span><span class="self">self</span>, realm: RealmContext, before: Timestamp) -&gt; StorageResult&lt;u64&gt;;
-<a href=#28 id=28 data-nosnippet>28</a>    <span class="doccomment">/// Deletes admin events older than `before`; returns how many.
-<a href=#29 id=29 data-nosnippet>29</a>    </span><span class="kw">async fn </span>purge_admin(<span class="kw-2">&amp;</span><span class="self">self</span>, realm: RealmContext, before: Timestamp) -&gt; StorageResult&lt;u64&gt;;
-<a href=#30 id=30 data-nosnippet>30</a>}
+<a href=#26 id=26 data-nosnippet>26</a>    <span class="doccomment">/// Deletes login events older than `before`; returns how many. At most `limit` of
+<a href=#27 id=27 data-nosnippet>27</a>    /// them go, in no order: a caller repeats the call, each in a transaction of its own, while
+<a href=#28 id=28 data-nosnippet>28</a>    /// it returns `limit` or more.
+<a href=#29 id=29 data-nosnippet>29</a>    </span><span class="kw">async fn </span>purge_login(
+<a href=#30 id=30 data-nosnippet>30</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#31 id=31 data-nosnippet>31</a>        realm: RealmContext,
+<a href=#32 id=32 data-nosnippet>32</a>        before: Timestamp,
+<a href=#33 id=33 data-nosnippet>33</a>        limit: u64,
+<a href=#34 id=34 data-nosnippet>34</a>    ) -&gt; StorageResult&lt;u64&gt;;
+<a href=#35 id=35 data-nosnippet>35</a>    <span class="doccomment">/// Deletes admin events older than `before`; returns how many, at most `limit` as
+<a href=#36 id=36 data-nosnippet>36</a>    /// [`purge_login`](Self::purge_login).
+<a href=#37 id=37 data-nosnippet>37</a>    </span><span class="kw">async fn </span>purge_admin(
+<a href=#38 id=38 data-nosnippet>38</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#39 id=39 data-nosnippet>39</a>        realm: RealmContext,
+<a href=#40 id=40 data-nosnippet>40</a>        before: Timestamp,
+<a href=#41 id=41 data-nosnippet>41</a>        limit: u64,
+<a href=#42 id=42 data-nosnippet>42</a>    ) -&gt; StorageResult&lt;u64&gt;;
+<a href=#43 id=43 data-nosnippet>43</a>}
 </code></pre></div></section></main></body></html>

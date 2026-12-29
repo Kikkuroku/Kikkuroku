@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["SEPARATOR","UPDATE_EMAIL_SENT","WRONG_CODE"]};

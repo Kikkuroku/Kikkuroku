@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["COMPOSITE_ID"]};
+window.SIDEBAR_ITEMS = {"constant":["COMPOSITE_ID","RESOURCE_PATH"]};

@@ -31,7 +31,7 @@
 <a href=#27 id=27 data-nosnippet>27</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(session) = ctx.tx.user_sessions().get(realm, token.sid, now).<span class="kw">await</span><span class="question-mark">? </span><span class="kw">else </span>{
 <a href=#28 id=28 data-nosnippet>28</a>        <span class="kw">return </span><span class="prelude-val">Ok</span>(LoggedOut::default());
 <a href=#29 id=29 data-nosnippet>29</a>    };
-<a href=#30 id=30 data-nosnippet>30</a>    <span class="kw">if </span>session.user_id != token.sub || token.iat &lt; session.started_at.timestamp() {
+<a href=#30 id=30 data-nosnippet>30</a>    <span class="kw">if </span>session.user_id != token.sub || token.iat &lt; session.started_at.unix_seconds() {
 <a href=#31 id=31 data-nosnippet>31</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(invalid());
 <a href=#32 id=32 data-nosnippet>32</a>    }
 <a href=#33 id=33 data-nosnippet>33</a>    <span class="kw">let </span>taking_part = ctx

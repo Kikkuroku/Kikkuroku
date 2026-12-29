@@ -6,8 +6,8 @@
 <a href=#2 id=2 data-nosnippet>2</a>
 <a href=#3 id=3 data-nosnippet>3</a></span><span class="kw">use </span>std::collections::BTreeMap;
 <a href=#4 id=4 data-nosnippet>4</a>
-<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>chrono::{DateTime, Utc};
-<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>kc_crypto::{hex, hmac_sha256, sha256_hex};
+<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>kc_crypto::{hex, hmac_sha256, sha256_hex};
+<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>kc_model::Timestamp;
 <a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>url::Url;
 <a href=#8 id=8 data-nosnippet>8</a>
 <a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span><span class="kw">super</span>::vocabulary::{
@@ -56,10 +56,10 @@
 <a href=#52 id=52 data-nosnippet>52</a>    request: Signed&lt;<span class="lifetime">'_</span>&gt;,
 <a href=#53 id=53 data-nosnippet>53</a>    signer: Signer&lt;<span class="lifetime">'_</span>&gt;,
 <a href=#54 id=54 data-nosnippet>54</a>    scope: Scope&lt;<span class="lifetime">'_</span>&gt;,
-<a href=#55 id=55 data-nosnippet>55</a>    at: DateTime&lt;Utc&gt;,
+<a href=#55 id=55 data-nosnippet>55</a>    at: Timestamp,
 <a href=#56 id=56 data-nosnippet>56</a>) -&gt; Vec&lt;(<span class="kw-2">&amp;</span><span class="lifetime">'static </span>str, String)&gt; {
-<a href=#57 id=57 data-nosnippet>57</a>    <span class="kw">let </span>stamp = at.format(STAMP_FORMAT).to_string();
-<a href=#58 id=58 data-nosnippet>58</a>    <span class="kw">let </span>date = at.format(DATE_FORMAT).to_string();
+<a href=#57 id=57 data-nosnippet>57</a>    <span class="kw">let </span>stamp = at.written_as(STAMP_FORMAT);
+<a href=#58 id=58 data-nosnippet>58</a>    <span class="kw">let </span>date = at.written_as(DATE_FORMAT);
 <a href=#59 id=59 data-nosnippet>59</a>    <span class="kw">let </span>added: Vec&lt;(<span class="kw-2">&amp;</span><span class="lifetime">'static </span>str, String)&gt; = [(DATE_HEADER, stamp.clone())]
 <a href=#60 id=60 data-nosnippet>60</a>        .into_iter()
 <a href=#61 id=61 data-nosnippet>61</a>        .chain(
@@ -196,7 +196,7 @@
 <a href=#192 id=192 data-nosnippet>192</a>
 <a href=#193 id=193 data-nosnippet>193</a><span class="attr">#[cfg(test)]
 <a href=#194 id=194 data-nosnippet>194</a></span><span class="kw">mod </span>tests {
-<a href=#195 id=195 data-nosnippet>195</a>    <span class="kw">use </span>chrono::TimeZone;
+<a href=#195 id=195 data-nosnippet>195</a>    <span class="kw">use </span>kc_model::Timestamp;
 <a href=#196 id=196 data-nosnippet>196</a>
 <a href=#197 id=197 data-nosnippet>197</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
 <a href=#198 id=198 data-nosnippet>198</a>
@@ -210,8 +210,8 @@
 <a href=#206 id=206 data-nosnippet>206</a>        }
 <a href=#207 id=207 data-nosnippet>207</a>    }
 <a href=#208 id=208 data-nosnippet>208</a>
-<a href=#209 id=209 data-nosnippet>209</a>    <span class="kw">fn </span>at() -&gt; DateTime&lt;Utc&gt; {
-<a href=#210 id=210 data-nosnippet>210</a>        Utc.with_ymd_and_hms(<span class="number">2015</span>, <span class="number">8</span>, <span class="number">30</span>, <span class="number">12</span>, <span class="number">36</span>, <span class="number">0</span>).unwrap()
+<a href=#209 id=209 data-nosnippet>209</a>    <span class="kw">fn </span>at() -&gt; Timestamp {
+<a href=#210 id=210 data-nosnippet>210</a>        <span class="string">"2015-08-30T12:36:00Z"</span>.parse::&lt;Timestamp&gt;().unwrap()
 <a href=#211 id=211 data-nosnippet>211</a>    }
 <a href=#212 id=212 data-nosnippet>212</a>
 <a href=#213 id=213 data-nosnippet>213</a>    <span class="kw">fn </span>authorization(method: <span class="kw-2">&amp;</span>str, url: <span class="kw-2">&amp;</span>str, headers: <span class="kw-2">&amp;</span>[(<span class="kw-2">&amp;</span>str, <span class="kw-2">&amp;</span>str)], service: <span class="kw-2">&amp;</span>str) -&gt; String {

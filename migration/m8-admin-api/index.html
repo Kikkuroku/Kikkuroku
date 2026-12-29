@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>M8 - Admin API (kc-admin-api) | Kikkuroku</title><link rel="canonical" href="https://andrzej-swietek.github.io/Kikkuroku/migration/m8-admin-api/"/><link rel="sitemap" href="/Kikkuroku/sitemap-index.xml"/><link rel="shortcut icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.8"/><meta property="og:title" content="M8 - Admin API (kc-admin-api)"/><meta property="og:type" content="article"/><meta property="og:url" content="https://andrzej-swietek.github.io/Kikkuroku/migration/m8-admin-api/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><meta property="og:site_name" content="Kikkuroku"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><script type="module" src="/Kikkuroku/_astro/Head.astro_astro_type_script_index_0_lang.DqhUTllb.js"></script><script>
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>M8 - Admin API (kc-admin-api) | Kikkuroku</title><link rel="canonical" href="https://kikkuroku.github.io/Kikkuroku/migration/m8-admin-api/"/><link rel="sitemap" href="/Kikkuroku/sitemap-index.xml"/><link rel="shortcut icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.8"/><meta property="og:title" content="M8 - Admin API (kc-admin-api)"/><meta property="og:type" content="article"/><meta property="og:url" content="https://kikkuroku.github.io/Kikkuroku/migration/m8-admin-api/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><meta property="og:site_name" content="Kikkuroku"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Identity and access management in Rust: multi-tenant, OpenID Connect, SAML and brokering, with Keycloak’s concepts and none of its legacy."/><script type="module" src="/Kikkuroku/_astro/Head.astro_astro_type_script_index_0_lang.DqhUTllb.js"></script><script>
 	window.StarlightThemeProvider = (() => {
 		const storedTheme =
 			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
@@ -37,7 +37,7 @@
 		}
 		shortcut.style.display = '';
 	})();
-</script><script type="module" src="/Kikkuroku/_astro/Search.astro_astro_type_script_index_0_lang.Dphmlcis.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+</script><script type="module" src="/Kikkuroku/_astro/Search.astro_astro_type_script_index_0_lang.Dphmlcis.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"><a href="https://github.com/Kikkuroku/Kikkuroku" rel="me" class="sl-flex astro-n2mnl6yq"><span class="sr-only astro-n2mnl6yq">GitHub</span><svg aria-hidden="true" class="astro-n2mnl6yq astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
 	StarlightThemeProvider.updatePickers();
 </script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="0uil6w8" class="astro-ipdry5cl"><script aria-hidden="true">
 		(() => {
@@ -69,9 +69,9 @@
 			scroller.scrollTop = window._starlightScrollRestore;
 			delete window._starlightScrollRestore;
 		})();
-	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"><a href="https://github.com/Kikkuroku/Kikkuroku" rel="me" class="sl-flex astro-n2mnl6yq"><span class="sr-only astro-n2mnl6yq">GitHub</span><svg aria-hidden="true" class="astro-n2mnl6yq astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
 	StarlightThemeProvider.updatePickers();
-</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#json-conventions" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">JSON conventions</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#paths-and-mounting" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Paths and mounting</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#authentication" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Authentication</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#step-up-before-changes" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Step-up before changes</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#authorization" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Authorization</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#escalation-guards" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Escalation guards</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#policies-kc-authz" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Policies (kc-authz)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#fine-grained-permissions-model" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Fine-grained permissions (model)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#fine-grained-permissions-evaluation" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Fine-grained permissions (evaluation)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#subtree-delegation" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Subtree delegation</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#role-supervision" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Role supervision</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#representations" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Representations</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#protocol-mappers" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Protocol mappers</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#errors" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Errors</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#openapi" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">OpenAPI</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#user-queries" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">User queries</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#initial-access-tokens" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Initial access tokens</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#pagination" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Pagination</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#versions-etag-if-match" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Versions (ETag, If-Match)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#tenants-operators" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Tenants (operators)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#admin-events" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Admin events</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-done-yet" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not done yet</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#json-conventions" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">JSON conventions</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#paths-and-mounting" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Paths and mounting</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#authentication" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Authentication</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#step-up-before-changes" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Step-up before changes</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#authorization" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Authorization</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#escalation-guards" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Escalation guards</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#policies-kc-authz" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Policies (kc-authz)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#fine-grained-permissions-model" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Fine-grained permissions (model)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#fine-grained-permissions-evaluation" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Fine-grained permissions (evaluation)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#subtree-delegation" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Subtree delegation</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#role-supervision" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Role supervision</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#representations" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Representations</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#protocol-mappers" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Protocol mappers</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#errors" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Errors</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#openapi" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">OpenAPI</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#user-queries" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">User queries</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#initial-access-tokens" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Initial access tokens</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#pagination" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Pagination</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#versions-etag-if-match" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Versions (ETag, If-Match)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#tenants-operators" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Tenants (operators)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#admin-events" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Admin events</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-done-yet" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not done yet</span></a></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">M8 - Admin API (kc-admin-api)</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><p>Keycloak’s admin REST API (<code dir="auto">/admin/realms/{realm}/...</code>, <code dir="auto">RealmsAdminResource</code> and friends,
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#json-conventions" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">JSON conventions</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#paths-and-mounting" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Paths and mounting</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#authentication" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Authentication</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#step-up-before-changes" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Step-up before changes</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#authorization" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Authorization</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#the-caller-get-me" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">The caller (GET …/me)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#escalation-guards" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Escalation guards</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#policies-kc-authz" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Policies (kc-authz)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#fine-grained-permissions-model" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Fine-grained permissions (model)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#fine-grained-permissions-evaluation" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Fine-grained permissions (evaluation)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#subtree-delegation" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Subtree delegation</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#role-supervision" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Role supervision</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#representations" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Representations</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#protocol-mappers" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Protocol mappers</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#token-preview" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Token preview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#errors" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Errors</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#openapi" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">OpenAPI</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#user-queries" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">User queries</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#initial-access-tokens" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Initial access tokens</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#pagination" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Pagination</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#versions-etag-if-match" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Versions (ETag, If-Match)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#tenants-operators" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Tenants (operators)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#admin-events" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Admin events</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-done-yet" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not done yet</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/Kikkuroku/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#json-conventions" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">JSON conventions</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#paths-and-mounting" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Paths and mounting</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#authentication" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Authentication</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#step-up-before-changes" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Step-up before changes</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#authorization" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Authorization</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#the-caller-get-me" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">The caller (GET …/me)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#escalation-guards" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Escalation guards</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#policies-kc-authz" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Policies (kc-authz)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#fine-grained-permissions-model" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Fine-grained permissions (model)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#fine-grained-permissions-evaluation" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Fine-grained permissions (evaluation)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#subtree-delegation" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Subtree delegation</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#role-supervision" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Role supervision</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#representations" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Representations</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#protocol-mappers" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Protocol mappers</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#token-preview" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Token preview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#errors" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Errors</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#openapi" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">OpenAPI</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#user-queries" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">User queries</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#initial-access-tokens" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Initial access tokens</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#pagination" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Pagination</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#versions-etag-if-match" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Versions (ETag, If-Match)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#tenants-operators" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Tenants (operators)</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#admin-events" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Admin events</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#not-done-yet" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Not done yet</span></a></li></ul></nav></starlight-toc><script type="module" src="/Kikkuroku/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">M8 - Admin API (kc-admin-api)</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><p>Keycloak’s admin REST API (<code dir="auto">/admin/realms/{realm}/...</code>, <code dir="auto">RealmsAdminResource</code> and friends,
 <code dir="auto">AdminAuth</code>, <code dir="auto">AdminPermissions</code>) is replaced by an own, versioned JSON API. Its
 representations are not compatible with Keycloak’s.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="json-conventions">JSON conventions</h2><a class="sl-anchor-link" href="#json-conventions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “JSON conventions”</span></a></div>
@@ -125,7 +125,7 @@ tenant routes.</p>
 </tr>
 <tr>
 <td><code dir="auto">webAuthnPolicy*</code> and <code dir="auto">webAuthnPolicyPasswordless*</code> (twelve flat members each)</td>
-<td><code dir="auto">GET/PUT /settings/webauthn</code>: <code dir="auto">{"secondFactor": {...}, "passwordless": {...}, "passkeysEnabled"}</code>, each policy with <code dir="auto">relyingPartyName</code>, <code dir="auto">relyingPartyId</code>?, <code dir="auto">algorithms</code> (<code dir="auto">ES256</code>, <code dir="auto">RS256</code>, <code dir="auto">EdDSA</code>, …, most preferred first), <code dir="auto">attestation</code>?, <code dir="auto">authenticatorAttachment</code>?, <code dir="auto">residentKey</code>?, <code dir="auto">userVerification</code>?, <code dir="auto">timeoutSeconds</code>?, <code dir="auto">avoidSameAuthenticator</code>, <code dir="auto">acceptableAaguids</code>, <code dir="auto">extraOrigins</code>, <code dir="auto">signCountRegression</code>. A blank name, no or repeated algorithms, a zero timeout and origins with a path are field errors</td>
+<td><code dir="auto">GET/PUT /settings/webauthn</code>: <code dir="auto">{"secondFactor": {...}, "passwordless": {...}, "passkeysEnabled"}</code>, each policy with <code dir="auto">relyingPartyName</code>, <code dir="auto">relyingPartyId</code>?, <code dir="auto">algorithms</code> (<code dir="auto">ES256</code>, <code dir="auto">RS256</code>, <code dir="auto">EdDSA</code>, …, most preferred first), <code dir="auto">attestation</code>?, <code dir="auto">authenticatorAttachment</code>?, <code dir="auto">residentKey</code>?, <code dir="auto">userVerification</code>?, <code dir="auto">timeoutSeconds</code>?, <code dir="auto">avoidSameAuthenticator</code>, <code dir="auto">acceptableAaguids</code>, <code dir="auto">extraOrigins</code>, <code dir="auto">signCountRegression</code>. A blank name, no or repeated algorithms, a zero timeout and origins with a path are field errors. <code dir="auto">acceptableAaguids</code> needs <code dir="auto">attestationRoots</code> (base64 DER certificates, not in Keycloak): without a root, or with one that is no certificate, the policy is refused (m13-webauthn.md)</td>
 </tr>
 <tr>
 <td><code dir="auto">cibaBackchannelTokenDeliveryMode</code>, <code dir="auto">cibaExpiresIn</code>, <code dir="auto">cibaInterval</code>, <code dir="auto">parRequestUriLifespan</code>, <code dir="auto">oauth2DeviceCodeLifespan</code>, <code dir="auto">oauth2DevicePollingInterval</code> (realm attributes)</td>
@@ -173,7 +173,7 @@ tenant routes.</p>
 </tr>
 <tr>
 <td><code dir="auto">/clients/{id}/scope-mappings/realm</code>, <code dir="auto">.../clients/{client}</code> (role lists), <code dir="auto">.../available</code>, <code dir="auto">.../composite</code></td>
-<td><code dir="auto">GET /clients/{id}/scope-mappings</code> (direct), <code dir="auto">PUT/DELETE .../scope-mappings/{role}</code> one role at a time, for realm and client roles alike; the same below <code dir="auto">/client-scopes/{id}</code>; no <code dir="auto">available</code> or <code dir="auto">composite</code> listings</td>
+<td><code dir="auto">GET /clients/{id}/scope-mappings</code> (direct), <code dir="auto">PUT/DELETE .../scope-mappings/{role}</code> one role at a time, for realm and client roles alike; the same below <code dir="auto">/client-scopes/{id}</code>; no <code dir="auto">available</code> or <code dir="auto">composite</code> listings. Adding a role asks what handing it out asks (403 <code dir="auto">error-admin-role-not-held</code>), and a role of the <code dir="auto">account</code> client, or one containing it, is added by realm admins only (403 <code dir="auto">error-realm-admin-only</code>): a client carrying <code dir="auto">manage-account</code> acts on the account of everyone who signs in to it. The same holds for every other way a client comes to carry such a role: a <code dir="auto">hardcoded_role</code> mapper, a composite put into a role (the role may be the client’s own or lie in a role scope), a role mapped to a service account, and binding a client scope whose role scope holds one, when a client is created (the realm’s default scopes included) or updated. What the default role contains was for realm admins already; clients have no default roles of their own. The Keycloak-compatible routes call these routes as the caller and are held to the same checks</td>
 </tr>
 <tr>
 <td><code dir="auto">/groups</code>, <code dir="auto">/groups/{id}/children</code>, <code dir="auto">/groups/{id}/members</code></td>
@@ -233,7 +233,7 @@ tenant routes.</p>
 </tr>
 <tr>
 <td><code dir="auto">DELETE /sessions/{session}</code> (<code dir="auto">isOffline</code>)</td>
-<td>same, for online and offline sessions alike</td>
+<td>same, for online and offline sessions alike; the session’s user must be one the actor may manage (403 <code dir="auto">error-superior</code>), as for <code dir="auto">DELETE /users/{id}/sessions</code></td>
 </tr>
 <tr>
 <td><code dir="auto">GET /users/{id}/consents</code>, <code dir="auto">DELETE /users/{id}/consents/{clientId}</code></td>
@@ -345,7 +345,7 @@ tenant routes.</p>
 </tr>
 <tr>
 <td><code dir="auto">credentials</code> with <code dir="auto">secretData</code>/<code dir="auto">credentialData</code> on user import</td>
-<td><code dir="auto">PUT /users/{id}/password-hash</code> (<code dir="auto">{"hash", "temporary"}</code>): a PHC hash one of the server’s verifiers takes (built in: Argon2 with any parameters, PBKDF2-SHA-256/512; extensions may add others, m3-crypto.md), else <code dir="auto">unsupportedPasswordHashMessage</code> on <code dir="auto">hash</code></td>
+<td><code dir="auto">PUT /users/{id}/password-hash</code> (<code dir="auto">{"hash", "temporary"}</code>): a PHC hash one of the server’s verifiers takes (built in: Argon2 with at most 64 MiB of memory, 16 passes and 16 lanes, PBKDF2-SHA-256/512 with at most 10,000,000 iterations; extensions may add others, m3-crypto.md), else <code dir="auto">unsupportedPasswordHashMessage</code> on <code dir="auto">hash</code></td>
 </tr>
 </tbody>
 </table>
@@ -400,7 +400,7 @@ the client’s mappers.</p>
 <code dir="auto">admin-api</code>, and their client must be bound to the issuing realm’s built-in <code dir="auto">admin-api</code> scope
 when the request comes (as a default scope, or as an optional one the token was issued for).
 The scope adds the audience; it is no realm default, so applications never get it by default.
-<code dir="auto">admin-cli</code> and the bootstrap admin client have it as a default scope, and automation clients
+<code dir="auto">admin-cli</code>, <code dir="auto">admin-ui</code> and the bootstrap admin client have it as a default scope, and automation clients
 get it when a realm admin binds the scope to them. The binding is checked by the scope’s id on
 every request, so unbinding the scope cuts off tokens already issued, and neither renaming the
 scope nor another scope or mapper adding the audience reaches the API.</p>
@@ -408,7 +408,7 @@ scope nor another scope or mapper adding the audience reaches the API.</p>
 such a client hands it their admin roles: they bind the <code dir="auto">admin-api</code> scope to a client (a binding
 kept by an update needs nobody), make it a realm default scope or allow it to dynamic
 registrations, change or delete the scope, and change the mappers and scope mappings of the
-scope and of the built-in clients (<code dir="auto">admin-cli</code>, <code dir="auto">realm-management</code>).</p>
+scope and of the built-in clients (<code dir="auto">admin-cli</code>, <code dir="auto">admin-ui</code>, <code dir="auto">realm-management</code>).</p>
 <p>Keycloak’s admin REST API took any access token of the realm until 26.8.2, so an application
 holding an administrator’s token (a full-scope client the administrator signed in to) could call
 it. 26.8.2 added the client scope <code dir="auto">kc-admin-api</code>, whose mapper <code dir="auto">oidc-admin-api-audience-mapper</code>
@@ -422,7 +422,7 @@ turned off.</p>
 <code dir="auto">settings/admin</code> holds <code dir="auto">{"stepUp": {"reauthenticationSeconds", "level"?}}</code>, changed by realm
 admins only (<code dir="auto">Administer</code>), and nothing by default. The realm that issued the token decides, so
 a tenant’s admin realm sets it for the tenant’s administrators. A request whose actions change
-something (<code dir="auto">Manage</code>, <code dir="auto">MapRoles</code>, <code dir="auto">ManageMembership</code>, <code dir="auto">Administer</code>) needs the token’s session to
+something (<code dir="auto">Manage</code>, <code dir="auto">MapRoles</code>, <code dir="auto">ManageMembership</code>, <code dir="auto">Impersonate</code>, <code dir="auto">Administer</code>) needs the token’s session to
 be a login of this server authenticated at most that long ago and, with <code dir="auto">level</code>, to have reached
 it within that time (<code dir="auto">kc_oidc::step_up</code>, shared with the account API). Otherwise it answers 401
 with <code dir="auto">WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age="…"</code> and
@@ -447,7 +447,7 @@ addressed tenant’s facts through a port (<code dir="auto">kc_core::Authorizati
 <tbody>
 <tr>
 <td><code dir="auto">view-realm</code> / <code dir="auto">manage-realm</code></td>
-<td>realm settings (except events), realm roles, client scopes with their mappers and scope mappings, keys, flows, flow bindings, required actions</td>
+<td>realm settings (except events), realm roles, client scopes with their mappers and scope mappings, listing keys (changing them: <code dir="auto">realm-admin</code>), flows, flow bindings, required actions</td>
 </tr>
 <tr>
 <td><code dir="auto">view-clients</code> / <code dir="auto">manage-clients</code></td>
@@ -478,6 +478,10 @@ addressed tenant’s facts through a port (<code dir="auto">kc_core::Authorizati
 <td>only in the system tenant’s admin realm: the installation’s tenants</td>
 </tr>
 <tr>
+<td><code dir="auto">impersonation</code></td>
+<td>links that open a client signed in as a user (<code dir="auto">Impersonate</code>, m18-grants.md), and the impersonation token exchange</td>
+</tr>
+<tr>
 <td><code dir="auto">realm-admin</code></td>
 <td>everything (composite of all of the above the realm holds)</td>
 </tr>
@@ -502,11 +506,13 @@ id the ids of another realm’s and another tenant’s entities (404, nothing de
 or more actions, all required (<code dir="auto">ManageOrganizationUsers</code>: organizations and users), on the
 addressed realm or on the organization the path names.</p>
 <p><code dir="auto">view-events</code> reads admin events (<code dir="auto">manage-events</code> implies it); <code dir="auto">impersonation</code> allows the
-impersonation token exchange (m18-grants.md) for users whose roles the holder all supervises
+impersonation links and token exchange (m18-grants.md) for users whose roles the holder all supervises
 (role supervision, below). <code dir="auto">query-users</code> allows user queries
 (<code dir="auto">POST /users/query</code> and <code dir="auto">/count</code>), which then show only the users fine-grained permissions let
 the admin view (as in Keycloak, where <code dir="auto">query-users</code> alone lists nobody); <code dir="auto">view-users</code> and
-<code dir="auto">manage-users</code> include it and show everyone. <code dir="auto">query-groups</code>/<code dir="auto">-clients</code>/<code dir="auto">-realms</code> exist and are
+<code dir="auto">manage-users</code> include it and show everyone. <code dir="auto">query-groups</code> does the same for
+<code dir="auto">GET /groups</code>, which then lists the topmost groups the admin may view (see Fine-grained
+permissions). <code dir="auto">query-clients</code> and <code dir="auto">query-realms</code> exist and are
 part of <code dir="auto">realm-admin</code>, so applications can reference them in composites, but they grant nothing
 yet. <code dir="auto">view-identity-providers</code>/<code dir="auto">manage-identity-providers</code> guard the identity providers
 (m14-brokering.md); <code dir="auto">view-authorization</code> and <code dir="auto">create-client</code> come with the endpoints that need
@@ -515,21 +521,101 @@ bootstrap administrator gets <code dir="auto">realm-admin</code> of the system t
 <p>Getting an admin token (Keycloak 26: <code dir="auto">bootstrap-admin user|service</code>, <code dir="auto">admin-cli</code> with the password
 grant):</p>
 <ul>
-<li>People: the device grant of the built-in <code dir="auto">admin-cli</code> client of the admin realm
+<li>
+<p>People: the device grant of the built-in <code dir="auto">admin-cli</code> client of the admin realm
 (<code dir="auto">POST …/protocol/openid-connect/auth/device</code> with <code dir="auto">client_id=admin-cli</code>, approve in the
 browser, poll the token endpoint). Approving a device always shows a confirmation page, so a
 <code dir="auto">verification_uri_complete</code> link opened in a signed-in browser never approves on its own
-(RFC 8628 section 5.4).</li>
-<li>Automation: <code dir="auto">KC_BOOTSTRAP__ADMIN_CLIENT__CLIENT_ID</code> and <code dir="auto">KC_BOOTSTRAP__ADMIN_CLIENT__SECRET</code>
+(RFC 8628 section 5.4).</p>
+</li>
+<li>
+<p>Browser admin UIs: the built-in public <code dir="auto">admin-ui</code> client of every admin realm (the system
+tenant’s <code dir="auto">master</code> and each tenant’s <code dir="auto">master</code>), with the authorization code grant and PKCE,
+also through headless login (m7-browser-login.md) for the UI’s own sign-in form. Its redirect
+URIs come from the server’s configuration, the same in every admin realm, and nobody changes
+them through the API (409 <code dir="auto">error-built-in</code> for any change of the client):</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">admin.ui.redirect_uris</code> (<code dir="auto">KC_ADMIN__UI__REDIRECT_URIS='["https://admin.example.com/ds/prod/callback"]'</code>)</td>
+<td>where the client sends authorization codes, compared exactly; their origins may call the admin API from browsers (CORS below). Unset, the client signs nobody in</td>
+</tr>
+<tr>
+<td><code dir="auto">admin.ui.post_logout_redirect_uris</code></td>
+<td>where browsers may go after signing out of the admin UI</td>
+</tr>
+</tbody>
+</table>
+<p>Every start makes the client of each admin realm what the configuration says, and creates it
+in admin realms from before it existed; a client with the <code dir="auto">client_id</code> <code dir="auto">admin-ui</code> that is not
+the built-in one is left alone, with a warning. New tenants get the client as configured.
+Exports leave it out, as the configuration, not the realm, holds its URIs.</p>
+<p><strong>CORS:</strong> for the origins of <code dir="auto">admin.ui.redirect_uris</code> only, the admin API answers preflight
+requests (<code dir="auto">GET, POST, PUT, DELETE</code>; <code dir="auto">Authorization</code>, <code dir="auto">Content-Type</code>, <code dir="auto">If-Match</code>) and lets the
+answers be read, exposing <code dir="auto">Allow</code>, <code dir="auto">ETag</code>, <code dir="auto">Location</code>, <code dir="auto">Retry-After</code> and <code dir="auto">WWW-Authenticate</code>.
+This holds for every path below <code dir="auto">/admin/v1</code>, routed or not, and for refusals made before the
+API runs, such as those for the tenant’s rate or the realm’s TLS requirement. No
+credentials mode: the API reads bearer tokens, never cookies. Other origins get no CORS
+headers at all. The headless login endpoints answer preflights like the token endpoint, and
+let the login’s client’s web origins read their answers. Keycloak’s admin console is served
+from the server’s own origin and needs none of this.</p>
+</li>
+<li>
+<p>Automation: <code dir="auto">KC_BOOTSTRAP__ADMIN_CLIENT__CLIENT_ID</code> and <code dir="auto">KC_BOOTSTRAP__ADMIN_CLIENT__SECRET</code>
 create a confidential client in the system tenant’s <code dir="auto">master</code> realm whose service account holds
 <code dir="auto">realm-admin</code>; it uses the client credentials grant. The operator chooses this secret, so,
 like every chosen client secret, it needs at least 32 characters (checked when the
 configuration loads), and the built-in client ids are refused. Like the bootstrap administrator it is created once and never
-changed by later starts.</li>
+changed by later starts.</p>
+</li>
 </ul>
-<p>Protected built-ins: the <code dir="auto">realm-management</code> and <code dir="auto">admin-cli</code> clients cannot be deleted or renamed, its roles and
+<p>The bootstrap credentials apply only to an installation nobody administers: every start (and
+<code dir="auto">kc-server import</code>) first looks for an effective holder of <code dir="auto">realm-admin</code> in the system tenant’s
+<code dir="auto">master</code> realm, a person or a service account, enabled or not: a user with the role mapped
+directly or through a composite role, a member of a group (or of a subgroup of a group) mapped
+to such a role, or any user at all when the realm’s default role contains it. A group without
+members administers nothing. With none, the configured
+administrator and admin client are created (both on the same start); with one, nothing is
+created, whatever became of the accounts the settings once created, and a warning names each
+bootstrap credential that is still configured (the setting, never its value). So deleting or
+renaming the bootstrap administrator after creating personal accounts is final: a restart does
+not bring the account back with the configured password, and an admin client added to the
+configuration of an administered installation is not created (create it through the admin API).
+Only an installation left without any holder of <code dir="auto">realm-admin</code> is bootstrapped again, which is
+also the way back in after losing every administrator. Keycloak creates its temporary bootstrap
+admin only while the master realm has no user at all.</p>
+<p>The bootstrap administrator is created with the <code dir="auto">update-password</code> required action: the
+configured password signs in once, and the first login (browser, device grant approval or
+headless) has to choose another, so the value kept in a secret or values file is no credential
+afterwards. Remove the settings after the first start all the same.</p>
+<p>Protected built-ins: the <code dir="auto">realm-management</code>, <code dir="auto">admin-cli</code> and <code dir="auto">admin-ui</code> clients cannot be deleted or renamed, <code dir="auto">admin-ui</code> not changed at all, the roles of <code dir="auto">realm-management</code> and
 the realm’s default role cannot be deleted or renamed, service accounts are deleted only with
 their client and have no password.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="the-caller-get-me">The caller (<code dir="auto">GET …/me</code>)</h2><a class="sl-anchor-link" href="#the-caller-get-me"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “The caller (GET …/me)”</span></a></div>
+<p>Keycloak’s admin console learns what an administrator may do from <code dir="auto">whoami</code>
+(<code dir="auto">/admin/{realm}/console/whoami</code>: the user, the realm and every realm’s admin roles). Here
+<code dir="auto">GET /admin/v1/realms/{realm}/me</code> answers, for any token that reaches the realm:</p>
+<ul>
+<li>the user (<code dir="auto">id</code>, <code dir="auto">username</code>, names, whether a service account) and the token’s <code dir="auto">clientId</code>;</li>
+<li>the <code dir="auto">issuer</code> (<code dir="auto">tenant</code>, <code dir="auto">realm</code>) and so the <code dir="auto">reach</code>: <code dir="auto">realm</code>, <code dir="auto">tenant</code> (a tenant’s admin
+realm) or <code dir="auto">installation</code> (the system tenant’s admin realm);</li>
+<li>the <code dir="auto">realm-management</code> roles held through the token’s client, composites expanded, which
+apply to every realm within reach;</li>
+<li>the <code dir="auto">organizations</code> of the issuing realm the user administers as a member, with their names
+and <code dir="auto">access</code> (<code dir="auto">view</code>, <code dir="auto">manage</code>);</li>
+<li><code dir="auto">stepUp</code>, the issuing realm’s step-up before changes and whether the token’s session meets it
+now (absent when the realm asks none, and for service accounts), and <code dir="auto">authenticatedAt</code>, the
+session’s last authentication.</li>
+</ul>
+<p>It needs no role, so organization admins and fine-grained admins use it too. A client hides or
+disables actions from it; every request is still decided by the server, and fine-grained
+permissions may allow more on single users, groups and clients than the roles say.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="escalation-guards">Escalation guards</h2><a class="sl-anchor-link" href="#escalation-guards"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Escalation guards”</span></a></div>
 <p>Whatever authorized a request (roles or fine-grained permissions), an admin cannot hand out more
 than they hold (<code dir="auto">kc_admin_api</code> module <code dir="auto">escalation</code>, checked after authorization):</p>
@@ -539,7 +625,7 @@ admins and admins holding it: granting or revoking it for a user or a group, add
 removing it from a composite, joining or leaving a group that carries it (its own mappings
 and its ancestors’), moving a group below or away from such a parent and making such a group a
 default group all answer 403 <code dir="auto">error-admin-role-not-held</code> otherwise. <code dir="auto">realm-management</code> roles
-without an <code dir="auto">AdminRole</code> (<code dir="auto">impersonation</code>, <code dir="auto">query-groups</code>, …) only realm admins hand out.</li>
+without an <code dir="auto">AdminRole</code> (<code dir="auto">query-clients</code>, <code dir="auto">query-realms</code>) only realm admins hand out.</li>
 <li>Managing a user (every operation of the <code dir="auto">ManageUser</code> kind: changing, deleting, passwords,
 credentials, login failures, sessions, consents) needs every admin role the user effectively
 holds: 403 <code dir="auto">error-superior</code> otherwise, so a <code dir="auto">manage-users</code> admin cannot take over a realm
@@ -550,13 +636,17 @@ too.</li>
 <li>Managing a client whose service account holds admin roles the actor does not hold is refused
 (403 <code dir="auto">error-superior</code>): changing its credentials (a secret, a rotation, keys) would sign in
 as its service account. Keycloak lets <code dir="auto">manage-clients</code> regenerate any client’s secret.</li>
+<li>A client the <code dir="auto">admin-api</code> scope is bound to is changed by realm admins only (403
+<code dir="auto">error-realm-admin-only</code>): its settings, secret, protocol mappers, scope mappings and its
+deletion. Whoever repoints such a client collects the admin roles of everyone signing in to
+it, so <code dir="auto">manage-clients</code> and fine-grained client permissions do not reach it.</li>
 <li>What lets a lesser admin take over accounts is for realm admins only (403
 <code dir="auto">error-realm-admin-only</code>): trusting a provider’s e-mails (<code dir="auto">trustEmail</code>, which links accounts
 with the same verified e-mail), pointing an identity provider at another source (which
 would sign in as its linked users), any change to a provider that may grant admin roles,
 exporting with <code dir="auto">secrets=true</code> (secrets and password hashes,
 from <code dir="auto">…/document</code> and <code dir="auto">…/document/users</code> alike),
-and changing a built-in client (<code dir="auto">admin-cli</code>, <code dir="auto">realm-management</code>), whose redirect URIs could
+and changing a built-in client (<code dir="auto">admin-cli</code>, <code dir="auto">realm-management</code>; <code dir="auto">admin-ui</code> nobody changes), whose redirect URIs could
 send admins’ codes elsewhere. A provider’s trust a realm admin gave stays when lesser admins
 change the provider otherwise.</li>
 <li>Organization admins remove only members whose admin roles they hold, and take away only
@@ -565,6 +655,32 @@ organization groups whose roles they could hand out.</li>
 managing them: both need their admin roles as well.</li>
 <li>Deleting a group takes the roles of its whole subtree from the members: admin roles among
 them need their holders, as for leaving the groups.</li>
+<li>Power that comes from no <code dir="auto">realm-management</code> role is guarded alike (module <code dir="auto">delegation</code>).
+Managing a user who administers an organization as its member needs the same on that
+organization: <code dir="auto">manage-organizations</code> (<code dir="auto">view-organizations</code> for a <code dir="auto">view</code> admin), or the same
+administration of that organization. Managing a user to whom a granting fine-grained
+permission applies needs the role the permission amounts to (<code dir="auto">manage-clients</code> for client
+permissions, <code dir="auto">manage-users</code> for user, group and role permissions, <code dir="auto">manage-organizations</code> for
+organization permissions; the <code dir="auto">view-</code> role when it only views), or being someone the
+permission applies to as well: 403 <code dir="auto">error-superior</code> otherwise. The permission is judged for
+the user as stored, without a client and through each client its policies name, with the
+client scopes they name; policies over token claims and time windows are judged at the
+request. Roles and groups the policies of such a permission name (through aggregates too,
+subgroups of a <code dir="auto">subtree</code> group included) are handed out and taken away under the same
+condition: 403 <code dir="auto">error-admin-role-not-held</code> otherwise. So a <code dir="auto">manage-users</code> admin no longer
+resets the password of an organization admin or of a delegated client admin, nor joins the
+group a permission is for. Joining an organization a policy names is not guarded this way.</li>
+<li>Exporting a realm (<code dir="auto">GET .../document</code>, <code dir="auto">GET .../document/users</code>) needs <code dir="auto">realm-admin</code>, with
+or without secrets: the document shows every area, identity providers, organizations,
+admin permissions and installed modules included.</li>
+<li>Adding a role to a composite, or taking it out, is a grant to every holder of the
+composite: besides the admin roles it needs the role supervised when fine-grained
+permissions authorized the request, and <code dir="auto">realm-admin</code> when the composite is the realm’s
+default role or a role of <code dir="auto">realm-management</code> (403 <code dir="auto">error-realm-admin-only</code>).</li>
+<li>Generating, importing, rotating, changing and deleting realm keys needs <code dir="auto">realm-admin</code>
+(<code dir="auto">AdminAction::Administer</code>): the admin API trusts every token the realm’s keys verify, so
+whoever adds a key whose private part they know signs tokens for any administrator.
+<code dir="auto">view-realm</code> still lists the keys. Keycloak leaves keys to <code dir="auto">manage-realm</code>.</li>
 </ul>
 <p>Keycloak lets admins map only admin roles they hold (and with FGAP v2 only realm admins map
 admin roles) and guards impersonation the same way, but lets <code dir="auto">manage-users</code> reset any user’s
@@ -622,16 +738,20 @@ accepts only unanimous).</li>
 <p>The admin API manages them at <code dir="auto">GET/POST /policies</code>, <code dir="auto">GET/PUT/DELETE /policies/{policy}</code>,
 <code dir="auto">GET/POST /permissions</code> and <code dir="auto">GET/PUT/DELETE /permissions/{permission}</code> (Keycloak:
 <code dir="auto">/clients/{admin-permissions client}/authz/resource-server/policy|permission/...</code>), with
-<code dir="auto">view-realm</code> to read and <code dir="auto">manage-realm</code> to change, as in Keycloak; whoever manages the realm can
-therefore grant themselves fine-grained access. Bodies: a policy is <code dir="auto">{"name", "description"?, "logic"?, "rule"}</code> with the rule as <code dir="auto">{"users": [ids]}</code>, <code dir="auto">{"clients": [ids]}</code>,
+<code dir="auto">view-realm</code> to read and <code dir="auto">realm-admin</code> to create, change and delete (403 for <code dir="auto">manage-realm</code>
+alone): permissions and their policies decide who administers what, so writing them would let
+whoever manages the realm grant themselves access to clients, users, groups and organizations.
+Keycloak leaves them to <code dir="auto">manage-realm</code>. Bodies: a policy is <code dir="auto">{"name", "description"?, "logic"?, "rule"}</code> with the rule as <code dir="auto">{"users": [ids]}</code>, <code dir="auto">{"clients": [ids]}</code>,
 <code dir="auto">{"roles": {"&lt;id&gt;": "required" | "optional"}}</code>, <code dir="auto">{"groups": {"&lt;id&gt;": "group" | "subtree"}}</code>,
 <code dir="auto">{"organizations": [ids]}</code>,
 <code dir="auto">{"time": {"notBefore"?, "notOnOrAfter"?, "years"?, "months"?, "daysOfMonth"?, "hours"?, "minutes"?}}</code> (intervals <code dir="auto">{"first", "last"}</code>) or <code dir="auto">{"aggregate": {"policies": [ids], "strategy"}}</code>; a permission is <code dir="auto">{"name", "description"?, "grant": {"&lt;type&gt;": {"targets": "all" | {"only": [ids]} | {"subtrees": [ids]} (groups only), "access": [...]}}, "effect"?, "policies": [ids], "strategy"?}</code>. Everything they
 name must exist in the realm (400 at e.g. <code dir="auto">rule.users.&lt;id&gt;</code>, <code dir="auto">grant.users.targets.&lt;id&gt;</code>,
 <code dir="auto">policies.&lt;id&gt;</code>), rules, accesses and policy lists must not be empty, time intervals must be
 ordered and in range (<code dir="auto">error-reversed-interval</code>, <code dir="auto">error-out-of-range</code>), an aggregate must not
-contain itself (<code dir="auto">error-policy-cycle</code> at <code dir="auto">rule.aggregate.policies</code>), and a policy still named
-cannot be deleted (409 <code dir="auto">error-policy-in-use</code>). Reads answer an <code dir="auto">ETag</code>, changes take <code dir="auto">If-Match</code>;
+contain itself (<code dir="auto">error-policy-cycle</code> at <code dir="auto">rule.aggregate.policies</code>), aggregates nest at most 8
+deep and one aggregate decides at most 1024 policies, each counted as often as it is reached
+through nested aggregates (<code dir="auto">error-policy-too-deep</code>, <code dir="auto">error-policy-too-large</code> at the same
+field), and a policy still named cannot be deleted (409 <code dir="auto">error-policy-in-use</code>). Reads answer an <code dir="auto">ETag</code>, changes take <code dir="auto">If-Match</code>;
 changes are <code dir="auto">AuthorizationPolicy</code> and <code dir="auto">AdminPermission</code> admin events.</p>
 <p>Policies and permissions are stored per realm (<code dir="auto">PolicyRepository</code>, <code dir="auto">AdminPermissionRepository</code>;
 Postgres keeps their content as JSON and the policies they name as relations): a policy an
@@ -671,12 +791,39 @@ deleting a group, its subgroups (<code dir="auto">POST /groups/{group}/children<
 <code dir="auto">manage_group_membership</code> on the user, both needed, as in Keycloak); reading, updating and
 deleting a client, rotating its secret and reading its service account; the organization
 endpoints. On users and on what groups confer, permissions only take effect within role
-supervision (below). Still decided by roles only: the offset listings (<code dir="auto">GET /users</code>, <code dir="auto">/groups</code>,
+supervision (below). Still decided by roles only: the offset listings (<code dir="auto">GET /users</code>,
 a group’s members, clients), creating top-level groups, client roles, protocol mappers and
 scope mappings. A group’s subgroups are listed to admins acting through permissions when they
 may view the group, and each page keeps the subgroups they may view (so it may hold fewer than
-<code dir="auto">max</code>). Keycloak’s <code dir="auto">impersonate</code> and <code dir="auto">reset-password</code> accesses and the <code dir="auto">Roles</code> grants are stored
+<code dir="auto">max</code>). <code dir="auto">GET /groups</code> shows an admin holding <code dir="auto">query-groups</code> but not <code dir="auto">view-users</code> the topmost
+groups of what they may view: every group they may view whose parent they may not, at any depth,
+by name, each with its <code dir="auto">path</code>, so the names of the ancestors they may not view place it in the
+tree. <code dir="auto">search</code> narrows this list by name, and <code dir="auto">GET /groups/{group}/children</code> leads further down.
+The list is worked out from the groups the permissions name, not by reading the realm’s groups. Keycloak’s <code dir="auto">impersonate</code> and <code dir="auto">reset-password</code> accesses and the <code dir="auto">Roles</code> grants are stored
 but not yet consulted.</p>
+<p>Two endpoints answer questions before anyone clicks (neither exists in Keycloak):</p>
+<ul>
+<li><strong><code dir="auto">POST …/realms/{realm}/permission-checks</code></strong> (any token reaching the realm) takes up to 100
+<code dir="auto">{"operation": "PUT /admin/v1/realms/{realm}/users/{user}", "target": {"user": "…"}}</code> and
+answers, in order, <code dir="auto">{"allowed": true}</code> or the refusal the operation would give before
+running: <code dir="auto">status</code>, <code dir="auto">kind</code> and <code dir="auto">code</code> (<code dir="auto">error-superior</code>, <code dir="auto">error-admin-role-not-held</code>, …). The
+operation is the method and the path as the OpenAPI document writes them, among the
+operations addressing a realm or an organization; <code dir="auto">target</code> holds the ids of the path’s
+captures, the realm being the addressed one. Each check runs the operation’s own
+authorization: roles or fine-grained permissions, role supervision, the guards on its target
+and the step-up (401 when the session lacks it); a missing target is 404. What an operation
+decides from its body (which role a grant hands out, a built-in client’s <code dir="auto">clientId</code>) only the
+operation decides. An unknown operation is a field error at <code dir="auto">[n].operation</code>
+(<code dir="auto">error-unknown-operation</code>).</li>
+<li><strong><code dir="auto">POST …/realms/{realm}/permissions/evaluations</code></strong> (<code dir="auto">view-realm</code> and <code dir="auto">view-users</code>) takes
+<code dir="auto">{"admin": "&lt;user&gt;", "client"?: "&lt;client&gt;", "access": {"type": "user", "user": "…", "access": "manage"}}</code> (also <code dir="auto">group</code>, <code dir="auto">client</code>, <code dir="auto">role</code>, <code dir="auto">organization</code>, with their accesses) and answers
+what the realm’s permissions decide for that administrator (<code dir="auto">decision</code>, absent when none
+applies), every permission covering the access at its most specific <code dir="auto">level</code> with whether its
+policies select the administrator (<code dir="auto">applies</code>), whether it <code dir="auto">decided</code>, and each policy’s
+decision, plus the administrator’s <code dir="auto">realm-management</code> roles, which allow operations by
+themselves. Keycloak evaluates resource servers’ permissions
+(<code dir="auto">clients/{client}/authorization/evaluations</code>, here too) but not its admin permissions.</li>
+</ul>
 <div class="sl-heading-wrapper level-h2"><h2 id="subtree-delegation">Subtree delegation</h2><a class="sl-anchor-link" href="#subtree-delegation"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Subtree delegation”</span></a></div>
 <p>A permission on <code dir="auto">{"subtrees": [ids]}</code> delegates whole branches of the group tree: an admin
 holding <code dir="auto">manage</code> on the subtree of <code dir="auto">team</code> changes <code dir="auto">team</code> and every group below it, now and after
@@ -700,8 +847,17 @@ acting on their organization counting as authorized by roles.</li>
 the actor’s applicable permissions are found once, then candidates are read in batches of
 <code dir="auto">limit::SCAN_BATCH</code> with their group lineages (<code dir="auto">UserRepository::memberships_of</code>, one query per
 batch) and kept when the permissions let the actor view them, with the same levels as for a
-single user. A page reads at most <code dir="auto">limit::SCAN_BUDGET</code> candidates, so it may hold fewer users than
-<code dir="auto">max</code> (even none) while its cursor continues the listing; the count reads every candidate.
+single user. Once a page holds a user it reads at most <code dir="auto">limit::SCAN_BUDGET</code> (1000) candidates, so
+it may hold fewer users than <code dir="auto">max</code>; its cursor is always the last user of the page, never a
+candidate the actor may not view, since a cursor is readable by its holder. The next page
+therefore reads again the candidates after that user that were not shown. A page that has found
+no user keeps reading up to <code dir="auto">limit::SCAN_UNSEEN_BUDGET</code> (10 000) candidates; if none of them may
+be viewed, the page is empty and carries no cursor, which ends the listing even when users
+beyond that stretch could be viewed. The count reads the candidates the same
+way, one batch after the other, up to <code dir="auto">limit::COUNT_BUDGET</code> (10 000): a query that finds more is
+refused as too broad (<code dir="auto">400</code>, <code dir="auto">error-too-broad</code> on the body) instead of answering a number that
+would be a lower bound, and the admin narrows the criteria. Admins holding <code dir="auto">view-users</code> count in
+the database without that limit.
 Keycloak instead turns view permissions into database filters (ids, groups without their
 subgroups), which can disagree with what a single read allows; here both use one evaluation.
 Offset listings cannot skip what they do not show, so <code dir="auto">GET /users</code> keeps needing <code dir="auto">view-users</code>.</p>
@@ -788,6 +944,11 @@ rule’s limit; login pages use the same keys.</li>
 <li>Imported password hashes bypass the policy, which cannot look into a hash; the replaced
 password still joins the history. Hashes of other algorithms than Argon2id are replaced with
 Argon2id at the next successful login.</li>
+<li>A hash is checked at every login of its user, so whoever imports one chooses what a login
+costs the server. The built-in verifiers therefore take Argon2 hashes of at most 64 MiB of
+memory, 16 passes and 16 lanes (Keycloak’s default is 7 MiB and 5 passes) and PBKDF2 hashes
+of at most 10,000,000 iterations. A hash beyond that is refused when imported, and one
+already stored never matches a password: its user resets the password.</li>
 </ul>
 <div class="sl-heading-wrapper level-h2"><h2 id="protocol-mappers">Protocol mappers</h2><a class="sl-anchor-link" href="#protocol-mappers"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Protocol mappers”</span></a></div>
 <p>A mapper is addressed by its name, unique within its client or client scope (1 to 255
@@ -877,6 +1038,61 @@ are ids and must exist in the realm, else a field error on <code dir="auto">mapp
 <p>Mapper changes are <code dir="auto">ProtocolMapper</code> admin events on
 <code dir="auto">clients/{id}/protocol-mappers/{name}</code> (or <code dir="auto">client-scopes/...</code>) with the mapper as
 representation; scope mappings are <code dir="auto">ScopeMapping</code> events on <code dir="auto">.../scope-mappings/{role}</code>.</p>
+<p>A mapper that puts a role or another client into tokens is a grant, so storing one asks what
+the grant asks (Keycloak checks only <code dir="auto">manage-clients</code>):</p>
+<ul>
+<li><code dir="auto">hardcoded_role</code>: the actor may hand out the role, as for a role mapping
+(403 <code dir="auto">error-admin-role-not-held</code> for roles of <code dir="auto">realm-management</code> it lacks and for roles the
+policies of fine-grained permissions name).</li>
+<li><code dir="auto">client_audience</code>, and <code dir="auto">custom_audience</code> with the client id of a client of the realm: naming a
+client other than the mapper’s own is for actors holding <code dir="auto">manage-clients</code> for the whole realm
+(not a single client through fine-grained permissions, 403 <code dir="auto">error-admin-role-not-held</code>) who
+pass the guards of managing that client (403 <code dir="auto">error-realm-admin-only</code> for a client that
+reaches the admin API, <code dir="auto">error-superior</code> for one whose service account outranks the actor).
+Other custom audiences (resource URLs) are stored as before.</li>
+</ul>
+<p>The check runs when a mapper is created or replaced, on clients and client scopes. Mappers
+stored earlier stay as they are: tokens do not re-check who stored them. Realm imports, those of
+the Keycloak compatibility API included, are for realm admins, and dynamic client registration
+and that API’s client routes store no mappers.</p>
+<p>A role a <code dir="auto">hardcoded_role</code> mapper adds still has to lie within the client’s role scope, as the
+user’s own roles do: tokens of a client without full scope name it only when it is mapped to the
+client or to a granted client scope, which asks the same rights as storing the mapper. That
+holds for stored mappers too. Keycloak adds the role whatever the scope.</p>
+<p>Tokens name roles only through the mappings of roles (<code dir="auto">realm_roles</code>, <code dir="auto">client_roles</code>). The
+claims roles are read from are <code dir="auto">realm_access</code>, <code dir="auto">resource_access</code> and the top-level claim of
+every <code dir="auto">realm_roles</code> or <code dir="auto">client_roles</code> mapper in use. A mapper that would write anything else
+below one of them (<code dir="auto">user</code>, <code dir="auto">session_note</code>, <code dir="auto">hardcoded</code>, <code dir="auto">groups</code>, <code dir="auto">organizations</code>) is refused
+whoever stores it (400 <code dir="auto">error-reserved</code> at <code dir="auto">mapping.claim</code>), and a <code dir="auto">role_rename</code> giving a role
+the name of another role of its realm or client is refused at <code dir="auto">mapping.name</code>. Keycloak stores
+both. When tokens are built, a stored mapper of that kind contributes nothing, also one that
+came to write into a role claim later, because a mapper of roles was pointed at its claim.
+Custom (component) mappers are not held to this: they are code a realm admin installed.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="token-preview">Token preview</h2><a class="sl-anchor-link" href="#token-preview"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Token preview”</span></a></div>
+<p><code dir="auto">GET …/clients/{client}/token-preview?user={id}&amp;scope={scope}</code> answers what the client would get
+for the user (Keycloak: <code dir="auto">evaluate-scopes/generate-example-access-token</code>, <code dir="auto">-id-token</code>,
+<code dir="auto">-userinfo</code> and <code dir="auto">evaluate-scopes/protocol-mappers</code>). It needs <code dir="auto">view-clients</code> and <code dir="auto">view-users</code>, or
+fine-grained permissions to view this client and this user.</p>
+<ul>
+<li><code dir="auto">accessToken</code>, <code dir="auto">idToken</code>, <code dir="auto">userinfo</code> and <code dir="auto">introspection</code> are computed by the code that issues
+tokens and answers the endpoints. Nothing is issued, signed or stored. Custom mappers run as
+they do for a token.</li>
+<li>Times read as if the user signed in now. Claims only an issued token has are left out (<code dir="auto">jti</code>,
+<code dir="auto">sid</code>, and <code dir="auto">cnf</code> of bound tokens), and so is what a login decides (<code dir="auto">acr</code>, <code dir="auto">amr</code>, session notes).</li>
+<li><code dir="auto">introspection</code> holds everything also when the client issues lightweight access tokens.</li>
+<li><code dir="auto">idToken</code> and <code dir="auto">userinfo</code> are empty objects without the scope <code dir="auto">openid</code>. With the client’s own
+service account as <code dir="auto">user</code>, the preview is that of the client credentials grant, which issues no
+ID token.</li>
+<li><code dir="auto">scope</code> takes what an authorization request takes; the default scopes always apply. A scope the
+client does not have (<code dir="auto">error-unknown-scopes</code>) or an organization the user is not in
+(<code dir="auto">error-foreign-organization</code>) is an error of <code dir="auto">scope</code>. Where the login would ask the user to
+choose an organization, the preview shows all of theirs.</li>
+<li><code dir="auto">mappers</code> lists the mappers in the order they run, with the tokens each applied to and the
+top-level claims it wrote into any of them. Mappers have no ids here: <code dir="auto">name</code> is unique within
+<code dir="auto">clientScope</code>, null for the client’s own.</li>
+<li>Consent and whether the user is enabled are not checked. A SAML client is refused (409
+<code dir="auto">error-not-openid-connect</code>).</li>
+</ul>
 <div class="sl-heading-wrapper level-h2"><h2 id="errors">Errors</h2><a class="sl-anchor-link" href="#errors"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Errors”</span></a></div>
 <p>Every error is an RFC 9457 problem (<code dir="auto">application/problem+json</code>):
 <code dir="auto">{"type": "about:blank", "title", "status", "kind", "detail", "code"?, "errors": [{"field", "code", "message", "parameters"}]}</code>.</p>
@@ -907,7 +1123,12 @@ representation; scope mappings are <code dir="auto">ScopeMapping</code> events o
 <tr>
 <td><code dir="auto">not_found</code></td>
 <td>404</td>
-<td>unknown or malformed ids, entities of other realms, unknown tenants or realms</td>
+<td>unknown or malformed ids, entities of other realms, unknown tenants or realms; with the <code dir="auto">code</code> <code dir="auto">error-unknown-operation</code>, a path the API does not route, such as an operation of a newer server</td>
+</tr>
+<tr>
+<td><code dir="auto">method_not_allowed</code></td>
+<td>405</td>
+<td>a method the path does not serve; <code dir="auto">Allow</code> names those it does</td>
 </tr>
 <tr>
 <td><code dir="auto">conflict</code></td>
@@ -1049,6 +1270,14 @@ groups is refused as too broad (400 on <code dir="auto">role</code> or <code dir
 identity providers, organizations and components, more than 16 attribute filters and broken
 cursors. Keycloak’s <code dir="auto">GET /users</code> offers some of these filters as query parameters, with offsets
 and no effective-role or subtree queries.</p>
+<p><code dir="auto">GET /users/{id}/role-mappings/effective/origins</code> answers the same roles as
+<code dir="auto">role-mappings/effective</code>, each with the ways the user holds it, shortest first: the <code dir="auto">source</code>
+(<code dir="auto">direct</code>, <code dir="auto">group</code> with the group holding the mapping, which the user is a member of or below,
+or <code dir="auto">default</code> for the realm’s default role) and the <code dir="auto">path</code> of role ids from the role the source
+grants down to the role held, each containing the next as a composite. Paths never visit a role
+twice; at most 20 are listed per role, and at most 10 000 partial paths are followed, so a role
+of a composite graph with very many diamonds may list none (<code dir="auto">kc_core::role_origins</code>). Keycloak
+has no such view: its admin console shows effective roles without where they come from.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="initial-access-tokens">Initial access tokens</h2><a class="sl-anchor-link" href="#initial-access-tokens"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Initial access tokens”</span></a></div>
 <p>Dynamic client registration (RFC 7591, M17) takes an initial access token as a bearer token.
 Keycloak signs a JWT naming the stored allowance; here the token is opaque, <code dir="auto">{id}.{secret}</code>, and
@@ -1086,7 +1315,9 @@ changes (settings groups each have their own: changing the password policy leave
 settings’ version alone). The check runs inside the change’s transaction against the state it
 then writes; a concurrent writer of the same rows makes the later commit fail as a concurrent
 modification (Postgres <code dir="auto">REPEATABLE READ</code>, the memory store’s snapshot isolation), so no change is
-lost between the check and the commit. Tenants are checked inside the system transaction that
+lost between the check and the commit. A change sent with <code dir="auto">If-Match</code> answers that as 412
+(<code dir="auto">error-outdated</code>), since the version it was made against is gone; without <code dir="auto">If-Match</code> it is a
+409 with <code dir="auto">Retry-After: 1</code>, to send again. Tenants are checked inside the system transaction that
 writes them.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="tenants-operators">Tenants (operators)</h2><a class="sl-anchor-link" href="#tenants-operators"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Tenants (operators)”</span></a></div>
 <p>Operators manage tenants through the system tenant (<code dir="auto">/t/system/admin/v1/tenants</code> in path mode,
@@ -1133,6 +1364,13 @@ tenant and its first realm in two transactions and deletes the tenant again when
 fails; the first administrator is created in the realm’s transaction (<code dir="auto">appoint_admin</code>, also used
 by the server’s bootstrap). Changes are recorded as <code dir="auto">Tenant</code> admin events with the path
 <code dir="auto">tenants/{name}</code> in the system tenant’s admin realm, after the tenant itself is committed.</p>
+<p><code dir="auto">GET /t/{tenant}/admin/v1/usage</code> (<code dir="auto">view-realms</code>) answers what the tenant holds against each
+quota: <code dir="auto">realms</code>, <code dir="auto">clients</code> (built-in ones included), <code dir="auto">users</code> (service accounts not counted),
+<code dir="auto">extensions</code> and <code dir="auto">extensionModuleBytes</code>, each as <code dir="auto">{"used": n, "limit": m}</code> with the tenant’s own
+limit or the server’s default, and no <code dir="auto">limit</code> when unlimited. Tenant administrators read their
+own tenant, operators any; tokens of other realms do not reach it (401). The counts are taken
+when asked, as quota checks take them, so a client warning before a create may still be refused
+(409 <code dir="auto">error-quota-reached</code>) when someone else created in between.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="admin-events">Admin events</h2><a class="sl-anchor-link" href="#admin-events"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Admin events”</span></a></div>
 <p>Every mutation records an <code dir="auto">AdminEvent</code> through <code dir="auto">EventPublisher::record_admin</code> in the mutating
 transaction (operation, resource, resource path below the realm such as
@@ -1140,6 +1378,12 @@ transaction (operation, resource, resource path below the realm such as
 the commit. The representation is the normalized response body, never a secret or password,
 and is dropped unless the realm stores representations. Role mappings and group memberships
 have their own resources (<code dir="auto">RoleMapping</code>, <code dir="auto">GroupMembership</code>).</p>
+<p><code dir="auto">GET …/admin-events</code> filters by <code dir="auto">operation</code>, <code dir="auto">resource</code>, <code dir="auto">actor</code>, <code dir="auto">from</code> and <code dir="auto">to</code>, and by
+<code dir="auto">resourcePath</code>: the events of that path and of the paths below it, whole segments only, so
+<code dir="auto">resourcePath=clients/{id}</code> is the history of one client, its secret, roles and mappers
+included, and never another client whose id starts the same way. Keycloak’s
+<code dir="auto">resourcePath</code> takes <code dir="auto">*</code> wildcards anywhere; here it is a prefix by segments, which an index on
+<code dir="auto">(tenant, realm, resource path)</code> answers in PostgreSQL (migration <code dir="auto">0038</code>).</p>
 <p>Realm creation and deletion are tenant-level changes: they are recorded as <code dir="auto">Realm</code> events with
 the path <code dir="auto">realms/{name}</code> in the tenant’s admin realm, under its event settings and in the same
 transaction (a tenant without an admin realm records none). Keycloak records them in the realm
@@ -1153,4 +1397,4 @@ descriptions of providers’ configuration, imported keys,
 event queries.</li>
 <li>Listings by permission besides user queries.</li>
 </ul>
-</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/Kikkuroku/migration/m7-user-profile/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M7 - User profile validation</span></span></a><a href="/Kikkuroku/migration/m9-export-import/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M9 - Export / import</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"><a href="https://github.com/Kikkuroku/Kikkuroku/edit/main/docs/migration/m8-admin-api.md" class="sl-flex print:hidden astro-qlekgd3o"><svg aria-hidden="true" class="astro-qlekgd3o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.2em;"><path d="M22 7.24a1 1 0 0 0-.29-.71l-4.24-4.24a1 1 0 0 0-1.1-.22 1 1 0 0 0-.32.22l-2.83 2.83L2.29 16.05a1 1 0 0 0-.29.71V21a1 1 0 0 0 1 1h4.24a1 1 0 0 0 .76-.29l10.87-10.93L21.71 8c.1-.1.17-.2.22-.33a1 1 0 0 0 0-.24v-.14l.07-.05ZM6.83 20H4v-2.83l9.93-9.93 2.83 2.83L6.83 20ZM18.17 8.66l-2.83-2.83 1.42-1.41 2.82 2.82-1.41 1.42Z"/></svg>Edit page</a></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/Kikkuroku/migration/m7-user-profile/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M7 - User profile validation</span></span></a><a href="/Kikkuroku/migration/m9-export-import/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">M9 - Export / import</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

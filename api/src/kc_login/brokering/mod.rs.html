@@ -20,7 +20,7 @@
 <a href=#16 id=16 data-nosnippet>16</a><span class="kw">use </span>kc_oidc::authorize::AuthorizationResponse;
 <a href=#17 id=17 data-nosnippet>17</a>
 <a href=#18 id=18 data-nosnippet>18</a><span class="kw">use </span><span class="kw">crate</span>::error::LoginResult;
-<a href=#19 id=19 data-nosnippet>19</a><span class="kw">use </span><span class="kw">crate</span>::service::{Browser, Login, LoginService, Outcome, with_note};
+<a href=#19 id=19 data-nosnippet>19</a><span class="kw">use </span><span class="kw">crate</span>::service::{Browser, Login, LoginService, Outcome, Transport, with_note};
 <a href=#20 id=20 data-nosnippet>20</a><span class="kw">use </span><span class="kw">crate</span>::vocabulary::note;
 <a href=#21 id=21 data-nosnippet>21</a>
 <a href=#22 id=22 data-nosnippet>22</a><span class="doccomment">/// The enabled provider called `alias` that users may sign in with.
@@ -172,15 +172,16 @@
 <a href=#168 id=168 data-nosnippet>168</a>        session: AuthenticationSessionId,
 <a href=#169 id=169 data-nosnippet>169</a>        alias: <span class="kw-2">&amp;</span>Alias,
 <a href=#170 id=170 data-nosnippet>170</a>    ) -&gt; LoginResult&lt;Login&gt; {
-<a href=#171 id=171 data-nosnippet>171</a>        <span class="kw">let </span>(session, client) = <span class="kw">match </span><span class="self">self</span>.resume(browser, session).<span class="kw">await</span><span class="question-mark">? </span>{
-<a href=#172 id=172 data-nosnippet>172</a>            <span class="prelude-val">Ok</span>(resumed) =&gt; resumed,
-<a href=#173 id=173 data-nosnippet>173</a>            <span class="prelude-val">Err</span>(login) =&gt; <span class="kw">return </span><span class="prelude-val">Ok</span>(login),
-<a href=#174 id=174 data-nosnippet>174</a>        };
-<a href=#175 id=175 data-nosnippet>175</a>        <span class="kw">if </span>session.user_id.is_some() {
-<a href=#176 id=176 data-nosnippet>176</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(Login::shown(Outcome::Error(Message::InvalidRequest)));
-<a href=#177 id=177 data-nosnippet>177</a>        }
-<a href=#178 id=178 data-nosnippet>178</a>        <span class="self">self</span>.redirect_to_provider(browser, <span class="kw-2">&amp;</span>client, session, alias)
-<a href=#179 id=179 data-nosnippet>179</a>            .<span class="kw">await
-<a href=#180 id=180 data-nosnippet>180</a>    </span>}
-<a href=#181 id=181 data-nosnippet>181</a>}
+<a href=#171 id=171 data-nosnippet>171</a>        <span class="kw">let </span>resumed = <span class="self">self</span>.resume_over(browser, session, Transport::Pages).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#172 id=172 data-nosnippet>172</a>        <span class="kw">let </span>(session, client) = <span class="kw">match </span>resumed {
+<a href=#173 id=173 data-nosnippet>173</a>            <span class="prelude-val">Ok</span>(resumed) =&gt; resumed,
+<a href=#174 id=174 data-nosnippet>174</a>            <span class="prelude-val">Err</span>(login) =&gt; <span class="kw">return </span><span class="prelude-val">Ok</span>(login),
+<a href=#175 id=175 data-nosnippet>175</a>        };
+<a href=#176 id=176 data-nosnippet>176</a>        <span class="kw">if </span>session.user_id.is_some() {
+<a href=#177 id=177 data-nosnippet>177</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(Login::shown(Outcome::Error(Message::InvalidRequest)));
+<a href=#178 id=178 data-nosnippet>178</a>        }
+<a href=#179 id=179 data-nosnippet>179</a>        <span class="self">self</span>.redirect_to_provider(browser, <span class="kw-2">&amp;</span>client, session, alias)
+<a href=#180 id=180 data-nosnippet>180</a>            .<span class="kw">await
+<a href=#181 id=181 data-nosnippet>181</a>    </span>}
+<a href=#182 id=182 data-nosnippet>182</a>}
 </code></pre></div></section></main></body></html>

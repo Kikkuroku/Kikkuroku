@@ -219,29 +219,34 @@
 <a href=#215 id=215 data-nosnippet>215</a>            with(<span class="string">"type"</span>, <span class="string">"x"</span>),
 <a href=#216 id=216 data-nosnippet>216</a>            with(<span class="string">"version"</span>, <span class="string">"2.0"</span>),
 <a href=#217 id=217 data-nosnippet>217</a>            with(<span class="string">"memory"</span>, <span class="string">"1"</span>),
-<a href=#218 id=218 data-nosnippet>218</a>            with(<span class="string">"parallelism"</span>, <span class="string">"1$"</span>),
+<a href=#218 id=218 data-nosnippet>218</a>            with(<span class="string">"memory"</span>, <span class="string">"4194304"</span>),
 <a href=#219 id=219 data-nosnippet>219</a>            KeycloakPassword {
-<a href=#220 id=220 data-nosnippet>220</a>                parameters: BTreeMap::new(),
+<a href=#220 id=220 data-nosnippet>220</a>                iterations: u32::MAX,
 <a href=#221 id=221 data-nosnippet>221</a>                ..argon2.clone()
 <a href=#222 id=222 data-nosnippet>222</a>            },
-<a href=#223 id=223 data-nosnippet>223</a>        ] {
-<a href=#224 id=224 data-nosnippet>224</a>            <span class="macro">assert!</span>(refused.to_phc().is_err(), <span class="string">"{refused:?}"</span>);
-<a href=#225 id=225 data-nosnippet>225</a>        }
-<a href=#226 id=226 data-nosnippet>226</a>    }
-<a href=#227 id=227 data-nosnippet>227</a>
-<a href=#228 id=228 data-nosnippet>228</a>    <span class="attr">#[test]
-<a href=#229 id=229 data-nosnippet>229</a>    </span><span class="kw">fn </span>debug_redacts_the_secret_data() {
-<a href=#230 id=230 data-nosnippet>230</a>        <span class="kw">const </span>SALT: <span class="kw-2">&amp;</span>str = <span class="string">"c2FsdC1vZi10aGUtcGFzc3dvcmQ"</span>;
-<a href=#231 id=231 data-nosnippet>231</a>        <span class="kw">const </span>HASH: <span class="kw-2">&amp;</span>str = <span class="string">"aGFzaC1vZi10aGUtcGFzc3dvcmQ"</span>;
-<a href=#232 id=232 data-nosnippet>232</a>        <span class="kw">let </span>password = KeycloakPassword {
-<a href=#233 id=233 data-nosnippet>233</a>            algorithm: phc::PBKDF2_SHA256.to_owned(),
-<a href=#234 id=234 data-nosnippet>234</a>            iterations: <span class="number">27_500</span>,
-<a href=#235 id=235 data-nosnippet>235</a>            parameters: BTreeMap::new(),
-<a href=#236 id=236 data-nosnippet>236</a>            salt: SALT.to_owned(),
-<a href=#237 id=237 data-nosnippet>237</a>            value: HASH.to_owned(),
-<a href=#238 id=238 data-nosnippet>238</a>        };
-<a href=#239 id=239 data-nosnippet>239</a>        <span class="kw">let </span>shown = <span class="macro">format!</span>(<span class="string">"{password:?}"</span>);
-<a href=#240 id=240 data-nosnippet>240</a>        <span class="macro">assert!</span>(!shown.contains(SALT) &amp;&amp; !shown.contains(HASH), <span class="string">"{shown}"</span>);
-<a href=#241 id=241 data-nosnippet>241</a>    }
-<a href=#242 id=242 data-nosnippet>242</a>}
+<a href=#223 id=223 data-nosnippet>223</a>            with(<span class="string">"parallelism"</span>, <span class="string">"1$"</span>),
+<a href=#224 id=224 data-nosnippet>224</a>            KeycloakPassword {
+<a href=#225 id=225 data-nosnippet>225</a>                parameters: BTreeMap::new(),
+<a href=#226 id=226 data-nosnippet>226</a>                ..argon2.clone()
+<a href=#227 id=227 data-nosnippet>227</a>            },
+<a href=#228 id=228 data-nosnippet>228</a>        ] {
+<a href=#229 id=229 data-nosnippet>229</a>            <span class="macro">assert!</span>(refused.to_phc().is_err(), <span class="string">"{refused:?}"</span>);
+<a href=#230 id=230 data-nosnippet>230</a>        }
+<a href=#231 id=231 data-nosnippet>231</a>    }
+<a href=#232 id=232 data-nosnippet>232</a>
+<a href=#233 id=233 data-nosnippet>233</a>    <span class="attr">#[test]
+<a href=#234 id=234 data-nosnippet>234</a>    </span><span class="kw">fn </span>debug_redacts_the_secret_data() {
+<a href=#235 id=235 data-nosnippet>235</a>        <span class="kw">const </span>SALT: <span class="kw-2">&amp;</span>str = <span class="string">"c2FsdC1vZi10aGUtcGFzc3dvcmQ"</span>;
+<a href=#236 id=236 data-nosnippet>236</a>        <span class="kw">const </span>HASH: <span class="kw-2">&amp;</span>str = <span class="string">"aGFzaC1vZi10aGUtcGFzc3dvcmQ"</span>;
+<a href=#237 id=237 data-nosnippet>237</a>        <span class="kw">let </span>password = KeycloakPassword {
+<a href=#238 id=238 data-nosnippet>238</a>            algorithm: phc::PBKDF2_SHA256.to_owned(),
+<a href=#239 id=239 data-nosnippet>239</a>            iterations: <span class="number">27_500</span>,
+<a href=#240 id=240 data-nosnippet>240</a>            parameters: BTreeMap::new(),
+<a href=#241 id=241 data-nosnippet>241</a>            salt: SALT.to_owned(),
+<a href=#242 id=242 data-nosnippet>242</a>            value: HASH.to_owned(),
+<a href=#243 id=243 data-nosnippet>243</a>        };
+<a href=#244 id=244 data-nosnippet>244</a>        <span class="kw">let </span>shown = <span class="macro">format!</span>(<span class="string">"{password:?}"</span>);
+<a href=#245 id=245 data-nosnippet>245</a>        <span class="macro">assert!</span>(!shown.contains(SALT) &amp;&amp; !shown.contains(HASH), <span class="string">"{shown}"</span>);
+<a href=#246 id=246 data-nosnippet>246</a>    }
+<a href=#247 id=247 data-nosnippet>247</a>}
 </code></pre></div></section></main></body></html>

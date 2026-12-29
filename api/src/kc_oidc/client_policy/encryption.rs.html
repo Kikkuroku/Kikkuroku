@@ -69,11 +69,11 @@
 <a href=#65 id=65 data-nosnippet>65</a>
 <a href=#66 id=66 data-nosnippet>66</a><span class="attr">#[cfg(test)]
 <a href=#67 id=67 data-nosnippet>67</a></span><span class="kw">mod </span>tests {
-<a href=#68 id=68 data-nosnippet>68</a>    <span class="kw">use </span>chrono::Utc;
-<a href=#69 id=69 data-nosnippet>69</a>    <span class="kw">use </span>kc_crypto::hash_secret;
-<a href=#70 id=70 data-nosnippet>70</a>    <span class="kw">use </span>kc_model::realm::UpdaterContext;
-<a href=#71 id=71 data-nosnippet>71</a>    <span class="kw">use </span>kc_model::{
-<a href=#72 id=72 data-nosnippet>72</a>        ClientEncryption, ClientId, OidcSettings, RealmId, RequestObjects, TenantContext, TenantId,
+<a href=#68 id=68 data-nosnippet>68</a>    <span class="kw">use </span>kc_crypto::hash_secret;
+<a href=#69 id=69 data-nosnippet>69</a>    <span class="kw">use </span>kc_model::realm::UpdaterContext;
+<a href=#70 id=70 data-nosnippet>70</a>    <span class="kw">use </span>kc_model::{
+<a href=#71 id=71 data-nosnippet>71</a>        ClientEncryption, ClientId, OidcSettings, RealmId, RequestObjects, TenantContext, TenantId,
+<a href=#72 id=72 data-nosnippet>72</a>        Timestamp,
 <a href=#73 id=73 data-nosnippet>73</a>    };
 <a href=#74 id=74 data-nosnippet>74</a>
 <a href=#75 id=75 data-nosnippet>75</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
@@ -135,7 +135,7 @@
 <a href=#131 id=131 data-nosnippet>131</a>        <span class="kw">let </span>fresh_secret = hash_secret(<span class="string">"fresh"</span>);
 <a href=#132 id=132 data-nosnippet>132</a>        <span class="kw">let </span>setup = Setup {
 <a href=#133 id=133 data-nosnippet>133</a>            context: UpdaterContext::Administrator,
-<a href=#134 id=134 data-nosnippet>134</a>            now: Utc::now(),
+<a href=#134 id=134 data-nosnippet>134</a>            now: Timestamp::now(),
 <a href=#135 id=135 data-nosnippet>135</a>            fresh_secret: <span class="kw-2">&amp;</span>fresh_secret,
 <a href=#136 id=136 data-nosnippet>136</a>        };
 <a href=#137 id=137 data-nosnippet>137</a>        <span class="kw">let </span>configured = executor(<span class="bool-val">true</span>).configured(client(<span class="prelude-val">None</span>, <span class="prelude-val">None</span>), <span class="kw-2">&amp;</span>setup);

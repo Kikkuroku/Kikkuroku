@@ -16,25 +16,25 @@
 <a href=#12 id=12 data-nosnippet>12</a><span class="kw">use </span><span class="kw">crate</span>::native::Native;
 <a href=#13 id=13 data-nosnippet>13</a><span class="kw">use </span><span class="kw">crate</span>::users::KcUser;
 <a href=#14 id=14 data-nosnippet>14</a><span class="kw">use </span><span class="kw">crate</span>::vocabulary::{param, segment};
-<a href=#15 id=15 data-nosnippet>15</a>
-<a href=#16 id=16 data-nosnippet>16</a><span class="kw">use </span><span class="kw">super</span>::model::{KcRole, Owner};
-<a href=#17 id=17 data-nosnippet>17</a><span class="kw">use super</span>::{NO_NAME, find_role, parts, role_name, role_path, valid_name};
-<a href=#18 id=18 data-nosnippet>18</a>
-<a href=#19 id=19 data-nosnippet>19</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>list(
-<a href=#20 id=20 data-nosnippet>20</a>    Ctx(native): Ctx,
-<a href=#21 id=21 data-nosnippet>21</a>    Path(params): Path&lt;BTreeMap&lt;String, String&gt;&gt;,
-<a href=#22 id=22 data-nosnippet>22</a>    Query(query): Query&lt;BTreeMap&lt;String, String&gt;&gt;,
-<a href=#23 id=23 data-nosnippet>23</a>) -&gt; <span class="prelude-ty">Result</span>&lt;Json&lt;Vec&lt;KcRole&gt;&gt;, CompatError&gt; {
-<a href=#24 id=24 data-nosnippet>24</a>    <span class="kw">let </span>realm = params.get(param::REALM).cloned().unwrap_or_default();
-<a href=#25 id=25 data-nosnippet>25</a>    <span class="kw">let </span>owner = Owner::of(<span class="kw-2">&amp;</span>params);
-<a href=#26 id=26 data-nosnippet>26</a>    <span class="kw">let </span>filters: Vec&lt;(<span class="kw-2">&amp;</span><span class="lifetime">'static </span>str, String)&gt; = query
-<a href=#27 id=27 data-nosnippet>27</a>        .get(param::SEARCH)
-<a href=#28 id=28 data-nosnippet>28</a>        .map(|search| (param::SEARCH, search.clone()))
-<a href=#29 id=29 data-nosnippet>29</a>        .into_iter()
-<a href=#30 id=30 data-nosnippet>30</a>        .collect();
-<a href=#31 id=31 data-nosnippet>31</a>    <span class="kw">let </span>(first, max) = page(<span class="kw-2">&amp;</span>query);
+<a href=#15 id=15 data-nosnippet>15</a><span class="kw">use </span><span class="kw">crate</span>::window::Window;
+<a href=#16 id=16 data-nosnippet>16</a>
+<a href=#17 id=17 data-nosnippet>17</a><span class="kw">use </span><span class="kw">super</span>::model::{KcRole, Owner};
+<a href=#18 id=18 data-nosnippet>18</a><span class="kw">use super</span>::{NO_NAME, find_role, parts, role_name, role_path, valid_name};
+<a href=#19 id=19 data-nosnippet>19</a>
+<a href=#20 id=20 data-nosnippet>20</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>list(
+<a href=#21 id=21 data-nosnippet>21</a>    Ctx(native): Ctx,
+<a href=#22 id=22 data-nosnippet>22</a>    Path(params): Path&lt;BTreeMap&lt;String, String&gt;&gt;,
+<a href=#23 id=23 data-nosnippet>23</a>    Query(query): Query&lt;BTreeMap&lt;String, String&gt;&gt;,
+<a href=#24 id=24 data-nosnippet>24</a>) -&gt; <span class="prelude-ty">Result</span>&lt;Json&lt;Vec&lt;KcRole&gt;&gt;, CompatError&gt; {
+<a href=#25 id=25 data-nosnippet>25</a>    <span class="kw">let </span>realm = params.get(param::REALM).cloned().unwrap_or_default();
+<a href=#26 id=26 data-nosnippet>26</a>    <span class="kw">let </span>owner = Owner::of(<span class="kw-2">&amp;</span>params);
+<a href=#27 id=27 data-nosnippet>27</a>    <span class="kw">let </span>filters: Vec&lt;(<span class="kw-2">&amp;</span><span class="lifetime">'static </span>str, String)&gt; = query
+<a href=#28 id=28 data-nosnippet>28</a>        .get(param::SEARCH)
+<a href=#29 id=29 data-nosnippet>29</a>        .map(|search| (param::SEARCH, search.clone()))
+<a href=#30 id=30 data-nosnippet>30</a>        .into_iter()
+<a href=#31 id=31 data-nosnippet>31</a>        .collect();
 <a href=#32 id=32 data-nosnippet>32</a>    <span class="kw">let </span>roles: Vec&lt;RoleRepresentation&gt; = native
-<a href=#33 id=33 data-nosnippet>33</a>        .collect(<span class="kw-2">&amp;</span>parts(<span class="kw-2">&amp;</span>owner.roles()), <span class="kw-2">&amp;</span>filters, first, max)
+<a href=#33 id=33 data-nosnippet>33</a>        .collect(<span class="kw-2">&amp;</span>parts(<span class="kw-2">&amp;</span>owner.roles()), <span class="kw-2">&amp;</span>filters, Window::of(<span class="kw-2">&amp;</span>query))
 <a href=#34 id=34 data-nosnippet>34</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
 <a href=#35 id=35 data-nosnippet>35</a>    <span class="prelude-val">Ok</span>(Json(
 <a href=#36 id=36 data-nosnippet>36</a>        roles
@@ -144,19 +144,9 @@
 <a href=#140 id=140 data-nosnippet>140</a>    Query(query): Query&lt;BTreeMap&lt;String, String&gt;&gt;,
 <a href=#141 id=141 data-nosnippet>141</a>) -&gt; <span class="prelude-ty">Result</span>&lt;Json&lt;Vec&lt;KcUser&gt;&gt;, CompatError&gt; {
 <a href=#142 id=142 data-nosnippet>142</a>    <span class="kw">let </span>path = role_path(<span class="kw-2">&amp;</span>native, <span class="kw-2">&amp;</span>params, <span class="kw-2">&amp;</span>[segment::USERS]).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#143 id=143 data-nosnippet>143</a>    <span class="kw">let </span>(first, max) = page(<span class="kw-2">&amp;</span>query);
-<a href=#144 id=144 data-nosnippet>144</a>    <span class="kw">let </span>users: Vec&lt;UserRepresentation&gt; = native.collect(<span class="kw-2">&amp;</span>parts(<span class="kw-2">&amp;</span>path), <span class="kw-2">&amp;</span>[], first, max).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#145 id=145 data-nosnippet>145</a>    <span class="prelude-val">Ok</span>(Json(users.into_iter().map(KcUser::from).collect()))
-<a href=#146 id=146 data-nosnippet>146</a>}
-<a href=#147 id=147 data-nosnippet>147</a>
-<a href=#148 id=148 data-nosnippet>148</a><span class="doccomment">/// `first` and `max` of a Keycloak listing; no `max` means everything.
-<a href=#149 id=149 data-nosnippet>149</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>page(query: <span class="kw-2">&amp;</span>BTreeMap&lt;String, String&gt;) -&gt; (u32, <span class="prelude-ty">Option</span>&lt;u32&gt;) {
-<a href=#150 id=150 data-nosnippet>150</a>    (
-<a href=#151 id=151 data-nosnippet>151</a>        query
-<a href=#152 id=152 data-nosnippet>152</a>            .get(param::FIRST)
-<a href=#153 id=153 data-nosnippet>153</a>            .and_then(|first| first.parse().ok())
-<a href=#154 id=154 data-nosnippet>154</a>            .unwrap_or_default(),
-<a href=#155 id=155 data-nosnippet>155</a>        query.get(param::MAX).and_then(|max| max.parse().ok()),
-<a href=#156 id=156 data-nosnippet>156</a>    )
-<a href=#157 id=157 data-nosnippet>157</a>}
+<a href=#143 id=143 data-nosnippet>143</a>    <span class="kw">let </span>users: Vec&lt;UserRepresentation&gt; = native
+<a href=#144 id=144 data-nosnippet>144</a>        .collect(<span class="kw-2">&amp;</span>parts(<span class="kw-2">&amp;</span>path), <span class="kw-2">&amp;</span>[], Window::of(<span class="kw-2">&amp;</span>query))
+<a href=#145 id=145 data-nosnippet>145</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#146 id=146 data-nosnippet>146</a>    <span class="prelude-val">Ok</span>(Json(users.into_iter().map(KcUser::from).collect()))
+<a href=#147 id=147 data-nosnippet>147</a>}
 </code></pre></div></section></main></body></html>

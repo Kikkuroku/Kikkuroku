@@ -56,13 +56,13 @@
 <a href=#52 id=52 data-nosnippet>52</a>
 <a href=#53 id=53 data-nosnippet>53</a><span class="attr">#[cfg(test)]
 <a href=#54 id=54 data-nosnippet>54</a></span><span class="kw">mod </span>tests {
-<a href=#55 id=55 data-nosnippet>55</a>    <span class="kw">use </span>chrono::{TimeDelta, Utc};
+<a href=#55 id=55 data-nosnippet>55</a>    <span class="kw">use crate</span>::{TimeDelta, Timestamp};
 <a href=#56 id=56 data-nosnippet>56</a>
 <a href=#57 id=57 data-nosnippet>57</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
 <a href=#58 id=58 data-nosnippet>58</a>
 <a href=#59 id=59 data-nosnippet>59</a>    <span class="attr">#[test]
 <a href=#60 id=60 data-nosnippet>60</a>    </span><span class="kw">fn </span>leases_yield_to_their_holder_and_to_anyone_once_expired() {
-<a href=#61 id=61 data-nosnippet>61</a>        <span class="kw">let </span>now = Utc::now();
+<a href=#61 id=61 data-nosnippet>61</a>        <span class="kw">let </span>now = Timestamp::now();
 <a href=#62 id=62 data-nosnippet>62</a>        <span class="kw">let </span>(holder, other) = (InstanceId::generate(), InstanceId::generate());
 <a href=#63 id=63 data-nosnippet>63</a>        <span class="kw">let </span>lease = JobLease::new(
 <a href=#64 id=64 data-nosnippet>64</a>            JobName::parse(<span class="string">"purge"</span>).unwrap(),

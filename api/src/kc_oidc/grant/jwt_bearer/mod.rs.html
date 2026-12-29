@@ -5,17 +5,17 @@
 </head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_oidc/grant/jwt_bearer/</div>mod.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">mod </span>assertion;
 <a href=#2 id=2 data-nosnippet>2</a><span class="kw">mod </span>keys;
 <a href=#3 id=3 data-nosnippet>3</a>
-<a href=#4 id=4 data-nosnippet>4</a><span class="kw">use </span>std::fmt;
-<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>std::iter;
-<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>std::sync::Arc;
-<a href=#7 id=7 data-nosnippet>7</a>
-<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span>async_trait::async_trait;
-<a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span>chrono::TimeDelta;
+<a href=#4 id=4 data-nosnippet>4</a><span class="kw">use </span><span class="kw">crate</span>::grant::set_up::set_up;
+<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>std::fmt;
+<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>std::iter;
+<a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>std::sync::Arc;
+<a href=#8 id=8 data-nosnippet>8</a>
+<a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span>async_trait::async_trait;
 <a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span>kc_core::user_session_expiry;
 <a href=#11 id=11 data-nosnippet>11</a><span class="kw">use </span>kc_crypto::{Jwk, UnverifiedJws};
 <a href=#12 id=12 data-nosnippet>12</a><span class="kw">use </span>kc_model::{
 <a href=#13 id=13 data-nosnippet>13</a>    Alias, AssertionTrust, BrokerSession, ClientSession, GrantType, IdentityProvider, KeyAlgorithm,
-<a href=#14 id=14 data-nosnippet>14</a>    SessionKind, SingleUseEntry, Timestamp, User, UserSession, UserSessionId,
+<a href=#14 id=14 data-nosnippet>14</a>    SessionKind, SingleUseEntry, TimeDelta, Timestamp, User, UserSession, UserSessionId,
 <a href=#15 id=15 data-nosnippet>15</a>};
 <a href=#16 id=16 data-nosnippet>16</a><span class="kw">use </span>kc_storage::Page;
 <a href=#17 id=17 data-nosnippet>17</a>
@@ -259,7 +259,7 @@
 <a href=#255 id=255 data-nosnippet>255</a>        .<span class="kw">await</span><span class="question-mark">?
 <a href=#256 id=256 data-nosnippet>256</a>        </span>.filter(|user| user.enabled)
 <a href=#257 id=257 data-nosnippet>257</a>        .ok_or(Reason::UserInactive)<span class="question-mark">?</span>;
-<a href=#258 id=258 data-nosnippet>258</a>    <span class="kw">if </span>user.required_actions.is_empty() {
+<a href=#258 id=258 data-nosnippet>258</a>    <span class="kw">if </span>set_up(<span class="kw-2">&amp;</span>user) {
 <a href=#259 id=259 data-nosnippet>259</a>        <span class="prelude-val">Ok</span>(user)
 <a href=#260 id=260 data-nosnippet>260</a>    } <span class="kw">else </span>{
 <a href=#261 id=261 data-nosnippet>261</a>        <span class="prelude-val">Err</span>(refused(ACCOUNT_NOT_SET_UP))
@@ -276,9 +276,9 @@
 <a href=#272 id=272 data-nosnippet>272</a>    (granted, restriction): (<span class="kw-2">&amp;</span>GrantedScopes, <span class="kw-2">&amp;</span>AudienceRestriction),
 <a href=#273 id=273 data-nosnippet>273</a>) -&gt; OAuthResult&lt;TokenResponse&gt; {
 <a href=#274 id=274 data-nosnippet>274</a>    <span class="kw">let </span>now = ctx.issuer.now;
-<a href=#275 id=275 data-nosnippet>275</a>    <span class="kw">let </span>lifespan_end = TimeDelta::from_std(access_token_lifespan(ctx.realm, ctx.client))
+<a href=#275 id=275 data-nosnippet>275</a>    <span class="kw">let </span>lifespan_end = TimeDelta::try_from(access_token_lifespan(ctx.realm, ctx.client))
 <a href=#276 id=276 data-nosnippet>276</a>        .ok()
-<a href=#277 id=277 data-nosnippet>277</a>        .and_then(|lifespan| now.checked_add_signed(lifespan))
+<a href=#277 id=277 data-nosnippet>277</a>        .and_then(|lifespan| now.checked_add(lifespan))
 <a href=#278 id=278 data-nosnippet>278</a>        .unwrap_or(now);
 <a href=#279 id=279 data-nosnippet>279</a>    <span class="kw">let </span>session_end =
 <a href=#280 id=280 data-nosnippet>280</a>        user_session_expiry(<span class="kw-2">&amp;</span>ctx.realm.sessions, SessionKind::Online, <span class="bool-val">false</span>, now, now);

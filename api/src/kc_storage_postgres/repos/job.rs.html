@@ -2,16 +2,16 @@
 <link rel="icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml" />
 <script defer src="/Kikkuroku/api/kikkuroku/enhance.js" data-base="/Kikkuroku/"></script>
 
-</head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_storage_postgres/repos/</div>job.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-2"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>async_trait::async_trait;
+</head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_storage_postgres/repos/</div>job.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>async_trait::async_trait;
 <a href=#2 id=2 data-nosnippet>2</a><span class="kw">use </span>kc_model::{EntityKind, InstanceId, JobLease, JobName, Timestamp};
 <a href=#3 id=3 data-nosnippet>3</a><span class="kw">use </span>kc_storage::{Access, JobLeaseRepository, StorageResult};
-<a href=#4 id=4 data-nosnippet>4</a><span class="kw">use </span>sea_query::{Condition, Expr, ExprTrait, OnConflict};
+<a href=#4 id=4 data-nosnippet>4</a><span class="kw">use </span>sea_query::{Condition, Expr, ExprTrait, OnConflict, Order};
 <a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>sqlx::postgres::PgRow;
 <a href=#6 id=6 data-nosnippet>6</a>
 <a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span><span class="kw">crate</span>::error::OpResult;
-<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span><span class="kw">crate</span>::rows::{affected, id, parsed, uuid, value};
+<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span><span class="kw">crate</span>::rows::{affected, id, instant, parsed, uuid};
 <a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span><span class="kw">crate</span>::schema::JobLeases <span class="kw">as </span>Table;
-<a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span><span class="kw">crate</span>::sql::{Run, col, delete, insert, select};
+<a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span><span class="kw">crate</span>::sql::{Run, at, col, delete, insert, select};
 <a href=#11 id=11 data-nosnippet>11</a><span class="kw">use </span><span class="kw">crate</span>::tx::PgSystemTransaction;
 <a href=#12 id=12 data-nosnippet>12</a>
 <a href=#13 id=13 data-nosnippet>13</a><span class="kw">const </span>KIND: EntityKind = EntityKind::JobLease;
@@ -22,7 +22,7 @@
 <a href=#18 id=18 data-nosnippet>18</a>    <span class="prelude-val">Ok</span>(JobLease {
 <a href=#19 id=19 data-nosnippet>19</a>        job: parsed(row, Table::Job)<span class="question-mark">?</span>,
 <a href=#20 id=20 data-nosnippet>20</a>        holder: id(row, Table::Holder)<span class="question-mark">?</span>,
-<a href=#21 id=21 data-nosnippet>21</a>        expires_at: value(row, Table::ExpiresAt)<span class="question-mark">?</span>,
+<a href=#21 id=21 data-nosnippet>21</a>        expires_at: instant(row, Table::ExpiresAt)<span class="question-mark">?</span>,
 <a href=#22 id=22 data-nosnippet>22</a>    })
 <a href=#23 id=23 data-nosnippet>23</a>}
 <a href=#24 id=24 data-nosnippet>24</a>
@@ -39,11 +39,11 @@
 <a href=#35 id=35 data-nosnippet>35</a>            .write(KIND, Access::Write, <span class="kw">async move </span>|conn| {
 <a href=#36 id=36 data-nosnippet>36</a>                <span class="kw">let </span>yields = Expr::col((Table::Table, Table::Holder))
 <a href=#37 id=37 data-nosnippet>37</a>                    .eq(uuid(lease.holder))
-<a href=#38 id=38 data-nosnippet>38</a>                    .or(Expr::col((Table::Table, Table::ExpiresAt)).lte(now));
+<a href=#38 id=38 data-nosnippet>38</a>                    .or(Expr::col((Table::Table, Table::ExpiresAt)).lte(at(now)));
 <a href=#39 id=39 data-nosnippet>39</a>                <span class="kw">let </span>taken = insert([
 <a href=#40 id=40 data-nosnippet>40</a>                    (Table::Job, Expr::val(lease.job.as_str())),
 <a href=#41 id=41 data-nosnippet>41</a>                    (Table::Holder, Expr::val(uuid(lease.holder))),
-<a href=#42 id=42 data-nosnippet>42</a>                    (Table::ExpiresAt, Expr::val(lease.expires_at)),
+<a href=#42 id=42 data-nosnippet>42</a>                    (Table::ExpiresAt, at(lease.expires_at)),
 <a href=#43 id=43 data-nosnippet>43</a>                ])<span class="question-mark">?
 <a href=#44 id=44 data-nosnippet>44</a>                </span>.on_conflict(
 <a href=#45 id=45 data-nosnippet>45</a>                    OnConflict::column(Table::Job)
@@ -75,16 +75,31 @@
 <a href=#71 id=71 data-nosnippet>71</a>            .<span class="kw">await
 <a href=#72 id=72 data-nosnippet>72</a>    </span>}
 <a href=#73 id=73 data-nosnippet>73</a>
-<a href=#74 id=74 data-nosnippet>74</a>    <span class="kw">async fn </span>release(<span class="kw-2">&amp;</span><span class="self">self</span>, job: <span class="kw-2">&amp;</span>JobName, holder: InstanceId) -&gt; StorageResult&lt;bool&gt; {
+<a href=#74 id=74 data-nosnippet>74</a>    <span class="kw">async fn </span>list(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; StorageResult&lt;Vec&lt;JobLease&gt;&gt; {
 <a href=#75 id=75 data-nosnippet>75</a>        <span class="self">self</span>.session
-<a href=#76 id=76 data-nosnippet>76</a>            .write(KIND, Access::Delete, <span class="kw">async move </span>|conn| {
-<a href=#77 id=77 data-nosnippet>77</a>                <span class="prelude-val">Ok</span>(affected(
-<a href=#78 id=78 data-nosnippet>78</a>                    <span class="kw-2">&amp;</span>delete::&lt;Table&gt;(of(job).add(col(Table::Holder).eq(uuid(holder))))
-<a href=#79 id=79 data-nosnippet>79</a>                        .run(conn)
-<a href=#80 id=80 data-nosnippet>80</a>                        .<span class="kw">await</span><span class="question-mark">?</span>,
-<a href=#81 id=81 data-nosnippet>81</a>                ))
-<a href=#82 id=82 data-nosnippet>82</a>            })
-<a href=#83 id=83 data-nosnippet>83</a>            .<span class="kw">await
-<a href=#84 id=84 data-nosnippet>84</a>    </span>}
-<a href=#85 id=85 data-nosnippet>85</a>}
+<a href=#76 id=76 data-nosnippet>76</a>            .read(KIND, <span class="kw">async </span>|conn| {
+<a href=#77 id=77 data-nosnippet>77</a>                select(<span class="kw-2">&amp;</span>COLUMNS)
+<a href=#78 id=78 data-nosnippet>78</a>                    .order_by(Table::Job, Order::Asc)
+<a href=#79 id=79 data-nosnippet>79</a>                    .to_owned()
+<a href=#80 id=80 data-nosnippet>80</a>                    .fetch_all(conn)
+<a href=#81 id=81 data-nosnippet>81</a>                    .<span class="kw">await</span><span class="question-mark">?
+<a href=#82 id=82 data-nosnippet>82</a>                    </span>.iter()
+<a href=#83 id=83 data-nosnippet>83</a>                    .map(lease)
+<a href=#84 id=84 data-nosnippet>84</a>                    .collect()
+<a href=#85 id=85 data-nosnippet>85</a>            })
+<a href=#86 id=86 data-nosnippet>86</a>            .<span class="kw">await
+<a href=#87 id=87 data-nosnippet>87</a>    </span>}
+<a href=#88 id=88 data-nosnippet>88</a>
+<a href=#89 id=89 data-nosnippet>89</a>    <span class="kw">async fn </span>release(<span class="kw-2">&amp;</span><span class="self">self</span>, job: <span class="kw-2">&amp;</span>JobName, holder: InstanceId) -&gt; StorageResult&lt;bool&gt; {
+<a href=#90 id=90 data-nosnippet>90</a>        <span class="self">self</span>.session
+<a href=#91 id=91 data-nosnippet>91</a>            .write(KIND, Access::Delete, <span class="kw">async move </span>|conn| {
+<a href=#92 id=92 data-nosnippet>92</a>                <span class="prelude-val">Ok</span>(affected(
+<a href=#93 id=93 data-nosnippet>93</a>                    <span class="kw-2">&amp;</span>delete::&lt;Table&gt;(of(job).add(col(Table::Holder).eq(uuid(holder))))
+<a href=#94 id=94 data-nosnippet>94</a>                        .run(conn)
+<a href=#95 id=95 data-nosnippet>95</a>                        .<span class="kw">await</span><span class="question-mark">?</span>,
+<a href=#96 id=96 data-nosnippet>96</a>                ))
+<a href=#97 id=97 data-nosnippet>97</a>            })
+<a href=#98 id=98 data-nosnippet>98</a>            .<span class="kw">await
+<a href=#99 id=99 data-nosnippet>99</a>    </span>}
+<a href=#100 id=100 data-nosnippet>100</a>}
 </code></pre></div></section></main></body></html>

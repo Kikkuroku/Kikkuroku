@@ -121,50 +121,90 @@
 <a href=#117 id=117 data-nosnippet>117</a><span class="kw">impl </span>Default <span class="kw">for </span>ManagementConfig {
 <a href=#118 id=118 data-nosnippet>118</a>    <span class="kw">fn </span>default() -&gt; <span class="self">Self </span>{
 <a href=#119 id=119 data-nosnippet>119</a>        <span class="self">Self </span>{
-<a href=#120 id=120 data-nosnippet>120</a>            bind: SocketAddr::from((defaults::BIND_ADDRESS, defaults::MANAGEMENT_PORT)),
+<a href=#120 id=120 data-nosnippet>120</a>            bind: SocketAddr::from((defaults::MANAGEMENT_BIND_ADDRESS, defaults::MANAGEMENT_PORT)),
 <a href=#121 id=121 data-nosnippet>121</a>            health_on_public_port: <span class="bool-val">false</span>,
 <a href=#122 id=122 data-nosnippet>122</a>            metrics_token: <span class="prelude-val">None</span>,
 <a href=#123 id=123 data-nosnippet>123</a>        }
 <a href=#124 id=124 data-nosnippet>124</a>    }
 <a href=#125 id=125 data-nosnippet>125</a>}
 <a href=#126 id=126 data-nosnippet>126</a>
-<a href=#127 id=127 data-nosnippet>127</a><span class="doccomment">/// How requests name their tenant.
-<a href=#128 id=128 data-nosnippet>128</a></span><span class="attr">#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-<a href=#129 id=129 data-nosnippet>129</a></span><span class="kw">pub struct </span>TenancyConfig {
-<a href=#130 id=130 data-nosnippet>130</a>    <span class="doccomment">/// By a path segment (`/t/{tenant}/…`) or by the host (`{tenant}.{domain}`).
-<a href=#131 id=131 data-nosnippet>131</a>    </span><span class="kw">pub </span>resolution: TenantResolution,
-<a href=#132 id=132 data-nosnippet>132</a>    <span class="doccomment">/// Tenant hosting the operators' `master` realm.
-<a href=#133 id=133 data-nosnippet>133</a>    </span><span class="kw">pub </span>system_tenant: TenantName,
+<a href=#127 id=127 data-nosnippet>127</a><span class="kw">impl </span>ManagementConfig {
+<a href=#128 id=128 data-nosnippet>128</a>    <span class="doccomment">/// Whether anyone who reaches the listener from another host reads `/metrics`: it listens
+<a href=#129 id=129 data-nosnippet>129</a>    /// beyond loopback and asks for no token.
+<a href=#130 id=130 data-nosnippet>130</a>    </span><span class="attr">#[must_use]
+<a href=#131 id=131 data-nosnippet>131</a>    </span><span class="kw">pub fn </span>opens_metrics_to_the_network(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; bool {
+<a href=#132 id=132 data-nosnippet>132</a>        !<span class="self">self</span>.bind.ip().is_loopback() &amp;&amp; <span class="self">self</span>.metrics_token.is_none()
+<a href=#133 id=133 data-nosnippet>133</a>    }
 <a href=#134 id=134 data-nosnippet>134</a>}
 <a href=#135 id=135 data-nosnippet>135</a>
-<a href=#136 id=136 data-nosnippet>136</a><span class="kw">impl </span>Default <span class="kw">for </span>TenancyConfig {
-<a href=#137 id=137 data-nosnippet>137</a>    <span class="kw">fn </span>default() -&gt; <span class="self">Self </span>{
-<a href=#138 id=138 data-nosnippet>138</a>        <span class="self">Self </span>{
-<a href=#139 id=139 data-nosnippet>139</a>            resolution: TenantResolution::Path,
-<a href=#140 id=140 data-nosnippet>140</a>            system_tenant: TenantName::from_builtin(defaults::SYSTEM_TENANT),
-<a href=#141 id=141 data-nosnippet>141</a>        }
-<a href=#142 id=142 data-nosnippet>142</a>    }
+<a href=#136 id=136 data-nosnippet>136</a><span class="doccomment">/// How requests name their tenant.
+<a href=#137 id=137 data-nosnippet>137</a></span><span class="attr">#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+<a href=#138 id=138 data-nosnippet>138</a></span><span class="kw">pub struct </span>TenancyConfig {
+<a href=#139 id=139 data-nosnippet>139</a>    <span class="doccomment">/// By a path segment (`/t/{tenant}/…`) or by the host (`{tenant}.{domain}`).
+<a href=#140 id=140 data-nosnippet>140</a>    </span><span class="kw">pub </span>resolution: TenantResolution,
+<a href=#141 id=141 data-nosnippet>141</a>    <span class="doccomment">/// Tenant hosting the operators' `master` realm.
+<a href=#142 id=142 data-nosnippet>142</a>    </span><span class="kw">pub </span>system_tenant: TenantName,
 <a href=#143 id=143 data-nosnippet>143</a>}
 <a href=#144 id=144 data-nosnippet>144</a>
-<a href=#145 id=145 data-nosnippet>145</a><span class="doccomment">/// Where TLS client certificates come from: a header set by a TLS-terminating proxy, believed
-<a href=#146 id=146 data-nosnippet>146</a>/// on requests from the trusted proxies (`http.proxies.trusted`) only.
-<a href=#147 id=147 data-nosnippet>147</a></span><span class="attr">#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-<a href=#148 id=148 data-nosnippet>148</a></span><span class="kw">pub struct </span>ClientCertificateConfig {
-<a href=#149 id=149 data-nosnippet>149</a>    <span class="doccomment">/// How the proxy passes the certificate.
-<a href=#150 id=150 data-nosnippet>150</a>    </span><span class="kw">pub </span>header: CertificateHeader,
-<a href=#151 id=151 data-nosnippet>151</a>    <span class="doccomment">/// A PEM file of the authorities `tls_client_auth` certificates must chain to, read at
-<a href=#152 id=152 data-nosnippet>152</a>    /// startup; without it the proxy's verification is relied on.
-<a href=#153 id=153 data-nosnippet>153</a>    </span><span class="attr">#[serde(default)]
-<a href=#154 id=154 data-nosnippet>154</a>    </span><span class="kw">pub </span>trust_anchors: <span class="prelude-ty">Option</span>&lt;PathBuf&gt;,
-<a href=#155 id=155 data-nosnippet>155</a>}
-<a href=#156 id=156 data-nosnippet>156</a>
-<a href=#157 id=157 data-nosnippet>157</a><span class="doccomment">/// How the proxy passes the certificate.
-<a href=#158 id=158 data-nosnippet>158</a></span><span class="attr">#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-<a href=#159 id=159 data-nosnippet>159</a>#[serde(rename_all = <span class="string">"snake_case"</span>)]
-<a href=#160 id=160 data-nosnippet>160</a></span><span class="kw">pub enum </span>CertificateHeader {
-<a href=#161 id=161 data-nosnippet>161</a>    <span class="doccomment">/// `Client-Cert` and `Client-Cert-Chain` (RFC 9440).
-<a href=#162 id=162 data-nosnippet>162</a>    </span>Rfc9440,
-<a href=#163 id=163 data-nosnippet>163</a>    <span class="doccomment">/// `ssl-client-cert` with nginx's `$ssl_client_escaped_cert` (URL-encoded PEM).
-<a href=#164 id=164 data-nosnippet>164</a>    </span>Nginx,
-<a href=#165 id=165 data-nosnippet>165</a>}
+<a href=#145 id=145 data-nosnippet>145</a><span class="kw">impl </span>Default <span class="kw">for </span>TenancyConfig {
+<a href=#146 id=146 data-nosnippet>146</a>    <span class="kw">fn </span>default() -&gt; <span class="self">Self </span>{
+<a href=#147 id=147 data-nosnippet>147</a>        <span class="self">Self </span>{
+<a href=#148 id=148 data-nosnippet>148</a>            resolution: TenantResolution::Path,
+<a href=#149 id=149 data-nosnippet>149</a>            system_tenant: TenantName::from_builtin(defaults::SYSTEM_TENANT),
+<a href=#150 id=150 data-nosnippet>150</a>        }
+<a href=#151 id=151 data-nosnippet>151</a>    }
+<a href=#152 id=152 data-nosnippet>152</a>}
+<a href=#153 id=153 data-nosnippet>153</a>
+<a href=#154 id=154 data-nosnippet>154</a><span class="doccomment">/// Where TLS client certificates come from: a header set by a TLS-terminating proxy, believed
+<a href=#155 id=155 data-nosnippet>155</a>/// on requests from the trusted proxies (`http.proxies.trusted`) only.
+<a href=#156 id=156 data-nosnippet>156</a></span><span class="attr">#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+<a href=#157 id=157 data-nosnippet>157</a></span><span class="kw">pub struct </span>ClientCertificateConfig {
+<a href=#158 id=158 data-nosnippet>158</a>    <span class="doccomment">/// How the proxy passes the certificate.
+<a href=#159 id=159 data-nosnippet>159</a>    </span><span class="kw">pub </span>header: CertificateHeader,
+<a href=#160 id=160 data-nosnippet>160</a>    <span class="doccomment">/// A PEM file of the authorities `tls_client_auth` certificates must chain to, read at
+<a href=#161 id=161 data-nosnippet>161</a>    /// startup; without it the proxy's verification is relied on.
+<a href=#162 id=162 data-nosnippet>162</a>    </span><span class="attr">#[serde(default)]
+<a href=#163 id=163 data-nosnippet>163</a>    </span><span class="kw">pub </span>trust_anchors: <span class="prelude-ty">Option</span>&lt;PathBuf&gt;,
+<a href=#164 id=164 data-nosnippet>164</a>}
+<a href=#165 id=165 data-nosnippet>165</a>
+<a href=#166 id=166 data-nosnippet>166</a><span class="doccomment">/// How the proxy passes the certificate.
+<a href=#167 id=167 data-nosnippet>167</a></span><span class="attr">#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+<a href=#168 id=168 data-nosnippet>168</a>#[serde(rename_all = <span class="string">"snake_case"</span>)]
+<a href=#169 id=169 data-nosnippet>169</a></span><span class="kw">pub enum </span>CertificateHeader {
+<a href=#170 id=170 data-nosnippet>170</a>    <span class="doccomment">/// `Client-Cert` and `Client-Cert-Chain` (RFC 9440).
+<a href=#171 id=171 data-nosnippet>171</a>    </span>Rfc9440,
+<a href=#172 id=172 data-nosnippet>172</a>    <span class="doccomment">/// `ssl-client-cert` with nginx's `$ssl_client_escaped_cert` (URL-encoded PEM).
+<a href=#173 id=173 data-nosnippet>173</a>    </span>Nginx,
+<a href=#174 id=174 data-nosnippet>174</a>}
+<a href=#175 id=175 data-nosnippet>175</a>
+<a href=#176 id=176 data-nosnippet>176</a><span class="attr">#[cfg(test)]
+<a href=#177 id=177 data-nosnippet>177</a></span><span class="kw">mod </span>tests {
+<a href=#178 id=178 data-nosnippet>178</a>    <span class="kw">use </span>std::net::Ipv4Addr;
+<a href=#179 id=179 data-nosnippet>179</a>
+<a href=#180 id=180 data-nosnippet>180</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
+<a href=#181 id=181 data-nosnippet>181</a>
+<a href=#182 id=182 data-nosnippet>182</a>    <span class="kw">fn </span>listening_on(address: Ipv4Addr, metrics_token: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>str&gt;) -&gt; ManagementConfig {
+<a href=#183 id=183 data-nosnippet>183</a>        ManagementConfig {
+<a href=#184 id=184 data-nosnippet>184</a>            bind: SocketAddr::from((address, defaults::MANAGEMENT_PORT)),
+<a href=#185 id=185 data-nosnippet>185</a>            metrics_token: metrics_token.map(Secret::new),
+<a href=#186 id=186 data-nosnippet>186</a>            ..ManagementConfig::default()
+<a href=#187 id=187 data-nosnippet>187</a>        }
+<a href=#188 id=188 data-nosnippet>188</a>    }
+<a href=#189 id=189 data-nosnippet>189</a>
+<a href=#190 id=190 data-nosnippet>190</a>    <span class="attr">#[test]
+<a href=#191 id=191 data-nosnippet>191</a>    </span><span class="kw">fn </span>the_management_listener_is_for_the_host_itself_by_default() {
+<a href=#192 id=192 data-nosnippet>192</a>        <span class="kw">let </span>management = ManagementConfig::default();
+<a href=#193 id=193 data-nosnippet>193</a>        <span class="macro">assert!</span>(management.bind.ip().is_loopback());
+<a href=#194 id=194 data-nosnippet>194</a>        <span class="macro">assert_eq!</span>(management.bind.port(), defaults::MANAGEMENT_PORT);
+<a href=#195 id=195 data-nosnippet>195</a>        <span class="macro">assert!</span>(!management.opens_metrics_to_the_network());
+<a href=#196 id=196 data-nosnippet>196</a>    }
+<a href=#197 id=197 data-nosnippet>197</a>
+<a href=#198 id=198 data-nosnippet>198</a>    <span class="attr">#[test]
+<a href=#199 id=199 data-nosnippet>199</a>    </span><span class="kw">fn </span>metrics_are_open_to_the_network_beyond_loopback_without_a_token() {
+<a href=#200 id=200 data-nosnippet>200</a>        <span class="kw">const </span>TOKEN: <span class="kw-2">&amp;</span>str = <span class="string">"a-metrics-token-of-the-operator"</span>;
+<a href=#201 id=201 data-nosnippet>201</a>        <span class="macro">assert!</span>(listening_on(Ipv4Addr::UNSPECIFIED, <span class="prelude-val">None</span>).opens_metrics_to_the_network());
+<a href=#202 id=202 data-nosnippet>202</a>        <span class="macro">assert!</span>(!listening_on(Ipv4Addr::UNSPECIFIED, <span class="prelude-val">Some</span>(TOKEN)).opens_metrics_to_the_network());
+<a href=#203 id=203 data-nosnippet>203</a>        <span class="macro">assert!</span>(!listening_on(Ipv4Addr::LOCALHOST, <span class="prelude-val">None</span>).opens_metrics_to_the_network());
+<a href=#204 id=204 data-nosnippet>204</a>    }
+<a href=#205 id=205 data-nosnippet>205</a>}
 </code></pre></div></section></main></body></html>

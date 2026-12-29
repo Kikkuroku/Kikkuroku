@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["Administration"],"fn":["built_in_client","built_in_client_role","built_in_role","built_in_scope","first_broker_login_flow"],"struct":["RealmBlueprint"]};
+window.SIDEBAR_ITEMS = {"enum":["Administration"],"fn":["built_in_client","built_in_client_role","built_in_role","built_in_scope","first_broker_login_flow","is_admin_ui"],"struct":["AdminUi","RealmBlueprint"]};

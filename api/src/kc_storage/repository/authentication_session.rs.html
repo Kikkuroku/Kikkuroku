@@ -24,7 +24,9 @@
 <a href=#20 id=20 data-nosnippet>20</a>    </span><span class="kw">async fn </span>update(<span class="kw-2">&amp;</span><span class="self">self</span>, session: AuthenticationSession) -&gt; StorageResult&lt;AuthenticationSession&gt;;
 <a href=#21 id=21 data-nosnippet>21</a>    <span class="kw">async fn </span>delete(<span class="kw-2">&amp;</span><span class="self">self</span>, realm: RealmContext, id: AuthenticationSessionId)
 <a href=#22 id=22 data-nosnippet>22</a>    -&gt; StorageResult&lt;bool&gt;;
-<a href=#23 id=23 data-nosnippet>23</a>    <span class="doccomment">/// Deletes expired sessions of every realm of the tenant; returns how many.
-<a href=#24 id=24 data-nosnippet>24</a>    </span><span class="kw">async fn </span>purge(<span class="kw-2">&amp;</span><span class="self">self</span>, now: Timestamp) -&gt; StorageResult&lt;u64&gt;;
-<a href=#25 id=25 data-nosnippet>25</a>}
+<a href=#23 id=23 data-nosnippet>23</a>    <span class="doccomment">/// Deletes expired sessions of every realm of the tenant; returns how many. At most `limit` of
+<a href=#24 id=24 data-nosnippet>24</a>    /// them go, in no order: a caller repeats the call, each in a transaction of its own, while
+<a href=#25 id=25 data-nosnippet>25</a>    /// it returns `limit` or more.
+<a href=#26 id=26 data-nosnippet>26</a>    </span><span class="kw">async fn </span>purge(<span class="kw-2">&amp;</span><span class="self">self</span>, now: Timestamp, limit: u64) -&gt; StorageResult&lt;u64&gt;;
+<a href=#27 id=27 data-nosnippet>27</a>}
 </code></pre></div></section></main></body></html>

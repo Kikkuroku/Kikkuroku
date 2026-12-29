@@ -152,7 +152,7 @@
 <a href=#148 id=148 data-nosnippet>148</a>    extensions
 <a href=#149 id=149 data-nosnippet>149</a>        .put_module(stored_at(
 <a href=#150 id=150 data-nosnippet>150</a>            module(<span class="kw-2">&amp;</span>third, <span class="string">b"\0asm-3"</span>),
-<a href=#151 id=151 data-nosnippet>151</a>            at() - chrono::TimeDelta::hours(<span class="number">2</span>),
+<a href=#151 id=151 data-nosnippet>151</a>            at() - kc_model::TimeDelta::hours(<span class="number">2</span>),
 <a href=#152 id=152 data-nosnippet>152</a>        ))
 <a href=#153 id=153 data-nosnippet>153</a>        .<span class="kw">await
 <a href=#154 id=154 data-nosnippet>154</a>        </span>.unwrap();
@@ -162,7 +162,7 @@
 <a href=#158 id=158 data-nosnippet>158</a>        </span>.unwrap();
 <a href=#159 id=159 data-nosnippet>159</a>    <span class="macro">assert_eq!</span>(
 <a href=#160 id=160 data-nosnippet>160</a>        extensions
-<a href=#161 id=161 data-nosnippet>161</a>            .delete_unused_modules(f.realm, at() - chrono::TimeDelta::hours(<span class="number">1</span>))
+<a href=#161 id=161 data-nosnippet>161</a>            .delete_unused_modules(f.realm, at() - kc_model::TimeDelta::hours(<span class="number">1</span>))
 <a href=#162 id=162 data-nosnippet>162</a>            .<span class="kw">await
 <a href=#163 id=163 data-nosnippet>163</a>            </span>.unwrap(),
 <a href=#164 id=164 data-nosnippet>164</a>        <span class="number">1</span>,
@@ -178,7 +178,7 @@
 <a href=#174 id=174 data-nosnippet>174</a>    );
 <a href=#175 id=175 data-nosnippet>175</a>    <span class="macro">assert_eq!</span>(
 <a href=#176 id=176 data-nosnippet>176</a>        extensions
-<a href=#177 id=177 data-nosnippet>177</a>            .delete_unused_modules(f.realm, at() + chrono::TimeDelta::hours(<span class="number">1</span>))
+<a href=#177 id=177 data-nosnippet>177</a>            .delete_unused_modules(f.realm, at() + kc_model::TimeDelta::hours(<span class="number">1</span>))
 <a href=#178 id=178 data-nosnippet>178</a>            .<span class="kw">await
 <a href=#179 id=179 data-nosnippet>179</a>            </span>.unwrap(),
 <a href=#180 id=180 data-nosnippet>180</a>        <span class="number">1</span>,

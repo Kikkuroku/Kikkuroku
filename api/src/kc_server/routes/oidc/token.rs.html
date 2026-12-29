@@ -13,7 +13,7 @@
 <a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span>kc_oidc::vocabulary::param;
 <a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span>kc_oidc::{OAuthResult, Params, token_response_for};
 <a href=#11 id=11 data-nosnippet>11</a>
-<a href=#12 id=12 data-nosnippet>12</a><span class="kw">use super</span>::{Protocol, error_code, form, no_store, realm_labels, settle, with_cors};
+<a href=#12 id=12 data-nosnippet>12</a><span class="kw">use super</span>::{Protocol, error_code, form, no_store, realm_labels, with_cors};
 <a href=#13 id=13 data-nosnippet>13</a><span class="kw">use </span><span class="kw">crate</span>::context::RealmRequest;
 <a href=#14 id=14 data-nosnippet>14</a><span class="kw">use </span><span class="kw">crate</span>::error::ApiError;
 <a href=#15 id=15 data-nosnippet>15</a><span class="kw">use </span><span class="kw">crate</span>::paths::oidc;
@@ -74,9 +74,11 @@
 <a href=#70 id=70 data-nosnippet>70</a>    }
 <a href=#71 id=71 data-nosnippet>71</a>    .<span class="kw">await</span>;
 <a href=#72 id=72 data-nosnippet>72</a>    <span class="kw">let </span>realm = realm_labels(state, <span class="kw-2">&amp;</span>request);
-<a href=#73 id=73 data-nosnippet>73</a>    <span class="kw">let </span>settled = settle(request.tx, result).<span class="kw">await</span>;
-<a href=#74 id=74 data-nosnippet>74</a>    telemetry::token_request(grant, error_code(<span class="kw-2">&amp;</span>settled), realm);
-<a href=#75 id=75 data-nosnippet>75</a>    <span class="kw">let </span>response = settled.map(|response| no_store(Json(response)));
-<a href=#76 id=76 data-nosnippet>76</a>    <span class="prelude-val">Ok</span>(with_cors(headers, client.as_ref(), response))
-<a href=#77 id=77 data-nosnippet>77</a>}
+<a href=#73 id=73 data-nosnippet>73</a>    <span class="kw">let </span>settled = protocol
+<a href=#74 id=74 data-nosnippet>74</a>        .settle(state, request.tenant.context(), request.tx, result)
+<a href=#75 id=75 data-nosnippet>75</a>        .<span class="kw">await</span>;
+<a href=#76 id=76 data-nosnippet>76</a>    telemetry::token_request(grant, error_code(<span class="kw-2">&amp;</span>settled), realm);
+<a href=#77 id=77 data-nosnippet>77</a>    <span class="kw">let </span>response = settled.map(|response| no_store(Json(response)));
+<a href=#78 id=78 data-nosnippet>78</a>    <span class="prelude-val">Ok</span>(with_cors(headers, client.as_ref(), response))
+<a href=#79 id=79 data-nosnippet>79</a>}
 </code></pre></div></section></main></body></html>

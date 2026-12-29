@@ -467,7 +467,7 @@
 <a href=#463 id=463 data-nosnippet>463</a>            kc_model::UserId::generate(),
 <a href=#464 id=464 data-nosnippet>464</a>            TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
 <a href=#465 id=465 data-nosnippet>465</a>            <span class="string">"jane"</span>.parse().unwrap(),
-<a href=#466 id=466 data-nosnippet>466</a>            chrono::Utc::now(),
+<a href=#466 id=466 data-nosnippet>466</a>            kc_model::Timestamp::now(),
 <a href=#467 id=467 data-nosnippet>467</a>        )
 <a href=#468 id=468 data-nosnippet>468</a>        .with_email(<span class="string">"jane@example.org"</span>.parse().unwrap(), <span class="bool-val">true</span>)
 <a href=#469 id=469 data-nosnippet>469</a>        .with_name(<span class="string">"Mary Jane"</span>, <span class="string">"Watson"</span>);
@@ -535,7 +535,7 @@
 <a href=#531 id=531 data-nosnippet>531</a>            kc_model::UserId::generate(),
 <a href=#532 id=532 data-nosnippet>532</a>            TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
 <a href=#533 id=533 data-nosnippet>533</a>            <span class="string">"jane"</span>.parse().unwrap(),
-<a href=#534 id=534 data-nosnippet>534</a>            chrono::Utc::now(),
+<a href=#534 id=534 data-nosnippet>534</a>            kc_model::Timestamp::now(),
 <a href=#535 id=535 data-nosnippet>535</a>        );
 <a href=#536 id=536 data-nosnippet>536</a>        <span class="kw">let </span>asked = User {
 <a href=#537 id=537 data-nosnippet>537</a>            required_actions: [kc_model::Alias::parse(UPDATE_PASSWORD).unwrap()].into(),
@@ -578,7 +578,7 @@
 <a href=#574 id=574 data-nosnippet>574</a>            kc_model::UserId::generate(),
 <a href=#575 id=575 data-nosnippet>575</a>            TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
 <a href=#576 id=576 data-nosnippet>576</a>            <span class="string">"jane"</span>.parse().unwrap(),
-<a href=#577 id=577 data-nosnippet>577</a>            chrono::Utc::now(),
+<a href=#577 id=577 data-nosnippet>577</a>            kc_model::Timestamp::now(),
 <a href=#578 id=578 data-nosnippet>578</a>        );
 <a href=#579 id=579 data-nosnippet>579</a>        <span class="macro">assert_eq!</span>(
 <a href=#580 id=580 data-nosnippet>580</a>            managed.written(<span class="kw-2">&amp;</span>entry(<span class="kw-2">&amp;</span>[]), <span class="kw-2">&amp;</span>user),

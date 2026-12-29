@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["ATTRIBUTE","LIST","PATH"]};
+window.SIDEBAR_ITEMS = {"constant":["ATTRIBUTE","LIST","OPERATION","PATH"]};

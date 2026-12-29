@@ -211,9 +211,9 @@
 <a href=#207 id=207 data-nosnippet>207</a>
 <a href=#208 id=208 data-nosnippet>208</a><span class="attr">#[cfg(test)]
 <a href=#209 id=209 data-nosnippet>209</a></span><span class="kw">mod </span>tests {
-<a href=#210 id=210 data-nosnippet>210</a>    <span class="kw">use </span>chrono::Utc;
-<a href=#211 id=211 data-nosnippet>211</a>    <span class="kw">use </span>kc_model::{
-<a href=#212 id=212 data-nosnippet>212</a>        BackchannelLogout, ClientId, OidcSettings, RealmContext, RealmId, TenantContext, TenantId,
+<a href=#210 id=210 data-nosnippet>210</a>    <span class="kw">use </span>kc_model::{
+<a href=#211 id=211 data-nosnippet>211</a>        BackchannelLogout, ClientId, OidcSettings, RealmContext, RealmId, TenantContext, TenantId,
+<a href=#212 id=212 data-nosnippet>212</a>        Timestamp,
 <a href=#213 id=213 data-nosnippet>213</a>    };
 <a href=#214 id=214 data-nosnippet>214</a>    <span class="kw">use </span>url::Url;
 <a href=#215 id=215 data-nosnippet>215</a>
@@ -228,7 +228,7 @@
 <a href=#224 id=224 data-nosnippet>224</a>    }
 <a href=#225 id=225 data-nosnippet>225</a>
 <a href=#226 id=226 data-nosnippet>226</a>    <span class="kw">fn </span>session(realm: RealmContext) -&gt; UserSession {
-<a href=#227 id=227 data-nosnippet>227</a>        <span class="kw">let </span>now = Utc::now();
+<a href=#227 id=227 data-nosnippet>227</a>        <span class="kw">let </span>now = Timestamp::now();
 <a href=#228 id=228 data-nosnippet>228</a>        UserSession::new(
 <a href=#229 id=229 data-nosnippet>229</a>            UserSessionId::generate(),
 <a href=#230 id=230 data-nosnippet>230</a>            realm,

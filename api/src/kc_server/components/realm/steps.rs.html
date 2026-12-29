@@ -42,7 +42,7 @@
 <a href=#38 id=38 data-nosnippet>38</a><span class="doccomment">/// A storage failure may pass; a module that does not run fails like a failing step.
 <a href=#39 id=39 data-nosnippet>39</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>unresolved(error: Unresolved) -&gt; AuthError {
 <a href=#40 id=40 data-nosnippet>40</a>    <span class="kw">let </span>kind = <span class="kw">match </span>error {
-<a href=#41 id=41 data-nosnippet>41</a>        Unresolved::Storage(<span class="kw">_</span>) =&gt; AuthErrorKind::Storage,
+<a href=#41 id=41 data-nosnippet>41</a>        Unresolved::Unavailable(<span class="kw">_</span>) =&gt; AuthErrorKind::Storage,
 <a href=#42 id=42 data-nosnippet>42</a>        Unresolved::Module(<span class="kw">_</span>) =&gt; AuthErrorKind::Component,
 <a href=#43 id=43 data-nosnippet>43</a>    };
 <a href=#44 id=44 data-nosnippet>44</a>    AuthError::new(kind, error)

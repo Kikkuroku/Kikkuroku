@@ -134,7 +134,7 @@
 <a href=#130 id=130 data-nosnippet>130</a>        };
 <a href=#131 id=131 data-nosnippet>131</a>        <span class="kw">let </span>inspected = <span class="self">self
 <a href=#132 id=132 data-nosnippet>132</a>            </span>.components
-<a href=#133 id=133 data-nosnippet>133</a>            .inspect(<span class="kw-2">&amp;</span>extension.module, module.bytes)
+<a href=#133 id=133 data-nosnippet>133</a>            .inspect(<span class="self">self</span>.realm.tenant_id(), <span class="kw-2">&amp;</span>extension.module, module.bytes)
 <a href=#134 id=134 data-nosnippet>134</a>            .<span class="kw">await</span>;
 <a href=#135 id=135 data-nosnippet>135</a>        <span class="prelude-val">Ok</span>(
 <a href=#136 id=136 data-nosnippet>136</a>            inspected.map_or_else(Provider::Unusable, |component| Provider::Component {

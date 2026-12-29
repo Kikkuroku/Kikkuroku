@@ -19,7 +19,9 @@
 <a href=#15 id=15 data-nosnippet>15</a>    </span><span class="kw">async fn </span>list(<span class="kw-2">&amp;</span><span class="self">self</span>, realm: RealmContext) -&gt; StorageResult&lt;Vec&lt;ClientInitialAccess&gt;&gt;;
 <a href=#16 id=16 data-nosnippet>16</a>    <span class="kw">async fn </span>update(<span class="kw-2">&amp;</span><span class="self">self</span>, access: ClientInitialAccess) -&gt; StorageResult&lt;ClientInitialAccess&gt;;
 <a href=#17 id=17 data-nosnippet>17</a>    <span class="kw">async fn </span>delete(<span class="kw-2">&amp;</span><span class="self">self</span>, realm: RealmContext, id: ClientInitialAccessId) -&gt; StorageResult&lt;bool&gt;;
-<a href=#18 id=18 data-nosnippet>18</a>    <span class="doccomment">/// Deletes the expired and used-up entries of every realm of the tenant; returns how many.
-<a href=#19 id=19 data-nosnippet>19</a>    </span><span class="kw">async fn </span>purge(<span class="kw-2">&amp;</span><span class="self">self</span>, now: Timestamp) -&gt; StorageResult&lt;u64&gt;;
-<a href=#20 id=20 data-nosnippet>20</a>}
+<a href=#18 id=18 data-nosnippet>18</a>    <span class="doccomment">/// Deletes the expired and used-up entries of every realm of the tenant; returns how many. At most `limit` of
+<a href=#19 id=19 data-nosnippet>19</a>    /// them go, in no order: a caller repeats the call, each in a transaction of its own, while
+<a href=#20 id=20 data-nosnippet>20</a>    /// it returns `limit` or more.
+<a href=#21 id=21 data-nosnippet>21</a>    </span><span class="kw">async fn </span>purge(<span class="kw-2">&amp;</span><span class="self">self</span>, now: Timestamp, limit: u64) -&gt; StorageResult&lt;u64&gt;;
+<a href=#22 id=22 data-nosnippet>22</a>}
 </code></pre></div></section></main></body></html>

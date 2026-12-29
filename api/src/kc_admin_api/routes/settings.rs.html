@@ -98,15 +98,20 @@
 <a href=#94 id=94 data-nosnippet>94</a>    Body(body): Body&lt;G&gt;,
 <a href=#95 id=95 data-nosnippet>95</a>) -&gt; <span class="prelude-ty">Result</span>&lt;Versioned&lt;G&gt;, AdminError&gt; {
 <a href=#96 id=96 data-nosnippet>96</a>    precondition.check(<span class="kw-2">&amp;</span>G::read(<span class="kw-2">&amp;</span>request.realm))<span class="question-mark">?</span>;
-<a href=#97 id=97 data-nosnippet>97</a>    body.verify(request.tx.as_ref(), request.context(), <span class="kw-2">&amp;</span>request.actor)
-<a href=#98 id=98 data-nosnippet>98</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#99 id=99 data-nosnippet>99</a>    check_uses(<span class="kw-2">&amp;</span>request, body.component_uses()).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#100 id=100 data-nosnippet>100</a>    <span class="kw">let </span>updated = body.apply(request.realm.clone())<span class="question-mark">?</span>;
-<a href=#101 id=101 data-nosnippet>101</a>    <span class="kw">let </span>stored = request.tx.realms().update(updated).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#102 id=102 data-nosnippet>102</a>    <span class="kw">let </span>response = G::read(<span class="kw-2">&amp;</span>stored);
-<a href=#103 id=103 data-nosnippet>103</a>    <span class="kw">let </span>change = Change::update(AdminResource::Realm, <span class="kw-2">&amp;</span>[segment::SETTINGS, G::SEGMENT])
-<a href=#104 id=104 data-nosnippet>104</a>        .with_representation(<span class="kw-2">&amp;</span>response);
-<a href=#105 id=105 data-nosnippet>105</a>    request.with_realm(stored).commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#106 id=106 data-nosnippet>106</a>    Versioned::new(response)
-<a href=#107 id=107 data-nosnippet>107</a>}
+<a href=#97 id=97 data-nosnippet>97</a>    body.verify(
+<a href=#98 id=98 data-nosnippet>98</a>        request.tx.as_ref(),
+<a href=#99 id=99 data-nosnippet>99</a>        request.context(),
+<a href=#100 id=100 data-nosnippet>100</a>        <span class="kw-2">&amp;</span>request.actor,
+<a href=#101 id=101 data-nosnippet>101</a>        request.now,
+<a href=#102 id=102 data-nosnippet>102</a>    )
+<a href=#103 id=103 data-nosnippet>103</a>    .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#104 id=104 data-nosnippet>104</a>    check_uses(<span class="kw-2">&amp;</span>request, body.component_uses()).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#105 id=105 data-nosnippet>105</a>    <span class="kw">let </span>updated = body.apply(request.realm.clone())<span class="question-mark">?</span>;
+<a href=#106 id=106 data-nosnippet>106</a>    <span class="kw">let </span>stored = request.tx.realms().update(updated).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#107 id=107 data-nosnippet>107</a>    <span class="kw">let </span>response = G::read(<span class="kw-2">&amp;</span>stored);
+<a href=#108 id=108 data-nosnippet>108</a>    <span class="kw">let </span>change = Change::update(AdminResource::Realm, <span class="kw-2">&amp;</span>[segment::SETTINGS, G::SEGMENT])
+<a href=#109 id=109 data-nosnippet>109</a>        .with_representation(<span class="kw-2">&amp;</span>response);
+<a href=#110 id=110 data-nosnippet>110</a>    request.with_realm(stored).commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#111 id=111 data-nosnippet>111</a>    Versioned::new(response)
+<a href=#112 id=112 data-nosnippet>112</a>}
 </code></pre></div></section></main></body></html>

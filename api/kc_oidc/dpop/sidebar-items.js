@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["verify_proof"],"struct":["DpopKey","ProofTarget"]};
+window.SIDEBAR_ITEMS = {"fn":["proven","verify_proof"],"struct":["DpopKey","ProofTarget"]};

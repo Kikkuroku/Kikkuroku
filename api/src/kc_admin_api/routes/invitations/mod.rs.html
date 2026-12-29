@@ -4,10 +4,10 @@
 
 </head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_admin_api/routes/invitations/</div>mod.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">mod </span>clients;
 <a href=#2 id=2 data-nosnippet>2</a><span class="kw">mod </span>entries;
-<a href=#3 id=3 data-nosnippet>3</a><span class="kw">mod </span>sending;
-<a href=#4 id=4 data-nosnippet>4</a>
-<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>chrono::TimeDelta;
-<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>kc_model::{Organization, OrganizationInvitation, OrganizationInvitationId, Realm};
+<a href=#3 id=3 data-nosnippet>3</a><span class="kw">mod </span>limits;
+<a href=#4 id=4 data-nosnippet>4</a><span class="kw">mod </span>sending;
+<a href=#5 id=5 data-nosnippet>5</a>
+<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>kc_model::{Organization, OrganizationInvitation, OrganizationInvitationId, Realm, TimeDelta};
 <a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>schemars::JsonSchema;
 <a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span>serde::Deserialize;
 <a href=#9 id=9 data-nosnippet>9</a>
@@ -104,7 +104,7 @@
 <a href=#100 id=100 data-nosnippet>100</a>
 <a href=#101 id=101 data-nosnippet>101</a><span class="doccomment">/// How long invitations of `realm` last: as long as action links an administrator sends.
 <a href=#102 id=102 data-nosnippet>102</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>lifespan(realm: <span class="kw-2">&amp;</span>Realm) -&gt; <span class="prelude-ty">Result</span>&lt;TimeDelta, AdminError&gt; {
-<a href=#103 id=103 data-nosnippet>103</a>    TimeDelta::from_std(realm.tokens.action_tokens.admin_issued).map_err(|<span class="kw">_</span>| AdminError::internal())
+<a href=#103 id=103 data-nosnippet>103</a>    TimeDelta::try_from(realm.tokens.action_tokens.admin_issued).map_err(|<span class="kw">_</span>| AdminError::internal())
 <a href=#104 id=104 data-nosnippet>104</a>}
 <a href=#105 id=105 data-nosnippet>105</a>
 <a href=#106 id=106 data-nosnippet>106</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>find&lt;P&gt;(

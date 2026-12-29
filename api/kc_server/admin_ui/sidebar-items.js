@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["configure_admin_uis"]};

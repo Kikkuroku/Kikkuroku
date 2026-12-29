@@ -5,7 +5,7 @@
 </head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_server/key_encryption/gcp/</div>metadata.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-2"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! Access tokens of the metadata server of an instance or pod.
 <a href=#2 id=2 data-nosnippet>2</a>
 <a href=#3 id=3 data-nosnippet>3</a></span><span class="kw">use </span>async_trait::async_trait;
-<a href=#4 id=4 data-nosnippet>4</a><span class="kw">use </span>chrono::{DateTime, Utc};
+<a href=#4 id=4 data-nosnippet>4</a><span class="kw">use </span>kc_model::Timestamp;
 <a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>url::Url;
 <a href=#6 id=6 data-nosnippet>6</a>
 <a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span><span class="kw">super</span>::failure::{<span class="self">self</span>, Failure};
@@ -31,7 +31,7 @@
 <a href=#27 id=27 data-nosnippet>27</a>
 <a href=#28 id=28 data-nosnippet>28</a><span class="attr">#[async_trait]
 <a href=#29 id=29 data-nosnippet>29</a></span><span class="kw">impl </span>TokenSource <span class="kw">for </span>Metadata {
-<a href=#30 id=30 data-nosnippet>30</a>    <span class="kw">async fn </span>fetch(<span class="kw-2">&amp;</span><span class="self">self</span>, <span class="kw">_</span>: DateTime&lt;Utc&gt;) -&gt; <span class="prelude-ty">Result</span>&lt;Token, Failure&gt; {
+<a href=#30 id=30 data-nosnippet>30</a>    <span class="kw">async fn </span>fetch(<span class="kw-2">&amp;</span><span class="self">self</span>, <span class="kw">_</span>: Timestamp) -&gt; <span class="prelude-ty">Result</span>&lt;Token, Failure&gt; {
 <a href=#31 id=31 data-nosnippet>31</a>        <span class="kw">let </span>request = <span class="self">self
 <a href=#32 id=32 data-nosnippet>32</a>            </span>.client
 <a href=#33 id=33 data-nosnippet>33</a>            .get(<span class="self">self</span>.token.clone())

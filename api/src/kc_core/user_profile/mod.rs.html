@@ -8,26 +8,28 @@
 <a href=#4 id=4 data-nosnippet>4</a>
 <a href=#5 id=5 data-nosnippet>5</a></span><span class="kw">mod </span>access;
 <a href=#6 id=6 data-nosnippet>6</a><span class="kw">mod </span>changes;
-<a href=#7 id=7 data-nosnippet>7</a><span class="kw">mod </span>context;
-<a href=#8 id=8 data-nosnippet>8</a><span class="kw">mod </span>error;
-<a href=#9 id=9 data-nosnippet>9</a><span class="kw">mod </span>identities;
-<a href=#10 id=10 data-nosnippet>10</a><span class="kw">mod </span>member_domains;
-<a href=#11 id=11 data-nosnippet>11</a><span class="kw">mod </span>options;
-<a href=#12 id=12 data-nosnippet>12</a><span class="kw">mod </span>profile;
-<a href=#13 id=13 data-nosnippet>13</a><span class="kw">mod </span>resolve;
-<a href=#14 id=14 data-nosnippet>14</a><span class="kw">mod </span>rules;
-<a href=#15 id=15 data-nosnippet>15</a><span class="kw">mod </span>values;
-<a href=#16 id=16 data-nosnippet>16</a><span class="kw">mod </span>vocabulary;
-<a href=#17 id=17 data-nosnippet>17</a>
-<a href=#18 id=18 data-nosnippet>18</a><span class="kw">pub use </span><span class="self">self</span>::access::Access;
-<a href=#19 id=19 data-nosnippet>19</a><span class="kw">pub use </span><span class="self">self</span>::changes::AttributeChanges;
-<a href=#20 id=20 data-nosnippet>20</a><span class="kw">pub use </span><span class="self">self</span>::context::{NewUser, ProfileContext, ProfileTarget};
-<a href=#21 id=21 data-nosnippet>21</a><span class="kw">pub use </span><span class="self">self</span>::error::{CustomViolation, FieldError, FieldErrorKind};
-<a href=#22 id=22 data-nosnippet>22</a><span class="kw">pub use </span><span class="self">self</span>::identities::taken_identities;
-<a href=#23 id=23 data-nosnippet>23</a><span class="kw">pub use </span><span class="self">self</span>::member_domains::MemberDomains;
-<a href=#24 id=24 data-nosnippet>24</a><span class="kw">pub use </span><span class="self">self</span>::options::offered_options;
-<a href=#25 id=25 data-nosnippet>25</a><span class="kw">pub use </span><span class="self">self</span>::profile::{ProfileAttribute, ProfileUpdate, UserProfile, validate_profile};
-<a href=#26 id=26 data-nosnippet>26</a><span class="kw">pub use </span><span class="self">self</span>::rules::{
-<a href=#27 id=27 data-nosnippet>27</a>    AsyncValidator, CustomValidator, RealmValidators, ValidatorRegistry, ValueRule,
-<a href=#28 id=28 data-nosnippet>28</a>};
+<a href=#7 id=7 data-nosnippet>7</a><span class="kw">mod </span>claims;
+<a href=#8 id=8 data-nosnippet>8</a><span class="kw">mod </span>context;
+<a href=#9 id=9 data-nosnippet>9</a><span class="kw">mod </span>error;
+<a href=#10 id=10 data-nosnippet>10</a><span class="kw">mod </span>identities;
+<a href=#11 id=11 data-nosnippet>11</a><span class="kw">mod </span>member_domains;
+<a href=#12 id=12 data-nosnippet>12</a><span class="kw">mod </span>options;
+<a href=#13 id=13 data-nosnippet>13</a><span class="kw">mod </span>profile;
+<a href=#14 id=14 data-nosnippet>14</a><span class="kw">mod </span>resolve;
+<a href=#15 id=15 data-nosnippet>15</a><span class="kw">mod </span>rules;
+<a href=#16 id=16 data-nosnippet>16</a><span class="kw">mod </span>values;
+<a href=#17 id=17 data-nosnippet>17</a><span class="kw">mod </span>vocabulary;
+<a href=#18 id=18 data-nosnippet>18</a>
+<a href=#19 id=19 data-nosnippet>19</a><span class="kw">pub use </span><span class="self">self</span>::access::Access;
+<a href=#20 id=20 data-nosnippet>20</a><span class="kw">pub use </span><span class="self">self</span>::changes::AttributeChanges;
+<a href=#21 id=21 data-nosnippet>21</a><span class="kw">pub use </span><span class="self">self</span>::claims::{Claimed, release_unverified};
+<a href=#22 id=22 data-nosnippet>22</a><span class="kw">pub use </span><span class="self">self</span>::context::{NewUser, ProfileContext, ProfileTarget};
+<a href=#23 id=23 data-nosnippet>23</a><span class="kw">pub use </span><span class="self">self</span>::error::{CustomViolation, FieldError, FieldErrorKind};
+<a href=#24 id=24 data-nosnippet>24</a><span class="kw">pub use </span><span class="self">self</span>::identities::{addressed, crossed_identities, named, taken_identities};
+<a href=#25 id=25 data-nosnippet>25</a><span class="kw">pub use </span><span class="self">self</span>::member_domains::MemberDomains;
+<a href=#26 id=26 data-nosnippet>26</a><span class="kw">pub use </span><span class="self">self</span>::options::offered_options;
+<a href=#27 id=27 data-nosnippet>27</a><span class="kw">pub use </span><span class="self">self</span>::profile::{ProfileAttribute, ProfileUpdate, UserProfile, validate_profile};
+<a href=#28 id=28 data-nosnippet>28</a><span class="kw">pub use </span><span class="self">self</span>::rules::{
+<a href=#29 id=29 data-nosnippet>29</a>    AsyncValidator, CustomValidator, RealmValidators, ValidatorRegistry, ValueRule,
+<a href=#30 id=30 data-nosnippet>30</a>};
 </code></pre></div></section></main></body></html>

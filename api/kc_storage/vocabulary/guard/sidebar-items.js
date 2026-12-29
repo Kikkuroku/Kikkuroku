@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["QUOTA","USER_SESSIONS"],"mod":["quota"]};
+window.SIDEBAR_ITEMS = {"constant":["COMPONENT_TREE","GROUP_TREE","LOGIN_ATTEMPTS","QUOTA","USER_SESSIONS"],"mod":["quota"]};

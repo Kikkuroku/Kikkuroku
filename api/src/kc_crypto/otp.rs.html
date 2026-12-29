@@ -58,7 +58,7 @@
 <a href=#54 id=54 data-nosnippet>54</a>
 <a href=#55 id=55 data-nosnippet>55</a><span class="doccomment">/// RFC 6238 time step of `now`.
 <a href=#56 id=56 data-nosnippet>56</a></span><span class="kw">pub fn </span>totp_step(now: Timestamp, period: Duration) -&gt; u64 {
-<a href=#57 id=57 data-nosnippet>57</a>    u64::try_from(now.timestamp())
+<a href=#57 id=57 data-nosnippet>57</a>    u64::try_from(now.unix_seconds())
 <a href=#58 id=58 data-nosnippet>58</a>        .unwrap_or_default()
 <a href=#59 id=59 data-nosnippet>59</a>        .checked_div(period.as_secs().max(<span class="number">1</span>))
 <a href=#60 id=60 data-nosnippet>60</a>        .unwrap_or_default()
@@ -173,7 +173,7 @@
 <a href=#169 id=169 data-nosnippet>169</a>
 <a href=#170 id=170 data-nosnippet>170</a><span class="attr">#[cfg(test)]
 <a href=#171 id=171 data-nosnippet>171</a></span><span class="kw">mod </span>tests {
-<a href=#172 id=172 data-nosnippet>172</a>    <span class="kw">use </span>chrono::{DateTime, Utc};
+<a href=#172 id=172 data-nosnippet>172</a>    <span class="kw">use </span>kc_model::Timestamp;
 <a href=#173 id=173 data-nosnippet>173</a>
 <a href=#174 id=174 data-nosnippet>174</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
 <a href=#175 id=175 data-nosnippet>175</a>
@@ -189,7 +189,7 @@
 <a href=#185 id=185 data-nosnippet>185</a>    }
 <a href=#186 id=186 data-nosnippet>186</a>
 <a href=#187 id=187 data-nosnippet>187</a>    <span class="kw">fn </span>at(seconds: i64) -&gt; Timestamp {
-<a href=#188 id=188 data-nosnippet>188</a>        DateTime::&lt;Utc&gt;::from_timestamp(seconds, <span class="number">0</span>).unwrap()
+<a href=#188 id=188 data-nosnippet>188</a>        Timestamp::from_unix_seconds(seconds).unwrap()
 <a href=#189 id=189 data-nosnippet>189</a>    }
 <a href=#190 id=190 data-nosnippet>190</a>
 <a href=#191 id=191 data-nosnippet>191</a>    <span class="attr">#[test]

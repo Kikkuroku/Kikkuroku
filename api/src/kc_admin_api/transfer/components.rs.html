@@ -45,7 +45,7 @@
 <a href=#41 id=41 data-nosnippet>41</a>    <span class="kw">let </span>existing = tx.extensions().list(realm).<span class="kw">await</span><span class="question-mark">?</span>;
 <a href=#42 id=42 data-nosnippet>42</a>    <span class="kw">let </span>wanted = written_modules(<span class="kw-2">&amp;</span>document.extensions, <span class="kw-2">&amp;</span>existing, policy.strategy);
 <a href=#43 id=43 data-nosnippet>43</a>    <span class="kw">let </span>held = held(tx, realm, <span class="kw-2">&amp;</span>wanted).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#44 id=44 data-nosnippet>44</a>    <span class="kw">let </span>inspected = inspected(components, <span class="kw-2">&amp;</span>wanted, <span class="kw-2">&amp;</span>modules, <span class="kw-2">&amp;</span>held).<span class="kw">await</span>;
+<a href=#44 id=44 data-nosnippet>44</a>    <span class="kw">let </span>inspected = inspected(components, realm, <span class="kw-2">&amp;</span>wanted, <span class="kw-2">&amp;</span>modules, <span class="kw-2">&amp;</span>held).<span class="kw">await</span>;
 <a href=#45 id=45 data-nosnippet>45</a>    <span class="kw">let </span>reserved: BTreeSet&lt;ProviderId&gt; = document
 <a href=#46 id=46 data-nosnippet>46</a>        .extensions
 <a href=#47 id=47 data-nosnippet>47</a>        .iter()
@@ -102,41 +102,43 @@
 <a href=#98 id=98 data-nosnippet>98</a><span class="doccomment">/// Each of `hashes` the document or the realm has bytes for, compiled and described.
 <a href=#99 id=99 data-nosnippet>99</a></span><span class="kw">async fn </span>inspected(
 <a href=#100 id=100 data-nosnippet>100</a>    components: <span class="kw-2">&amp;</span><span class="kw">dyn </span>RealmComponents,
-<a href=#101 id=101 data-nosnippet>101</a>    hashes: <span class="kw-2">&amp;</span>BTreeSet&lt;ModuleHash&gt;,
-<a href=#102 id=102 data-nosnippet>102</a>    modules: <span class="kw-2">&amp;</span>BTreeMap&lt;ModuleHash, <span class="kw-2">&amp;</span>[u8]&gt;,
-<a href=#103 id=103 data-nosnippet>103</a>    held: <span class="kw-2">&amp;</span>BTreeMap&lt;ModuleHash, ExtensionModule&gt;,
-<a href=#104 id=104 data-nosnippet>104</a>) -&gt; BTreeMap&lt;ModuleHash, Inspection&gt; {
-<a href=#105 id=105 data-nosnippet>105</a>    stream::iter(hashes)
-<a href=#106 id=106 data-nosnippet>106</a>        .filter_map(|hash| <span class="kw">async move </span>{
-<a href=#107 id=107 data-nosnippet>107</a>            <span class="kw">let </span>bytes = modules
-<a href=#108 id=108 data-nosnippet>108</a>                .get(hash)
-<a href=#109 id=109 data-nosnippet>109</a>                .map(|bytes| bytes.to_vec())
-<a href=#110 id=110 data-nosnippet>110</a>                .or_else(|| held.get(hash).map(|module| module.bytes.clone()))<span class="question-mark">?</span>;
-<a href=#111 id=111 data-nosnippet>111</a>            <span class="prelude-val">Some</span>((hash.clone(), components.inspect(hash, bytes).<span class="kw">await</span>))
-<a href=#112 id=112 data-nosnippet>112</a>        })
-<a href=#113 id=113 data-nosnippet>113</a>        .collect()
-<a href=#114 id=114 data-nosnippet>114</a>        .<span class="kw">await
-<a href=#115 id=115 data-nosnippet>115</a></span>}
-<a href=#116 id=116 data-nosnippet>116</a>
-<a href=#117 id=117 data-nosnippet>117</a><span class="doccomment">/// Writes `planned` and answers its entries.
-<a href=#118 id=118 data-nosnippet>118</a></span><span class="kw">async fn </span>written(
-<a href=#119 id=119 data-nosnippet>119</a>    tx: <span class="kw-2">&amp;</span><span class="kw">dyn </span>TenantTransaction,
-<a href=#120 id=120 data-nosnippet>120</a>    realm: RealmContext,
-<a href=#121 id=121 data-nosnippet>121</a>    planned: PlannedExtensions,
-<a href=#122 id=122 data-nosnippet>122</a>) -&gt; StorageResult&lt;Entries&gt; {
-<a href=#123 id=123 data-nosnippet>123</a>    <span class="kw">let </span>extensions = tx.extensions();
-<a href=#124 id=124 data-nosnippet>124</a>    stream::iter(planned.modules.into_iter().map(<span class="prelude-val">Ok</span>))
-<a href=#125 id=125 data-nosnippet>125</a>        .try_for_each(|module| extensions.put_module(module))
-<a href=#126 id=126 data-nosnippet>126</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#127 id=127 data-nosnippet>127</a>    stream::iter(planned.created.into_iter().map(<span class="prelude-val">Ok</span>))
-<a href=#128 id=128 data-nosnippet>128</a>        .try_for_each(|extension| <span class="kw">async move </span>{ extensions.create(extension).<span class="kw">await</span>.map(drop) })
-<a href=#129 id=129 data-nosnippet>129</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#130 id=130 data-nosnippet>130</a>    stream::iter(planned.updated.into_iter().map(<span class="prelude-val">Ok</span>))
-<a href=#131 id=131 data-nosnippet>131</a>        .try_for_each(|extension| <span class="kw">async move </span>{ extensions.update(extension).<span class="kw">await</span>.map(drop) })
-<a href=#132 id=132 data-nosnippet>132</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#133 id=133 data-nosnippet>133</a>    stream::iter(planned.deleted.iter().map(<span class="prelude-val">Ok</span>))
-<a href=#134 id=134 data-nosnippet>134</a>        .try_for_each(|name| <span class="kw">async move </span>{ extensions.delete(realm, name).<span class="kw">await</span>.map(drop) })
-<a href=#135 id=135 data-nosnippet>135</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#136 id=136 data-nosnippet>136</a>    <span class="prelude-val">Ok</span>(planned.entries)
-<a href=#137 id=137 data-nosnippet>137</a>}
+<a href=#101 id=101 data-nosnippet>101</a>    realm: RealmContext,
+<a href=#102 id=102 data-nosnippet>102</a>    hashes: <span class="kw-2">&amp;</span>BTreeSet&lt;ModuleHash&gt;,
+<a href=#103 id=103 data-nosnippet>103</a>    modules: <span class="kw-2">&amp;</span>BTreeMap&lt;ModuleHash, <span class="kw-2">&amp;</span>[u8]&gt;,
+<a href=#104 id=104 data-nosnippet>104</a>    held: <span class="kw-2">&amp;</span>BTreeMap&lt;ModuleHash, ExtensionModule&gt;,
+<a href=#105 id=105 data-nosnippet>105</a>) -&gt; BTreeMap&lt;ModuleHash, Inspection&gt; {
+<a href=#106 id=106 data-nosnippet>106</a>    stream::iter(hashes)
+<a href=#107 id=107 data-nosnippet>107</a>        .filter_map(|hash| <span class="kw">async move </span>{
+<a href=#108 id=108 data-nosnippet>108</a>            <span class="kw">let </span>bytes = modules
+<a href=#109 id=109 data-nosnippet>109</a>                .get(hash)
+<a href=#110 id=110 data-nosnippet>110</a>                .map(|bytes| bytes.to_vec())
+<a href=#111 id=111 data-nosnippet>111</a>                .or_else(|| held.get(hash).map(|module| module.bytes.clone()))<span class="question-mark">?</span>;
+<a href=#112 id=112 data-nosnippet>112</a>            <span class="kw">let </span>inspection = components.inspect(realm.tenant_id(), hash, bytes).<span class="kw">await</span>;
+<a href=#113 id=113 data-nosnippet>113</a>            <span class="prelude-val">Some</span>((hash.clone(), inspection))
+<a href=#114 id=114 data-nosnippet>114</a>        })
+<a href=#115 id=115 data-nosnippet>115</a>        .collect()
+<a href=#116 id=116 data-nosnippet>116</a>        .<span class="kw">await
+<a href=#117 id=117 data-nosnippet>117</a></span>}
+<a href=#118 id=118 data-nosnippet>118</a>
+<a href=#119 id=119 data-nosnippet>119</a><span class="doccomment">/// Writes `planned` and answers its entries.
+<a href=#120 id=120 data-nosnippet>120</a></span><span class="kw">async fn </span>written(
+<a href=#121 id=121 data-nosnippet>121</a>    tx: <span class="kw-2">&amp;</span><span class="kw">dyn </span>TenantTransaction,
+<a href=#122 id=122 data-nosnippet>122</a>    realm: RealmContext,
+<a href=#123 id=123 data-nosnippet>123</a>    planned: PlannedExtensions,
+<a href=#124 id=124 data-nosnippet>124</a>) -&gt; StorageResult&lt;Entries&gt; {
+<a href=#125 id=125 data-nosnippet>125</a>    <span class="kw">let </span>extensions = tx.extensions();
+<a href=#126 id=126 data-nosnippet>126</a>    stream::iter(planned.modules.into_iter().map(<span class="prelude-val">Ok</span>))
+<a href=#127 id=127 data-nosnippet>127</a>        .try_for_each(|module| extensions.put_module(module))
+<a href=#128 id=128 data-nosnippet>128</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#129 id=129 data-nosnippet>129</a>    stream::iter(planned.created.into_iter().map(<span class="prelude-val">Ok</span>))
+<a href=#130 id=130 data-nosnippet>130</a>        .try_for_each(|extension| <span class="kw">async move </span>{ extensions.create(extension).<span class="kw">await</span>.map(drop) })
+<a href=#131 id=131 data-nosnippet>131</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#132 id=132 data-nosnippet>132</a>    stream::iter(planned.updated.into_iter().map(<span class="prelude-val">Ok</span>))
+<a href=#133 id=133 data-nosnippet>133</a>        .try_for_each(|extension| <span class="kw">async move </span>{ extensions.update(extension).<span class="kw">await</span>.map(drop) })
+<a href=#134 id=134 data-nosnippet>134</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#135 id=135 data-nosnippet>135</a>    stream::iter(planned.deleted.iter().map(<span class="prelude-val">Ok</span>))
+<a href=#136 id=136 data-nosnippet>136</a>        .try_for_each(|name| <span class="kw">async move </span>{ extensions.delete(realm, name).<span class="kw">await</span>.map(drop) })
+<a href=#137 id=137 data-nosnippet>137</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#138 id=138 data-nosnippet>138</a>    <span class="prelude-val">Ok</span>(planned.entries)
+<a href=#139 id=139 data-nosnippet>139</a>}
 </code></pre></div></section></main></body></html>

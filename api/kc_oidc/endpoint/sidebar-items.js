@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["Introspection","Presented"],"fn":["active_access_token","introspect","presented_access_token","revoke","userinfo"],"struct":["ActiveToken","EndpointContext","Endpoints","ProviderMetadata","UserInfo"]};
+window.SIDEBAR_ITEMS = {"enum":["Introspection","Presented"],"fn":["active_access_token","introspect","presented_access_token","proven_presentation","revoke","userinfo"],"struct":["ActiveToken","EndpointContext","Endpoints","ProviderMetadata","UserInfo"]};

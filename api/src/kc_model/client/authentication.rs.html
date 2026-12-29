@@ -114,7 +114,7 @@
 <a href=#110 id=110 data-nosnippet>110</a>
 <a href=#111 id=111 data-nosnippet>111</a><span class="attr">#[cfg(test)]
 <a href=#112 id=112 data-nosnippet>112</a></span><span class="kw">mod </span>tests {
-<a href=#113 id=113 data-nosnippet>113</a>    <span class="kw">use </span>chrono::{TimeZone, Utc};
+<a href=#113 id=113 data-nosnippet>113</a>    <span class="kw">use crate</span>::{TimeDelta, Timestamp};
 <a href=#114 id=114 data-nosnippet>114</a>
 <a href=#115 id=115 data-nosnippet>115</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
 <a href=#116 id=116 data-nosnippet>116</a>
@@ -127,7 +127,7 @@
 <a href=#123 id=123 data-nosnippet>123</a>
 <a href=#124 id=124 data-nosnippet>124</a>    <span class="attr">#[test]
 <a href=#125 id=125 data-nosnippet>125</a>    </span><span class="kw">fn </span>rotation_keeps_the_previous_secret_during_grace_period() {
-<a href=#126 id=126 data-nosnippet>126</a>        <span class="kw">let </span>t = |h| Utc.with_ymd_and_hms(<span class="number">2026</span>, <span class="number">1</span>, <span class="number">1</span>, h, <span class="number">0</span>, <span class="number">0</span>).unwrap();
+<a href=#126 id=126 data-nosnippet>126</a>        <span class="kw">let </span>t = |hour| Timestamp::UNIX_EPOCH + TimeDelta::hours(hour);
 <a href=#127 id=127 data-nosnippet>127</a>        <span class="kw">let </span>secret = ClientSecret::new(stored(<span class="string">"old"</span>)).rotate(stored(<span class="string">"new"</span>), t(<span class="number">12</span>));
 <a href=#128 id=128 data-nosnippet>128</a>        <span class="macro">assert_eq!</span>(secret.valid_at(t(<span class="number">11</span>)).count(), <span class="number">2</span>);
 <a href=#129 id=129 data-nosnippet>129</a>        <span class="macro">assert_eq!</span>(

@@ -14,7 +14,7 @@
 <a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span><span class="kw">crate</span>::request::{AdminRequest, Change, ManageRealm, ViewRealm};
 <a href=#11 id=11 data-nosnippet>11</a><span class="kw">use </span><span class="kw">crate</span>::version::{Precondition, Versioned};
 <a href=#12 id=12 data-nosnippet>12</a>
-<a href=#13 id=13 data-nosnippet>13</a><span class="kw">use </span><span class="kw">super</span>::lookup::{find, ldap, may_change};
+<a href=#13 id=13 data-nosnippet>13</a><span class="kw">use </span><span class="kw">super</span>::lookup::{find, find_to_change, has_users, ldap, may_change, may_repoint};
 <a href=#14 id=14 data-nosnippet>14</a><span class="kw">use super</span>::{ProviderPath, mapper_path, provider_path};
 <a href=#15 id=15 data-nosnippet>15</a>
 <a href=#16 id=16 data-nosnippet>16</a><span class="doccomment">/// Sorted by name.
@@ -78,7 +78,7 @@
 <a href=#74 id=74 data-nosnippet>74</a>    <span class="kw">let </span>representation = representation(<span class="kw-2">&amp;</span>provider)<span class="question-mark">?</span>;
 <a href=#75 id=75 data-nosnippet>75</a>    <span class="kw">let </span>created = Change::create(AdminResource::Component, <span class="kw-2">&amp;</span>provider_path(<span class="kw-2">&amp;</span>provider))
 <a href=#76 id=76 data-nosnippet>76</a>        .with_representation(<span class="kw-2">&amp;</span>representation);
-<a href=#77 id=77 data-nosnippet>77</a>    request.commit([created].into_iter().chain(changes)).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#77 id=77 data-nosnippet>77</a>    Box::pin(request.commit([created].into_iter().chain(changes))).<span class="kw">await</span><span class="question-mark">?</span>;
 <a href=#78 id=78 data-nosnippet>78</a>    <span class="prelude-val">Ok</span>((StatusCode::CREATED, Json(representation)))
 <a href=#79 id=79 data-nosnippet>79</a>}
 <a href=#80 id=80 data-nosnippet>80</a>
@@ -103,39 +103,42 @@
 <a href=#99 id=99 data-nosnippet>99</a>    precondition: Precondition,
 <a href=#100 id=100 data-nosnippet>100</a>    Body(body): Body&lt;UserFederationRepresentation&gt;,
 <a href=#101 id=101 data-nosnippet>101</a>) -&gt; <span class="prelude-ty">Result</span>&lt;Versioned&lt;UserFederationRepresentation&gt;, AdminError&gt; {
-<a href=#102 id=102 data-nosnippet>102</a>    <span class="kw">let </span>existing = find(<span class="kw-2">&amp;</span>request, path.federation_provider).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#102 id=102 data-nosnippet>102</a>    <span class="kw">let </span>existing = find_to_change(<span class="kw-2">&amp;</span>request, path.federation_provider).<span class="kw">await</span><span class="question-mark">?</span>;
 <a href=#103 id=103 data-nosnippet>103</a>    precondition.check(<span class="kw-2">&amp;</span>representation(<span class="kw-2">&amp;</span>existing)<span class="question-mark">?</span>)<span class="question-mark">?</span>;
 <a href=#104 id=104 data-nosnippet>104</a>    <span class="kw">let </span>settings = body.settings(ldap(<span class="kw-2">&amp;</span>existing))<span class="question-mark">?</span>;
-<a href=#105 id=105 data-nosnippet>105</a>    may_change(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>[ldap(<span class="kw-2">&amp;</span>existing), <span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span>settings)])<span class="question-mark">?</span>;
-<a href=#106 id=106 data-nosnippet>106</a>    <span class="kw">let </span>updated = request
-<a href=#107 id=107 data-nosnippet>107</a>        .tx
-<a href=#108 id=108 data-nosnippet>108</a>        .components()
-<a href=#109 id=109 data-nosnippet>109</a>        .update(Component {
-<a href=#110 id=110 data-nosnippet>110</a>            name: body.name.trim().to_owned(),
-<a href=#111 id=111 data-nosnippet>111</a>            config: settings.into(),
-<a href=#112 id=112 data-nosnippet>112</a>            ..existing
-<a href=#113 id=113 data-nosnippet>113</a>        })
-<a href=#114 id=114 data-nosnippet>114</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#115 id=115 data-nosnippet>115</a>    <span class="kw">let </span>representation = representation(<span class="kw-2">&amp;</span>updated)<span class="question-mark">?</span>;
-<a href=#116 id=116 data-nosnippet>116</a>    <span class="kw">let </span>change = Change::update(AdminResource::Component, <span class="kw-2">&amp;</span>provider_path(<span class="kw-2">&amp;</span>updated))
-<a href=#117 id=117 data-nosnippet>117</a>        .with_representation(<span class="kw-2">&amp;</span>representation);
-<a href=#118 id=118 data-nosnippet>118</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#119 id=119 data-nosnippet>119</a>    Versioned::new(representation)
-<a href=#120 id=120 data-nosnippet>120</a>}
-<a href=#121 id=121 data-nosnippet>121</a>
-<a href=#122 id=122 data-nosnippet>122</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>remove(
-<a href=#123 id=123 data-nosnippet>123</a>    request: AdminRequest&lt;ManageRealm&gt;,
-<a href=#124 id=124 data-nosnippet>124</a>    Ids(path): Ids&lt;ProviderPath&gt;,
-<a href=#125 id=125 data-nosnippet>125</a>) -&gt; <span class="prelude-ty">Result</span>&lt;StatusCode, AdminError&gt; {
-<a href=#126 id=126 data-nosnippet>126</a>    <span class="kw">let </span>existing = find(<span class="kw-2">&amp;</span>request, path.federation_provider).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#127 id=127 data-nosnippet>127</a>    may_change(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>[ldap(<span class="kw-2">&amp;</span>existing)])<span class="question-mark">?</span>;
-<a href=#128 id=128 data-nosnippet>128</a>    request
-<a href=#129 id=129 data-nosnippet>129</a>        .tx
-<a href=#130 id=130 data-nosnippet>130</a>        .components()
-<a href=#131 id=131 data-nosnippet>131</a>        .delete(request.context(), existing.id)
-<a href=#132 id=132 data-nosnippet>132</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#133 id=133 data-nosnippet>133</a>    <span class="kw">let </span>change = Change::delete(AdminResource::Component, <span class="kw-2">&amp;</span>provider_path(<span class="kw-2">&amp;</span>existing));
-<a href=#134 id=134 data-nosnippet>134</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#135 id=135 data-nosnippet>135</a>    <span class="prelude-val">Ok</span>(StatusCode::NO_CONTENT)
-<a href=#136 id=136 data-nosnippet>136</a>}
+<a href=#105 id=105 data-nosnippet>105</a>    may_change(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>[<span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span>settings)])<span class="question-mark">?</span>;
+<a href=#106 id=106 data-nosnippet>106</a>    may_repoint(<span class="kw-2">&amp;</span>request, ldap(<span class="kw-2">&amp;</span>existing), <span class="kw-2">&amp;</span>settings)<span class="question-mark">?</span>;
+<a href=#107 id=107 data-nosnippet>107</a>    <span class="kw">let </span>updated = request
+<a href=#108 id=108 data-nosnippet>108</a>        .tx
+<a href=#109 id=109 data-nosnippet>109</a>        .components()
+<a href=#110 id=110 data-nosnippet>110</a>        .update(Component {
+<a href=#111 id=111 data-nosnippet>111</a>            name: body.name.trim().to_owned(),
+<a href=#112 id=112 data-nosnippet>112</a>            config: settings.into(),
+<a href=#113 id=113 data-nosnippet>113</a>            ..existing
+<a href=#114 id=114 data-nosnippet>114</a>        })
+<a href=#115 id=115 data-nosnippet>115</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#116 id=116 data-nosnippet>116</a>    <span class="kw">let </span>representation = representation(<span class="kw-2">&amp;</span>updated)<span class="question-mark">?</span>;
+<a href=#117 id=117 data-nosnippet>117</a>    <span class="kw">let </span>change = Change::update(AdminResource::Component, <span class="kw-2">&amp;</span>provider_path(<span class="kw-2">&amp;</span>updated))
+<a href=#118 id=118 data-nosnippet>118</a>        .with_representation(<span class="kw-2">&amp;</span>representation);
+<a href=#119 id=119 data-nosnippet>119</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#120 id=120 data-nosnippet>120</a>    Versioned::new(representation)
+<a href=#121 id=121 data-nosnippet>121</a>}
+<a href=#122 id=122 data-nosnippet>122</a>
+<a href=#123 id=123 data-nosnippet>123</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>remove(
+<a href=#124 id=124 data-nosnippet>124</a>    request: AdminRequest&lt;ManageRealm&gt;,
+<a href=#125 id=125 data-nosnippet>125</a>    Ids(path): Ids&lt;ProviderPath&gt;,
+<a href=#126 id=126 data-nosnippet>126</a>) -&gt; <span class="prelude-ty">Result</span>&lt;StatusCode, AdminError&gt; {
+<a href=#127 id=127 data-nosnippet>127</a>    <span class="kw">let </span>existing = find_to_change(<span class="kw-2">&amp;</span>request, path.federation_provider).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#128 id=128 data-nosnippet>128</a>    <span class="kw">if </span>has_users(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>existing).<span class="kw">await</span><span class="question-mark">? </span>{
+<a href=#129 id=129 data-nosnippet>129</a>        request.only_realm_admins()<span class="question-mark">?</span>;
+<a href=#130 id=130 data-nosnippet>130</a>    }
+<a href=#131 id=131 data-nosnippet>131</a>    request
+<a href=#132 id=132 data-nosnippet>132</a>        .tx
+<a href=#133 id=133 data-nosnippet>133</a>        .components()
+<a href=#134 id=134 data-nosnippet>134</a>        .delete(request.context(), existing.id)
+<a href=#135 id=135 data-nosnippet>135</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#136 id=136 data-nosnippet>136</a>    <span class="kw">let </span>change = Change::delete(AdminResource::Component, <span class="kw-2">&amp;</span>provider_path(<span class="kw-2">&amp;</span>existing));
+<a href=#137 id=137 data-nosnippet>137</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#138 id=138 data-nosnippet>138</a>    <span class="prelude-val">Ok</span>(StatusCode::NO_CONTENT)
+<a href=#139 id=139 data-nosnippet>139</a>}
 </code></pre></div></section></main></body></html>

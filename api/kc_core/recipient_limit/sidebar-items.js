@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"mod":["mail"],"struct":["InvitationLimits","RecipientLimit"]};

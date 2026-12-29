@@ -53,7 +53,7 @@
 <a href=#49 id=49 data-nosnippet>49</a>) -&gt; StorageResult&lt;BTreeSet&lt;RoleId&gt;&gt; {
 <a href=#50 id=50 data-nosnippet>50</a>    <span class="kw">let </span>direct = tx.users().role_mappings(realm, user).<span class="kw">await</span><span class="question-mark">?</span>;
 <a href=#51 id=51 data-nosnippet>51</a>    <span class="kw">let </span>memberships = tx.users().group_memberships(realm, user).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#52 id=52 data-nosnippet>52</a>    <span class="kw">let </span>groups = with_ancestors(tx, realm, memberships).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#52 id=52 data-nosnippet>52</a>    <span class="kw">let </span>groups = tx.groups().with_ancestors(realm, memberships).<span class="kw">await</span><span class="question-mark">?</span>;
 <a href=#53 id=53 data-nosnippet>53</a>    <span class="kw">let </span>from_groups = tx
 <a href=#54 id=54 data-nosnippet>54</a>        .groups()
 <a href=#55 id=55 data-nosnippet>55</a>        .get_many(realm, <span class="kw-2">&amp;</span>groups)
@@ -108,7 +108,7 @@
 <a href=#104 id=104 data-nosnippet>104</a>    realm: RealmContext,
 <a href=#105 id=105 data-nosnippet>105</a>    groups: BTreeSet&lt;GroupId&gt;,
 <a href=#106 id=106 data-nosnippet>106</a>) -&gt; StorageResult&lt;BTreeSet&lt;RoleId&gt;&gt; {
-<a href=#107 id=107 data-nosnippet>107</a>    <span class="kw">let </span>groups = with_ancestors(tx, realm, groups).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#107 id=107 data-nosnippet>107</a>    <span class="kw">let </span>groups = tx.groups().with_ancestors(realm, groups).<span class="kw">await</span><span class="question-mark">?</span>;
 <a href=#108 id=108 data-nosnippet>108</a>    <span class="prelude-val">Ok</span>(tx
 <a href=#109 id=109 data-nosnippet>109</a>        .groups()
 <a href=#110 id=110 data-nosnippet>110</a>        .get_many(realm, <span class="kw-2">&amp;</span>groups)
@@ -152,49 +152,26 @@
 <a href=#148 id=148 data-nosnippet>148</a>    </span>})
 <a href=#149 id=149 data-nosnippet>149</a>}
 <a href=#150 id=150 data-nosnippet>150</a>
-<a href=#151 id=151 data-nosnippet>151</a><span class="kw">fn </span>with_ancestors(
-<a href=#152 id=152 data-nosnippet>152</a>    tx: <span class="kw-2">&amp;</span><span class="kw">dyn </span>TenantTransaction,
-<a href=#153 id=153 data-nosnippet>153</a>    realm: RealmContext,
-<a href=#154 id=154 data-nosnippet>154</a>    groups: BTreeSet&lt;GroupId&gt;,
-<a href=#155 id=155 data-nosnippet>155</a>) -&gt; BoxFuture&lt;<span class="lifetime">'_</span>, StorageResult&lt;BTreeSet&lt;GroupId&gt;&gt;&gt; {
-<a href=#156 id=156 data-nosnippet>156</a>    Box::pin(<span class="kw">async move </span>{
-<a href=#157 id=157 data-nosnippet>157</a>        <span class="kw">let </span>parents: BTreeSet&lt;GroupId&gt; = tx
-<a href=#158 id=158 data-nosnippet>158</a>            .groups()
-<a href=#159 id=159 data-nosnippet>159</a>            .get_many(realm, <span class="kw-2">&amp;</span>groups)
-<a href=#160 id=160 data-nosnippet>160</a>            .<span class="kw">await</span><span class="question-mark">?
-<a href=#161 id=161 data-nosnippet>161</a>            </span>.into_iter()
-<a href=#162 id=162 data-nosnippet>162</a>            .filter_map(|group| group.parent_id)
-<a href=#163 id=163 data-nosnippet>163</a>            .filter(|parent| !groups.contains(parent))
-<a href=#164 id=164 data-nosnippet>164</a>            .collect();
-<a href=#165 id=165 data-nosnippet>165</a>        <span class="kw">if </span>parents.is_empty() {
-<a href=#166 id=166 data-nosnippet>166</a>            <span class="prelude-val">Ok</span>(groups)
-<a href=#167 id=167 data-nosnippet>167</a>        } <span class="kw">else </span>{
-<a href=#168 id=168 data-nosnippet>168</a>            <span class="kw">let </span>ancestors = with_ancestors(tx, realm, parents).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#169 id=169 data-nosnippet>169</a>            <span class="prelude-val">Ok</span>(groups.into_iter().chain(ancestors).collect())
-<a href=#170 id=170 data-nosnippet>170</a>        }
-<a href=#171 id=171 data-nosnippet>171</a>    })
+<a href=#151 id=151 data-nosnippet>151</a><span class="attr">#[cfg(test)]
+<a href=#152 id=152 data-nosnippet>152</a></span><span class="kw">mod </span>tests {
+<a href=#153 id=153 data-nosnippet>153</a>    <span class="kw">use </span>std::collections::BTreeMap;
+<a href=#154 id=154 data-nosnippet>154</a>
+<a href=#155 id=155 data-nosnippet>155</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
+<a href=#156 id=156 data-nosnippet>156</a>
+<a href=#157 id=157 data-nosnippet>157</a>    <span class="attr">#[test]
+<a href=#158 id=158 data-nosnippet>158</a>    </span><span class="kw">fn </span>expansion_follows_composites_and_tolerates_cycles() {
+<a href=#159 id=159 data-nosnippet>159</a>        <span class="kw">let </span>[a, b, c, d] = [(); <span class="number">4</span>].map(|()| RoleId::generate());
+<a href=#160 id=160 data-nosnippet>160</a>        <span class="kw">let </span>composites = BTreeMap::from([
+<a href=#161 id=161 data-nosnippet>161</a>            (a, BTreeSet::from([b])),
+<a href=#162 id=162 data-nosnippet>162</a>            (b, BTreeSet::from([c, a])),
+<a href=#163 id=163 data-nosnippet>163</a>            (d, BTreeSet::from([a])),
+<a href=#164 id=164 data-nosnippet>164</a>        ]);
+<a href=#165 id=165 data-nosnippet>165</a>        <span class="kw">let </span>expanded = expand_composites([a], |id| composites.get(<span class="kw-2">&amp;</span>id));
+<a href=#166 id=166 data-nosnippet>166</a>        <span class="macro">assert_eq!</span>(expanded, BTreeSet::from([a, b, c]));
+<a href=#167 id=167 data-nosnippet>167</a>        <span class="macro">assert_eq!</span>(
+<a href=#168 id=168 data-nosnippet>168</a>            expand_composites([], |id| composites.get(<span class="kw-2">&amp;</span>id)),
+<a href=#169 id=169 data-nosnippet>169</a>            BTreeSet::new()
+<a href=#170 id=170 data-nosnippet>170</a>        );
+<a href=#171 id=171 data-nosnippet>171</a>    }
 <a href=#172 id=172 data-nosnippet>172</a>}
-<a href=#173 id=173 data-nosnippet>173</a>
-<a href=#174 id=174 data-nosnippet>174</a><span class="attr">#[cfg(test)]
-<a href=#175 id=175 data-nosnippet>175</a></span><span class="kw">mod </span>tests {
-<a href=#176 id=176 data-nosnippet>176</a>    <span class="kw">use </span>std::collections::BTreeMap;
-<a href=#177 id=177 data-nosnippet>177</a>
-<a href=#178 id=178 data-nosnippet>178</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
-<a href=#179 id=179 data-nosnippet>179</a>
-<a href=#180 id=180 data-nosnippet>180</a>    <span class="attr">#[test]
-<a href=#181 id=181 data-nosnippet>181</a>    </span><span class="kw">fn </span>expansion_follows_composites_and_tolerates_cycles() {
-<a href=#182 id=182 data-nosnippet>182</a>        <span class="kw">let </span>[a, b, c, d] = [(); <span class="number">4</span>].map(|()| RoleId::generate());
-<a href=#183 id=183 data-nosnippet>183</a>        <span class="kw">let </span>composites = BTreeMap::from([
-<a href=#184 id=184 data-nosnippet>184</a>            (a, BTreeSet::from([b])),
-<a href=#185 id=185 data-nosnippet>185</a>            (b, BTreeSet::from([c, a])),
-<a href=#186 id=186 data-nosnippet>186</a>            (d, BTreeSet::from([a])),
-<a href=#187 id=187 data-nosnippet>187</a>        ]);
-<a href=#188 id=188 data-nosnippet>188</a>        <span class="kw">let </span>expanded = expand_composites([a], |id| composites.get(<span class="kw-2">&amp;</span>id));
-<a href=#189 id=189 data-nosnippet>189</a>        <span class="macro">assert_eq!</span>(expanded, BTreeSet::from([a, b, c]));
-<a href=#190 id=190 data-nosnippet>190</a>        <span class="macro">assert_eq!</span>(
-<a href=#191 id=191 data-nosnippet>191</a>            expand_composites([], |id| composites.get(<span class="kw-2">&amp;</span>id)),
-<a href=#192 id=192 data-nosnippet>192</a>            BTreeSet::new()
-<a href=#193 id=193 data-nosnippet>193</a>        );
-<a href=#194 id=194 data-nosnippet>194</a>    }
-<a href=#195 id=195 data-nosnippet>195</a>}
 </code></pre></div></section></main></body></html>

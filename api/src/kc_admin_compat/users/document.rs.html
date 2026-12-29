@@ -135,10 +135,11 @@
 <a href=#131 id=131 data-nosnippet>131</a>        } =&gt; <span class="prelude-val">Ok</span>(PasswordDocument::Plain(PlainPassword {
 <a href=#132 id=132 data-nosnippet>132</a>            value: Secret::new(password),
 <a href=#133 id=133 data-nosnippet>133</a>            temporary,
-<a href=#134 id=134 data-nosnippet>134</a>        })),
-<a href=#135 id=135 data-nosnippet>135</a>        NativePassword::Hashed { hash, temporary } =&gt; SecretHash::from_phc(hash)
-<a href=#136 id=136 data-nosnippet>136</a>            .map(|hash| PasswordDocument::Hashed(HashedPassword { hash, temporary }))
-<a href=#137 id=137 data-nosnippet>137</a>            .map_err(|err| CompatError::status(StatusCode::BAD_REQUEST, <span class="kw-2">&amp;</span>err.to_string())),
-<a href=#138 id=138 data-nosnippet>138</a>    }
-<a href=#139 id=139 data-nosnippet>139</a>}
+<a href=#134 id=134 data-nosnippet>134</a>            hashed: <span class="prelude-val">None</span>,
+<a href=#135 id=135 data-nosnippet>135</a>        })),
+<a href=#136 id=136 data-nosnippet>136</a>        NativePassword::Hashed { hash, temporary } =&gt; SecretHash::from_phc(hash)
+<a href=#137 id=137 data-nosnippet>137</a>            .map(|hash| PasswordDocument::Hashed(HashedPassword { hash, temporary }))
+<a href=#138 id=138 data-nosnippet>138</a>            .map_err(|err| CompatError::status(StatusCode::BAD_REQUEST, <span class="kw-2">&amp;</span>err.to_string())),
+<a href=#139 id=139 data-nosnippet>139</a>    }
+<a href=#140 id=140 data-nosnippet>140</a>}
 </code></pre></div></section></main></body></html>

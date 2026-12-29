@@ -95,14 +95,14 @@
 <a href=#91 id=91 data-nosnippet>91</a>
 <a href=#92 id=92 data-nosnippet>92</a><span class="attr">#[cfg(test)]
 <a href=#93 id=93 data-nosnippet>93</a></span><span class="kw">mod </span>tests {
-<a href=#94 id=94 data-nosnippet>94</a>    <span class="kw">use </span>chrono::{Duration, TimeZone, Utc};
+<a href=#94 id=94 data-nosnippet>94</a>    <span class="kw">use crate</span>::{TimeDelta, Timestamp};
 <a href=#95 id=95 data-nosnippet>95</a>
 <a href=#96 id=96 data-nosnippet>96</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
 <a href=#97 id=97 data-nosnippet>97</a>    <span class="kw">use </span><span class="kw">crate</span>::context::TenantContext;
 <a href=#98 id=98 data-nosnippet>98</a>
 <a href=#99 id=99 data-nosnippet>99</a>    <span class="attr">#[test]
 <a href=#100 id=100 data-nosnippet>100</a>    </span><span class="kw">fn </span>status_depends_on_expiry_only() {
-<a href=#101 id=101 data-nosnippet>101</a>        <span class="kw">let </span>created = Utc.with_ymd_and_hms(<span class="number">2026</span>, <span class="number">1</span>, <span class="number">1</span>, <span class="number">0</span>, <span class="number">0</span>, <span class="number">0</span>).unwrap();
+<a href=#101 id=101 data-nosnippet>101</a>        <span class="kw">let </span>created = <span class="string">"2026-01-01T00:00:00Z"</span>.parse::&lt;Timestamp&gt;().unwrap();
 <a href=#102 id=102 data-nosnippet>102</a>        <span class="kw">let </span>realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
 <a href=#103 id=103 data-nosnippet>103</a>        <span class="kw">let </span>invitation = OrganizationInvitation::new(
 <a href=#104 id=104 data-nosnippet>104</a>            OrganizationInvitationId::generate(),
@@ -114,21 +114,22 @@
 <a href=#110 id=110 data-nosnippet>110</a>                redirect_uri: Url::parse(<span class="string">"https://app.example.com/welcome"</span>).unwrap(),
 <a href=#111 id=111 data-nosnippet>111</a>            },
 <a href=#112 id=112 data-nosnippet>112</a>            created,
-<a href=#113 id=113 data-nosnippet>113</a>            created + Duration::hours(<span class="number">12</span>),
+<a href=#113 id=113 data-nosnippet>113</a>            created + TimeDelta::hours(<span class="number">12</span>),
 <a href=#114 id=114 data-nosnippet>114</a>        );
 <a href=#115 id=115 data-nosnippet>115</a>        <span class="macro">assert_eq!</span>(
-<a href=#116 id=116 data-nosnippet>116</a>            invitation.status(created + Duration::hours(<span class="number">11</span>)),
+<a href=#116 id=116 data-nosnippet>116</a>            invitation.status(created + TimeDelta::hours(<span class="number">11</span>)),
 <a href=#117 id=117 data-nosnippet>117</a>            InvitationStatus::Pending
 <a href=#118 id=118 data-nosnippet>118</a>        );
 <a href=#119 id=119 data-nosnippet>119</a>        <span class="macro">assert_eq!</span>(
-<a href=#120 id=120 data-nosnippet>120</a>            invitation.status(created + Duration::hours(<span class="number">12</span>)),
+<a href=#120 id=120 data-nosnippet>120</a>            invitation.status(created + TimeDelta::hours(<span class="number">12</span>)),
 <a href=#121 id=121 data-nosnippet>121</a>            InvitationStatus::Expired
 <a href=#122 id=122 data-nosnippet>122</a>        );
-<a href=#123 id=123 data-nosnippet>123</a>        <span class="kw">let </span>renewed = invitation.renewed(created + Duration::days(<span class="number">1</span>), created + Duration::days(<span class="number">2</span>));
-<a href=#124 id=124 data-nosnippet>124</a>        <span class="macro">assert_eq!</span>(
-<a href=#125 id=125 data-nosnippet>125</a>            renewed.status(created + Duration::days(<span class="number">1</span>)),
-<a href=#126 id=126 data-nosnippet>126</a>            InvitationStatus::Pending
-<a href=#127 id=127 data-nosnippet>127</a>        );
-<a href=#128 id=128 data-nosnippet>128</a>    }
-<a href=#129 id=129 data-nosnippet>129</a>}
+<a href=#123 id=123 data-nosnippet>123</a>        <span class="kw">let </span>renewed =
+<a href=#124 id=124 data-nosnippet>124</a>            invitation.renewed(created + TimeDelta::days(<span class="number">1</span>), created + TimeDelta::days(<span class="number">2</span>));
+<a href=#125 id=125 data-nosnippet>125</a>        <span class="macro">assert_eq!</span>(
+<a href=#126 id=126 data-nosnippet>126</a>            renewed.status(created + TimeDelta::days(<span class="number">1</span>)),
+<a href=#127 id=127 data-nosnippet>127</a>            InvitationStatus::Pending
+<a href=#128 id=128 data-nosnippet>128</a>        );
+<a href=#129 id=129 data-nosnippet>129</a>    }
+<a href=#130 id=130 data-nosnippet>130</a>}
 </code></pre></div></section></main></body></html>

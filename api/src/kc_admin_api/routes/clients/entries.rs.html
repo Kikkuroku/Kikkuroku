@@ -6,7 +6,7 @@
 <a href=#2 id=2 data-nosnippet>2</a>
 <a href=#3 id=3 data-nosnippet>3</a><span class="kw">use </span>axum::Json;
 <a href=#4 id=4 data-nosnippet>4</a><span class="kw">use </span>axum::http::StatusCode;
-<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>kc_core::service_account;
+<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>kc_core::{is_admin_ui, service_account};
 <a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>kc_crypto::generate_secret;
 <a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>kc_model::validation::Refused;
 <a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span>kc_model::{AdminResource, Client, ClientId, GrantType, Quota, UserId};
@@ -62,112 +62,122 @@
 <a href=#58 id=58 data-nosnippet>58</a>    <span class="kw">let </span>applied = body.apply(base, <span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span>hash))<span class="question-mark">?</span>;
 <a href=#59 id=59 data-nosnippet>59</a>    <span class="kw">let </span>configured = by_policies(<span class="kw-2">&amp;</span>request, applied, <span class="kw-2">&amp;</span>hash).<span class="kw">await</span><span class="question-mark">?</span>;
 <a href=#60 id=60 data-nosnippet>60</a>    request.may_bind(<span class="kw-2">&amp;</span>BTreeMap::new(), <span class="kw-2">&amp;</span>configured.client_scopes)<span class="question-mark">?</span>;
-<a href=#61 id=61 data-nosnippet>61</a>    unique_idp_initiated(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>configured).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#62 id=62 data-nosnippet>62</a>    <span class="kw">let </span>quotas = request.state.quotas(<span class="kw-2">&amp;</span>request.tenant);
-<a href=#63 id=63 data-nosnippet>63</a>    admit(request.tx.as_ref(), quotas, Quota::Clients, <span class="number">1</span>).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#64 id=64 data-nosnippet>64</a>    <span class="kw">let </span>client = request.tx.clients().create(configured).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#65 id=65 data-nosnippet>65</a>    ensure_service_account(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>client).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#66 id=66 data-nosnippet>66</a>    <span class="kw">let </span>representation = ClientRepresentation::from(<span class="kw-2">&amp;</span>client);
-<a href=#67 id=67 data-nosnippet>67</a>    <span class="kw">let </span>id = client.id.to_string();
-<a href=#68 id=68 data-nosnippet>68</a>    <span class="kw">let </span>change = Change::create(AdminResource::Client, <span class="kw-2">&amp;</span>[segment::CLIENTS, <span class="kw-2">&amp;</span>id])
-<a href=#69 id=69 data-nosnippet>69</a>        .with_representation(<span class="kw-2">&amp;</span>representation);
-<a href=#70 id=70 data-nosnippet>70</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#71 id=71 data-nosnippet>71</a>    <span class="prelude-val">Ok</span>((
-<a href=#72 id=72 data-nosnippet>72</a>        StatusCode::CREATED,
-<a href=#73 id=73 data-nosnippet>73</a>        Json(ClientResponse {
-<a href=#74 id=74 data-nosnippet>74</a>            client: representation,
-<a href=#75 id=75 data-nosnippet>75</a>            secret: client.authentication.uses_secret(<span class="kw-2">&amp;</span>hash).then_some(secret),
-<a href=#76 id=76 data-nosnippet>76</a>        }),
-<a href=#77 id=77 data-nosnippet>77</a>    ))
-<a href=#78 id=78 data-nosnippet>78</a>}
-<a href=#79 id=79 data-nosnippet>79</a>
-<a href=#80 id=80 data-nosnippet>80</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>read(
-<a href=#81 id=81 data-nosnippet>81</a>    request: AdminRequest&lt;ViewClient&gt;,
-<a href=#82 id=82 data-nosnippet>82</a>    Ids(path): Ids&lt;ClientPath&gt;,
-<a href=#83 id=83 data-nosnippet>83</a>) -&gt; <span class="prelude-ty">Result</span>&lt;Versioned&lt;ClientRepresentation&gt;, AdminError&gt; {
-<a href=#84 id=84 data-nosnippet>84</a>    <span class="kw">let </span>client = find(<span class="kw-2">&amp;</span>request, path.client).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#85 id=85 data-nosnippet>85</a>    request.close().<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#86 id=86 data-nosnippet>86</a>    Versioned::new(ClientRepresentation::from(<span class="kw-2">&amp;</span>client))
-<a href=#87 id=87 data-nosnippet>87</a>}
-<a href=#88 id=88 data-nosnippet>88</a>
-<a href=#89 id=89 data-nosnippet>89</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>update(
-<a href=#90 id=90 data-nosnippet>90</a>    request: AdminRequest&lt;ManageClient&gt;,
-<a href=#91 id=91 data-nosnippet>91</a>    Ids(path): Ids&lt;ClientPath&gt;,
-<a href=#92 id=92 data-nosnippet>92</a>    precondition: Precondition,
-<a href=#93 id=93 data-nosnippet>93</a>    Body(body): Body&lt;ClientRepresentation&gt;,
-<a href=#94 id=94 data-nosnippet>94</a>) -&gt; <span class="prelude-ty">Result</span>&lt;Versioned&lt;ClientResponse&gt;, AdminError&gt; {
-<a href=#95 id=95 data-nosnippet>95</a>    <span class="kw">let </span>existing = find(<span class="kw-2">&amp;</span>request, path.client).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#96 id=96 data-nosnippet>96</a>    precondition.check(<span class="kw-2">&amp;</span>ClientRepresentation::from(<span class="kw-2">&amp;</span>existing))<span class="question-mark">?</span>;
-<a href=#97 id=97 data-nosnippet>97</a>    <span class="kw">if </span>is_built_in(<span class="kw-2">&amp;</span>existing) {
-<a href=#98 id=98 data-nosnippet>98</a>        <span class="kw">if </span>body.client_id != existing.client_id {
-<a href=#99 id=99 data-nosnippet>99</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(AdminError::conflict(<span class="kw-2">&amp;</span>Refusal::BuiltIn));
-<a href=#100 id=100 data-nosnippet>100</a>        }
-<a href=#101 id=101 data-nosnippet>101</a>        request.only_realm_admins()<span class="question-mark">?</span>;
-<a href=#102 id=102 data-nosnippet>102</a>    }
-<a href=#103 id=103 data-nosnippet>103</a>    <span class="kw">let </span>(secret, hash) = generate_secret()<span class="question-mark">?</span>;
-<a href=#104 id=104 data-nosnippet>104</a>    <span class="kw">let </span>bound = existing.client_scopes.clone();
-<a href=#105 id=105 data-nosnippet>105</a>    <span class="kw">let </span>applied = body.apply(existing, <span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span>hash))<span class="question-mark">?</span>;
-<a href=#106 id=106 data-nosnippet>106</a>    <span class="kw">let </span>configured = by_policies(<span class="kw-2">&amp;</span>request, applied, <span class="kw-2">&amp;</span>hash).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#107 id=107 data-nosnippet>107</a>    request.may_bind(<span class="kw-2">&amp;</span>bound, <span class="kw-2">&amp;</span>configured.client_scopes)<span class="question-mark">?</span>;
-<a href=#108 id=108 data-nosnippet>108</a>    unique_idp_initiated(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>configured).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#109 id=109 data-nosnippet>109</a>    <span class="kw">let </span>client = request.tx.clients().update(configured).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#110 id=110 data-nosnippet>110</a>    ensure_service_account(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>client).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#111 id=111 data-nosnippet>111</a>    <span class="kw">let </span>representation = ClientRepresentation::from(<span class="kw-2">&amp;</span>client);
-<a href=#112 id=112 data-nosnippet>112</a>    <span class="kw">let </span>id = client.id.to_string();
-<a href=#113 id=113 data-nosnippet>113</a>    <span class="kw">let </span>change = Change::update(AdminResource::Client, <span class="kw-2">&amp;</span>[segment::CLIENTS, <span class="kw-2">&amp;</span>id])
-<a href=#114 id=114 data-nosnippet>114</a>        .with_representation(<span class="kw-2">&amp;</span>representation);
-<a href=#115 id=115 data-nosnippet>115</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#116 id=116 data-nosnippet>116</a>    <span class="kw">let </span>version = Version::of(<span class="kw-2">&amp;</span>representation)<span class="question-mark">?</span>;
-<a href=#117 id=117 data-nosnippet>117</a>    <span class="prelude-val">Ok</span>(Versioned::with(
-<a href=#118 id=118 data-nosnippet>118</a>        ClientResponse {
-<a href=#119 id=119 data-nosnippet>119</a>            client: representation,
-<a href=#120 id=120 data-nosnippet>120</a>            secret: client.authentication.uses_secret(<span class="kw-2">&amp;</span>hash).then_some(secret),
-<a href=#121 id=121 data-nosnippet>121</a>        },
-<a href=#122 id=122 data-nosnippet>122</a>        version,
-<a href=#123 id=123 data-nosnippet>123</a>    ))
-<a href=#124 id=124 data-nosnippet>124</a>}
-<a href=#125 id=125 data-nosnippet>125</a>
-<a href=#126 id=126 data-nosnippet>126</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>remove(
-<a href=#127 id=127 data-nosnippet>127</a>    request: AdminRequest&lt;ManageClient&gt;,
-<a href=#128 id=128 data-nosnippet>128</a>    Ids(path): Ids&lt;ClientPath&gt;,
-<a href=#129 id=129 data-nosnippet>129</a>) -&gt; <span class="prelude-ty">Result</span>&lt;StatusCode, AdminError&gt; {
-<a href=#130 id=130 data-nosnippet>130</a>    <span class="kw">let </span>existing = find(<span class="kw-2">&amp;</span>request, path.client).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#131 id=131 data-nosnippet>131</a>    <span class="kw">if </span>is_built_in(<span class="kw-2">&amp;</span>existing) {
-<a href=#132 id=132 data-nosnippet>132</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(AdminError::conflict(<span class="kw-2">&amp;</span>Refusal::BuiltIn));
-<a href=#133 id=133 data-nosnippet>133</a>    }
-<a href=#134 id=134 data-nosnippet>134</a>    request
-<a href=#135 id=135 data-nosnippet>135</a>        .tx
-<a href=#136 id=136 data-nosnippet>136</a>        .clients()
-<a href=#137 id=137 data-nosnippet>137</a>        .delete(request.context(), existing.id)
-<a href=#138 id=138 data-nosnippet>138</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#139 id=139 data-nosnippet>139</a>    <span class="kw">let </span>id = existing.id.to_string();
-<a href=#140 id=140 data-nosnippet>140</a>    <span class="kw">let </span>change = Change::delete(AdminResource::Client, <span class="kw-2">&amp;</span>[segment::CLIENTS, <span class="kw-2">&amp;</span>id]);
-<a href=#141 id=141 data-nosnippet>141</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#142 id=142 data-nosnippet>142</a>    <span class="prelude-val">Ok</span>(StatusCode::NO_CONTENT)
-<a href=#143 id=143 data-nosnippet>143</a>}
-<a href=#144 id=144 data-nosnippet>144</a>
-<a href=#145 id=145 data-nosnippet>145</a><span class="doccomment">/// Creates the service account of a client using the client credentials grant, unless it
-<a href=#146 id=146 data-nosnippet>146</a>/// exists. Service accounts stay when the grant is removed again.
-<a href=#147 id=147 data-nosnippet>147</a></span><span class="kw">async fn </span>ensure_service_account&lt;P&gt;(
-<a href=#148 id=148 data-nosnippet>148</a>    request: <span class="kw-2">&amp;</span>AdminRequest&lt;P&gt;,
-<a href=#149 id=149 data-nosnippet>149</a>    client: <span class="kw-2">&amp;</span>Client,
-<a href=#150 id=150 data-nosnippet>150</a>) -&gt; <span class="prelude-ty">Result</span>&lt;(), AdminError&gt; {
-<a href=#151 id=151 data-nosnippet>151</a>    <span class="kw">let </span>wanted = client
-<a href=#152 id=152 data-nosnippet>152</a>        .oidc()
-<a href=#153 id=153 data-nosnippet>153</a>        .is_some_and(|oidc| oidc.grant_types.contains(<span class="kw-2">&amp;</span>GrantType::ClientCredentials));
-<a href=#154 id=154 data-nosnippet>154</a>    <span class="kw">if </span>!wanted
-<a href=#155 id=155 data-nosnippet>155</a>        || request
-<a href=#156 id=156 data-nosnippet>156</a>            .tx
-<a href=#157 id=157 data-nosnippet>157</a>            .users()
-<a href=#158 id=158 data-nosnippet>158</a>            .get_service_account(request.context(), client.id)
-<a href=#159 id=159 data-nosnippet>159</a>            .<span class="kw">await</span><span class="question-mark">?
-<a href=#160 id=160 data-nosnippet>160</a>            </span>.is_some()
-<a href=#161 id=161 data-nosnippet>161</a>    {
-<a href=#162 id=162 data-nosnippet>162</a>        <span class="kw">return </span><span class="prelude-val">Ok</span>(());
-<a href=#163 id=163 data-nosnippet>163</a>    }
-<a href=#164 id=164 data-nosnippet>164</a>    <span class="kw">let </span>account = service_account(request.context(), client, UserId::generate(), request.now)
-<a href=#165 id=165 data-nosnippet>165</a>        .map_err(|err| AdminError::validation(<span class="macro">vec!</span>[Refused::new(field::CLIENT_ID, err)]))<span class="question-mark">?</span>;
-<a href=#166 id=166 data-nosnippet>166</a>    request.tx.users().create(account).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#167 id=167 data-nosnippet>167</a>    <span class="prelude-val">Ok</span>(())
-<a href=#168 id=168 data-nosnippet>168</a>}
+<a href=#61 id=61 data-nosnippet>61</a>    request
+<a href=#62 id=62 data-nosnippet>62</a>        .may_bind_roles(<span class="kw-2">&amp;</span>BTreeMap::new(), <span class="kw-2">&amp;</span>configured.client_scopes)
+<a href=#63 id=63 data-nosnippet>63</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#64 id=64 data-nosnippet>64</a>    unique_idp_initiated(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>configured).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#65 id=65 data-nosnippet>65</a>    <span class="kw">let </span>quotas = request.state.quotas(<span class="kw-2">&amp;</span>request.tenant);
+<a href=#66 id=66 data-nosnippet>66</a>    admit(request.tx.as_ref(), quotas, Quota::Clients, <span class="number">1</span>).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#67 id=67 data-nosnippet>67</a>    <span class="kw">let </span>client = request.tx.clients().create(configured).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#68 id=68 data-nosnippet>68</a>    ensure_service_account(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>client).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#69 id=69 data-nosnippet>69</a>    <span class="kw">let </span>representation = ClientRepresentation::from(<span class="kw-2">&amp;</span>client);
+<a href=#70 id=70 data-nosnippet>70</a>    <span class="kw">let </span>id = client.id.to_string();
+<a href=#71 id=71 data-nosnippet>71</a>    <span class="kw">let </span>change = Change::create(AdminResource::Client, <span class="kw-2">&amp;</span>[segment::CLIENTS, <span class="kw-2">&amp;</span>id])
+<a href=#72 id=72 data-nosnippet>72</a>        .with_representation(<span class="kw-2">&amp;</span>representation);
+<a href=#73 id=73 data-nosnippet>73</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#74 id=74 data-nosnippet>74</a>    <span class="prelude-val">Ok</span>((
+<a href=#75 id=75 data-nosnippet>75</a>        StatusCode::CREATED,
+<a href=#76 id=76 data-nosnippet>76</a>        Json(ClientResponse {
+<a href=#77 id=77 data-nosnippet>77</a>            client: representation,
+<a href=#78 id=78 data-nosnippet>78</a>            secret: client.authentication.uses_secret(<span class="kw-2">&amp;</span>hash).then_some(secret),
+<a href=#79 id=79 data-nosnippet>79</a>        }),
+<a href=#80 id=80 data-nosnippet>80</a>    ))
+<a href=#81 id=81 data-nosnippet>81</a>}
+<a href=#82 id=82 data-nosnippet>82</a>
+<a href=#83 id=83 data-nosnippet>83</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>read(
+<a href=#84 id=84 data-nosnippet>84</a>    request: AdminRequest&lt;ViewClient&gt;,
+<a href=#85 id=85 data-nosnippet>85</a>    Ids(path): Ids&lt;ClientPath&gt;,
+<a href=#86 id=86 data-nosnippet>86</a>) -&gt; <span class="prelude-ty">Result</span>&lt;Versioned&lt;ClientRepresentation&gt;, AdminError&gt; {
+<a href=#87 id=87 data-nosnippet>87</a>    <span class="kw">let </span>client = find(<span class="kw-2">&amp;</span>request, path.client).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#88 id=88 data-nosnippet>88</a>    request.close().<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#89 id=89 data-nosnippet>89</a>    Versioned::new(ClientRepresentation::from(<span class="kw-2">&amp;</span>client))
+<a href=#90 id=90 data-nosnippet>90</a>}
+<a href=#91 id=91 data-nosnippet>91</a>
+<a href=#92 id=92 data-nosnippet>92</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>update(
+<a href=#93 id=93 data-nosnippet>93</a>    request: AdminRequest&lt;ManageClient&gt;,
+<a href=#94 id=94 data-nosnippet>94</a>    Ids(path): Ids&lt;ClientPath&gt;,
+<a href=#95 id=95 data-nosnippet>95</a>    precondition: Precondition,
+<a href=#96 id=96 data-nosnippet>96</a>    Body(body): Body&lt;ClientRepresentation&gt;,
+<a href=#97 id=97 data-nosnippet>97</a>) -&gt; <span class="prelude-ty">Result</span>&lt;Versioned&lt;ClientResponse&gt;, AdminError&gt; {
+<a href=#98 id=98 data-nosnippet>98</a>    <span class="kw">let </span>existing = find(<span class="kw-2">&amp;</span>request, path.client).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#99 id=99 data-nosnippet>99</a>    precondition.check(<span class="kw-2">&amp;</span>ClientRepresentation::from(<span class="kw-2">&amp;</span>existing))<span class="question-mark">?</span>;
+<a href=#100 id=100 data-nosnippet>100</a>    <span class="comment">// The server's configuration sets the admin UI's client, the same in every admin realm.
+<a href=#101 id=101 data-nosnippet>101</a>    </span><span class="kw">if </span>is_admin_ui(<span class="kw-2">&amp;</span>existing) {
+<a href=#102 id=102 data-nosnippet>102</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(AdminError::conflict(<span class="kw-2">&amp;</span>Refusal::BuiltIn));
+<a href=#103 id=103 data-nosnippet>103</a>    }
+<a href=#104 id=104 data-nosnippet>104</a>    <span class="kw">if </span>is_built_in(<span class="kw-2">&amp;</span>existing) {
+<a href=#105 id=105 data-nosnippet>105</a>        <span class="kw">if </span>body.client_id != existing.client_id {
+<a href=#106 id=106 data-nosnippet>106</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(AdminError::conflict(<span class="kw-2">&amp;</span>Refusal::BuiltIn));
+<a href=#107 id=107 data-nosnippet>107</a>        }
+<a href=#108 id=108 data-nosnippet>108</a>        request.only_realm_admins()<span class="question-mark">?</span>;
+<a href=#109 id=109 data-nosnippet>109</a>    }
+<a href=#110 id=110 data-nosnippet>110</a>    <span class="kw">let </span>(secret, hash) = generate_secret()<span class="question-mark">?</span>;
+<a href=#111 id=111 data-nosnippet>111</a>    <span class="kw">let </span>bound = existing.client_scopes.clone();
+<a href=#112 id=112 data-nosnippet>112</a>    <span class="kw">let </span>applied = body.apply(existing, <span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span>hash))<span class="question-mark">?</span>;
+<a href=#113 id=113 data-nosnippet>113</a>    <span class="kw">let </span>configured = by_policies(<span class="kw-2">&amp;</span>request, applied, <span class="kw-2">&amp;</span>hash).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#114 id=114 data-nosnippet>114</a>    request.may_bind(<span class="kw-2">&amp;</span>bound, <span class="kw-2">&amp;</span>configured.client_scopes)<span class="question-mark">?</span>;
+<a href=#115 id=115 data-nosnippet>115</a>    request
+<a href=#116 id=116 data-nosnippet>116</a>        .may_bind_roles(<span class="kw-2">&amp;</span>bound, <span class="kw-2">&amp;</span>configured.client_scopes)
+<a href=#117 id=117 data-nosnippet>117</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#118 id=118 data-nosnippet>118</a>    unique_idp_initiated(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>configured).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#119 id=119 data-nosnippet>119</a>    <span class="kw">let </span>client = request.tx.clients().update(configured).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#120 id=120 data-nosnippet>120</a>    ensure_service_account(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>client).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#121 id=121 data-nosnippet>121</a>    <span class="kw">let </span>representation = ClientRepresentation::from(<span class="kw-2">&amp;</span>client);
+<a href=#122 id=122 data-nosnippet>122</a>    <span class="kw">let </span>id = client.id.to_string();
+<a href=#123 id=123 data-nosnippet>123</a>    <span class="kw">let </span>change = Change::update(AdminResource::Client, <span class="kw-2">&amp;</span>[segment::CLIENTS, <span class="kw-2">&amp;</span>id])
+<a href=#124 id=124 data-nosnippet>124</a>        .with_representation(<span class="kw-2">&amp;</span>representation);
+<a href=#125 id=125 data-nosnippet>125</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#126 id=126 data-nosnippet>126</a>    <span class="kw">let </span>version = Version::of(<span class="kw-2">&amp;</span>representation)<span class="question-mark">?</span>;
+<a href=#127 id=127 data-nosnippet>127</a>    <span class="prelude-val">Ok</span>(Versioned::with(
+<a href=#128 id=128 data-nosnippet>128</a>        ClientResponse {
+<a href=#129 id=129 data-nosnippet>129</a>            client: representation,
+<a href=#130 id=130 data-nosnippet>130</a>            secret: client.authentication.uses_secret(<span class="kw-2">&amp;</span>hash).then_some(secret),
+<a href=#131 id=131 data-nosnippet>131</a>        },
+<a href=#132 id=132 data-nosnippet>132</a>        version,
+<a href=#133 id=133 data-nosnippet>133</a>    ))
+<a href=#134 id=134 data-nosnippet>134</a>}
+<a href=#135 id=135 data-nosnippet>135</a>
+<a href=#136 id=136 data-nosnippet>136</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>remove(
+<a href=#137 id=137 data-nosnippet>137</a>    request: AdminRequest&lt;ManageClient&gt;,
+<a href=#138 id=138 data-nosnippet>138</a>    Ids(path): Ids&lt;ClientPath&gt;,
+<a href=#139 id=139 data-nosnippet>139</a>) -&gt; <span class="prelude-ty">Result</span>&lt;StatusCode, AdminError&gt; {
+<a href=#140 id=140 data-nosnippet>140</a>    <span class="kw">let </span>existing = find(<span class="kw-2">&amp;</span>request, path.client).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#141 id=141 data-nosnippet>141</a>    <span class="kw">if </span>is_built_in(<span class="kw-2">&amp;</span>existing) {
+<a href=#142 id=142 data-nosnippet>142</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(AdminError::conflict(<span class="kw-2">&amp;</span>Refusal::BuiltIn));
+<a href=#143 id=143 data-nosnippet>143</a>    }
+<a href=#144 id=144 data-nosnippet>144</a>    request
+<a href=#145 id=145 data-nosnippet>145</a>        .tx
+<a href=#146 id=146 data-nosnippet>146</a>        .clients()
+<a href=#147 id=147 data-nosnippet>147</a>        .delete(request.context(), existing.id)
+<a href=#148 id=148 data-nosnippet>148</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#149 id=149 data-nosnippet>149</a>    <span class="kw">let </span>id = existing.id.to_string();
+<a href=#150 id=150 data-nosnippet>150</a>    <span class="kw">let </span>change = Change::delete(AdminResource::Client, <span class="kw-2">&amp;</span>[segment::CLIENTS, <span class="kw-2">&amp;</span>id]);
+<a href=#151 id=151 data-nosnippet>151</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#152 id=152 data-nosnippet>152</a>    <span class="prelude-val">Ok</span>(StatusCode::NO_CONTENT)
+<a href=#153 id=153 data-nosnippet>153</a>}
+<a href=#154 id=154 data-nosnippet>154</a>
+<a href=#155 id=155 data-nosnippet>155</a><span class="doccomment">/// Creates the service account of a client using the client credentials grant, unless it
+<a href=#156 id=156 data-nosnippet>156</a>/// exists. Service accounts stay when the grant is removed again.
+<a href=#157 id=157 data-nosnippet>157</a></span><span class="kw">async fn </span>ensure_service_account&lt;P&gt;(
+<a href=#158 id=158 data-nosnippet>158</a>    request: <span class="kw-2">&amp;</span>AdminRequest&lt;P&gt;,
+<a href=#159 id=159 data-nosnippet>159</a>    client: <span class="kw-2">&amp;</span>Client,
+<a href=#160 id=160 data-nosnippet>160</a>) -&gt; <span class="prelude-ty">Result</span>&lt;(), AdminError&gt; {
+<a href=#161 id=161 data-nosnippet>161</a>    <span class="kw">let </span>wanted = client
+<a href=#162 id=162 data-nosnippet>162</a>        .oidc()
+<a href=#163 id=163 data-nosnippet>163</a>        .is_some_and(|oidc| oidc.grant_types.contains(<span class="kw-2">&amp;</span>GrantType::ClientCredentials));
+<a href=#164 id=164 data-nosnippet>164</a>    <span class="kw">if </span>!wanted
+<a href=#165 id=165 data-nosnippet>165</a>        || request
+<a href=#166 id=166 data-nosnippet>166</a>            .tx
+<a href=#167 id=167 data-nosnippet>167</a>            .users()
+<a href=#168 id=168 data-nosnippet>168</a>            .get_service_account(request.context(), client.id)
+<a href=#169 id=169 data-nosnippet>169</a>            .<span class="kw">await</span><span class="question-mark">?
+<a href=#170 id=170 data-nosnippet>170</a>            </span>.is_some()
+<a href=#171 id=171 data-nosnippet>171</a>    {
+<a href=#172 id=172 data-nosnippet>172</a>        <span class="kw">return </span><span class="prelude-val">Ok</span>(());
+<a href=#173 id=173 data-nosnippet>173</a>    }
+<a href=#174 id=174 data-nosnippet>174</a>    <span class="kw">let </span>account = service_account(request.context(), client, UserId::generate(), request.now)
+<a href=#175 id=175 data-nosnippet>175</a>        .map_err(|err| AdminError::validation(<span class="macro">vec!</span>[Refused::new(field::CLIENT_ID, err)]))<span class="question-mark">?</span>;
+<a href=#176 id=176 data-nosnippet>176</a>    request.tx.users().create(account).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#177 id=177 data-nosnippet>177</a>    <span class="prelude-val">Ok</span>(())
+<a href=#178 id=178 data-nosnippet>178</a>}
 </code></pre></div></section></main></body></html>

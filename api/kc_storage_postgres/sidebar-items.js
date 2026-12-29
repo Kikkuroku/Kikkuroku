@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"mod":["vocabulary"],"struct":["Liveness","PgInvalidationBus","PgStore","PoolSettings","SchemaMismatch"]};
+window.SIDEBAR_ITEMS = {"enum":["UnsealedSecrets"],"mod":["vocabulary"],"struct":["IsolationBypassed","Liveness","PgInvalidationBus","PgStore","PoolSettings","SchemaMismatch"]};

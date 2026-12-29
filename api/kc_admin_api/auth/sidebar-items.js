@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["AdminAction","AdminArea","AdminRole","AdminTarget","Reach"],"struct":["AdminActor","AuthorizationContext","Denied","PermissionAuthorizer","RoleAuthorizer"],"trait":["AdminAuthorizer"]};
+window.SIDEBAR_ITEMS = {"enum":["AdminAction","AdminArea","AdminRole","AdminTarget","Reach"],"struct":["ActorSession","AdminActor","AuthorizationContext","Denied","PermissionAuthorizer","RoleAuthorizer"],"trait":["AdminAuthorizer"]};

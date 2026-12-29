@@ -6,7 +6,7 @@
 <a href=#2 id=2 data-nosnippet>2</a>
 <a href=#3 id=3 data-nosnippet>3</a><span class="kw">use </span>kc_model::{
 <a href=#4 id=4 data-nosnippet>4</a>    CertificateBinding, CertificateIdentity, Client, ClientAuthentication, ClientScope,
-<a href=#5 id=5 data-nosnippet>5</a>    ClientScopeId, GrantType, JwksSource, ScopeBinding,
+<a href=#5 id=5 data-nosnippet>5</a>    ClientScopeId, GrantType, JwksSource, ScopeBinding, Timestamp,
 <a href=#6 id=6 data-nosnippet>6</a>};
 <a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>url::Url;
 <a href=#8 id=8 data-nosnippet>8</a>
@@ -140,6 +140,6 @@
 <a href=#136 id=136 data-nosnippet>136</a>        .authentication
 <a href=#137 id=137 data-nosnippet>137</a>        .current_secret()
 <a href=#138 id=138 data-nosnippet>138</a>        .and_then(|secret| secret.expires_at)
-<a href=#139 id=139 data-nosnippet>139</a>        .map_or(NEVER_EXPIRES, |expires_at| expires_at.timestamp())
+<a href=#139 id=139 data-nosnippet>139</a>        .map_or(NEVER_EXPIRES, Timestamp::unix_seconds)
 <a href=#140 id=140 data-nosnippet>140</a>}
 </code></pre></div></section></main></body></html>

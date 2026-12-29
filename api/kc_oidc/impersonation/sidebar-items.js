@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["acts","still_open"],"struct":["ImpersonationToken","Impersonator"]};

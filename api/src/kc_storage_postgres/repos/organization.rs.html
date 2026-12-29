@@ -2,7 +2,7 @@
 <link rel="icon" href="/Kikkuroku/favicon.svg" type="image/svg+xml" />
 <script defer src="/Kikkuroku/api/kikkuroku/enhance.js" data-base="/Kikkuroku/"></script>
 
-</head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_storage_postgres/repos/</div>organization.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>std::collections::BTreeMap;
+</head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">kc_storage_postgres/repos/</div>organization.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>std::collections::{BTreeMap, BTreeSet};
 <a href=#2 id=2 data-nosnippet>2</a>
 <a href=#3 id=3 data-nosnippet>3</a><span class="kw">use </span>async_trait::async_trait;
 <a href=#4 id=4 data-nosnippet>4</a><span class="kw">use </span>kc_model::{
@@ -10,7 +10,7 @@
 <a href=#6 id=6 data-nosnippet>6</a>    OrganizationDomain, OrganizationId, OrganizationMember, OrganizationTheme, RealmContext,
 <a href=#7 id=7 data-nosnippet>7</a>    UserId,
 <a href=#8 id=8 data-nosnippet>8</a>};
-<a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span>kc_storage::{OrganizationRepository, Page, StorageError, StorageResult};
+<a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span>kc_storage::{OrganizationRepository, Page, StorageError, StorageResult, grouped_by};
 <a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span>sea_query::{Condition, Expr, ExprTrait, Iden, Order, SelectStatement};
 <a href=#11 id=11 data-nosnippet>11</a><span class="kw">use </span>serde::{Deserialize, Serialize};
 <a href=#12 id=12 data-nosnippet>12</a><span class="kw">use </span>sqlx::PgConnection;
@@ -23,8 +23,8 @@
 <a href=#19 id=19 data-nosnippet>19</a>    OrganizationDomains, OrganizationIdentityProviders, OrganizationMembers, Organizations,
 <a href=#20 id=20 data-nosnippet>20</a>};
 <a href=#21 id=21 data-nosnippet>21</a><span class="kw">use </span><span class="kw">crate</span>::sql::{
-<a href=#22 id=22 data-nosnippet>22</a>    Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, delete, has_rows,
-<a href=#23 id=23 data-nosnippet>23</a>    insert, insert_new, json <span class="kw">as </span>to_json, map_of, matching, replace_relation, row_object,
+<a href=#22 id=22 data-nosnippet>22</a>    Fields, Paged, Run, among, by_id, byte_order, col, contains_ignoring_case, count, delete,
+<a href=#23 id=23 data-nosnippet>23</a>    has_rows, insert, insert_new, json <span class="kw">as </span>to_json, map_of, matching, replace_relation, row_object,
 <a href=#24 id=24 data-nosnippet>24</a>    scope_fields, scoped, select, update,
 <a href=#25 id=25 data-nosnippet>25</a>};
 <a href=#26 id=26 data-nosnippet>26</a><span class="kw">use </span><span class="kw">crate</span>::tx::{PgTenantTransaction, Scope};
@@ -494,21 +494,32 @@
 <a href=#490 id=490 data-nosnippet>490</a>        user: UserId,
 <a href=#491 id=491 data-nosnippet>491</a>    ) -&gt; StorageResult&lt;Vec&lt;OrganizationMember&gt;&gt; {
 <a href=#492 id=492 data-nosnippet>492</a>        <span class="kw">let </span>scope = <span class="self">self</span>.scope(realm, MEMBER)<span class="question-mark">?</span>;
-<a href=#493 id=493 data-nosnippet>493</a>        <span class="self">self</span>.find_all(
-<a href=#494 id=494 data-nosnippet>494</a>            MEMBER,
-<a href=#495 id=495 data-nosnippet>495</a>            select(<span class="kw-2">&amp;</span>MEMBER_COLUMNS)
-<a href=#496 id=496 data-nosnippet>496</a>                .cond_where(matching(scope, [(OrganizationMembers::UserId, uuid(user))]))
-<a href=#497 id=497 data-nosnippet>497</a>                .order_by(
-<a href=#498 id=498 data-nosnippet>498</a>                    (
-<a href=#499 id=499 data-nosnippet>499</a>                        OrganizationMembers::Table,
-<a href=#500 id=500 data-nosnippet>500</a>                        OrganizationMembers::OrganizationId,
-<a href=#501 id=501 data-nosnippet>501</a>                    ),
-<a href=#502 id=502 data-nosnippet>502</a>                    Order::Asc,
-<a href=#503 id=503 data-nosnippet>503</a>                )
-<a href=#504 id=504 data-nosnippet>504</a>                .to_owned(),
-<a href=#505 id=505 data-nosnippet>505</a>            member,
-<a href=#506 id=506 data-nosnippet>506</a>        )
-<a href=#507 id=507 data-nosnippet>507</a>        .<span class="kw">await
-<a href=#508 id=508 data-nosnippet>508</a>    </span>}
-<a href=#509 id=509 data-nosnippet>509</a>}
+<a href=#493 id=493 data-nosnippet>493</a>        <span class="kw">let </span>found = by_organization(matching(scope, [(OrganizationMembers::UserId, uuid(user))]));
+<a href=#494 id=494 data-nosnippet>494</a>        <span class="self">self</span>.find_all(MEMBER, found, member).<span class="kw">await
+<a href=#495 id=495 data-nosnippet>495</a>    </span>}
+<a href=#496 id=496 data-nosnippet>496</a>
+<a href=#497 id=497 data-nosnippet>497</a>    <span class="kw">async fn </span>memberships_of_users(
+<a href=#498 id=498 data-nosnippet>498</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#499 id=499 data-nosnippet>499</a>        realm: RealmContext,
+<a href=#500 id=500 data-nosnippet>500</a>        users: <span class="kw-2">&amp;</span>BTreeSet&lt;UserId&gt;,
+<a href=#501 id=501 data-nosnippet>501</a>    ) -&gt; StorageResult&lt;BTreeMap&lt;UserId, Vec&lt;OrganizationMember&gt;&gt;&gt; {
+<a href=#502 id=502 data-nosnippet>502</a>        <span class="kw">let </span>scope = <span class="self">self</span>.scope(realm, MEMBER)<span class="question-mark">?</span>;
+<a href=#503 id=503 data-nosnippet>503</a>        <span class="kw">let </span>found = by_organization(among(scope, OrganizationMembers::UserId, users));
+<a href=#504 id=504 data-nosnippet>504</a>        <span class="kw">let </span>memberships = <span class="self">self</span>.find_all(MEMBER, found, member).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#505 id=505 data-nosnippet>505</a>        <span class="prelude-val">Ok</span>(grouped_by(memberships, |member| member.user_id))
+<a href=#506 id=506 data-nosnippet>506</a>    }
+<a href=#507 id=507 data-nosnippet>507</a>}
+<a href=#508 id=508 data-nosnippet>508</a>
+<a href=#509 id=509 data-nosnippet>509</a><span class="kw">fn </span>by_organization(condition: Condition) -&gt; SelectStatement {
+<a href=#510 id=510 data-nosnippet>510</a>    select(<span class="kw-2">&amp;</span>MEMBER_COLUMNS)
+<a href=#511 id=511 data-nosnippet>511</a>        .cond_where(condition)
+<a href=#512 id=512 data-nosnippet>512</a>        .order_by(
+<a href=#513 id=513 data-nosnippet>513</a>            (
+<a href=#514 id=514 data-nosnippet>514</a>                OrganizationMembers::Table,
+<a href=#515 id=515 data-nosnippet>515</a>                OrganizationMembers::OrganizationId,
+<a href=#516 id=516 data-nosnippet>516</a>            ),
+<a href=#517 id=517 data-nosnippet>517</a>            Order::Asc,
+<a href=#518 id=518 data-nosnippet>518</a>        )
+<a href=#519 id=519 data-nosnippet>519</a>        .to_owned()
+<a href=#520 id=520 data-nosnippet>520</a>}
 </code></pre></div></section></main></body></html>

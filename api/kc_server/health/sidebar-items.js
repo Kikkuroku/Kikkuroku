@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["Gate","Reasons","Status"],"fn":["stalled"],"struct":["CheckReport","ClockSkew","Draining","HealthBoard","HealthMonitor","HealthReport","Round","Rounds","StorageClock"],"trait":["DatabaseClock","HealthCheck"]};
+window.SIDEBAR_ITEMS = {"enum":["Gate","Reasons","Status"],"fn":["stalled"],"struct":["CheckReport","ClockSkew","Draining","HealthBoard","HealthMonitor","HealthReport","InstanceReporter","Round","Rounds","StorageClock"],"trait":["DatabaseClock","HealthCheck"]};

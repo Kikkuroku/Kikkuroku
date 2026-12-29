@@ -15,24 +15,35 @@
 <a href=#11 id=11 data-nosnippet>11</a>    </span><span class="kw">pub </span>cpu: Duration,
 <a href=#12 id=12 data-nosnippet>12</a>    <span class="doccomment">/// Time the call may take in all, waiting for a free slot included.
 <a href=#13 id=13 data-nosnippet>13</a>    </span><span class="kw">pub </span>wall: Duration,
-<a href=#14 id=14 data-nosnippet>14</a>    <span class="doccomment">/// Linear memory of each instance, in bytes; `concurrency` times this is what calls may
-<a href=#15 id=15 data-nosnippet>15</a>    /// hold at once.
-<a href=#16 id=16 data-nosnippet>16</a>    </span><span class="kw">pub </span>memory: usize,
-<a href=#17 id=17 data-nosnippet>17</a>    <span class="doccomment">/// Calls running at once; more wait for a free slot.
-<a href=#18 id=18 data-nosnippet>18</a>    </span><span class="kw">pub </span>concurrency: u32,
-<a href=#19 id=19 data-nosnippet>19</a>    <span class="doccomment">/// HTTP requests of the extension points that do I/O.
-<a href=#20 id=20 data-nosnippet>20</a>    </span><span class="kw">pub </span>http: HttpLimits,
-<a href=#21 id=21 data-nosnippet>21</a>}
-<a href=#22 id=22 data-nosnippet>22</a>
-<a href=#23 id=23 data-nosnippet>23</a><span class="kw">impl </span>Default <span class="kw">for </span>Limits {
-<a href=#24 id=24 data-nosnippet>24</a>    <span class="kw">fn </span>default() -&gt; <span class="self">Self </span>{
-<a href=#25 id=25 data-nosnippet>25</a>        <span class="self">Self </span>{
-<a href=#26 id=26 data-nosnippet>26</a>            cpu: Duration::from_millis(<span class="number">50</span>),
-<a href=#27 id=27 data-nosnippet>27</a>            wall: Duration::from_secs(<span class="number">30</span>),
-<a href=#28 id=28 data-nosnippet>28</a>            memory: <span class="number">64 </span>* MIB,
-<a href=#29 id=29 data-nosnippet>29</a>            concurrency: <span class="number">16</span>,
-<a href=#30 id=30 data-nosnippet>30</a>            http: HttpLimits::default(),
-<a href=#31 id=31 data-nosnippet>31</a>        }
-<a href=#32 id=32 data-nosnippet>32</a>    }
-<a href=#33 id=33 data-nosnippet>33</a>}
+<a href=#14 id=14 data-nosnippet>14</a>    <span class="doccomment">/// Time a call of a point that has no HTTP (protocol mappers, identity provider mappers,
+<a href=#15 id=15 data-nosnippet>15</a>    /// profile validators) may take once it holds its slot, within its wall time.
+<a href=#16 id=16 data-nosnippet>16</a>    </span><span class="kw">pub </span>mapping_wall: Duration,
+<a href=#17 id=17 data-nosnippet>17</a>    <span class="doccomment">/// Time the call waits for a free slot at most, within its wall time: callers hold what
+<a href=#18 id=18 data-nosnippet>18</a>    /// they came with (a database transaction) while they wait.
+<a href=#19 id=19 data-nosnippet>19</a>    </span><span class="kw">pub </span>queue: Duration,
+<a href=#20 id=20 data-nosnippet>20</a>    <span class="doccomment">/// Memory of a call, in bytes: its linear memories and its garbage-collected heap together;
+<a href=#21 id=21 data-nosnippet>21</a>    /// `concurrency` times this is what calls may hold at once.
+<a href=#22 id=22 data-nosnippet>22</a>    </span><span class="kw">pub </span>memory: usize,
+<a href=#23 id=23 data-nosnippet>23</a>    <span class="doccomment">/// Calls running at once; more wait for a free slot.
+<a href=#24 id=24 data-nosnippet>24</a>    </span><span class="kw">pub </span>concurrency: u32,
+<a href=#25 id=25 data-nosnippet>25</a>    <span class="doccomment">/// Calls waiting for a free slot at once; more are refused.
+<a href=#26 id=26 data-nosnippet>26</a>    </span><span class="kw">pub </span>waiting: u32,
+<a href=#27 id=27 data-nosnippet>27</a>    <span class="doccomment">/// HTTP requests of the extension points that do I/O.
+<a href=#28 id=28 data-nosnippet>28</a>    </span><span class="kw">pub </span>http: HttpLimits,
+<a href=#29 id=29 data-nosnippet>29</a>}
+<a href=#30 id=30 data-nosnippet>30</a>
+<a href=#31 id=31 data-nosnippet>31</a><span class="kw">impl </span>Default <span class="kw">for </span>Limits {
+<a href=#32 id=32 data-nosnippet>32</a>    <span class="kw">fn </span>default() -&gt; <span class="self">Self </span>{
+<a href=#33 id=33 data-nosnippet>33</a>        <span class="self">Self </span>{
+<a href=#34 id=34 data-nosnippet>34</a>            cpu: Duration::from_millis(<span class="number">50</span>),
+<a href=#35 id=35 data-nosnippet>35</a>            wall: Duration::from_secs(<span class="number">30</span>),
+<a href=#36 id=36 data-nosnippet>36</a>            mapping_wall: Duration::from_secs(<span class="number">30</span>),
+<a href=#37 id=37 data-nosnippet>37</a>            queue: Duration::from_secs(<span class="number">30</span>),
+<a href=#38 id=38 data-nosnippet>38</a>            memory: <span class="number">64 </span>* MIB,
+<a href=#39 id=39 data-nosnippet>39</a>            concurrency: <span class="number">16</span>,
+<a href=#40 id=40 data-nosnippet>40</a>            waiting: u32::MAX,
+<a href=#41 id=41 data-nosnippet>41</a>            http: HttpLimits::default(),
+<a href=#42 id=42 data-nosnippet>42</a>        }
+<a href=#43 id=43 data-nosnippet>43</a>    }
+<a href=#44 id=44 data-nosnippet>44</a>}
 </code></pre></div></section></main></body></html>

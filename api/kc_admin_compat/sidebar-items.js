@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["router"],"struct":["CompatError"]};
+window.SIDEBAR_ITEMS = {"fn":["router"],"struct":["CompatError"],"trait":["Carried"]};

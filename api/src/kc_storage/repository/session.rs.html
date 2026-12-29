@@ -58,35 +58,37 @@
 <a href=#54 id=54 data-nosnippet>54</a>        user: UserId,
 <a href=#55 id=55 data-nosnippet>55</a>        kind: <span class="prelude-ty">Option</span>&lt;SessionKind&gt;,
 <a href=#56 id=56 data-nosnippet>56</a>    ) -&gt; StorageResult&lt;u64&gt;;
-<a href=#57 id=57 data-nosnippet>57</a>    <span class="doccomment">/// Deletes expired user and client sessions of every realm of the tenant; returns how many
-<a href=#58 id=58 data-nosnippet>58</a>    /// user sessions were removed.
-<a href=#59 id=59 data-nosnippet>59</a>    </span><span class="kw">async fn </span>purge(<span class="kw-2">&amp;</span><span class="self">self</span>, now: Timestamp) -&gt; StorageResult&lt;u64&gt;;
-<a href=#60 id=60 data-nosnippet>60</a>}
-<a href=#61 id=61 data-nosnippet>61</a>
-<a href=#62 id=62 data-nosnippet>62</a><span class="attr">#[async_trait]
-<a href=#63 id=63 data-nosnippet>63</a></span><span class="kw">pub trait </span>ClientSessionRepository: Send + Sync {
-<a href=#64 id=64 data-nosnippet>64</a>    <span class="doccomment">/// Creates or replaces the client's part of a user session; the user session and the
-<a href=#65 id=65 data-nosnippet>65</a>    /// client must exist.
-<a href=#66 id=66 data-nosnippet>66</a>    </span><span class="kw">async fn </span>put(<span class="kw-2">&amp;</span><span class="self">self</span>, session: ClientSession) -&gt; StorageResult&lt;ClientSession&gt;;
-<a href=#67 id=67 data-nosnippet>67</a>    <span class="kw">async fn </span>get(
-<a href=#68 id=68 data-nosnippet>68</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#69 id=69 data-nosnippet>69</a>        realm: RealmContext,
-<a href=#70 id=70 data-nosnippet>70</a>        user_session: UserSessionId,
-<a href=#71 id=71 data-nosnippet>71</a>        client: ClientId,
-<a href=#72 id=72 data-nosnippet>72</a>        now: Timestamp,
-<a href=#73 id=73 data-nosnippet>73</a>    ) -&gt; StorageResult&lt;<span class="prelude-ty">Option</span>&lt;ClientSession&gt;&gt;;
-<a href=#74 id=74 data-nosnippet>74</a>    <span class="doccomment">/// Sorted by client id.
-<a href=#75 id=75 data-nosnippet>75</a>    </span><span class="kw">async fn </span>list_for_session(
-<a href=#76 id=76 data-nosnippet>76</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#77 id=77 data-nosnippet>77</a>        realm: RealmContext,
-<a href=#78 id=78 data-nosnippet>78</a>        user_session: UserSessionId,
-<a href=#79 id=79 data-nosnippet>79</a>        now: Timestamp,
-<a href=#80 id=80 data-nosnippet>80</a>    ) -&gt; StorageResult&lt;Vec&lt;ClientSession&gt;&gt;;
-<a href=#81 id=81 data-nosnippet>81</a>    <span class="kw">async fn </span>delete(
-<a href=#82 id=82 data-nosnippet>82</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#83 id=83 data-nosnippet>83</a>        realm: RealmContext,
-<a href=#84 id=84 data-nosnippet>84</a>        user_session: UserSessionId,
-<a href=#85 id=85 data-nosnippet>85</a>        client: ClientId,
-<a href=#86 id=86 data-nosnippet>86</a>    ) -&gt; StorageResult&lt;bool&gt;;
-<a href=#87 id=87 data-nosnippet>87</a>}
+<a href=#57 id=57 data-nosnippet>57</a>    <span class="doccomment">/// Deletes expired client sessions and then expired user sessions of every realm of the
+<a href=#58 id=58 data-nosnippet>58</a>    /// tenant, at most `limit` of each, in no order; returns how many of both, the client
+<a href=#59 id=59 data-nosnippet>59</a>    /// sessions that went with their user session not counted. A caller repeats the call,
+<a href=#60 id=60 data-nosnippet>60</a>    /// each in a transaction of its own, while it returns `limit` or more.
+<a href=#61 id=61 data-nosnippet>61</a>    </span><span class="kw">async fn </span>purge(<span class="kw-2">&amp;</span><span class="self">self</span>, now: Timestamp, limit: u64) -&gt; StorageResult&lt;u64&gt;;
+<a href=#62 id=62 data-nosnippet>62</a>}
+<a href=#63 id=63 data-nosnippet>63</a>
+<a href=#64 id=64 data-nosnippet>64</a><span class="attr">#[async_trait]
+<a href=#65 id=65 data-nosnippet>65</a></span><span class="kw">pub trait </span>ClientSessionRepository: Send + Sync {
+<a href=#66 id=66 data-nosnippet>66</a>    <span class="doccomment">/// Creates or replaces the client's part of a user session; the user session and the
+<a href=#67 id=67 data-nosnippet>67</a>    /// client must exist.
+<a href=#68 id=68 data-nosnippet>68</a>    </span><span class="kw">async fn </span>put(<span class="kw-2">&amp;</span><span class="self">self</span>, session: ClientSession) -&gt; StorageResult&lt;ClientSession&gt;;
+<a href=#69 id=69 data-nosnippet>69</a>    <span class="kw">async fn </span>get(
+<a href=#70 id=70 data-nosnippet>70</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#71 id=71 data-nosnippet>71</a>        realm: RealmContext,
+<a href=#72 id=72 data-nosnippet>72</a>        user_session: UserSessionId,
+<a href=#73 id=73 data-nosnippet>73</a>        client: ClientId,
+<a href=#74 id=74 data-nosnippet>74</a>        now: Timestamp,
+<a href=#75 id=75 data-nosnippet>75</a>    ) -&gt; StorageResult&lt;<span class="prelude-ty">Option</span>&lt;ClientSession&gt;&gt;;
+<a href=#76 id=76 data-nosnippet>76</a>    <span class="doccomment">/// Sorted by client id.
+<a href=#77 id=77 data-nosnippet>77</a>    </span><span class="kw">async fn </span>list_for_session(
+<a href=#78 id=78 data-nosnippet>78</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#79 id=79 data-nosnippet>79</a>        realm: RealmContext,
+<a href=#80 id=80 data-nosnippet>80</a>        user_session: UserSessionId,
+<a href=#81 id=81 data-nosnippet>81</a>        now: Timestamp,
+<a href=#82 id=82 data-nosnippet>82</a>    ) -&gt; StorageResult&lt;Vec&lt;ClientSession&gt;&gt;;
+<a href=#83 id=83 data-nosnippet>83</a>    <span class="kw">async fn </span>delete(
+<a href=#84 id=84 data-nosnippet>84</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#85 id=85 data-nosnippet>85</a>        realm: RealmContext,
+<a href=#86 id=86 data-nosnippet>86</a>        user_session: UserSessionId,
+<a href=#87 id=87 data-nosnippet>87</a>        client: ClientId,
+<a href=#88 id=88 data-nosnippet>88</a>    ) -&gt; StorageResult&lt;bool&gt;;
+<a href=#89 id=89 data-nosnippet>89</a>}
 </code></pre></div></section></main></body></html>

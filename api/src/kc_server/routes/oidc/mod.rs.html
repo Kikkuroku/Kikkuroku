@@ -19,15 +19,15 @@
 <a href=#15 id=15 data-nosnippet>15</a><span class="kw">use </span>axum::http::header::{AUTHORIZATION, CACHE_CONTROL, PRAGMA};
 <a href=#16 id=16 data-nosnippet>16</a><span class="kw">use </span>axum::http::{HeaderMap, HeaderValue, Method};
 <a href=#17 id=17 data-nosnippet>17</a><span class="kw">use </span>axum::response::{IntoResponse, Response};
-<a href=#18 id=18 data-nosnippet>18</a><span class="kw">use </span>chrono::Utc;
-<a href=#19 id=19 data-nosnippet>19</a><span class="kw">use </span>kc_crypto::KeyRing;
-<a href=#20 id=20 data-nosnippet>20</a><span class="kw">use </span>kc_model::{Client, EventKind, Timestamp};
-<a href=#21 id=21 data-nosnippet>21</a><span class="kw">use </span>kc_oidc::client_auth::{AuthContext, ClientCredentials, authenticate_client};
-<a href=#22 id=22 data-nosnippet>22</a><span class="kw">use </span>kc_oidc::dpop::{DpopKey, ProofTarget, verify_proof};
-<a href=#23 id=23 data-nosnippet>23</a><span class="kw">use </span>kc_oidc::endpoint::{EndpointContext, Presented};
-<a href=#24 id=24 data-nosnippet>24</a><span class="kw">use </span>kc_oidc::grant::GrantContext;
-<a href=#25 id=25 data-nosnippet>25</a><span class="kw">use </span>kc_oidc::vocabulary::{dpop, scheme, separator};
-<a href=#26 id=26 data-nosnippet>26</a><span class="kw">use </span>kc_oidc::{Issuer, OAuthResult, Params, Reason, allowed_origins};
+<a href=#18 id=18 data-nosnippet>18</a><span class="kw">use </span>kc_crypto::KeyRing;
+<a href=#19 id=19 data-nosnippet>19</a><span class="kw">use </span>kc_model::{Client, EventKind, TenantContext, Timestamp};
+<a href=#20 id=20 data-nosnippet>20</a><span class="kw">use </span>kc_oidc::client_auth::{AuthContext, ClientCredentials, authenticated};
+<a href=#21 id=21 data-nosnippet>21</a><span class="kw">use </span>kc_oidc::dpop::{DpopKey, ProofTarget, proven};
+<a href=#22 id=22 data-nosnippet>22</a><span class="kw">use </span>kc_oidc::endpoint::{EndpointContext, Presented, proven_presentation};
+<a href=#23 id=23 data-nosnippet>23</a><span class="kw">use </span>kc_oidc::grant::GrantContext;
+<a href=#24 id=24 data-nosnippet>24</a><span class="kw">use </span>kc_oidc::vocabulary::{dpop, scheme, separator};
+<a href=#25 id=25 data-nosnippet>25</a><span class="kw">use </span>kc_oidc::{Issuer, OAuthResult, Params, Reason, allowed_origins};
+<a href=#26 id=26 data-nosnippet>26</a><span class="kw">use </span>kc_storage::TenantTransaction;
 <a href=#27 id=27 data-nosnippet>27</a>
 <a href=#28 id=28 data-nosnippet>28</a><span class="kw">use </span><span class="kw">super</span>::cors::{<span class="self">self</span>, with_headers};
 <a href=#29 id=29 data-nosnippet>29</a><span class="kw">use </span><span class="kw">crate</span>::client_certificates::ClientCertificates;
@@ -44,244 +44,284 @@
 <a href=#40 id=40 data-nosnippet>40</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">use </span><span class="self">self</span>::provider_tokens::provider_tokens;
 <a href=#41 id=41 data-nosnippet>41</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">use </span><span class="self">self</span>::session_end::{broker_backchannel_logout, token_logout};
 <a href=#42 id=42 data-nosnippet>42</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">use </span><span class="self">self</span>::settle::settle;
-<a href=#43 id=43 data-nosnippet>43</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">use </span><span class="self">self</span>::token::token;
-<a href=#44 id=44 data-nosnippet>44</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">use </span><span class="self">self</span>::userinfo::user_info;
-<a href=#45 id=45 data-nosnippet>45</a>
-<a href=#46 id=46 data-nosnippet>46</a><span class="doccomment">/// Cache directives of responses carrying tokens or token information (RFC 6749 5.1).
-<a href=#47 id=47 data-nosnippet>47</a></span><span class="kw">mod </span>cache {
-<a href=#48 id=48 data-nosnippet>48</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">const </span>NO_STORE: <span class="kw-2">&amp;</span>str = <span class="string">"no-store"</span>;
-<a href=#49 id=49 data-nosnippet>49</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">const </span>NO_CACHE: <span class="kw-2">&amp;</span>str = <span class="string">"no-cache"</span>;
-<a href=#50 id=50 data-nosnippet>50</a>}
-<a href=#51 id=51 data-nosnippet>51</a>
-<a href=#52 id=52 data-nosnippet>52</a><span class="doccomment">/// What a request to a realm's protocol endpoints resolves to.
-<a href=#53 id=53 data-nosnippet>53</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">struct </span>Protocol {
-<a href=#54 id=54 data-nosnippet>54</a>    issuer: String,
-<a href=#55 id=55 data-nosnippet>55</a>    keys: std::sync::Arc&lt;KeyRing&gt;,
-<a href=#56 id=56 data-nosnippet>56</a>    <span class="kw">pub</span>(<span class="kw">super</span>) now: Timestamp,
-<a href=#57 id=57 data-nosnippet>57</a>}
-<a href=#58 id=58 data-nosnippet>58</a>
-<a href=#59 id=59 data-nosnippet>59</a><span class="kw">impl </span>Protocol {
-<a href=#60 id=60 data-nosnippet>60</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>load(state: <span class="kw-2">&amp;</span>AppState, request: <span class="kw-2">&amp;</span>RealmRequest) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="self">Self</span>, ApiError&gt; {
-<a href=#61 id=61 data-nosnippet>61</a>        <span class="kw">let </span>keys = state
-<a href=#62 id=62 data-nosnippet>62</a>            .oidc()
-<a href=#63 id=63 data-nosnippet>63</a>            .keys
-<a href=#64 id=64 data-nosnippet>64</a>            .key_ring(request.tx.as_ref(), request.realm.context())
-<a href=#65 id=65 data-nosnippet>65</a>            .<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#66 id=66 data-nosnippet>66</a>        <span class="prelude-val">Ok</span>(<span class="self">Self </span>{
-<a href=#67 id=67 data-nosnippet>67</a>            issuer: state.issuer(<span class="kw-2">&amp;</span>request.tenant, <span class="kw-2">&amp;</span>request.realm),
-<a href=#68 id=68 data-nosnippet>68</a>            keys,
-<a href=#69 id=69 data-nosnippet>69</a>            now: Utc::now(),
-<a href=#70 id=70 data-nosnippet>70</a>        })
-<a href=#71 id=71 data-nosnippet>71</a>    }
-<a href=#72 id=72 data-nosnippet>72</a>
-<a href=#73 id=73 data-nosnippet>73</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>endpoint(<span class="kw-2">&amp;</span><span class="self">self</span>, path: <span class="kw-2">&amp;</span>str) -&gt; String {
-<a href=#74 id=74 data-nosnippet>74</a>        [<span class="self">self</span>.issuer.as_str(), OIDC, path].concat()
+<a href=#43 id=43 data-nosnippet>43</a><span class="kw">use </span><span class="self">self</span>::settle::{Remembering, Used, settle_used};
+<a href=#44 id=44 data-nosnippet>44</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">use </span><span class="self">self</span>::token::token;
+<a href=#45 id=45 data-nosnippet>45</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">use </span><span class="self">self</span>::userinfo::user_info;
+<a href=#46 id=46 data-nosnippet>46</a>
+<a href=#47 id=47 data-nosnippet>47</a><span class="doccomment">/// Cache directives of responses carrying tokens or token information (RFC 6749 5.1).
+<a href=#48 id=48 data-nosnippet>48</a></span><span class="kw">mod </span>cache {
+<a href=#49 id=49 data-nosnippet>49</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">const </span>NO_STORE: <span class="kw-2">&amp;</span>str = <span class="string">"no-store"</span>;
+<a href=#50 id=50 data-nosnippet>50</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">const </span>NO_CACHE: <span class="kw-2">&amp;</span>str = <span class="string">"no-cache"</span>;
+<a href=#51 id=51 data-nosnippet>51</a>}
+<a href=#52 id=52 data-nosnippet>52</a>
+<a href=#53 id=53 data-nosnippet>53</a><span class="doccomment">/// What a request to a realm's protocol endpoints resolves to.
+<a href=#54 id=54 data-nosnippet>54</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">struct </span>Protocol {
+<a href=#55 id=55 data-nosnippet>55</a>    issuer: String,
+<a href=#56 id=56 data-nosnippet>56</a>    keys: std::sync::Arc&lt;KeyRing&gt;,
+<a href=#57 id=57 data-nosnippet>57</a>    <span class="kw">pub</span>(<span class="kw">super</span>) now: Timestamp,
+<a href=#58 id=58 data-nosnippet>58</a>    <span class="doccomment">/// What the request's client assertion and DPoP proof used up.
+<a href=#59 id=59 data-nosnippet>59</a>    </span>used: Used,
+<a href=#60 id=60 data-nosnippet>60</a>}
+<a href=#61 id=61 data-nosnippet>61</a>
+<a href=#62 id=62 data-nosnippet>62</a><span class="kw">impl </span>Protocol {
+<a href=#63 id=63 data-nosnippet>63</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>load(state: <span class="kw-2">&amp;</span>AppState, request: <span class="kw-2">&amp;</span>RealmRequest) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="self">Self</span>, ApiError&gt; {
+<a href=#64 id=64 data-nosnippet>64</a>        <span class="kw">let </span>keys = state
+<a href=#65 id=65 data-nosnippet>65</a>            .oidc()
+<a href=#66 id=66 data-nosnippet>66</a>            .keys
+<a href=#67 id=67 data-nosnippet>67</a>            .key_ring(request.tx.as_ref(), request.realm.context())
+<a href=#68 id=68 data-nosnippet>68</a>            .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#69 id=69 data-nosnippet>69</a>        <span class="prelude-val">Ok</span>(<span class="self">Self </span>{
+<a href=#70 id=70 data-nosnippet>70</a>            issuer: state.issuer(<span class="kw-2">&amp;</span>request.tenant, <span class="kw-2">&amp;</span>request.realm),
+<a href=#71 id=71 data-nosnippet>71</a>            keys,
+<a href=#72 id=72 data-nosnippet>72</a>            now: Timestamp::now(),
+<a href=#73 id=73 data-nosnippet>73</a>            used: Used::default(),
+<a href=#74 id=74 data-nosnippet>74</a>        })
 <a href=#75 id=75 data-nosnippet>75</a>    }
 <a href=#76 id=76 data-nosnippet>76</a>
-<a href=#77 id=77 data-nosnippet>77</a>    <span class="kw">fn </span>issuer(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; Issuer&lt;<span class="lifetime">'_</span>&gt; {
-<a href=#78 id=78 data-nosnippet>78</a>        Issuer {
-<a href=#79 id=79 data-nosnippet>79</a>            url: <span class="kw-2">&amp;</span><span class="self">self</span>.issuer,
-<a href=#80 id=80 data-nosnippet>80</a>            keys: <span class="kw-2">&amp;</span><span class="self">self</span>.keys,
-<a href=#81 id=81 data-nosnippet>81</a>            now: <span class="self">self</span>.now,
-<a href=#82 id=82 data-nosnippet>82</a>        }
-<a href=#83 id=83 data-nosnippet>83</a>    }
-<a href=#84 id=84 data-nosnippet>84</a>
-<a href=#85 id=85 data-nosnippet>85</a>    <span class="doccomment">/// The key the request's DPoP proof shows the client holds, for a `POST` to `endpoint`.
-<a href=#86 id=86 data-nosnippet>86</a>    </span><span class="kw">async fn </span>dpop(
-<a href=#87 id=87 data-nosnippet>87</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#88 id=88 data-nosnippet>88</a>        request: <span class="kw-2">&amp;</span>RealmRequest,
-<a href=#89 id=89 data-nosnippet>89</a>        headers: <span class="kw-2">&amp;</span>HeaderMap,
-<a href=#90 id=90 data-nosnippet>90</a>        endpoint: <span class="kw-2">&amp;</span>str,
-<a href=#91 id=91 data-nosnippet>91</a>    ) -&gt; OAuthResult&lt;<span class="prelude-ty">Option</span>&lt;DpopKey&gt;&gt; {
-<a href=#92 id=92 data-nosnippet>92</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(proof) = dpop_proof(headers)<span class="question-mark">? </span><span class="kw">else </span>{
-<a href=#93 id=93 data-nosnippet>93</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
-<a href=#94 id=94 data-nosnippet>94</a>        };
-<a href=#95 id=95 data-nosnippet>95</a>        <span class="kw">let </span>url = <span class="self">self</span>.endpoint(endpoint);
-<a href=#96 id=96 data-nosnippet>96</a>        <span class="kw">let </span>target = ProofTarget {
-<a href=#97 id=97 data-nosnippet>97</a>            method: Method::POST.as_str(),
-<a href=#98 id=98 data-nosnippet>98</a>            url: <span class="kw-2">&amp;</span>url,
-<a href=#99 id=99 data-nosnippet>99</a>        };
-<a href=#100 id=100 data-nosnippet>100</a>        verify_proof(
-<a href=#101 id=101 data-nosnippet>101</a>            request.tx.as_ref(),
-<a href=#102 id=102 data-nosnippet>102</a>            request.realm.context(),
-<a href=#103 id=103 data-nosnippet>103</a>            proof,
-<a href=#104 id=104 data-nosnippet>104</a>            target,
-<a href=#105 id=105 data-nosnippet>105</a>            <span class="prelude-val">None</span>,
-<a href=#106 id=106 data-nosnippet>106</a>            <span class="self">self</span>.now,
-<a href=#107 id=107 data-nosnippet>107</a>        )
-<a href=#108 id=108 data-nosnippet>108</a>        .<span class="kw">await
-<a href=#109 id=109 data-nosnippet>109</a>        </span>.map(<span class="prelude-val">Some</span>)
-<a href=#110 id=110 data-nosnippet>110</a>    }
-<a href=#111 id=111 data-nosnippet>111</a>
-<a href=#112 id=112 data-nosnippet>112</a>    <span class="doccomment">/// The context of `client`'s request, with the DPoP key it proved.
-<a href=#113 id=113 data-nosnippet>113</a>    </span><span class="kw">fn </span>grant&lt;<span class="lifetime">'a</span>&gt;(
-<a href=#114 id=114 data-nosnippet>114</a>        <span class="kw-2">&amp;</span><span class="lifetime">'a </span><span class="self">self</span>,
-<a href=#115 id=115 data-nosnippet>115</a>        state: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>AppState,
-<a href=#116 id=116 data-nosnippet>116</a>        request: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>RealmRequest,
-<a href=#117 id=117 data-nosnippet>117</a>        client: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>Client,
-<a href=#118 id=118 data-nosnippet>118</a>        dpop: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span><span class="lifetime">'a </span>DpopKey&gt;,
-<a href=#119 id=119 data-nosnippet>119</a>    ) -&gt; GrantContext&lt;<span class="lifetime">'a</span>&gt; {
-<a href=#120 id=120 data-nosnippet>120</a>        GrantContext {
-<a href=#121 id=121 data-nosnippet>121</a>            tx: request.tx.as_ref(),
-<a href=#122 id=122 data-nosnippet>122</a>            realm: <span class="kw-2">&amp;</span>request.realm,
-<a href=#123 id=123 data-nosnippet>123</a>            client,
-<a href=#124 id=124 data-nosnippet>124</a>            issuer: <span class="self">self</span>.issuer(),
-<a href=#125 id=125 data-nosnippet>125</a>            registry: <span class="kw-2">&amp;</span>state.oidc().mappers,
-<a href=#126 id=126 data-nosnippet>126</a>            dpop,
-<a href=#127 id=127 data-nosnippet>127</a>            certificate: request
-<a href=#128 id=128 data-nosnippet>128</a>                .client_certificate
-<a href=#129 id=129 data-nosnippet>129</a>                .as_ref()
-<a href=#130 id=130 data-nosnippet>130</a>                .map(|chain| chain.leaf().thumbprint()),
-<a href=#131 id=131 data-nosnippet>131</a>        }
-<a href=#132 id=132 data-nosnippet>132</a>    }
-<a href=#133 id=133 data-nosnippet>133</a>
-<a href=#134 id=134 data-nosnippet>134</a>    <span class="kw">fn </span>context&lt;<span class="lifetime">'a</span>&gt;(
-<a href=#135 id=135 data-nosnippet>135</a>        <span class="kw-2">&amp;</span><span class="lifetime">'a </span><span class="self">self</span>,
-<a href=#136 id=136 data-nosnippet>136</a>        state: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>AppState,
-<a href=#137 id=137 data-nosnippet>137</a>        request: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>RealmRequest,
-<a href=#138 id=138 data-nosnippet>138</a>    ) -&gt; EndpointContext&lt;<span class="lifetime">'a</span>&gt; {
-<a href=#139 id=139 data-nosnippet>139</a>        EndpointContext {
-<a href=#140 id=140 data-nosnippet>140</a>            tx: request.tx.as_ref(),
-<a href=#141 id=141 data-nosnippet>141</a>            realm: <span class="kw-2">&amp;</span>request.realm,
-<a href=#142 id=142 data-nosnippet>142</a>            issuer: <span class="self">self</span>.issuer(),
-<a href=#143 id=143 data-nosnippet>143</a>            registry: <span class="kw-2">&amp;</span>state.oidc().mappers,
-<a href=#144 id=144 data-nosnippet>144</a>        }
-<a href=#145 id=145 data-nosnippet>145</a>    }
-<a href=#146 id=146 data-nosnippet>146</a>
-<a href=#147 id=147 data-nosnippet>147</a>    <span class="doccomment">/// The client authenticated by the request; assertions may name the issuer, the token
-<a href=#148 id=148 data-nosnippet>148</a>    /// endpoint or the endpoint called as audience.
-<a href=#149 id=149 data-nosnippet>149</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>client(
-<a href=#150 id=150 data-nosnippet>150</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#151 id=151 data-nosnippet>151</a>        state: <span class="kw-2">&amp;</span>AppState,
-<a href=#152 id=152 data-nosnippet>152</a>        request: <span class="kw-2">&amp;</span>RealmRequest,
-<a href=#153 id=153 data-nosnippet>153</a>        headers: <span class="kw-2">&amp;</span>HeaderMap,
-<a href=#154 id=154 data-nosnippet>154</a>        params: <span class="kw-2">&amp;</span>Params,
-<a href=#155 id=155 data-nosnippet>155</a>        endpoint: <span class="kw-2">&amp;</span>str,
-<a href=#156 id=156 data-nosnippet>156</a>    ) -&gt; OAuthResult&lt;Client&gt; {
-<a href=#157 id=157 data-nosnippet>157</a>        <span class="kw">let </span>authorization = headers
-<a href=#158 id=158 data-nosnippet>158</a>            .get(AUTHORIZATION)
-<a href=#159 id=159 data-nosnippet>159</a>            .and_then(|value| value.to_str().ok());
-<a href=#160 id=160 data-nosnippet>160</a>        <span class="kw">let </span>credentials = ClientCredentials::extract(authorization, params)<span class="question-mark">?</span>;
-<a href=#161 id=161 data-nosnippet>161</a>        <span class="kw">let </span>token_endpoint = <span class="self">self</span>.endpoint(oidc::TOKEN);
-<a href=#162 id=162 data-nosnippet>162</a>        <span class="kw">let </span>endpoint = <span class="self">self</span>.endpoint(endpoint);
-<a href=#163 id=163 data-nosnippet>163</a>        <span class="kw">let </span>audiences = [<span class="self">self</span>.issuer.as_str(), <span class="kw-2">&amp;</span>token_endpoint, <span class="kw-2">&amp;</span>endpoint];
-<a href=#164 id=164 data-nosnippet>164</a>        authenticate_client(
-<a href=#165 id=165 data-nosnippet>165</a>            <span class="kw-2">&amp;</span>credentials,
-<a href=#166 id=166 data-nosnippet>166</a>            <span class="kw-2">&amp;</span>AuthContext {
-<a href=#167 id=167 data-nosnippet>167</a>                tx: request.tx.as_ref(),
-<a href=#168 id=168 data-nosnippet>168</a>                realm: request.realm.context(),
-<a href=#169 id=169 data-nosnippet>169</a>                audiences: <span class="kw-2">&amp;</span>audiences,
-<a href=#170 id=170 data-nosnippet>170</a>                jwks: state.oidc().jwks.as_ref(),
-<a href=#171 id=171 data-nosnippet>171</a>                now: <span class="self">self</span>.now,
-<a href=#172 id=172 data-nosnippet>172</a>                certificate: request.client_certificate.as_ref(),
-<a href=#173 id=173 data-nosnippet>173</a>                trust: state
-<a href=#174 id=174 data-nosnippet>174</a>                    .oidc()
-<a href=#175 id=175 data-nosnippet>175</a>                    .client_certificates
-<a href=#176 id=176 data-nosnippet>176</a>                    .as_deref()
-<a href=#177 id=177 data-nosnippet>177</a>                    .and_then(ClientCertificates::trust),
-<a href=#178 id=178 data-nosnippet>178</a>            },
-<a href=#179 id=179 data-nosnippet>179</a>        )
-<a href=#180 id=180 data-nosnippet>180</a>        .<span class="kw">await
-<a href=#181 id=181 data-nosnippet>181</a>    </span>}
-<a href=#182 id=182 data-nosnippet>182</a>}
-<a href=#183 id=183 data-nosnippet>183</a>
-<a href=#184 id=184 data-nosnippet>184</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>form(body: <span class="prelude-ty">Result</span>&lt;RawForm, RawFormRejection&gt;) -&gt; OAuthResult&lt;Params&gt; {
-<a href=#185 id=185 data-nosnippet>185</a>    <span class="kw">let </span>RawForm(bytes) = body.map_err(|<span class="kw">_</span>| Reason::MalformedForm)<span class="question-mark">?</span>;
-<a href=#186 id=186 data-nosnippet>186</a>    Params::parse(url::form_urlencoded::parse(<span class="kw-2">&amp;</span>bytes).into_owned())
-<a href=#187 id=187 data-nosnippet>187</a>}
-<a href=#188 id=188 data-nosnippet>188</a>
-<a href=#189 id=189 data-nosnippet>189</a><span class="doccomment">/// The request's DPoP proof: none, or exactly one (RFC 9449 section 4.3).
-<a href=#190 id=190 data-nosnippet>190</a></span><span class="kw">fn </span>dpop_proof(headers: <span class="kw-2">&amp;</span>HeaderMap) -&gt; OAuthResult&lt;<span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>str&gt;&gt; {
-<a href=#191 id=191 data-nosnippet>191</a>    <span class="kw">let </span>proofs: Vec&lt;<span class="kw-2">&amp;</span>HeaderValue&gt; = headers.get_all(dpop::HEADER).iter().collect();
-<a href=#192 id=192 data-nosnippet>192</a>    <span class="kw">match </span>proofs.as_slice() {
-<a href=#193 id=193 data-nosnippet>193</a>        [] =&gt; <span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>),
-<a href=#194 id=194 data-nosnippet>194</a>        [proof] =&gt; proof
-<a href=#195 id=195 data-nosnippet>195</a>            .to_str()
-<a href=#196 id=196 data-nosnippet>196</a>            .map(<span class="prelude-val">Some</span>)
-<a href=#197 id=197 data-nosnippet>197</a>            .map_err(|<span class="kw">_</span>| Reason::InvalidDpopProof(dpop::MALFORMED).into()),
-<a href=#198 id=198 data-nosnippet>198</a>        <span class="kw">_ </span>=&gt; <span class="prelude-val">Err</span>(Reason::InvalidDpopProof(dpop::MALFORMED).into()),
-<a href=#199 id=199 data-nosnippet>199</a>    }
-<a href=#200 id=200 data-nosnippet>200</a>}
-<a href=#201 id=201 data-nosnippet>201</a>
-<a href=#202 id=202 data-nosnippet>202</a><span class="doccomment">/// The access token of the request's `Authorization` header, as a bearer token or with the
-<a href=#203 id=203 data-nosnippet>203</a>/// request's DPoP proof for `target`.
-<a href=#204 id=204 data-nosnippet>204</a></span><span class="kw">fn </span>presented&lt;<span class="lifetime">'a</span>&gt;(headers: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>HeaderMap, target: ProofTarget&lt;<span class="lifetime">'a</span>&gt;) -&gt; OAuthResult&lt;Presented&lt;<span class="lifetime">'a</span>&gt;&gt; {
-<a href=#205 id=205 data-nosnippet>205</a>    <span class="kw">let </span>(name, token) = headers
-<a href=#206 id=206 data-nosnippet>206</a>        .get(AUTHORIZATION)
-<a href=#207 id=207 data-nosnippet>207</a>        .and_then(|value| value.to_str().ok())
-<a href=#208 id=208 data-nosnippet>208</a>        .and_then(|value| value.split_once(separator::SCHEME))
-<a href=#209 id=209 data-nosnippet>209</a>        .map(|(name, token)| (name, token.trim()))
-<a href=#210 id=210 data-nosnippet>210</a>        .ok_or(Reason::MissingBearerToken)<span class="question-mark">?</span>;
-<a href=#211 id=211 data-nosnippet>211</a>    <span class="kw">if </span>name.eq_ignore_ascii_case(scheme::BEARER) {
-<a href=#212 id=212 data-nosnippet>212</a>        <span class="prelude-val">Ok</span>(Presented::Bearer(token))
-<a href=#213 id=213 data-nosnippet>213</a>    } <span class="kw">else if </span>name.eq_ignore_ascii_case(scheme::DPOP) {
-<a href=#214 id=214 data-nosnippet>214</a>        <span class="kw">let </span>proof = dpop_proof(headers)<span class="question-mark">?</span>.ok_or(Reason::InvalidToken)<span class="question-mark">?</span>;
-<a href=#215 id=215 data-nosnippet>215</a>        <span class="prelude-val">Ok</span>(Presented::Dpop {
-<a href=#216 id=216 data-nosnippet>216</a>            token,
-<a href=#217 id=217 data-nosnippet>217</a>            proof,
-<a href=#218 id=218 data-nosnippet>218</a>            target,
-<a href=#219 id=219 data-nosnippet>219</a>        })
-<a href=#220 id=220 data-nosnippet>220</a>    } <span class="kw">else </span>{
-<a href=#221 id=221 data-nosnippet>221</a>        <span class="prelude-val">Err</span>(Reason::MissingBearerToken.into())
-<a href=#222 id=222 data-nosnippet>222</a>    }
-<a href=#223 id=223 data-nosnippet>223</a>}
-<a href=#224 id=224 data-nosnippet>224</a>
-<a href=#225 id=225 data-nosnippet>225</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>bearer(headers: <span class="kw-2">&amp;</span>HeaderMap) -&gt; OAuthResult&lt;<span class="kw-2">&amp;</span>str&gt; {
-<a href=#226 id=226 data-nosnippet>226</a>    headers
-<a href=#227 id=227 data-nosnippet>227</a>        .get(AUTHORIZATION)
-<a href=#228 id=228 data-nosnippet>228</a>        .and_then(|value| value.to_str().ok())
-<a href=#229 id=229 data-nosnippet>229</a>        .and_then(|value| value.split_once(separator::SCHEME))
-<a href=#230 id=230 data-nosnippet>230</a>        .filter(|(name, <span class="kw">_</span>)| name.eq_ignore_ascii_case(scheme::BEARER))
-<a href=#231 id=231 data-nosnippet>231</a>        .map(|(<span class="kw">_</span>, token)| token.trim())
-<a href=#232 id=232 data-nosnippet>232</a>        .ok_or_else(|| Reason::MissingBearerToken.into())
-<a href=#233 id=233 data-nosnippet>233</a>}
-<a href=#234 id=234 data-nosnippet>234</a>
-<a href=#235 id=235 data-nosnippet>235</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>no_store&lt;T: IntoResponse&gt;(body: T) -&gt; <span class="kw">impl </span>IntoResponse {
-<a href=#236 id=236 data-nosnippet>236</a>    (
-<a href=#237 id=237 data-nosnippet>237</a>        [
-<a href=#238 id=238 data-nosnippet>238</a>            (
-<a href=#239 id=239 data-nosnippet>239</a>                CACHE_CONTROL,
-<a href=#240 id=240 data-nosnippet>240</a>                <span class="kw">const </span>{ HeaderValue::from_static(cache::NO_STORE) },
-<a href=#241 id=241 data-nosnippet>241</a>            ),
-<a href=#242 id=242 data-nosnippet>242</a>            (PRAGMA, <span class="kw">const </span>{ HeaderValue::from_static(cache::NO_CACHE) }),
-<a href=#243 id=243 data-nosnippet>243</a>        ],
-<a href=#244 id=244 data-nosnippet>244</a>        body,
-<a href=#245 id=245 data-nosnippet>245</a>    )
-<a href=#246 id=246 data-nosnippet>246</a>}
-<a href=#247 id=247 data-nosnippet>247</a>
-<a href=#248 id=248 data-nosnippet>248</a><span class="kw">fn </span>error_code&lt;T&gt;(result: <span class="kw-2">&amp;</span><span class="prelude-ty">Result</span>&lt;T, ApiError&gt;) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span><span class="lifetime">'static </span>str&gt; {
-<a href=#249 id=249 data-nosnippet>249</a>    result.as_ref().err().map(ApiError::code)
-<a href=#250 id=250 data-nosnippet>250</a>}
-<a href=#251 id=251 data-nosnippet>251</a>
-<a href=#252 id=252 data-nosnippet>252</a><span class="kw">fn </span>counted&lt;T&gt;(
-<a href=#253 id=253 data-nosnippet>253</a>    kind: EventKind,
-<a href=#254 id=254 data-nosnippet>254</a>    realm: <span class="prelude-ty">Option</span>&lt;RealmLabels&gt;,
-<a href=#255 id=255 data-nosnippet>255</a>    result: <span class="prelude-ty">Result</span>&lt;T, ApiError&gt;,
-<a href=#256 id=256 data-nosnippet>256</a>) -&gt; <span class="prelude-ty">Result</span>&lt;T, ApiError&gt; {
-<a href=#257 id=257 data-nosnippet>257</a>    telemetry::login_event(kind, error_code(<span class="kw-2">&amp;</span>result), realm);
-<a href=#258 id=258 data-nosnippet>258</a>    result
-<a href=#259 id=259 data-nosnippet>259</a>}
-<a href=#260 id=260 data-nosnippet>260</a>
-<a href=#261 id=261 data-nosnippet>261</a><span class="doccomment">/// The realm labels of the request's events, if the server opts in.
-<a href=#262 id=262 data-nosnippet>262</a></span><span class="kw">fn </span>realm_labels(state: <span class="kw-2">&amp;</span>AppState, request: <span class="kw-2">&amp;</span>RealmRequest) -&gt; <span class="prelude-ty">Option</span>&lt;RealmLabels&gt; {
-<a href=#263 id=263 data-nosnippet>263</a>    RealmLabels::of(
-<a href=#264 id=264 data-nosnippet>264</a>        <span class="kw-2">&amp;</span>state.config().telemetry,
-<a href=#265 id=265 data-nosnippet>265</a>        request.realm.tenant_id,
-<a href=#266 id=266 data-nosnippet>266</a>        request.realm.id,
-<a href=#267 id=267 data-nosnippet>267</a>    )
-<a href=#268 id=268 data-nosnippet>268</a>}
-<a href=#269 id=269 data-nosnippet>269</a>
-<a href=#270 id=270 data-nosnippet>270</a><span class="doccomment">/// The response, with CORS headers when the request's origin is one of `client`'s.
-<a href=#271 id=271 data-nosnippet>271</a></span><span class="kw">fn </span>with_cors(
-<a href=#272 id=272 data-nosnippet>272</a>    headers: <span class="kw-2">&amp;</span>HeaderMap,
-<a href=#273 id=273 data-nosnippet>273</a>    client: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>Client&gt;,
-<a href=#274 id=274 data-nosnippet>274</a>    response: <span class="prelude-ty">Result</span>&lt;<span class="kw">impl </span>IntoResponse, ApiError&gt;,
-<a href=#275 id=275 data-nosnippet>275</a>) -&gt; Response {
-<a href=#276 id=276 data-nosnippet>276</a>    <span class="kw">let </span>allowed = client.map(allowed_origins).unwrap_or_default();
-<a href=#277 id=277 data-nosnippet>277</a>    <span class="kw">let </span>response = <span class="kw">match </span>response {
-<a href=#278 id=278 data-nosnippet>278</a>        <span class="prelude-val">Ok</span>(response) =&gt; response.into_response(),
-<a href=#279 id=279 data-nosnippet>279</a>        <span class="prelude-val">Err</span>(err) =&gt; err.into_response(),
-<a href=#280 id=280 data-nosnippet>280</a>    };
-<a href=#281 id=281 data-nosnippet>281</a>    with_headers(response, cors::grant(headers, <span class="kw-2">&amp;</span>allowed))
-<a href=#282 id=282 data-nosnippet>282</a>}
+<a href=#77 id=77 data-nosnippet>77</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>endpoint(<span class="kw-2">&amp;</span><span class="self">self</span>, path: <span class="kw-2">&amp;</span>str) -&gt; String {
+<a href=#78 id=78 data-nosnippet>78</a>        [<span class="self">self</span>.issuer.as_str(), OIDC, path].concat()
+<a href=#79 id=79 data-nosnippet>79</a>    }
+<a href=#80 id=80 data-nosnippet>80</a>
+<a href=#81 id=81 data-nosnippet>81</a>    <span class="kw">fn </span>issuer(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; Issuer&lt;<span class="lifetime">'_</span>&gt; {
+<a href=#82 id=82 data-nosnippet>82</a>        Issuer {
+<a href=#83 id=83 data-nosnippet>83</a>            url: <span class="kw-2">&amp;</span><span class="self">self</span>.issuer,
+<a href=#84 id=84 data-nosnippet>84</a>            keys: <span class="kw-2">&amp;</span><span class="self">self</span>.keys,
+<a href=#85 id=85 data-nosnippet>85</a>            now: <span class="self">self</span>.now,
+<a href=#86 id=86 data-nosnippet>86</a>        }
+<a href=#87 id=87 data-nosnippet>87</a>    }
+<a href=#88 id=88 data-nosnippet>88</a>
+<a href=#89 id=89 data-nosnippet>89</a>    <span class="doccomment">/// The key the request's DPoP proof shows the client holds, for a `POST` to `endpoint`.
+<a href=#90 id=90 data-nosnippet>90</a>    </span><span class="kw">async fn </span>dpop(
+<a href=#91 id=91 data-nosnippet>91</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#92 id=92 data-nosnippet>92</a>        request: <span class="kw-2">&amp;</span>RealmRequest,
+<a href=#93 id=93 data-nosnippet>93</a>        headers: <span class="kw-2">&amp;</span>HeaderMap,
+<a href=#94 id=94 data-nosnippet>94</a>        endpoint: <span class="kw-2">&amp;</span>str,
+<a href=#95 id=95 data-nosnippet>95</a>    ) -&gt; OAuthResult&lt;<span class="prelude-ty">Option</span>&lt;DpopKey&gt;&gt; {
+<a href=#96 id=96 data-nosnippet>96</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(proof) = dpop_proof(headers)<span class="question-mark">? </span><span class="kw">else </span>{
+<a href=#97 id=97 data-nosnippet>97</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
+<a href=#98 id=98 data-nosnippet>98</a>        };
+<a href=#99 id=99 data-nosnippet>99</a>        <span class="kw">let </span>url = <span class="self">self</span>.endpoint(endpoint);
+<a href=#100 id=100 data-nosnippet>100</a>        <span class="kw">let </span>target = ProofTarget {
+<a href=#101 id=101 data-nosnippet>101</a>            method: Method::POST.as_str(),
+<a href=#102 id=102 data-nosnippet>102</a>            url: <span class="kw-2">&amp;</span>url,
+<a href=#103 id=103 data-nosnippet>103</a>        };
+<a href=#104 id=104 data-nosnippet>104</a>        <span class="kw">let </span>(key, used) = proven(
+<a href=#105 id=105 data-nosnippet>105</a>            request.tx.as_ref(),
+<a href=#106 id=106 data-nosnippet>106</a>            request.realm.context(),
+<a href=#107 id=107 data-nosnippet>107</a>            proof,
+<a href=#108 id=108 data-nosnippet>108</a>            target,
+<a href=#109 id=109 data-nosnippet>109</a>            <span class="prelude-val">None</span>,
+<a href=#110 id=110 data-nosnippet>110</a>            <span class="self">self</span>.now,
+<a href=#111 id=111 data-nosnippet>111</a>        )
+<a href=#112 id=112 data-nosnippet>112</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#113 id=113 data-nosnippet>113</a>        <span class="self">self</span>.used.note(used);
+<a href=#114 id=114 data-nosnippet>114</a>        <span class="prelude-val">Ok</span>(<span class="prelude-val">Some</span>(key))
+<a href=#115 id=115 data-nosnippet>115</a>    }
+<a href=#116 id=116 data-nosnippet>116</a>
+<a href=#117 id=117 data-nosnippet>117</a>    <span class="doccomment">/// The key the DPoP proof of `presented` shows the request holds, once the proof is
+<a href=#118 id=118 data-nosnippet>118</a>    /// verified and used up; none for a presentation without a proof.
+<a href=#119 id=119 data-nosnippet>119</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>proof_key(
+<a href=#120 id=120 data-nosnippet>120</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#121 id=121 data-nosnippet>121</a>        state: <span class="kw-2">&amp;</span>AppState,
+<a href=#122 id=122 data-nosnippet>122</a>        request: <span class="kw-2">&amp;</span>RealmRequest,
+<a href=#123 id=123 data-nosnippet>123</a>        presented: Presented&lt;<span class="lifetime">'_</span>&gt;,
+<a href=#124 id=124 data-nosnippet>124</a>    ) -&gt; OAuthResult&lt;<span class="prelude-ty">Option</span>&lt;DpopKey&gt;&gt; {
+<a href=#125 id=125 data-nosnippet>125</a>        <span class="kw">let </span>verified = proven_presentation(<span class="kw-2">&amp;</span><span class="self">self</span>.context(state, request), presented).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#126 id=126 data-nosnippet>126</a>        <span class="prelude-val">Ok</span>(verified.map(|(key, used)| {
+<a href=#127 id=127 data-nosnippet>127</a>            <span class="self">self</span>.used.note(used);
+<a href=#128 id=128 data-nosnippet>128</a>            key
+<a href=#129 id=129 data-nosnippet>129</a>        }))
+<a href=#130 id=130 data-nosnippet>130</a>    }
+<a href=#131 id=131 data-nosnippet>131</a>
+<a href=#132 id=132 data-nosnippet>132</a>    <span class="doccomment">/// Settles the request's transaction `tx` with `result` ([`settle`]), keeping its client
+<a href=#133 id=133 data-nosnippet>133</a>    /// assertion and DPoP proof used up when the transaction is rolled back.
+<a href=#134 id=134 data-nosnippet>134</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>settle&lt;T&gt;(
+<a href=#135 id=135 data-nosnippet>135</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#136 id=136 data-nosnippet>136</a>        state: <span class="kw-2">&amp;</span>AppState,
+<a href=#137 id=137 data-nosnippet>137</a>        tenant: TenantContext,
+<a href=#138 id=138 data-nosnippet>138</a>        tx: Box&lt;<span class="kw">dyn </span>TenantTransaction&gt;,
+<a href=#139 id=139 data-nosnippet>139</a>        result: OAuthResult&lt;T&gt;,
+<a href=#140 id=140 data-nosnippet>140</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;T, ApiError&gt; {
+<a href=#141 id=141 data-nosnippet>141</a>        <span class="kw">let </span>remembering = Remembering {
+<a href=#142 id=142 data-nosnippet>142</a>            store: state.store(),
+<a href=#143 id=143 data-nosnippet>143</a>            tenant,
+<a href=#144 id=144 data-nosnippet>144</a>            now: <span class="self">self</span>.now,
+<a href=#145 id=145 data-nosnippet>145</a>        };
+<a href=#146 id=146 data-nosnippet>146</a>        settle_used(tx, result, <span class="kw-2">&amp;</span><span class="self">self</span>.used, remembering).<span class="kw">await
+<a href=#147 id=147 data-nosnippet>147</a>    </span>}
+<a href=#148 id=148 data-nosnippet>148</a>
+<a href=#149 id=149 data-nosnippet>149</a>    <span class="doccomment">/// The context of `client`'s request, with the DPoP key it proved.
+<a href=#150 id=150 data-nosnippet>150</a>    </span><span class="kw">fn </span>grant&lt;<span class="lifetime">'a</span>&gt;(
+<a href=#151 id=151 data-nosnippet>151</a>        <span class="kw-2">&amp;</span><span class="lifetime">'a </span><span class="self">self</span>,
+<a href=#152 id=152 data-nosnippet>152</a>        state: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>AppState,
+<a href=#153 id=153 data-nosnippet>153</a>        request: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>RealmRequest,
+<a href=#154 id=154 data-nosnippet>154</a>        client: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>Client,
+<a href=#155 id=155 data-nosnippet>155</a>        dpop: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span><span class="lifetime">'a </span>DpopKey&gt;,
+<a href=#156 id=156 data-nosnippet>156</a>    ) -&gt; GrantContext&lt;<span class="lifetime">'a</span>&gt; {
+<a href=#157 id=157 data-nosnippet>157</a>        GrantContext {
+<a href=#158 id=158 data-nosnippet>158</a>            tx: request.tx.as_ref(),
+<a href=#159 id=159 data-nosnippet>159</a>            realm: <span class="kw-2">&amp;</span>request.realm,
+<a href=#160 id=160 data-nosnippet>160</a>            client,
+<a href=#161 id=161 data-nosnippet>161</a>            issuer: <span class="self">self</span>.issuer(),
+<a href=#162 id=162 data-nosnippet>162</a>            registry: <span class="kw-2">&amp;</span>state.oidc().mappers,
+<a href=#163 id=163 data-nosnippet>163</a>            dpop,
+<a href=#164 id=164 data-nosnippet>164</a>            certificate: request
+<a href=#165 id=165 data-nosnippet>165</a>                .client_certificate
+<a href=#166 id=166 data-nosnippet>166</a>                .as_ref()
+<a href=#167 id=167 data-nosnippet>167</a>                .map(|chain| chain.leaf().thumbprint()),
+<a href=#168 id=168 data-nosnippet>168</a>            accounts: state,
+<a href=#169 id=169 data-nosnippet>169</a>        }
+<a href=#170 id=170 data-nosnippet>170</a>    }
+<a href=#171 id=171 data-nosnippet>171</a>
+<a href=#172 id=172 data-nosnippet>172</a>    <span class="kw">fn </span>context&lt;<span class="lifetime">'a</span>&gt;(
+<a href=#173 id=173 data-nosnippet>173</a>        <span class="kw-2">&amp;</span><span class="lifetime">'a </span><span class="self">self</span>,
+<a href=#174 id=174 data-nosnippet>174</a>        state: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>AppState,
+<a href=#175 id=175 data-nosnippet>175</a>        request: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>RealmRequest,
+<a href=#176 id=176 data-nosnippet>176</a>    ) -&gt; EndpointContext&lt;<span class="lifetime">'a</span>&gt; {
+<a href=#177 id=177 data-nosnippet>177</a>        EndpointContext {
+<a href=#178 id=178 data-nosnippet>178</a>            tx: request.tx.as_ref(),
+<a href=#179 id=179 data-nosnippet>179</a>            realm: <span class="kw-2">&amp;</span>request.realm,
+<a href=#180 id=180 data-nosnippet>180</a>            issuer: <span class="self">self</span>.issuer(),
+<a href=#181 id=181 data-nosnippet>181</a>            registry: <span class="kw-2">&amp;</span>state.oidc().mappers,
+<a href=#182 id=182 data-nosnippet>182</a>        }
+<a href=#183 id=183 data-nosnippet>183</a>    }
+<a href=#184 id=184 data-nosnippet>184</a>
+<a href=#185 id=185 data-nosnippet>185</a>    <span class="doccomment">/// The client authenticated by the request; assertions may name the issuer, the token
+<a href=#186 id=186 data-nosnippet>186</a>    /// endpoint or the endpoint called as audience.
+<a href=#187 id=187 data-nosnippet>187</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>client(
+<a href=#188 id=188 data-nosnippet>188</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#189 id=189 data-nosnippet>189</a>        state: <span class="kw-2">&amp;</span>AppState,
+<a href=#190 id=190 data-nosnippet>190</a>        request: <span class="kw-2">&amp;</span>RealmRequest,
+<a href=#191 id=191 data-nosnippet>191</a>        headers: <span class="kw-2">&amp;</span>HeaderMap,
+<a href=#192 id=192 data-nosnippet>192</a>        params: <span class="kw-2">&amp;</span>Params,
+<a href=#193 id=193 data-nosnippet>193</a>        endpoint: <span class="kw-2">&amp;</span>str,
+<a href=#194 id=194 data-nosnippet>194</a>    ) -&gt; OAuthResult&lt;Client&gt; {
+<a href=#195 id=195 data-nosnippet>195</a>        <span class="kw">let </span>authorization = headers
+<a href=#196 id=196 data-nosnippet>196</a>            .get(AUTHORIZATION)
+<a href=#197 id=197 data-nosnippet>197</a>            .and_then(|value| value.to_str().ok());
+<a href=#198 id=198 data-nosnippet>198</a>        <span class="kw">let </span>credentials = ClientCredentials::extract(authorization, params)<span class="question-mark">?</span>;
+<a href=#199 id=199 data-nosnippet>199</a>        <span class="kw">let </span>token_endpoint = <span class="self">self</span>.endpoint(oidc::TOKEN);
+<a href=#200 id=200 data-nosnippet>200</a>        <span class="kw">let </span>endpoint = <span class="self">self</span>.endpoint(endpoint);
+<a href=#201 id=201 data-nosnippet>201</a>        <span class="kw">let </span>audiences = [<span class="self">self</span>.issuer.as_str(), <span class="kw-2">&amp;</span>token_endpoint, <span class="kw-2">&amp;</span>endpoint];
+<a href=#202 id=202 data-nosnippet>202</a>        <span class="kw">let </span>(client, used) = authenticated(
+<a href=#203 id=203 data-nosnippet>203</a>            <span class="kw-2">&amp;</span>credentials,
+<a href=#204 id=204 data-nosnippet>204</a>            <span class="kw-2">&amp;</span>AuthContext {
+<a href=#205 id=205 data-nosnippet>205</a>                tx: request.tx.as_ref(),
+<a href=#206 id=206 data-nosnippet>206</a>                realm: request.realm.context(),
+<a href=#207 id=207 data-nosnippet>207</a>                audiences: <span class="kw-2">&amp;</span>audiences,
+<a href=#208 id=208 data-nosnippet>208</a>                jwks: state.oidc().jwks.as_ref(),
+<a href=#209 id=209 data-nosnippet>209</a>                now: <span class="self">self</span>.now,
+<a href=#210 id=210 data-nosnippet>210</a>                certificate: request.client_certificate.as_ref(),
+<a href=#211 id=211 data-nosnippet>211</a>                trust: state
+<a href=#212 id=212 data-nosnippet>212</a>                    .oidc()
+<a href=#213 id=213 data-nosnippet>213</a>                    .client_certificates
+<a href=#214 id=214 data-nosnippet>214</a>                    .as_deref()
+<a href=#215 id=215 data-nosnippet>215</a>                    .and_then(ClientCertificates::trust),
+<a href=#216 id=216 data-nosnippet>216</a>            },
+<a href=#217 id=217 data-nosnippet>217</a>        )
+<a href=#218 id=218 data-nosnippet>218</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#219 id=219 data-nosnippet>219</a>        <span class="self">self</span>.used.note(used);
+<a href=#220 id=220 data-nosnippet>220</a>        <span class="prelude-val">Ok</span>(client)
+<a href=#221 id=221 data-nosnippet>221</a>    }
+<a href=#222 id=222 data-nosnippet>222</a>}
+<a href=#223 id=223 data-nosnippet>223</a>
+<a href=#224 id=224 data-nosnippet>224</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>form(body: <span class="prelude-ty">Result</span>&lt;RawForm, RawFormRejection&gt;) -&gt; OAuthResult&lt;Params&gt; {
+<a href=#225 id=225 data-nosnippet>225</a>    <span class="kw">let </span>RawForm(bytes) = body.map_err(|<span class="kw">_</span>| Reason::MalformedForm)<span class="question-mark">?</span>;
+<a href=#226 id=226 data-nosnippet>226</a>    Params::parse(url::form_urlencoded::parse(<span class="kw-2">&amp;</span>bytes).into_owned())
+<a href=#227 id=227 data-nosnippet>227</a>}
+<a href=#228 id=228 data-nosnippet>228</a>
+<a href=#229 id=229 data-nosnippet>229</a><span class="doccomment">/// The request's DPoP proof: none, or exactly one (RFC 9449 section 4.3).
+<a href=#230 id=230 data-nosnippet>230</a></span><span class="kw">fn </span>dpop_proof(headers: <span class="kw-2">&amp;</span>HeaderMap) -&gt; OAuthResult&lt;<span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>str&gt;&gt; {
+<a href=#231 id=231 data-nosnippet>231</a>    <span class="kw">let </span>proofs: Vec&lt;<span class="kw-2">&amp;</span>HeaderValue&gt; = headers.get_all(dpop::HEADER).iter().collect();
+<a href=#232 id=232 data-nosnippet>232</a>    <span class="kw">match </span>proofs.as_slice() {
+<a href=#233 id=233 data-nosnippet>233</a>        [] =&gt; <span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>),
+<a href=#234 id=234 data-nosnippet>234</a>        [proof] =&gt; proof
+<a href=#235 id=235 data-nosnippet>235</a>            .to_str()
+<a href=#236 id=236 data-nosnippet>236</a>            .map(<span class="prelude-val">Some</span>)
+<a href=#237 id=237 data-nosnippet>237</a>            .map_err(|<span class="kw">_</span>| Reason::InvalidDpopProof(dpop::MALFORMED).into()),
+<a href=#238 id=238 data-nosnippet>238</a>        <span class="kw">_ </span>=&gt; <span class="prelude-val">Err</span>(Reason::InvalidDpopProof(dpop::MALFORMED).into()),
+<a href=#239 id=239 data-nosnippet>239</a>    }
+<a href=#240 id=240 data-nosnippet>240</a>}
+<a href=#241 id=241 data-nosnippet>241</a>
+<a href=#242 id=242 data-nosnippet>242</a><span class="doccomment">/// The access token of the request's `Authorization` header, as a bearer token or with the
+<a href=#243 id=243 data-nosnippet>243</a>/// request's DPoP proof for `target`.
+<a href=#244 id=244 data-nosnippet>244</a></span><span class="kw">fn </span>presented&lt;<span class="lifetime">'a</span>&gt;(headers: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>HeaderMap, target: ProofTarget&lt;<span class="lifetime">'a</span>&gt;) -&gt; OAuthResult&lt;Presented&lt;<span class="lifetime">'a</span>&gt;&gt; {
+<a href=#245 id=245 data-nosnippet>245</a>    <span class="kw">let </span>(name, token) = headers
+<a href=#246 id=246 data-nosnippet>246</a>        .get(AUTHORIZATION)
+<a href=#247 id=247 data-nosnippet>247</a>        .and_then(|value| value.to_str().ok())
+<a href=#248 id=248 data-nosnippet>248</a>        .and_then(|value| value.split_once(separator::SCHEME))
+<a href=#249 id=249 data-nosnippet>249</a>        .map(|(name, token)| (name, token.trim()))
+<a href=#250 id=250 data-nosnippet>250</a>        .ok_or(Reason::MissingBearerToken)<span class="question-mark">?</span>;
+<a href=#251 id=251 data-nosnippet>251</a>    <span class="kw">if </span>name.eq_ignore_ascii_case(scheme::BEARER) {
+<a href=#252 id=252 data-nosnippet>252</a>        <span class="prelude-val">Ok</span>(Presented::Bearer(token))
+<a href=#253 id=253 data-nosnippet>253</a>    } <span class="kw">else if </span>name.eq_ignore_ascii_case(scheme::DPOP) {
+<a href=#254 id=254 data-nosnippet>254</a>        <span class="kw">let </span>proof = dpop_proof(headers)<span class="question-mark">?</span>.ok_or(Reason::InvalidToken)<span class="question-mark">?</span>;
+<a href=#255 id=255 data-nosnippet>255</a>        <span class="prelude-val">Ok</span>(Presented::Dpop {
+<a href=#256 id=256 data-nosnippet>256</a>            token,
+<a href=#257 id=257 data-nosnippet>257</a>            proof,
+<a href=#258 id=258 data-nosnippet>258</a>            target,
+<a href=#259 id=259 data-nosnippet>259</a>        })
+<a href=#260 id=260 data-nosnippet>260</a>    } <span class="kw">else </span>{
+<a href=#261 id=261 data-nosnippet>261</a>        <span class="prelude-val">Err</span>(Reason::MissingBearerToken.into())
+<a href=#262 id=262 data-nosnippet>262</a>    }
+<a href=#263 id=263 data-nosnippet>263</a>}
+<a href=#264 id=264 data-nosnippet>264</a>
+<a href=#265 id=265 data-nosnippet>265</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>bearer(headers: <span class="kw-2">&amp;</span>HeaderMap) -&gt; OAuthResult&lt;<span class="kw-2">&amp;</span>str&gt; {
+<a href=#266 id=266 data-nosnippet>266</a>    headers
+<a href=#267 id=267 data-nosnippet>267</a>        .get(AUTHORIZATION)
+<a href=#268 id=268 data-nosnippet>268</a>        .and_then(|value| value.to_str().ok())
+<a href=#269 id=269 data-nosnippet>269</a>        .and_then(|value| value.split_once(separator::SCHEME))
+<a href=#270 id=270 data-nosnippet>270</a>        .filter(|(name, <span class="kw">_</span>)| name.eq_ignore_ascii_case(scheme::BEARER))
+<a href=#271 id=271 data-nosnippet>271</a>        .map(|(<span class="kw">_</span>, token)| token.trim())
+<a href=#272 id=272 data-nosnippet>272</a>        .ok_or_else(|| Reason::MissingBearerToken.into())
+<a href=#273 id=273 data-nosnippet>273</a>}
+<a href=#274 id=274 data-nosnippet>274</a>
+<a href=#275 id=275 data-nosnippet>275</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>no_store&lt;T: IntoResponse&gt;(body: T) -&gt; <span class="kw">impl </span>IntoResponse {
+<a href=#276 id=276 data-nosnippet>276</a>    (
+<a href=#277 id=277 data-nosnippet>277</a>        [
+<a href=#278 id=278 data-nosnippet>278</a>            (
+<a href=#279 id=279 data-nosnippet>279</a>                CACHE_CONTROL,
+<a href=#280 id=280 data-nosnippet>280</a>                <span class="kw">const </span>{ HeaderValue::from_static(cache::NO_STORE) },
+<a href=#281 id=281 data-nosnippet>281</a>            ),
+<a href=#282 id=282 data-nosnippet>282</a>            (PRAGMA, <span class="kw">const </span>{ HeaderValue::from_static(cache::NO_CACHE) }),
+<a href=#283 id=283 data-nosnippet>283</a>        ],
+<a href=#284 id=284 data-nosnippet>284</a>        body,
+<a href=#285 id=285 data-nosnippet>285</a>    )
+<a href=#286 id=286 data-nosnippet>286</a>}
+<a href=#287 id=287 data-nosnippet>287</a>
+<a href=#288 id=288 data-nosnippet>288</a><span class="kw">fn </span>error_code&lt;T&gt;(result: <span class="kw-2">&amp;</span><span class="prelude-ty">Result</span>&lt;T, ApiError&gt;) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span><span class="lifetime">'static </span>str&gt; {
+<a href=#289 id=289 data-nosnippet>289</a>    result.as_ref().err().map(ApiError::code)
+<a href=#290 id=290 data-nosnippet>290</a>}
+<a href=#291 id=291 data-nosnippet>291</a>
+<a href=#292 id=292 data-nosnippet>292</a><span class="kw">fn </span>counted&lt;T&gt;(
+<a href=#293 id=293 data-nosnippet>293</a>    kind: EventKind,
+<a href=#294 id=294 data-nosnippet>294</a>    realm: <span class="prelude-ty">Option</span>&lt;RealmLabels&gt;,
+<a href=#295 id=295 data-nosnippet>295</a>    result: <span class="prelude-ty">Result</span>&lt;T, ApiError&gt;,
+<a href=#296 id=296 data-nosnippet>296</a>) -&gt; <span class="prelude-ty">Result</span>&lt;T, ApiError&gt; {
+<a href=#297 id=297 data-nosnippet>297</a>    telemetry::login_event(kind, error_code(<span class="kw-2">&amp;</span>result), realm);
+<a href=#298 id=298 data-nosnippet>298</a>    result
+<a href=#299 id=299 data-nosnippet>299</a>}
+<a href=#300 id=300 data-nosnippet>300</a>
+<a href=#301 id=301 data-nosnippet>301</a><span class="doccomment">/// The realm labels of the request's events, if the server opts in.
+<a href=#302 id=302 data-nosnippet>302</a></span><span class="kw">fn </span>realm_labels(state: <span class="kw-2">&amp;</span>AppState, request: <span class="kw-2">&amp;</span>RealmRequest) -&gt; <span class="prelude-ty">Option</span>&lt;RealmLabels&gt; {
+<a href=#303 id=303 data-nosnippet>303</a>    RealmLabels::of(
+<a href=#304 id=304 data-nosnippet>304</a>        <span class="kw-2">&amp;</span>state.config().telemetry,
+<a href=#305 id=305 data-nosnippet>305</a>        request.realm.tenant_id,
+<a href=#306 id=306 data-nosnippet>306</a>        request.realm.id,
+<a href=#307 id=307 data-nosnippet>307</a>    )
+<a href=#308 id=308 data-nosnippet>308</a>}
+<a href=#309 id=309 data-nosnippet>309</a>
+<a href=#310 id=310 data-nosnippet>310</a><span class="doccomment">/// The response, with CORS headers when the request's origin is one of `client`'s.
+<a href=#311 id=311 data-nosnippet>311</a></span><span class="kw">fn </span>with_cors(
+<a href=#312 id=312 data-nosnippet>312</a>    headers: <span class="kw-2">&amp;</span>HeaderMap,
+<a href=#313 id=313 data-nosnippet>313</a>    client: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>Client&gt;,
+<a href=#314 id=314 data-nosnippet>314</a>    response: <span class="prelude-ty">Result</span>&lt;<span class="kw">impl </span>IntoResponse, ApiError&gt;,
+<a href=#315 id=315 data-nosnippet>315</a>) -&gt; Response {
+<a href=#316 id=316 data-nosnippet>316</a>    <span class="kw">let </span>allowed = client.map(allowed_origins).unwrap_or_default();
+<a href=#317 id=317 data-nosnippet>317</a>    <span class="kw">let </span>response = <span class="kw">match </span>response {
+<a href=#318 id=318 data-nosnippet>318</a>        <span class="prelude-val">Ok</span>(response) =&gt; response.into_response(),
+<a href=#319 id=319 data-nosnippet>319</a>        <span class="prelude-val">Err</span>(err) =&gt; err.into_response(),
+<a href=#320 id=320 data-nosnippet>320</a>    };
+<a href=#321 id=321 data-nosnippet>321</a>    with_headers(response, cors::grant(headers, <span class="kw-2">&amp;</span>allowed))
+<a href=#322 id=322 data-nosnippet>322</a>}
 </code></pre></div></section></main></body></html>

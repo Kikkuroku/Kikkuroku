@@ -22,15 +22,15 @@
 <a href=#18 id=18 data-nosnippet>18</a><span class="kw">use </span><span class="kw">super</span>::realm::email_usage;
 <a href=#19 id=19 data-nosnippet>19</a><span class="kw">use </span><span class="kw">crate</span>::error::{Failure, OpResult};
 <a href=#20 id=20 data-nosnippet>20</a><span class="kw">use </span><span class="kw">crate</span>::rows::{
-<a href=#21 id=21 data-nosnippet>21</a>    affected, ensure, grouped_ids, id, ids, json, optional_id, optional_parsed, parsed, touched,
-<a href=#22 id=22 data-nosnippet>22</a>    uuid, value,
+<a href=#21 id=21 data-nosnippet>21</a>    affected, ensure, grouped_ids, id, ids, instant, json, optional_id, optional_instant,
+<a href=#22 id=22 data-nosnippet>22</a>    optional_parsed, parsed, touched, uuid, value,
 <a href=#23 id=23 data-nosnippet>23</a>};
 <a href=#24 id=24 data-nosnippet>24</a><span class="kw">use </span><span class="kw">crate</span>::schema::{
 <a href=#25 id=25 data-nosnippet>25</a>    Components, Credentials, FederatedIdentities, IdentityProviders, OrganizationMembers,
 <a href=#26 id=26 data-nosnippet>26</a>    RealmTable, UserGroupMemberships, UserRoleMappings, Users,
 <a href=#27 id=27 data-nosnippet>27</a>};
 <a href=#28 id=28 data-nosnippet>28</a><span class="kw">use </span><span class="kw">crate</span>::sql::{
-<a href=#29 id=29 data-nosnippet>29</a>    Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, delete,
+<a href=#29 id=29 data-nosnippet>29</a>    Fields, Paged, Run, at, by_id, byte_order, col, contains_ignoring_case, count, delete,
 <a href=#30 id=30 data-nosnippet>30</a>    equals_ignoring_case, has_rows, insert, json <span class="kw">as </span>to_json, matching, scope_fields, scoped,
 <a href=#31 id=31 data-nosnippet>31</a>    select, update,
 <a href=#32 id=32 data-nosnippet>32</a>};
@@ -93,8 +93,8 @@
 <a href=#89 id=89 data-nosnippet>89</a>        origin: federated.or(service_account).unwrap_or(UserOrigin::Local),
 <a href=#90 id=90 data-nosnippet>90</a>        attributes: json(row, Users::Attributes)<span class="question-mark">?</span>,
 <a href=#91 id=91 data-nosnippet>91</a>        required_actions: json(row, Users::RequiredActions)<span class="question-mark">?</span>,
-<a href=#92 id=92 data-nosnippet>92</a>        revoked_before: value(row, Users::RevokedBefore)<span class="question-mark">?</span>,
-<a href=#93 id=93 data-nosnippet>93</a>        created_at: value(row, Users::CreatedAt)<span class="question-mark">?</span>,
+<a href=#92 id=92 data-nosnippet>92</a>        revoked_before: optional_instant(row, Users::RevokedBefore)<span class="question-mark">?</span>,
+<a href=#93 id=93 data-nosnippet>93</a>        created_at: instant(row, Users::CreatedAt)<span class="question-mark">?</span>,
 <a href=#94 id=94 data-nosnippet>94</a>    })
 <a href=#95 id=95 data-nosnippet>95</a>}
 <a href=#96 id=96 data-nosnippet>96</a>
@@ -310,8 +310,8 @@
 <a href=#306 id=306 data-nosnippet>306</a>            Users::RequiredActions,
 <a href=#307 id=307 data-nosnippet>307</a>            Expr::val(to_json(<span class="kw-2">&amp;</span>user.required_actions)<span class="question-mark">?</span>),
 <a href=#308 id=308 data-nosnippet>308</a>        ),
-<a href=#309 id=309 data-nosnippet>309</a>        (Users::RevokedBefore, Expr::val(user.revoked_before)),
-<a href=#310 id=310 data-nosnippet>310</a>        (Users::CreatedAt, Expr::val(user.created_at)),
+<a href=#309 id=309 data-nosnippet>309</a>        (Users::RevokedBefore, at(user.revoked_before)),
+<a href=#310 id=310 data-nosnippet>310</a>        (Users::CreatedAt, at(user.created_at)),
 <a href=#311 id=311 data-nosnippet>311</a>    ])
 <a href=#312 id=312 data-nosnippet>312</a>}
 <a href=#313 id=313 data-nosnippet>313</a>

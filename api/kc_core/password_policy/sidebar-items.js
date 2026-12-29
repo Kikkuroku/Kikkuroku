@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["PolicyViolation"],"fn":["password_violations"]};
+window.SIDEBAR_ITEMS = {"constant":["MAX_PASSWORD_CHARS"],"enum":["PolicyViolation"],"fn":["password_violations"]};

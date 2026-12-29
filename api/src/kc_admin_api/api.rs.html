@@ -11,7 +11,7 @@
 <a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>kc_media::MediaType;
 <a href=#8 id=8 data-nosnippet>8</a>
 <a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span><span class="kw">crate</span>::auth::{AdminAction, AdminRole};
-<a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span><span class="kw">crate</span>::request::Addressing;
+<a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span><span class="kw">crate</span>::request::{Addressing, Target};
 <a href=#11 id=11 data-nosnippet>11</a><span class="kw">use </span><span class="kw">crate</span>::state::AdminState;
 <a href=#12 id=12 data-nosnippet>12</a><span class="kw">use </span><span class="kw">crate</span>::vocabulary::openapi;
 <a href=#13 id=13 data-nosnippet>13</a>
@@ -58,24 +58,29 @@
 <a href=#54 id=54 data-nosnippet>54</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">struct </span>Requirement {
 <a href=#55 id=55 data-nosnippet>55</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) actions: <span class="kw-2">&amp;</span><span class="lifetime">'static </span>[AdminAction],
 <a href=#56 id=56 data-nosnippet>56</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) addressing: Addressing,
-<a href=#57 id=57 data-nosnippet>57</a>}
-<a href=#58 id=58 data-nosnippet>58</a>
-<a href=#59 id=59 data-nosnippet>59</a><span class="kw">impl </span>kc_openapi::Requirement <span class="kw">for </span>Requirement {
-<a href=#60 id=60 data-nosnippet>60</a>    <span class="doccomment">/// The `realm-management` roles that together allow the operation (`realm-admin` always
-<a href=#61 id=61 data-nosnippet>61</a>    /// does), and whose tokens reach it.
-<a href=#62 id=62 data-nosnippet>62</a>    </span><span class="kw">fn </span>extensions(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; Map&lt;String, Value&gt; {
-<a href=#63 id=63 data-nosnippet>63</a>        <span class="kw">let </span>roles = <span class="self">self
-<a href=#64 id=64 data-nosnippet>64</a>            </span>.actions
-<a href=#65 id=65 data-nosnippet>65</a>            .iter()
-<a href=#66 id=66 data-nosnippet>66</a>            .map(|action| Value::from(AdminRole::least_granting(<span class="kw-2">*</span>action).name()))
-<a href=#67 id=67 data-nosnippet>67</a>            .collect();
-<a href=#68 id=68 data-nosnippet>68</a>        Map::from_iter([
-<a href=#69 id=69 data-nosnippet>69</a>            (openapi::REQUIRED_ROLES.to_owned(), Value::Array(roles)),
-<a href=#70 id=70 data-nosnippet>70</a>            (
-<a href=#71 id=71 data-nosnippet>71</a>                openapi::ADDRESSING.to_owned(),
-<a href=#72 id=72 data-nosnippet>72</a>                serde_json::to_value(<span class="self">self</span>.addressing).unwrap_or_default(),
-<a href=#73 id=73 data-nosnippet>73</a>            ),
-<a href=#74 id=74 data-nosnippet>74</a>        ])
-<a href=#75 id=75 data-nosnippet>75</a>    }
-<a href=#76 id=76 data-nosnippet>76</a>}
+<a href=#57 id=57 data-nosnippet>57</a>    <span class="doccomment">/// What the actions are authorized on.
+<a href=#58 id=58 data-nosnippet>58</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) targets: <span class="kw-2">&amp;</span><span class="lifetime">'static </span>[Target],
+<a href=#59 id=59 data-nosnippet>59</a>    <span class="doccomment">/// Actions on what the request names outside its path.
+<a href=#60 id=60 data-nosnippet>60</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) also: <span class="kw-2">&amp;</span><span class="lifetime">'static </span>[(AdminAction, Target)],
+<a href=#61 id=61 data-nosnippet>61</a>}
+<a href=#62 id=62 data-nosnippet>62</a>
+<a href=#63 id=63 data-nosnippet>63</a><span class="kw">impl </span>kc_openapi::Requirement <span class="kw">for </span>Requirement {
+<a href=#64 id=64 data-nosnippet>64</a>    <span class="doccomment">/// The `realm-management` roles that together allow the operation (`realm-admin` always
+<a href=#65 id=65 data-nosnippet>65</a>    /// does), and whose tokens reach it.
+<a href=#66 id=66 data-nosnippet>66</a>    </span><span class="kw">fn </span>extensions(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; Map&lt;String, Value&gt; {
+<a href=#67 id=67 data-nosnippet>67</a>        <span class="kw">let </span>roles = <span class="self">self
+<a href=#68 id=68 data-nosnippet>68</a>            </span>.actions
+<a href=#69 id=69 data-nosnippet>69</a>            .iter()
+<a href=#70 id=70 data-nosnippet>70</a>            .chain(<span class="self">self</span>.also.iter().map(|(action, <span class="kw">_</span>)| action))
+<a href=#71 id=71 data-nosnippet>71</a>            .map(|action| Value::from(AdminRole::least_granting(<span class="kw-2">*</span>action).name()))
+<a href=#72 id=72 data-nosnippet>72</a>            .collect();
+<a href=#73 id=73 data-nosnippet>73</a>        Map::from_iter([
+<a href=#74 id=74 data-nosnippet>74</a>            (openapi::REQUIRED_ROLES.to_owned(), Value::Array(roles)),
+<a href=#75 id=75 data-nosnippet>75</a>            (
+<a href=#76 id=76 data-nosnippet>76</a>                openapi::ADDRESSING.to_owned(),
+<a href=#77 id=77 data-nosnippet>77</a>                serde_json::to_value(<span class="self">self</span>.addressing).unwrap_or_default(),
+<a href=#78 id=78 data-nosnippet>78</a>            ),
+<a href=#79 id=79 data-nosnippet>79</a>        ])
+<a href=#80 id=80 data-nosnippet>80</a>    }
+<a href=#81 id=81 data-nosnippet>81</a>}
 </code></pre></div></section></main></body></html>

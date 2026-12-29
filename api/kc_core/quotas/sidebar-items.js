@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["within_quota"],"struct":["QuotaReached"]};
+window.SIDEBAR_ITEMS = {"fn":["usage","within_quota"],"struct":["QuotaReached","Usage"]};

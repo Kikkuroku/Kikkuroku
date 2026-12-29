@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["AccessRequest","CompileErrorKind","Decision"],"fn":["decide_by"],"mod":["protection"],"struct":["AdminPermissions","Applicable","CompileError","Identity","Policies"],"trait":["Policy"]};
+window.SIDEBAR_ITEMS = {"enum":["AccessRequest","CompileErrorKind","Decision"],"fn":["decide_by"],"mod":["protection"],"struct":["AdminPermissions","Applicable","CompileError","Covering","Explanation","Identity","Policies"],"trait":["Policy"]};

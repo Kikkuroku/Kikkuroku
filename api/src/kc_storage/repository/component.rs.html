@@ -18,9 +18,11 @@
 <a href=#14 id=14 data-nosnippet>14</a>        realm: RealmContext,
 <a href=#15 id=15 data-nosnippet>15</a>        query: <span class="kw-2">&amp;</span>ComponentQuery,
 <a href=#16 id=16 data-nosnippet>16</a>    ) -&gt; StorageResult&lt;Vec&lt;Component&gt;&gt;;
-<a href=#17 id=17 data-nosnippet>17</a>    <span class="doccomment">/// Making a component its own ancestor is a `Constraint` violation.
-<a href=#18 id=18 data-nosnippet>18</a>    </span><span class="kw">async fn </span>update(<span class="kw-2">&amp;</span><span class="self">self</span>, component: Component) -&gt; StorageResult&lt;Component&gt;;
-<a href=#19 id=19 data-nosnippet>19</a>    <span class="doccomment">/// Also deletes child components and the users federated through them.
-<a href=#20 id=20 data-nosnippet>20</a>    </span><span class="kw">async fn </span>delete(<span class="kw-2">&amp;</span><span class="self">self</span>, realm: RealmContext, id: ComponentId) -&gt; StorageResult&lt;bool&gt;;
-<a href=#21 id=21 data-nosnippet>21</a>}
+<a href=#17 id=17 data-nosnippet>17</a>    <span class="doccomment">/// Making a component its own ancestor is a `Constraint` violation. Moves of a realm's
+<a href=#18 id=18 data-nosnippet>18</a>    /// components take turns: of two concurrent transactions each giving a component another
+<a href=#19 id=19 data-nosnippet>19</a>    /// parent, the one finishing second fails with a retryable `Conflict`, here or at `commit`.
+<a href=#20 id=20 data-nosnippet>20</a>    </span><span class="kw">async fn </span>update(<span class="kw-2">&amp;</span><span class="self">self</span>, component: Component) -&gt; StorageResult&lt;Component&gt;;
+<a href=#21 id=21 data-nosnippet>21</a>    <span class="doccomment">/// Also deletes child components and the users federated through them.
+<a href=#22 id=22 data-nosnippet>22</a>    </span><span class="kw">async fn </span>delete(<span class="kw-2">&amp;</span><span class="self">self</span>, realm: RealmContext, id: ComponentId) -&gt; StorageResult&lt;bool&gt;;
+<a href=#23 id=23 data-nosnippet>23</a>}
 </code></pre></div></section></main></body></html>

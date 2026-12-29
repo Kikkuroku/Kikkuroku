@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"trait":["SaturatingTime"]};
+window.SIDEBAR_ITEMS = {"fn":["calendar_date"],"struct":["InvalidTimestamp","Timestamp"],"type":["TimeDelta"]};

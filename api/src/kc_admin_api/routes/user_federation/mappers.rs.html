@@ -17,7 +17,7 @@
 <a href=#13 id=13 data-nosnippet>13</a><span class="kw">use </span><span class="kw">crate</span>::version::{Precondition, Versioned};
 <a href=#14 id=14 data-nosnippet>14</a><span class="kw">use </span><span class="kw">crate</span>::vocabulary::{capture, segment, tag};
 <a href=#15 id=15 data-nosnippet>15</a>
-<a href=#16 id=16 data-nosnippet>16</a><span class="kw">use </span><span class="kw">super</span>::lookup::{find, find_mapper, ldap, may_change};
+<a href=#16 id=16 data-nosnippet>16</a><span class="kw">use </span><span class="kw">super</span>::lookup::{find, find_mapper, find_to_change};
 <a href=#17 id=17 data-nosnippet>17</a><span class="kw">use super</span>::{MapperPath, ProviderPath, mapper_path};
 <a href=#18 id=18 data-nosnippet>18</a>
 <a href=#19 id=19 data-nosnippet>19</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>mapper_routes() -&gt; Api {
@@ -117,64 +117,62 @@
 <a href=#113 id=113 data-nosnippet>113</a>    Ids(path): Ids&lt;ProviderPath&gt;,
 <a href=#114 id=114 data-nosnippet>114</a>    Body(body): Body&lt;LdapMapperRepresentation&gt;,
 <a href=#115 id=115 data-nosnippet>115</a>) -&gt; <span class="prelude-ty">Result</span>&lt;(StatusCode, Json&lt;LdapMapperRepresentation&gt;), AdminError&gt; {
-<a href=#116 id=116 data-nosnippet>116</a>    <span class="kw">let </span>provider = find(<span class="kw-2">&amp;</span>request, path.federation_provider).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#117 id=117 data-nosnippet>117</a>    may_change(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>[ldap(<span class="kw-2">&amp;</span>provider)])<span class="question-mark">?</span>;
-<a href=#118 id=118 data-nosnippet>118</a>    <span class="kw">let </span>mapper = body.component(ComponentId::generate(), request.context(), provider.id)<span class="question-mark">?</span>;
-<a href=#119 id=119 data-nosnippet>119</a>    grantable(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>body).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#120 id=120 data-nosnippet>120</a>    <span class="kw">let </span>created = request.tx.components().create(mapper).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#121 id=121 data-nosnippet>121</a>    <span class="kw">let </span>representation = mapper_representation(<span class="kw-2">&amp;</span>created)<span class="question-mark">?</span>;
-<a href=#122 id=122 data-nosnippet>122</a>    <span class="kw">let </span>change = Change::create(AdminResource::Component, <span class="kw-2">&amp;</span>mapper_path(<span class="kw-2">&amp;</span>provider, <span class="kw-2">&amp;</span>created))
-<a href=#123 id=123 data-nosnippet>123</a>        .with_representation(<span class="kw-2">&amp;</span>representation);
-<a href=#124 id=124 data-nosnippet>124</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#125 id=125 data-nosnippet>125</a>    <span class="prelude-val">Ok</span>((StatusCode::CREATED, Json(representation)))
-<a href=#126 id=126 data-nosnippet>126</a>}
-<a href=#127 id=127 data-nosnippet>127</a>
-<a href=#128 id=128 data-nosnippet>128</a><span class="kw">async fn </span>read_mapper(
-<a href=#129 id=129 data-nosnippet>129</a>    request: AdminRequest&lt;ViewRealm&gt;,
-<a href=#130 id=130 data-nosnippet>130</a>    Ids(path): Ids&lt;ProviderPath&gt;,
-<a href=#131 id=131 data-nosnippet>131</a>    Ids(mapper): Ids&lt;MapperPath&gt;,
-<a href=#132 id=132 data-nosnippet>132</a>) -&gt; <span class="prelude-ty">Result</span>&lt;Versioned&lt;LdapMapperRepresentation&gt;, AdminError&gt; {
-<a href=#133 id=133 data-nosnippet>133</a>    <span class="kw">let </span>provider = find(<span class="kw-2">&amp;</span>request, path.federation_provider).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#134 id=134 data-nosnippet>134</a>    <span class="kw">let </span>mapper = find_mapper(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>provider, mapper.federation_mapper).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#135 id=135 data-nosnippet>135</a>    request.close().<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#136 id=136 data-nosnippet>136</a>    Versioned::new(mapper_representation(<span class="kw-2">&amp;</span>mapper)<span class="question-mark">?</span>)
-<a href=#137 id=137 data-nosnippet>137</a>}
-<a href=#138 id=138 data-nosnippet>138</a>
-<a href=#139 id=139 data-nosnippet>139</a><span class="kw">async fn </span>update_mapper(
-<a href=#140 id=140 data-nosnippet>140</a>    request: AdminRequest&lt;ManageRealm&gt;,
-<a href=#141 id=141 data-nosnippet>141</a>    Ids(path): Ids&lt;ProviderPath&gt;,
-<a href=#142 id=142 data-nosnippet>142</a>    Ids(mapper): Ids&lt;MapperPath&gt;,
-<a href=#143 id=143 data-nosnippet>143</a>    precondition: Precondition,
-<a href=#144 id=144 data-nosnippet>144</a>    Body(body): Body&lt;LdapMapperRepresentation&gt;,
-<a href=#145 id=145 data-nosnippet>145</a>) -&gt; <span class="prelude-ty">Result</span>&lt;Versioned&lt;LdapMapperRepresentation&gt;, AdminError&gt; {
-<a href=#146 id=146 data-nosnippet>146</a>    <span class="kw">let </span>provider = find(<span class="kw-2">&amp;</span>request, path.federation_provider).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#147 id=147 data-nosnippet>147</a>    <span class="kw">let </span>existing = find_mapper(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>provider, mapper.federation_mapper).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#148 id=148 data-nosnippet>148</a>    precondition.check(<span class="kw-2">&amp;</span>mapper_representation(<span class="kw-2">&amp;</span>existing)<span class="question-mark">?</span>)<span class="question-mark">?</span>;
-<a href=#149 id=149 data-nosnippet>149</a>    may_change(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>[ldap(<span class="kw-2">&amp;</span>provider)])<span class="question-mark">?</span>;
-<a href=#150 id=150 data-nosnippet>150</a>    <span class="kw">let </span>changed = body.component(existing.id, request.context(), provider.id)<span class="question-mark">?</span>;
-<a href=#151 id=151 data-nosnippet>151</a>    grantable(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>body).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#152 id=152 data-nosnippet>152</a>    <span class="kw">let </span>updated = request.tx.components().update(changed).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#153 id=153 data-nosnippet>153</a>    <span class="kw">let </span>representation = mapper_representation(<span class="kw-2">&amp;</span>updated)<span class="question-mark">?</span>;
-<a href=#154 id=154 data-nosnippet>154</a>    <span class="kw">let </span>change = Change::update(AdminResource::Component, <span class="kw-2">&amp;</span>mapper_path(<span class="kw-2">&amp;</span>provider, <span class="kw-2">&amp;</span>updated))
-<a href=#155 id=155 data-nosnippet>155</a>        .with_representation(<span class="kw-2">&amp;</span>representation);
-<a href=#156 id=156 data-nosnippet>156</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#157 id=157 data-nosnippet>157</a>    Versioned::new(representation)
-<a href=#158 id=158 data-nosnippet>158</a>}
-<a href=#159 id=159 data-nosnippet>159</a>
-<a href=#160 id=160 data-nosnippet>160</a><span class="kw">async fn </span>remove_mapper(
-<a href=#161 id=161 data-nosnippet>161</a>    request: AdminRequest&lt;ManageRealm&gt;,
-<a href=#162 id=162 data-nosnippet>162</a>    Ids(path): Ids&lt;ProviderPath&gt;,
-<a href=#163 id=163 data-nosnippet>163</a>    Ids(mapper): Ids&lt;MapperPath&gt;,
-<a href=#164 id=164 data-nosnippet>164</a>) -&gt; <span class="prelude-ty">Result</span>&lt;StatusCode, AdminError&gt; {
-<a href=#165 id=165 data-nosnippet>165</a>    <span class="kw">let </span>provider = find(<span class="kw-2">&amp;</span>request, path.federation_provider).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#166 id=166 data-nosnippet>166</a>    <span class="kw">let </span>existing = find_mapper(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>provider, mapper.federation_mapper).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#167 id=167 data-nosnippet>167</a>    request
-<a href=#168 id=168 data-nosnippet>168</a>        .tx
-<a href=#169 id=169 data-nosnippet>169</a>        .components()
-<a href=#170 id=170 data-nosnippet>170</a>        .delete(request.context(), existing.id)
-<a href=#171 id=171 data-nosnippet>171</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#172 id=172 data-nosnippet>172</a>    <span class="kw">let </span>change = Change::delete(AdminResource::Component, <span class="kw-2">&amp;</span>mapper_path(<span class="kw-2">&amp;</span>provider, <span class="kw-2">&amp;</span>existing));
-<a href=#173 id=173 data-nosnippet>173</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#174 id=174 data-nosnippet>174</a>    <span class="prelude-val">Ok</span>(StatusCode::NO_CONTENT)
-<a href=#175 id=175 data-nosnippet>175</a>}
+<a href=#116 id=116 data-nosnippet>116</a>    <span class="kw">let </span>provider = find_to_change(<span class="kw-2">&amp;</span>request, path.federation_provider).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#117 id=117 data-nosnippet>117</a>    <span class="kw">let </span>mapper = body.component(ComponentId::generate(), request.context(), provider.id)<span class="question-mark">?</span>;
+<a href=#118 id=118 data-nosnippet>118</a>    grantable(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>body).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#119 id=119 data-nosnippet>119</a>    <span class="kw">let </span>created = request.tx.components().create(mapper).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#120 id=120 data-nosnippet>120</a>    <span class="kw">let </span>representation = mapper_representation(<span class="kw-2">&amp;</span>created)<span class="question-mark">?</span>;
+<a href=#121 id=121 data-nosnippet>121</a>    <span class="kw">let </span>change = Change::create(AdminResource::Component, <span class="kw-2">&amp;</span>mapper_path(<span class="kw-2">&amp;</span>provider, <span class="kw-2">&amp;</span>created))
+<a href=#122 id=122 data-nosnippet>122</a>        .with_representation(<span class="kw-2">&amp;</span>representation);
+<a href=#123 id=123 data-nosnippet>123</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#124 id=124 data-nosnippet>124</a>    <span class="prelude-val">Ok</span>((StatusCode::CREATED, Json(representation)))
+<a href=#125 id=125 data-nosnippet>125</a>}
+<a href=#126 id=126 data-nosnippet>126</a>
+<a href=#127 id=127 data-nosnippet>127</a><span class="kw">async fn </span>read_mapper(
+<a href=#128 id=128 data-nosnippet>128</a>    request: AdminRequest&lt;ViewRealm&gt;,
+<a href=#129 id=129 data-nosnippet>129</a>    Ids(path): Ids&lt;ProviderPath&gt;,
+<a href=#130 id=130 data-nosnippet>130</a>    Ids(mapper): Ids&lt;MapperPath&gt;,
+<a href=#131 id=131 data-nosnippet>131</a>) -&gt; <span class="prelude-ty">Result</span>&lt;Versioned&lt;LdapMapperRepresentation&gt;, AdminError&gt; {
+<a href=#132 id=132 data-nosnippet>132</a>    <span class="kw">let </span>provider = find(<span class="kw-2">&amp;</span>request, path.federation_provider).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#133 id=133 data-nosnippet>133</a>    <span class="kw">let </span>mapper = find_mapper(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>provider, mapper.federation_mapper).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#134 id=134 data-nosnippet>134</a>    request.close().<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#135 id=135 data-nosnippet>135</a>    Versioned::new(mapper_representation(<span class="kw-2">&amp;</span>mapper)<span class="question-mark">?</span>)
+<a href=#136 id=136 data-nosnippet>136</a>}
+<a href=#137 id=137 data-nosnippet>137</a>
+<a href=#138 id=138 data-nosnippet>138</a><span class="kw">async fn </span>update_mapper(
+<a href=#139 id=139 data-nosnippet>139</a>    request: AdminRequest&lt;ManageRealm&gt;,
+<a href=#140 id=140 data-nosnippet>140</a>    Ids(path): Ids&lt;ProviderPath&gt;,
+<a href=#141 id=141 data-nosnippet>141</a>    Ids(mapper): Ids&lt;MapperPath&gt;,
+<a href=#142 id=142 data-nosnippet>142</a>    precondition: Precondition,
+<a href=#143 id=143 data-nosnippet>143</a>    Body(body): Body&lt;LdapMapperRepresentation&gt;,
+<a href=#144 id=144 data-nosnippet>144</a>) -&gt; <span class="prelude-ty">Result</span>&lt;Versioned&lt;LdapMapperRepresentation&gt;, AdminError&gt; {
+<a href=#145 id=145 data-nosnippet>145</a>    <span class="kw">let </span>provider = find_to_change(<span class="kw-2">&amp;</span>request, path.federation_provider).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#146 id=146 data-nosnippet>146</a>    <span class="kw">let </span>existing = find_mapper(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>provider, mapper.federation_mapper).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#147 id=147 data-nosnippet>147</a>    precondition.check(<span class="kw-2">&amp;</span>mapper_representation(<span class="kw-2">&amp;</span>existing)<span class="question-mark">?</span>)<span class="question-mark">?</span>;
+<a href=#148 id=148 data-nosnippet>148</a>    <span class="kw">let </span>changed = body.component(existing.id, request.context(), provider.id)<span class="question-mark">?</span>;
+<a href=#149 id=149 data-nosnippet>149</a>    grantable(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>body).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#150 id=150 data-nosnippet>150</a>    <span class="kw">let </span>updated = request.tx.components().update(changed).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#151 id=151 data-nosnippet>151</a>    <span class="kw">let </span>representation = mapper_representation(<span class="kw-2">&amp;</span>updated)<span class="question-mark">?</span>;
+<a href=#152 id=152 data-nosnippet>152</a>    <span class="kw">let </span>change = Change::update(AdminResource::Component, <span class="kw-2">&amp;</span>mapper_path(<span class="kw-2">&amp;</span>provider, <span class="kw-2">&amp;</span>updated))
+<a href=#153 id=153 data-nosnippet>153</a>        .with_representation(<span class="kw-2">&amp;</span>representation);
+<a href=#154 id=154 data-nosnippet>154</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#155 id=155 data-nosnippet>155</a>    Versioned::new(representation)
+<a href=#156 id=156 data-nosnippet>156</a>}
+<a href=#157 id=157 data-nosnippet>157</a>
+<a href=#158 id=158 data-nosnippet>158</a><span class="kw">async fn </span>remove_mapper(
+<a href=#159 id=159 data-nosnippet>159</a>    request: AdminRequest&lt;ManageRealm&gt;,
+<a href=#160 id=160 data-nosnippet>160</a>    Ids(path): Ids&lt;ProviderPath&gt;,
+<a href=#161 id=161 data-nosnippet>161</a>    Ids(mapper): Ids&lt;MapperPath&gt;,
+<a href=#162 id=162 data-nosnippet>162</a>) -&gt; <span class="prelude-ty">Result</span>&lt;StatusCode, AdminError&gt; {
+<a href=#163 id=163 data-nosnippet>163</a>    <span class="kw">let </span>provider = find_to_change(<span class="kw-2">&amp;</span>request, path.federation_provider).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#164 id=164 data-nosnippet>164</a>    <span class="kw">let </span>existing = find_mapper(<span class="kw-2">&amp;</span>request, <span class="kw-2">&amp;</span>provider, mapper.federation_mapper).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#165 id=165 data-nosnippet>165</a>    request
+<a href=#166 id=166 data-nosnippet>166</a>        .tx
+<a href=#167 id=167 data-nosnippet>167</a>        .components()
+<a href=#168 id=168 data-nosnippet>168</a>        .delete(request.context(), existing.id)
+<a href=#169 id=169 data-nosnippet>169</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#170 id=170 data-nosnippet>170</a>    <span class="kw">let </span>change = Change::delete(AdminResource::Component, <span class="kw-2">&amp;</span>mapper_path(<span class="kw-2">&amp;</span>provider, <span class="kw-2">&amp;</span>existing));
+<a href=#171 id=171 data-nosnippet>171</a>    request.commit([change]).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#172 id=172 data-nosnippet>172</a>    <span class="prelude-val">Ok</span>(StatusCode::NO_CONTENT)
+<a href=#173 id=173 data-nosnippet>173</a>}
 </code></pre></div></section></main></body></html>

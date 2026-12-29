@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["MAX_PATTERN_CHARS"],"enum":["PatternErrorKind"],"fn":["password_pattern","profile_pattern"],"struct":["Pattern","PatternError"]};

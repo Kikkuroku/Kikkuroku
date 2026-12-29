@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["TenantResolution"],"fn":["host_domain","origin"],"struct":["UrlTemplate"]};
+window.SIDEBAR_ITEMS = {"enum":["TenantResolution"],"fn":["host_domain","origin","path_of"],"struct":["UrlTemplate"]};
