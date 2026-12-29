@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use async_trait::async_trait;
 use kc_model::{
     Alias, DomainName, IdentityProviderId, MembershipType, Organization, OrganizationId,
@@ -85,4 +87,11 @@ pub trait OrganizationRepository: Send + Sync {
         realm: RealmContext,
         user: UserId,
     ) -> StorageResult<Vec<OrganizationMember>>;
+    /// The memberships of each of `users` that has any, sorted as [`Self::memberships_of`]
+    /// sorts them.
+    async fn memberships_of_users(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, Vec<OrganizationMember>>>;
 }

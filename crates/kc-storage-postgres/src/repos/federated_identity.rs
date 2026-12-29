@@ -1,8 +1,10 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use async_trait::async_trait;
 use kc_model::{Alias, EntityKind, FederatedIdentity, RealmContext, UserId};
 use kc_storage::vocabulary::separator::COMPOSITE_ID;
-use kc_storage::{FederatedIdentityRepository, StorageError, StorageResult};
-use sea_query::{Condition, Expr, ExprTrait, Order};
+use kc_storage::{FederatedIdentityRepository, StorageError, StorageResult, grouped_by};
+use sea_query::{Condition, Expr, ExprTrait, Order, SelectStatement};
 use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
@@ -10,7 +12,9 @@ use crate::error::OpResult;
 use crate::rows::{id, parsed, touched, uuid, value};
 use crate::schema::FederatedIdentities;
 use crate::sealing::{Purpose, RowKey, SecretColumn, TextColumn, opened_text, sealed_text};
-use crate::sql::{Fields, Run, byte_order, col, insert, matching, scope_fields, select, update};
+use crate::sql::{
+    Fields, Run, among, byte_order, col, insert, matching, scope_fields, select, update,
+};
 use crate::tx::{PgTenantTransaction, Scope};
 
 const KIND: EntityKind = EntityKind::FederatedIdentity;
@@ -78,6 +82,16 @@ fn fields(identity: &FederatedIdentity) -> OpResult<Fields<FederatedIdentities>>
 
 fn of_user(scope: Scope, user: Uuid) -> Condition {
     matching(scope, [(FederatedIdentities::UserId, user)])
+}
+
+fn by_provider(condition: Condition) -> SelectStatement {
+    select(&COLUMNS)
+        .cond_where(condition)
+        .order_by_expr(
+            byte_order(col(FederatedIdentities::IdentityProvider)),
+            Order::Asc,
+        )
+        .to_owned()
 }
 
 fn key(scope: Scope, user: Uuid, provider: &Alias) -> Condition {
@@ -156,16 +170,21 @@ impl FederatedIdentityRepository for PgTenantTransaction {
         let scope = self.scope(realm, KIND)?;
         self.find_all(
             KIND,
-            select(&COLUMNS)
-                .cond_where(of_user(scope, uuid(user)))
-                .order_by_expr(
-                    byte_order(col(FederatedIdentities::IdentityProvider)),
-                    Order::Asc,
-                )
-                .to_owned(),
+            by_provider(of_user(scope, uuid(user))),
             federated_identity,
         )
         .await
+    }
+
+    async fn list_for_users(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, Vec<FederatedIdentity>>> {
+        let scope = self.scope(realm, KIND)?;
+        let found = by_provider(among(scope, FederatedIdentities::UserId, users));
+        let links = self.find_all(KIND, found, federated_identity).await?;
+        Ok(grouped_by(links, |link| link.user_id))
     }
 
     async fn update(&self, identity: FederatedIdentity) -> StorageResult<FederatedIdentity> {

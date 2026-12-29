@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
 use kc_model::{
@@ -6,7 +6,7 @@ use kc_model::{
     OrganizationDomain, OrganizationId, OrganizationMember, OrganizationTheme, RealmContext,
     UserId,
 };
-use kc_storage::{OrganizationRepository, Page, StorageError, StorageResult};
+use kc_storage::{OrganizationRepository, Page, StorageError, StorageResult, grouped_by};
 use sea_query::{Condition, Expr, ExprTrait, Iden, Order, SelectStatement};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
@@ -19,8 +19,8 @@ use crate::schema::{
     OrganizationDomains, OrganizationIdentityProviders, OrganizationMembers, Organizations,
 };
 use crate::sql::{
-    Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, delete, has_rows,
-    insert, insert_new, json as to_json, map_of, matching, replace_relation, row_object,
+    Fields, Paged, Run, among, by_id, byte_order, col, contains_ignoring_case, count, delete,
+    has_rows, insert, insert_new, json as to_json, map_of, matching, replace_relation, row_object,
     scope_fields, scoped, select, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
@@ -490,20 +490,31 @@ impl OrganizationRepository for PgTenantTransaction {
         user: UserId,
     ) -> StorageResult<Vec<OrganizationMember>> {
         let scope = self.scope(realm, MEMBER)?;
-        self.find_all(
-            MEMBER,
-            select(&MEMBER_COLUMNS)
-                .cond_where(matching(scope, [(OrganizationMembers::UserId, uuid(user))]))
-                .order_by(
-                    (
-                        OrganizationMembers::Table,
-                        OrganizationMembers::OrganizationId,
-                    ),
-                    Order::Asc,
-                )
-                .to_owned(),
-            member,
-        )
-        .await
+        let found = by_organization(matching(scope, [(OrganizationMembers::UserId, uuid(user))]));
+        self.find_all(MEMBER, found, member).await
     }
+
+    async fn memberships_of_users(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, Vec<OrganizationMember>>> {
+        let scope = self.scope(realm, MEMBER)?;
+        let found = by_organization(among(scope, OrganizationMembers::UserId, users));
+        let memberships = self.find_all(MEMBER, found, member).await?;
+        Ok(grouped_by(memberships, |member| member.user_id))
+    }
+}
+
+fn by_organization(condition: Condition) -> SelectStatement {
+    select(&MEMBER_COLUMNS)
+        .cond_where(condition)
+        .order_by(
+            (
+                OrganizationMembers::Table,
+                OrganizationMembers::OrganizationId,
+            ),
+            Order::Asc,
+        )
+        .to_owned()
 }

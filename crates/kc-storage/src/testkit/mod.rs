@@ -109,6 +109,7 @@ macro_rules! conformance_tests {
             user_queries,
             memberships_in_bulk,
             role_mappings_in_bulk,
+            user_relations_in_bulk,
             user_relations_and_cascade,
             credentials,
             webauthn_credential_ids,

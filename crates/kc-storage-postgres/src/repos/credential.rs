@@ -1,9 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
 use kc_model::{Credential, CredentialData, CredentialId, EntityKind, RealmContext, UserId};
-use kc_storage::{CredentialRepository, StorageError, StorageResult};
-use sea_query::{Expr, ExprTrait};
+use kc_storage::{CredentialRepository, StorageError, StorageResult, grouped_by};
+use sea_query::{Condition, Expr, ExprTrait};
 use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
@@ -12,7 +12,7 @@ use crate::rows::{ensure, id, next_version, secret_json, signed, touched, unsign
 use crate::schema::Credentials;
 use crate::sealing::{JsonColumn, RowKey, SecretColumn};
 use crate::sql::{
-    Fields, Run, by_id, col, insert, json as to_json, matching, scope_fields, scoped,
+    Fields, Run, among, by_id, col, insert, json as to_json, matching, scope_fields, scoped,
     secret_json as secret_to_json, select, update,
 };
 use crate::tx::PgTenantTransaction;
@@ -67,6 +67,30 @@ fn fields(credential: &Credential) -> OpResult<Fields<Credentials>> {
             )?),
         ),
     ])
+}
+
+impl PgTenantTransaction {
+    /// The credentials `condition` finds, by kind, then creation time.
+    async fn sorted(&self, condition: Condition) -> StorageResult<Vec<Credential>> {
+        let credentials = self
+            .find_all(
+                KIND,
+                select(&COLUMNS).cond_where(condition).to_owned(),
+                credential,
+            )
+            .await?;
+        Ok(credentials
+            .into_iter()
+            .map(|credential| {
+                (
+                    (credential.kind(), credential.created_at, credential.id),
+                    credential,
+                )
+            })
+            .collect::<BTreeMap<_, _>>()
+            .into_values()
+            .collect())
+    }
 }
 
 #[async_trait]
@@ -135,26 +159,20 @@ impl CredentialRepository for PgTenantTransaction {
         user: UserId,
     ) -> StorageResult<Vec<Credential>> {
         let scope = self.scope(realm, KIND)?;
+        self.sorted(matching(scope, [(Credentials::UserId, uuid(user))]))
+            .await
+    }
+
+    async fn list_for_users(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, Vec<Credential>>> {
+        let scope = self.scope(realm, KIND)?;
         let credentials = self
-            .find_all(
-                KIND,
-                select(&COLUMNS)
-                    .cond_where(matching(scope, [(Credentials::UserId, uuid(user))]))
-                    .to_owned(),
-                credential,
-            )
+            .sorted(among(scope, Credentials::UserId, users))
             .await?;
-        Ok(credentials
-            .into_iter()
-            .map(|credential| {
-                (
-                    (credential.kind(), credential.created_at, credential.id),
-                    credential,
-                )
-            })
-            .collect::<BTreeMap<_, _>>()
-            .into_values()
-            .collect())
+        Ok(grouped_by(credentials, |credential| credential.user_id))
     }
 
     async fn update(&self, credential: Credential) -> StorageResult<Credential> {

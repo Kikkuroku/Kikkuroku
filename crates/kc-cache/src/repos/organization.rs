@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use async_trait::async_trait;
 use kc_model::{
     Alias, DomainName, IdentityProviderId, MembershipType, Organization, OrganizationId,
@@ -153,5 +155,16 @@ impl OrganizationRepository for CachedTenantTransaction {
             self.inner.organizations().memberships_of(realm, user),
         )
         .await
+    }
+
+    async fn memberships_of_users(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, Vec<OrganizationMember>>> {
+        self.inner
+            .organizations()
+            .memberships_of_users(realm, users)
+            .await
     }
 }
