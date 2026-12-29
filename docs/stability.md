@@ -99,8 +99,9 @@ follow in a minor release.
 
 ## Platforms
 
-- Rust: the minimum supported version is `rust-version` in `Cargo.toml` (1.88); raising it is
-  not a breaking change before 1.0, and from 1.0 happens in minor releases only.
+- Rust: building `kc-server` needs 1.94 (set by `sqlx`), and 1.97 with the `wasm` feature (set by
+  `wasmtime`); raising it is not a breaking change before 1.0, and from 1.0 happens in minor
+  releases only.
 - PostgreSQL: the tests run against PostgreSQL 17; other versions are not checked yet.
 - Kubernetes: the Helm chart's `kubeVersion` (1.29 and later); images for `linux/amd64` and
   `linux/arm64` (`deploy/docker`).
