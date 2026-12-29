@@ -44,6 +44,7 @@ pub use crate::auth::{
     AdminAction, AdminActor, AdminArea, AdminAuthorizer, AdminRole, AdminTarget,
     AuthorizationContext, Denied, PermissionAuthorizer, Reach, RoleAuthorizer,
 };
+pub use crate::cors::cross_origin;
 pub use crate::error::{AdminError, AdminErrorKind};
 pub use crate::paging::{CursorPage, Paged};
 pub use crate::routes::{openapi, router};

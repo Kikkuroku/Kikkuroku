@@ -83,17 +83,24 @@ use crate::tenancy::TenantResolution;
 /// All HTTP routes of the public listener.
 pub fn app(state: AppState) -> Router {
     let realm_routes = browser_routes(&state).merge(machine_routes(&state));
+    let admin_routes = api(admin::routes(&state), &state, RequestClass::Admin);
+    let ui = state.config().admin.ui.admin_ui();
+    let open = |routes| kc_admin_api::cross_origin(routes, &ui);
+    let host_routes = realm_routes.clone().merge(open(admin_routes.clone()));
     let tenant_routes = match state.config().tenancy.resolution {
-        TenantResolution::Path => Router::new()
-            .nest(
-                paths::TENANT_SCOPE,
-                realm_routes.clone().route_layer(from_fn_with_state(
+        TenantResolution::Path => {
+            let owned = |routes: Router<AppState>| {
+                routes.route_layer(from_fn_with_state(
                     state.clone(),
                     routes::tenant_host::path_tenant_owns_host,
-                )),
-            )
-            .merge(realm_routes),
-        TenantResolution::Host { .. } => realm_routes,
+                ))
+            };
+            let named = owned(realm_routes).merge(open(owned(admin_routes)));
+            Router::new()
+                .nest(paths::TENANT_SCOPE, named)
+                .merge(host_routes)
+        }
+        TenantResolution::Host { .. } => host_routes,
     };
     let tenant_routes = keycloak_compat(tenant_routes, &state)
         .merge(admin::docs(&state))
@@ -378,7 +385,6 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
             (state.clone(), RequestClass::Realm),
             limits::limit_requests,
         ))
-        .merge(api(admin::routes(state), state, RequestClass::Admin))
         .merge(api(account::routes(state), state, RequestClass::Realm))
 }
 

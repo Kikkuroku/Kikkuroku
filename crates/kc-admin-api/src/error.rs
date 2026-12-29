@@ -26,6 +26,7 @@ const PROBLEM_TYPE: &str = "about:blank";
 
 mod detail {
     pub(super) const NOT_FOUND: &str = "not found";
+    pub(super) const METHOD_NOT_ALLOWED: &str = "this path does not serve this method";
     pub(super) const MISSING_TOKEN: &str = "a bearer token is required";
     pub(super) const INVALID_TOKEN: &str = "the bearer token is invalid";
     pub(super) const FORBIDDEN: &str = "not allowed";
@@ -95,6 +96,8 @@ pub enum AdminErrorKind {
     /// The caller may not perform the operation (403).
     Forbidden,
     NotFound,
+    /// A path the API serves, with a method it does not serve there (405).
+    MethodNotAllowed,
     /// Duplicates, entities in use, cycles and concurrent modifications (409).
     Conflict,
     /// The resource changed since the version a change was made against (412).
@@ -116,6 +119,7 @@ impl AdminErrorKind {
             Self::Unauthenticated => "unauthenticated",
             Self::Forbidden => "forbidden",
             Self::NotFound => "not_found",
+            Self::MethodNotAllowed => "method_not_allowed",
             Self::Conflict => "conflict",
             Self::PreconditionFailed => "precondition_failed",
             Self::TooManyRequests => "too_many_requests",
@@ -132,6 +136,7 @@ impl AdminErrorKind {
             Self::Unauthenticated => StatusCode::UNAUTHORIZED,
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
+            Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::Conflict => StatusCode::CONFLICT,
             Self::PreconditionFailed => StatusCode::PRECONDITION_FAILED,
             Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
@@ -204,6 +209,16 @@ impl AdminError {
 
     pub fn not_found() -> Self {
         Self::new(AdminErrorKind::NotFound, detail::NOT_FOUND)
+    }
+
+    /// The API routes no operation at the request's path.
+    pub(crate) fn unrouted() -> Self {
+        let refusal = crate::violation::Refusal::UnknownOperation;
+        Self::new(AdminErrorKind::NotFound, refusal.text()).with_code(refusal.key())
+    }
+
+    pub(crate) fn method_not_allowed() -> Self {
+        Self::new(AdminErrorKind::MethodNotAllowed, detail::METHOD_NOT_ALLOWED)
     }
 
     pub fn invalid_request(detail: impl Into<Cow<'static, str>>) -> Self {

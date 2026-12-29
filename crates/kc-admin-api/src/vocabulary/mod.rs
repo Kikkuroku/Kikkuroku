@@ -52,6 +52,8 @@ pub mod param {
 
 /// Route captures.
 pub mod capture {
+    /// Everything below a path.
+    pub const REST: &str = "{*rest}";
     pub const REALM: &str = "{realm}";
     pub const CLIENT: &str = "{client}";
     pub const SCOPE: &str = "{scope}";
@@ -236,7 +238,7 @@ pub mod cors {
     pub const ALLOWED_METHODS: &str = "GET, POST, PUT, DELETE";
     pub const ALLOWED_HEADERS: &str = "Authorization, Content-Type, If-Match";
     /// What the admin UI reads of answers besides the CORS-safelisted headers.
-    pub const EXPOSED_HEADERS: &str = "ETag, Location, Retry-After, WWW-Authenticate";
+    pub const EXPOSED_HEADERS: &str = "Allow, ETag, Location, Retry-After, WWW-Authenticate";
     /// How long browsers may keep a preflight answer, in seconds.
     pub const MAX_AGE: &str = "3600";
 }

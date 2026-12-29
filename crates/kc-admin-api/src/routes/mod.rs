@@ -45,23 +45,39 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::middleware::{from_fn, from_fn_with_state};
+use axum::routing::any;
 use kc_model::{Client, ClientScope, Organization, Realm};
 use serde_json::Value;
 
 use crate::api::Api;
+use crate::error::AdminError;
 use crate::operations::Operations;
 use crate::state::AdminState;
 use crate::vocabulary::{capture, segment, separator};
 
 /// The admin API, below `/admin/v1/realms/{realm}`. Mount it next to the server's realm
-/// routes, i.e. below the tenant prefix when tenants are resolved from the path.
+/// routes, i.e. below the tenant prefix when tenants are resolved from the path, and let the
+/// browser admin UI read its answers with [`cross_origin`](crate::cross_origin).
 pub fn router<S: Clone + Send + Sync + 'static>(state: AdminState) -> Router<S> {
     let origins = Arc::new(state.tenancy().admin_ui().origins());
     let (routes, operations) = api().into_parts();
     routes
+        .merge(unrouted())
+        .method_not_allowed_fallback(|| async { AdminError::method_not_allowed() })
         .layer(from_fn(crate::preconditions::preconditions))
-        .layer(from_fn_with_state(origins, crate::cors::cors))
+        .layer(from_fn_with_state(origins, crate::cors::preflights))
         .with_state(state.with_operations(Operations::of(&operations)))
+}
+
+/// Every path below `/admin/v1` that no operation serves.
+fn unrouted() -> Router<AdminState> {
+    let root = tenant_route(&[]);
+    let below = [&root, separator::PATH].concat();
+    [root, tenant_route(&[capture::REST]), below]
+        .iter()
+        .fold(Router::new(), |routes, path| {
+            routes.route(path, any(|| async { AdminError::unrouted() }))
+        })
 }
 
 /// The OpenAPI 3.1 document of [`router`], without servers: they depend on how the server
