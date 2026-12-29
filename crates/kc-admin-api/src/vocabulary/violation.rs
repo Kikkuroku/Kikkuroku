@@ -106,8 +106,7 @@ pub mod template {
     pub const CLIENT_FLOW: &str = "client authentication flows cannot be bound here";
     pub const WRONG_KIND: &str = "the flow is of another kind";
     pub const UNKNOWN_PROVIDER: &str = "no authenticator is registered under this id";
-    pub const UNKNOWN_OPERATION: &str =
-        "no operation of this API addressing a realm has this method and path";
+    pub const UNKNOWN_OPERATION: &str = "this API has no such operation here";
     pub const FORM_AS_STEP: &str = "forms belong to form flows, not to steps";
     pub const CONDITION_OUTSIDE: &str = "conditions belong to conditional sub-flows";
     pub const FORM_ACTION_OUTSIDE: &str = "form actions belong to forms";

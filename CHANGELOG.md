@@ -40,6 +40,11 @@ as a surface and what breaks one: [docs/stability.md](docs/stability.md).
 - **CORS on the admin API** for the origins of `admin.ui.redirect_uris` only, without
   credentials. The headless login endpoints answer preflights and let their client's web
   origins read the answers.
+- **Paths the admin API does not route answer a problem:** 404 with the code
+  `error-unknown-operation`, and 405 with `Allow` for a method a path does not serve. The admin
+  UI's origins get CORS headers on every answer below `/admin/v1`, refusals included, so a
+  browser can tell a server lacking an operation from one that is away
+  ([m8](docs/migration/m8-admin-api.md#errors)).
 
 - **Cluster status for operators:** every instance stores its health report after each round,
   and `GET /t/system/admin/v1/cluster` lists the instances that reported recently with their

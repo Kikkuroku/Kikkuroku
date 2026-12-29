@@ -1,13 +1,14 @@
 //! The browser admin UI: its built-in client in admin realms and CORS on the admin API.
 
 use std::collections::BTreeSet;
+use std::num::NonZeroU32;
 
 use axum::Router;
 use axum::body::Body;
 use axum::http::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_EXPOSE_HEADERS,
-    ACCESS_CONTROL_REQUEST_HEADERS, ACCESS_CONTROL_REQUEST_METHOD, AUTHORIZATION, CONTENT_TYPE,
-    ORIGIN,
+    ACCESS_CONTROL_REQUEST_HEADERS, ACCESS_CONTROL_REQUEST_METHOD, ALLOW, AUTHORIZATION,
+    CONTENT_TYPE, ORIGIN,
 };
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use chrono::Utc;
@@ -15,7 +16,7 @@ use http_body_util::BodyExt;
 use kc_crypto::s256_challenge;
 use kc_media::MediaType;
 use kc_model::vocabulary::admin_ui;
-use kc_model::{RealmName, Secret, User};
+use kc_model::{Limit, RealmName, RequestRate, Secret, TenantLimits, User};
 use kc_oidc::vocabulary::param;
 use kc_server::admin_ui::configure_admin_uis;
 use kc_server::bootstrap::{MASTER_REALM, bootstrap};
@@ -67,6 +68,10 @@ fn settled(admin: User) -> User {
 
 /// The server, its first administrator's profile changed by `profile`.
 async fn server_with(profile: impl FnOnce(User) -> User) -> Router {
+    limited_server(TenantLimits::default(), profile).await
+}
+
+async fn limited_server(limits: TenantLimits, profile: impl FnOnce(User) -> User) -> Router {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
     let config = ServerConfig {
         bootstrap: BootstrapConfig {
@@ -79,6 +84,7 @@ async fn server_with(profile: impl FnOnce(User) -> User) -> Router {
                 .unwrap(),
             ..AdminConfig::default()
         },
+        limits,
         ..ServerConfig::default()
     };
     let (_, master) = bootstrap(
@@ -569,4 +575,66 @@ async fn headless_logins_start_only_from_the_clients_origins() {
     )
     .await;
     assert_eq!(native.status, StatusCode::OK, "{}", native.body);
+}
+
+#[tokio::test]
+async fn paths_the_admin_api_does_not_route_answer_a_problem_the_admin_ui_can_read() {
+    let app = server().await;
+    let tenant = "/t/system/admin/v1";
+    for path in [
+        tenant.to_owned(),
+        format!("{tenant}/"),
+        format!("{tenant}/nothing"),
+        format!("{ADMIN}/users/some-user/unheard-of/operation"),
+        "/admin/v1/nothing".to_owned(),
+    ] {
+        let asked = send(&app, preflight(UI_ORIGIN, &path, &Method::POST)).await;
+        assert_eq!(asked.status, StatusCode::NO_CONTENT, "{path}");
+        assert_eq!(granted(&asked), Some(UI_ORIGIN), "{path}");
+
+        let answer = send(&app, json_post(&path, &json!({}))).await;
+        assert_eq!(answer.status, StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(granted(&answer), Some(UI_ORIGIN), "{path}");
+        assert_eq!(
+            answer.headers[CONTENT_TYPE],
+            MediaType::ProblemJson.as_str()
+        );
+        assert_eq!(answer.body["kind"], "not_found", "{path}");
+        assert_eq!(answer.body["code"], "error-unknown-operation", "{path}");
+
+        let foreign = send(&app, preflight(FOREIGN, &path, &Method::POST)).await;
+        assert_eq!(granted(&foreign), None, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn methods_an_admin_path_does_not_serve_answer_405_naming_those_it_does() {
+    let app = server().await;
+    let request = from(UI_ORIGIN, Request::patch(format!("{ADMIN}/users")))
+        .body(Body::empty())
+        .unwrap();
+    let answer = send(&app, request).await;
+    assert_eq!(answer.status, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(answer.headers[ALLOW], "GET,HEAD,POST");
+    assert_eq!(answer.body["kind"], "method_not_allowed");
+    assert_eq!(granted(&answer), Some(UI_ORIGIN));
+}
+
+#[tokio::test]
+async fn the_admin_ui_reads_refusals_for_its_tenant_s_rate() {
+    let once = RequestRate {
+        per_second: NonZeroU32::MIN,
+        burst: NonZeroU32::MIN,
+    };
+    let limits = TenantLimits {
+        admin_requests: Some(Limit::At(once)),
+        ..TenantLimits::default()
+    };
+    let app = limited_server(limits, settled).await;
+    let first = send(&app, admin_get(UI_ORIGIN, ADMIN, "none")).await;
+    assert_eq!(first.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(granted(&first), Some(UI_ORIGIN));
+    let refused = send(&app, admin_get(UI_ORIGIN, ADMIN, "none")).await;
+    assert_eq!(refused.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(granted(&refused), Some(UI_ORIGIN));
 }

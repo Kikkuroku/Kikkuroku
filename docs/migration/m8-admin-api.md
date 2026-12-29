@@ -250,7 +250,9 @@ grant):
 
   **CORS:** for the origins of `admin.ui.redirect_uris` only, the admin API answers preflight
   requests (`GET, POST, PUT, DELETE`; `Authorization`, `Content-Type`, `If-Match`) and lets the
-  answers be read, exposing `ETag`, `Location`, `Retry-After` and `WWW-Authenticate`. No
+  answers be read, exposing `Allow`, `ETag`, `Location`, `Retry-After` and `WWW-Authenticate`.
+  This holds for every path below `/admin/v1`, routed or not, and for refusals made before the
+  API runs, such as those for the tenant's rate or the realm's TLS requirement. No
   credentials mode: the API reads bearer tokens, never cookies. Other origins get no CORS
   headers at all. The headless login endpoints answer preflights like the token endpoint, and
   let the login's client's web origins read their answers. Keycloak's admin console is served
@@ -741,7 +743,8 @@ Every error is an RFC 9457 problem (`application/problem+json`):
 | `invalid_request` | 400 | malformed JSON or query, validation errors (with `errors`), references to missing entities |
 | `unauthenticated` | 401 | missing or invalid bearer token (`WWW-Authenticate: Bearer`) |
 | `forbidden` | 403 | the actor's roles or reach do not cover the action |
-| `not_found` | 404 | unknown or malformed ids, entities of other realms, unknown tenants or realms |
+| `not_found` | 404 | unknown or malformed ids, entities of other realms, unknown tenants or realms; with the `code` `error-unknown-operation`, a path the API does not route, such as an operation of a newer server |
+| `method_not_allowed` | 405 | a method the path does not serve; `Allow` names those it does |
 | `conflict` | 409 | duplicates, cycles, entities in use, protected built-ins, concurrent modification |
 | `unsupported_media_type` | 415 | request bodies that are not `application/json` (realm and tenant documents also `application/yaml`) |
 | `unavailable` / `internal` | 503 / 500 | backend failures (details are logged, not returned) |
