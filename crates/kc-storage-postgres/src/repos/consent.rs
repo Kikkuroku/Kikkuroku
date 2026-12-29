@@ -1,7 +1,9 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use async_trait::async_trait;
 use kc_model::{ClientId, EntityKind, RealmContext, UserConsent, UserId};
 use kc_storage::vocabulary::separator::COMPOSITE_ID;
-use kc_storage::{StorageError, StorageResult, UserConsentRepository};
+use kc_storage::{StorageError, StorageResult, UserConsentRepository, grouped_by};
 use sea_query::{Condition, Expr, Iden, Order, SelectStatement};
 use sqlx::PgConnection;
 use sqlx::postgres::PgRow;
@@ -10,8 +12,8 @@ use crate::error::OpResult;
 use crate::rows::{id, json, touched, uuid, value};
 use crate::schema::{UserConsentScopes, UserConsents};
 use crate::sql::{
-    Fields, Run, correlated, id_rows, insert, matching, replace_relation, scope_fields, select,
-    set_where, update,
+    Fields, Run, among, correlated, id_rows, insert, matching, replace_relation, scope_fields,
+    select, set_where, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 
@@ -68,6 +70,12 @@ fn query(condition: Condition) -> SelectStatement {
 
 fn of_user(scope: Scope, user: UserId) -> Condition {
     matching(scope, [(UserConsents::UserId, uuid(user))])
+}
+
+fn by_client(condition: Condition) -> SelectStatement {
+    query(condition)
+        .order_by((UserConsents::Table, UserConsents::ClientId), Order::Asc)
+        .to_owned()
 }
 
 fn key(scope: Scope, user: UserId, client: ClientId) -> Condition {
@@ -139,14 +147,19 @@ impl UserConsentRepository for PgTenantTransaction {
         user: UserId,
     ) -> StorageResult<Vec<UserConsent>> {
         let scope = self.scope(realm, KIND)?;
-        self.find_all(
-            KIND,
-            query(of_user(scope, user))
-                .order_by((UserConsents::Table, UserConsents::ClientId), Order::Asc)
-                .to_owned(),
-            consent,
-        )
-        .await
+        self.find_all(KIND, by_client(of_user(scope, user)), consent)
+            .await
+    }
+
+    async fn list_for_users(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, Vec<UserConsent>>> {
+        let scope = self.scope(realm, KIND)?;
+        let found = by_client(among(scope, UserConsents::UserId, users));
+        let consents = self.find_all(KIND, found, consent).await?;
+        Ok(grouped_by(consents, |consent| consent.user_id))
     }
 
     async fn update(&self, consent: UserConsent) -> StorageResult<UserConsent> {

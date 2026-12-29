@@ -194,6 +194,12 @@ pub trait CredentialRepository: Send + Sync {
         realm: RealmContext,
         user: UserId,
     ) -> StorageResult<Vec<Credential>>;
+    /// The credentials of each of `users` that has any, sorted as [`Self::list_for_user`] sorts them.
+    async fn list_for_users(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, Vec<Credential>>>;
     /// Fails with `StaleVersion` unless `credential.version` is the stored version; returns
     /// the credential with the incremented version. A credential cannot move to another user.
     async fn update(&self, credential: Credential) -> StorageResult<Credential>;
@@ -222,6 +228,12 @@ pub trait FederatedIdentityRepository: Send + Sync {
         realm: RealmContext,
         user: UserId,
     ) -> StorageResult<Vec<FederatedIdentity>>;
+    /// The links of each of `users` that has any, sorted as [`Self::list_for_user`] sorts them.
+    async fn list_for_users(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, Vec<FederatedIdentity>>>;
     async fn update(&self, identity: FederatedIdentity) -> StorageResult<FederatedIdentity>;
     async fn delete(
         &self,
@@ -247,6 +259,12 @@ pub trait UserConsentRepository: Send + Sync {
         realm: RealmContext,
         user: UserId,
     ) -> StorageResult<Vec<UserConsent>>;
+    /// The consents of each of `users` that has any, sorted as [`Self::list_for_user`] sorts them.
+    async fn list_for_users(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, Vec<UserConsent>>>;
     async fn update(&self, consent: UserConsent) -> StorageResult<UserConsent>;
     async fn delete(
         &self,

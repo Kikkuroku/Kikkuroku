@@ -1,5 +1,8 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use async_trait::async_trait;
 use kc_model::{ClientId, EntityKind, RealmContext, RealmId, UserConsent, UserId};
+use kc_storage::grouped_by;
 use kc_storage::vocabulary::field;
 use kc_storage::vocabulary::separator::COMPOSITE_ID;
 use kc_storage::{StorageError, StorageResult, UserConsentRepository};
@@ -87,6 +90,21 @@ impl UserConsentRepository for MemoryTenantTransaction {
                 .filter(|c| c.realm_id == realm && c.user_id == user)
                 .cloned()
                 .collect()
+        }))
+    }
+
+    async fn list_for_users(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, Vec<UserConsent>>> {
+        let realm = self.scope(realm)?;
+        Ok(self.read(|state| {
+            let owned = state
+                .consents
+                .values()
+                .filter(|owned| owned.realm_id == realm && users.contains(&owned.user_id));
+            grouped_by(owned.cloned(), |owned| owned.user_id)
         }))
     }
 

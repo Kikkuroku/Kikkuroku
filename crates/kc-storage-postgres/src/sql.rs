@@ -1,9 +1,9 @@
 //! Building and running `sea-query` statements.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 
-use kc_model::Timestamp;
+use kc_model::{Timestamp, UserId};
 use kc_storage::Page;
 use sea_query::{
     Alias, Asterisk, Condition, DeleteStatement, Expr, ExprTrait, Func, FunctionCall,
@@ -17,7 +17,7 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::error::{Failure, OpResult};
-use crate::rows::result;
+use crate::rows::{result, uuid};
 use crate::schema::{Derived, Function, Keyed, RealmTable, SecretTable, Table};
 use crate::sealing::{Purpose, RowKey, sealed_serde, sealed_serde_for};
 use crate::tx::Scope;
@@ -260,6 +260,11 @@ pub(crate) fn matching<T: RealmTable>(
         .fold(scoped::<T>(scope), |condition, (column, id)| {
             condition.add(col(column).eq(id))
         })
+}
+
+/// Rows of `T` in `scope` whose `column` names one of `users`.
+pub(crate) fn among<T: RealmTable>(scope: Scope, column: T, users: &BTreeSet<UserId>) -> Condition {
+    scoped::<T>(scope).add(col(column).is_in(users.iter().copied().map(uuid)))
 }
 
 /// Inserts a row unless it conflicts with an existing one.

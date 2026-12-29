@@ -1,8 +1,11 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use async_trait::async_trait;
 use kc_model::{
     Alias, DomainName, EntityKind, IdentityProviderId, MembershipType, Organization,
     OrganizationId, OrganizationMember, RealmContext, RealmId, UserId,
 };
+use kc_storage::grouped_by;
 use kc_storage::vocabulary::field;
 use kc_storage::{OrganizationRepository, Page, StorageError, StorageResult};
 
@@ -313,6 +316,25 @@ impl OrganizationRepository for MemoryTenantTransaction {
                 })
                 .map(|(_, member)| member.clone())
                 .collect()
+        }))
+    }
+
+    async fn memberships_of_users(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, Vec<OrganizationMember>>> {
+        let realm = self.scope(realm)?;
+        Ok(self.read(|state| {
+            let memberships = state
+                .organization_members
+                .iter()
+                .filter(|((organization, member), _)| {
+                    users.contains(member)
+                        && in_realm(&state.organizations, realm, organization).is_some()
+                })
+                .map(|(_, member)| member.clone());
+            grouped_by(memberships, |member| member.user_id)
         }))
     }
 }

@@ -65,7 +65,9 @@ answers one page of the local users as the realm's document would show them, by 
 a cursor continuing after the last user read; a page may hold fewer users than `max`, as users
 of user storage are left out. A page reads only what user documents name (client scopes,
 clients, roles, groups, organizations and their groups; `Contents::naming_users`), not the
-realm's policies, providers, texts, components and their modules. Together with `GET …/document` (without `users`) it yields the
+realm's policies, providers, texts, components and their modules, and reads each relation of its
+users (roles, groups, links, consents, organizations, credentials) once for the whole page, not
+once per user. Together with `GET …/document` (without `users`) it yields the
 whole document page by page.
 
 The blueprint's entities appear only once they differ from what a new realm gets: a changed

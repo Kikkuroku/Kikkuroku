@@ -1,6 +1,10 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use futures::future::BoxFuture;
 use futures::{TryStreamExt, stream};
-use kc_model::{CredentialData, Realm, RealmContext, User, UserOrigin, Username};
+use kc_model::{
+    Credential, CredentialData, Realm, RealmContext, SecretHash, User, UserId, UserOrigin, Username,
+};
 use kc_storage::{Page, StorageResult, TenantTransaction, UserQuery};
 
 use super::super::Secrets;
@@ -82,44 +86,53 @@ pub async fn users_after(
 }
 
 impl UserContents {
-    /// What a document shows of the local users among `users`.
+    /// What a document shows of the local users among `users`, each relation read once for all
+    /// of them.
     pub async fn of_local(
         tx: &dyn TenantTransaction,
         ctx: RealmContext,
         users: Vec<User>,
         secrets: Secrets,
     ) -> StorageResult<Vec<Self>> {
-        let local = users
+        let local: Vec<User> = users
             .into_iter()
-            .filter(|user| user.origin == UserOrigin::Local);
-        stream::iter(local.map(Ok))
-            .and_then(|user| async move {
-                let password = match secrets {
-                    Secrets::Omitted => None,
-                    Secrets::Included => tx
-                        .credentials()
-                        .list_for_user(ctx, user.id)
-                        .await?
-                        .into_iter()
-                        .find_map(|credential| match credential.data {
-                            CredentialData::Password(hash) => Some(hash),
-                            _ => None,
-                        }),
-                };
-                Ok(Self {
-                    roles: tx.users().role_mappings(ctx, user.id).await?,
-                    groups: tx.users().group_memberships(ctx, user.id).await?,
-                    links: tx
-                        .federated_identities()
-                        .list_for_user(ctx, user.id)
-                        .await?,
-                    consents: tx.user_consents().list_for_user(ctx, user.id).await?,
-                    memberships: tx.organizations().memberships_of(ctx, user.id).await?,
-                    password,
-                    user,
-                })
+            .filter(|user| user.origin == UserOrigin::Local)
+            .collect();
+        let ids: BTreeSet<UserId> = local.iter().map(|user| user.id).collect();
+        let roles = tx.users().role_mappings_of(ctx, &ids).await?;
+        let groups = tx.users().memberships_of(ctx, &ids).await?;
+        let links = tx.federated_identities().list_for_users(ctx, &ids).await?;
+        let consents = tx.user_consents().list_for_users(ctx, &ids).await?;
+        let memberships = tx.organizations().memberships_of_users(ctx, &ids).await?;
+        let credentials = match secrets {
+            Secrets::Omitted => BTreeMap::new(),
+            Secrets::Included => tx.credentials().list_for_users(ctx, &ids).await?,
+        };
+        Ok(local
+            .into_iter()
+            .map(|user| Self {
+                roles: of(&roles, &user),
+                groups: of(&groups, &user),
+                links: of(&links, &user),
+                consents: of(&consents, &user),
+                memberships: of(&memberships, &user),
+                password: password(of(&credentials, &user)),
+                user,
             })
-            .try_collect()
-            .await
+            .collect())
     }
+}
+
+/// What `relations` hold of `user`; nothing when they do not name the user.
+fn of<T: Clone + Default>(relations: &BTreeMap<UserId, T>, user: &User) -> T {
+    relations.get(&user.id).cloned().unwrap_or_default()
+}
+
+fn password(credentials: Vec<Credential>) -> Option<SecretHash> {
+    credentials
+        .into_iter()
+        .find_map(|credential| match credential.data {
+            CredentialData::Password(hash) => Some(hash),
+            _ => None,
+        })
 }

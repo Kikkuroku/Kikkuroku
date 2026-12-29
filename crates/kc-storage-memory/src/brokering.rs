@@ -1,8 +1,11 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use async_trait::async_trait;
 use kc_model::{
     Alias, EntityKind, FederatedIdentity, GrantOwner, IdentityProvider, IdentityProviderId,
     IdentityProviderMapper, IdentityProviderMapperId, RealmContext, RealmId, UserId,
 };
+use kc_storage::grouped_by;
 use kc_storage::vocabulary::field;
 use kc_storage::vocabulary::separator::COMPOSITE_ID;
 use kc_storage::{
@@ -467,6 +470,24 @@ impl FederatedIdentityRepository for MemoryTenantTransaction {
             sorted_by(linked, |fi| &fi.identity_provider)
                 .cloned()
                 .collect()
+        }))
+    }
+
+    async fn list_for_users(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, Vec<FederatedIdentity>>> {
+        let realm = self.scope(realm)?;
+        Ok(self.read(|state| {
+            let owned = state
+                .federated_identities
+                .values()
+                .filter(|owned| owned.realm_id == realm && users.contains(&owned.user_id));
+            grouped_by(
+                sorted_by(owned, |link| &link.identity_provider).cloned(),
+                |owned| owned.user_id,
+            )
         }))
     }
 

@@ -856,3 +856,90 @@ pub async fn role_mappings_in_bulk(store: &dyn Store) {
         BTreeMap::new()
     );
 }
+
+pub async fn user_relations_in_bulk(store: &dyn Store) {
+    use membership_names::{ALICE, BOB, CAROL, LEADS, STAFF, TENANT};
+
+    let f = Fixture::new(store, TENANT).await;
+    let tx = f.tx(store).await;
+    let client = tx.clients().create(f.client("app")).await.unwrap();
+    let mut ids = Vec::new();
+    let mut organizations = Vec::new();
+    for provider in [STAFF, LEADS] {
+        tx.identity_providers()
+            .create(f.provider(provider))
+            .await
+            .unwrap();
+        let organization = tx
+            .organizations()
+            .create(f.organization(provider, provider))
+            .await
+            .unwrap();
+        organizations.push(organization.id);
+    }
+    for name in [ALICE, BOB, CAROL] {
+        let user = tx.users().create(f.user(name)).await.unwrap();
+        for provider in [STAFF, LEADS] {
+            tx.federated_identities()
+                .create(FederatedIdentity::new(
+                    f.realm,
+                    user.id,
+                    parse(provider),
+                    name,
+                ))
+                .await
+                .unwrap();
+        }
+        for organization in &organizations {
+            tx.organizations()
+                .add_member(f.realm, *organization, user.id, MembershipType::Managed)
+                .await
+                .unwrap();
+        }
+        tx.user_consents()
+            .create(UserConsent::new(f.realm, user.id, client.id, at()))
+            .await
+            .unwrap();
+        for data in [
+            CredentialData::PasswordHistory(Vec::new()),
+            CredentialData::Password(SecretHash::from_phc("$argon2id$aGFzaA").unwrap()),
+        ] {
+            tx.credentials()
+                .create(Credential::new(
+                    CredentialId::generate(),
+                    f.realm,
+                    user.id,
+                    data,
+                    at(),
+                ))
+                .await
+                .unwrap();
+        }
+        ids.push(user.id);
+    }
+    let bare = tx.users().create(f.user("dave")).await.unwrap();
+    let (alice, bob) = (ids[0], ids[1]);
+    let asked = BTreeSet::from([alice, bob, bare.id, UserId::generate()]);
+    let none = BTreeSet::new();
+
+    macro_rules! read_alike {
+        ($repository:expr, $one:ident, $many:ident) => {
+            assert_eq!(
+                $repository.$many(f.realm, &asked).await.unwrap(),
+                BTreeMap::from([
+                    (alice, $repository.$one(f.realm, alice).await.unwrap()),
+                    (bob, $repository.$one(f.realm, bob).await.unwrap()),
+                ]),
+                "only the users asked for that have any, each as read alone"
+            );
+            assert_eq!(
+                $repository.$many(f.realm, &none).await.unwrap(),
+                BTreeMap::new()
+            );
+        };
+    }
+    read_alike!(tx.credentials(), list_for_user, list_for_users);
+    read_alike!(tx.federated_identities(), list_for_user, list_for_users);
+    read_alike!(tx.user_consents(), list_for_user, list_for_users);
+    read_alike!(tx.organizations(), memberships_of, memberships_of_users);
+}
